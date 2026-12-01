@@ -1,0 +1,17 @@
+import pathlib
+source=pathlib.Path('/data/group-cache-build-20261113/group-cache-deploy.py').read_text()
+source=source.replace("'/data/backup/group-cache-20261113'","'/data/backup/media-checkin-20261113'")
+source=source.replace("VERSION = 'group-cache-20261113'","VERSION = 'media-checkin-20261113'")
+source=source.replace('new-paid-group-cache','new-paid-media-checkin').replace('new-paid-no-ads-coupons','new-paid-group-save')
+source=source.replace('new-api-test-noads-rollback-20261113','new-api-test-group-save-rollback-20261113')
+source=source.replace('3023','3025').replace('3022','3024')
+source=source.replace("docker('POST', '/containers/new-api-test/stop?t=30')", "print('OLD_TEST_RETAINED_FOR_DRAIN', flush=True)")
+source=source.replace("docker('POST', '/containers/new-api-test/rename?name=new-api-test-group-save-rollback-20261113')", "print('PARALLEL_TEST_RELEASE', flush=True)")
+source=source.replace("clone(testing, 'new-api-test', 3013)", "clone(testing, 'new-api-test-media-checkin', 3014)")
+source=source.replace("http://127.0.0.1:3013", "http://127.0.0.1:3014")
+source=source.replace("['api.krisphyn.cc', 'direct-api.krisphyn.cc']", "['api.krisphyn.cc', 'direct-api.krisphyn.cc', 'test.krisphyn.cc']")
+source=source.replace("    assert 'proxy_pass http://127.0.0.1:3024;' in original", "    old_port, new_port = (3013, 3014) if domain == 'test.krisphyn.cc' else (3024, 3025)\n    assert f'proxy_pass http://127.0.0.1:{old_port};' in original")
+source=source.replace("original.replace('proxy_pass http://127.0.0.1:3024;', 'proxy_pass http://127.0.0.1:3025;')", "original.replace(f'proxy_pass http://127.0.0.1:{old_port};', f'proxy_pass http://127.0.0.1:{new_port};')")
+# Keep the previous production alive for its active requests to drain.
+source=source.replace("docker('POST', '/containers/new-paid-group-save/stop?t=30')", "print('OLD_PRODUCTION_RETAINED_FOR_DRAIN', flush=True)")
+exec(compile(source,'media-release-deploy','exec'))

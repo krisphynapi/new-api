@@ -1,0 +1,9 @@
+[Unit]
+Description=Upload store cleanup: drop stale files, keep disk above threshold
+
+[Service]
+Type=oneshot
+ExecStart=/opt/upload/cleanup.sh
+
+[Install]
+WantedBy=multi-user.target

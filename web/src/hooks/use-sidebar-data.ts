@@ -1,0 +1,344 @@
+/*
+Copyright (C) 2023-2026 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+For commercial licensing, please contact support@quantumnous.com
+*/
+import {
+  Activity,
+  AudioLines,
+  Box,
+  Clapperboard,
+  ClipboardList,
+  ShoppingBag,
+  FileText,
+  FlaskConical,
+  Gauge,
+  HeartPulse,
+  Image as ImageIcon,
+  Key,
+  LayoutDashboard,
+  ListChecks,
+  ListTodo,
+  MessageSquare,
+  MonitorCog,
+  Syringe,
+  PlugZap,
+  Radio,
+  ServerCog,
+  Settings,
+  ShieldCheck,
+  User,
+  Users,
+  Wallet,
+  WandSparkles,
+  Wheat,
+} from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+
+import type { SidebarData } from '@/components/layout/types'
+import { applySidebarStructure } from '@/features/sidebar-customization/structure'
+import { useSidebarStructure } from '@/features/sidebar-customization/use-sidebar-structure'
+import { useStatus } from '@/hooks/use-status'
+
+/**
+ * Root navigation groups for the application sidebar.
+ *
+ * These are shown when the URL does not match any nested sidebar view
+ * registered in `layout/lib/sidebar-view-registry.ts`.
+ */
+export function useSidebarData(): SidebarData {
+  const { t } = useTranslation()
+  const { status } = useStatus()
+
+  // spec 086：是否把「使用/审查/任务」日志合并为可展开的「日志」父级，
+  // 由系统设置 SidebarModulesAdmin.console.logGroup 控制（默认合并）。
+  const sidebarModules = status?.SidebarModulesAdmin as
+    | Record<string, Record<string, boolean>>
+    | undefined
+  const logGroupEnabled = sidebarModules?.console?.logGroup !== false
+
+  // 三条日志子项（合并父级与平铺两种形态共用）。
+  const logItems: SidebarData['navGroups'][number]['items'][number]['items'] = [
+    {
+      id: 'usage-logs',
+      title: t('Usage Logs'),
+      url: '/usage-logs/common',
+      icon: FileText,
+    },
+    {
+      id: 'audit-logs',
+      title: t('Audit Logs'),
+      url: '/usage-logs/audit',
+      icon: ClipboardList,
+    },
+    {
+      id: 'task-logs',
+      title: t('Task Logs'),
+      url: '/usage-logs/task',
+      activeUrls: ['/usage-logs/drawing'],
+      configUrls: ['/usage-logs/drawing', '/usage-logs/task'],
+      icon: ListTodo,
+    },
+  ]
+
+  // spec 086：侧边栏导航项（按用户要求排序）。
+  const logNavItems = logGroupEnabled
+    ? [
+        // 合并为可展开的「日志」父级
+        {
+          id: 'logs',
+          title: t('Logs'),
+          icon: FileText,
+          items: logItems,
+        },
+      ]
+    : // 不合并，平铺三条日志项
+      logItems
+
+  // spec 182：管理员自定义的侧边栏结构（母项/子项/图标/顺序）覆盖同名分组。
+  const customStructure = useSidebarStructure()
+
+  const navGroups: SidebarData['navGroups'] = [
+    {
+      id: 'chat',
+      title: t('Chat'),
+      items: [
+        {
+          id: 'playground',
+          title: t('Playground'),
+          url: '/playground',
+          icon: FlaskConical,
+        },
+        {
+          id: 'chat',
+          title: t('Chat'),
+          icon: MessageSquare,
+          type: 'chat-presets',
+        },
+      ],
+    },
+    {
+      id: 'general',
+      title: t('General'),
+      items: [
+        {
+          id: 'overview',
+          title: t('Overview'),
+          url: '/dashboard/overview',
+          icon: Activity,
+        },
+        {
+          id: 'dashboard',
+          title: t('Dashboard'),
+          url: '/dashboard/models',
+          icon: LayoutDashboard,
+        },
+        {
+          // spec 192：「模型能力」从管理员栏移到「模型监控」下。
+          // 页面仍只对 root 开放，因此条目保留 requiredRole，普通用户看不到。
+          id: 'model-monitoring',
+          title: t('Model Monitoring'),
+          icon: MonitorCog,
+          items: [
+            {
+              id: 'model-status',
+              title: t('Model Status'),
+              url: '/model-monitor',
+              icon: HeartPulse,
+            },
+          ],
+        },
+        {
+          id: 'keys',
+          title: t('API Keys'),
+          url: '/keys',
+          icon: Key,
+        },
+        {
+          // Rice「大白饭」：邀请领免费额度（每日额度 + 永久邀请额度）。
+          id: 'rice',
+          title: t('Rice'),
+          url: '/rice',
+          icon: Wheat,
+        },
+        {
+          // spec 340：注入中心（原名野生猴子）—— 用户自配上游、按流量计费，
+          // 请求抵达上游前可被看清与改写。
+          // 放在「常规」分组 —— 它是所有用户都能用的自助业务，跟 API 密钥同级，
+          // 不属于「个人」设置类。
+          // 注意 id 保持 'wild-monkey' 不变：用户已保存的侧边栏自定义配置按 id 索引，
+          // 改 id 会让他们的配置静默丢失。
+          id: 'wild-monkey',
+          title: t('Injection Center'),
+          url: '/inject-center',
+          icon: Syringe,
+        },
+        ...logNavItems,
+        {
+          // 媒体处理：与「日志」一致的可展开母项，包含图像处理与音频处理。
+          id: 'media-processing',
+          title: t('Media Processing'),
+          icon: ImageIcon,
+          items: [
+            {
+              // spec 250：图像工作台（合并原「图像处理」与「生图工作台」）
+              id: 'media-workbench',
+              title: t('Image Workbench'),
+              url: '/image-generator/workbench',
+              icon: WandSparkles,
+            },
+            {
+              id: 'media-audio',
+              title: t('Audio Processing'),
+              url: '/image-generator/audio',
+              icon: AudioLines,
+            },
+            {
+              // spec 174：视频处理（异步视频生成任务）
+              id: 'media-video',
+              title: t('Video Processing'),
+              url: '/image-generator/video',
+              icon: Clapperboard,
+            },
+          ],
+        },
+      ],
+    },
+    {
+      id: 'personal',
+      title: t('Personal'),
+      items: [
+        {
+          id: 'wallet',
+          title: t('Wallet'),
+          url: '/wallet',
+          icon: Wallet,
+        },
+        {
+          id: 'profile',
+          title: t('Profile'),
+          url: '/profile',
+          icon: User,
+        },
+        {
+          id: 'security',
+          title: t('Security & Access'),
+          url: '/security',
+          icon: ShieldCheck,
+        },
+        {
+          // spec 096：系统活动母按钮（个人分组底部，可展开收起）。
+          id: 'system-activity',
+          title: t('System Activity'),
+          icon: Activity,
+          items: [
+            {
+              // spec 251：问卷调查（用户填写，管理员可管理）。
+              id: 'questionnaires',
+              title: t('Questionnaires'),
+              url: '/questionnaires',
+              icon: ListChecks,
+            },
+          ],
+        },
+      ],
+    },
+    {
+      id: 'admin',
+      title: t('Admin'),
+      items: [
+        {
+          id: 'channels',
+          title: t('Channels'),
+          url: '/channels',
+          icon: Radio,
+          requiredPermission: { resource: 'channel', action: 'read' },
+        },
+        {
+          id: 'models',
+          title: t('Models'),
+          url: '/models/metadata',
+          icon: Box,
+          requiredPermission: { resource: 'model', action: 'read' },
+        },
+        {
+          // 三合一：用户列表 / 用户统计 / 风控中心 在同一页的标签里
+          id: 'user-center',
+          title: t('Users & Risk'),
+          url: '/users',
+          icon: Users,
+          requiredPermission: { resource: 'user', action: 'read' },
+        },
+        {
+          // spec 176：原「监控管理」改名「模型管理」并升为母项，
+          // 与「日志」「媒体处理」同级，子项为性能管理 / 能力管理。
+          id: 'model-management',
+          title: t('Model Management'),
+          icon: HeartPulse,
+          requiredPermission: { resource: 'ops', action: 'read' },
+          items: [
+            {
+              // spec 190：「性能管理」改名「状态管理」（对应模型状态页的调整项）
+              id: 'status-management',
+              title: t('Status Management'),
+              url: '/monitor-admin',
+              icon: Gauge,
+              requiredPermission: { resource: 'ops', action: 'read' },
+            },
+          ],
+        },
+        {
+          // spec 289：兑换码 / 订阅套餐 / 订单流水合并为「商品与支付」单页。
+          id: 'commerce',
+          title: t('Commerce & Payments'),
+          url: '/commerce',
+          icon: ShoppingBag,
+          requiredPermission: { resource: 'billing', action: 'read' },
+        },
+        {
+          id: 'system-info',
+          title: t('System Info'),
+          url: '/system-info',
+          icon: ServerCog,
+          requiredPermission: { resource: 'ops', action: 'read' },
+        },
+        {
+          id: 'task-plugins',
+          title: t('Task Plugins'),
+          url: '/task-plugins',
+          icon: PlugZap,
+          requiredPermission: { resource: 'ops', action: 'read' },
+        },
+        {
+          id: 'system-settings',
+          title: t('System Settings'),
+          url: '/system-settings/site',
+          activeUrls: ['/system-settings'],
+          icon: Settings,
+          requiredPermission: { resource: 'option', action: 'read' },
+        },
+      ],
+    },
+  ]
+
+  // spec 182：套用管理员自定义的侧边栏结构
+  const structuredGroups = applySidebarStructure(navGroups, customStructure, (key) =>
+    t(key)
+  )
+    return {
+    navGroups: structuredGroups,
+  }
+}

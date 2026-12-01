@@ -1,0 +1,104 @@
+package controller
+
+import (
+	"errors"
+	"net/http"
+
+	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/i18n"
+	"github.com/QuantumNous/new-api/model"
+	"github.com/QuantumNous/new-api/service/authz"
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+)
+
+func manageUserQuota(c *gin.Context, req ManageRequest) {
+	action := "generic"
+	params := model.AuditFields{
+		"target_user_id":  req.Id,
+		"mode":            req.Mode,
+		"requested_quota": req.Value,
+	}
+	switch req.Mode {
+	case "add":
+		action = "user.quota_add"
+	case "subtract":
+		action = "user.quota_subtract"
+	case "override":
+		action = "user.quota_override"
+	default:
+		params["action"] = "add_quota"
+		params["method"] = c.Request.Method
+		params["route"] = c.FullPath()
+	}
+	success := false
+	defer func() {
+		content := auditContentEN(action, params)
+		if !success {
+			// Failed requests have no committed balance changes to render.
+			content = "Failed user quota adjustment"
+		}
+		model.RecordOperationAuditLog(c.GetInt("id"), c.GetInt("role"), content, c.ClientIP(), action, params,
+			auditOperatorInfo(c), &model.AuditRequestInfo{
+				Method: c.Request.Method, Route: c.FullPath(), Status: c.Writer.Status(), Success: success,
+			}, c)
+		markAuditLogged(c)
+	}()
+
+	// spec 064：调整余额需要 user.quota_write 权限。
+	//
+	// 该权限**不在任何角色基线里**（见 service/authz/resources_user.go），
+	// 所以默认只有 root 能改 —— 这堵住了原先「任何 role=10 管理员都能改
+	// 比自己等级低的用户余额」的洞（原先 model.AdjustUserQuota 只有等级判断）。
+	// 需要时由 root 在「编辑用户 → 管理员权限」里单独授予。
+	// spec 339：即使拿到 quota_write，也不能给自己加额度。
+	// 这是与权限无关的硬约束，防止管理员绕道给自己发钱。
+	if authz.SelfGrantBlocked(c, req.Id) {
+		params["failure_reason"] = "self_grant_blocked"
+		common.ApiErrorMsg(c, authz.SelfGrantMessage())
+		return
+	}
+	if !authz.Can(c.GetInt("id"), c.GetInt("role"), authz.UserQuotaWrite) {
+		params["failure_reason"] = "permission_denied"
+		common.ApiErrorI18n(c, i18n.MsgAuthInsufficientPrivilege)
+		return
+	}
+
+	adjustment, err := model.AdjustUserQuota(req.Id, c.GetInt("role"), req.Mode, req.Value)
+	if err != nil {
+		switch {
+		case errors.Is(err, model.ErrInvalidUserQuotaAdjustment):
+			params["failure_reason"] = "invalid_parameters"
+			if (req.Mode == "add" || req.Mode == "subtract") && req.Value <= 0 {
+				common.ApiErrorI18n(c, i18n.MsgUserQuotaChangeZero)
+			} else {
+				common.ApiErrorI18n(c, i18n.MsgInvalidParams)
+			}
+		case errors.Is(err, model.ErrUserQuotaPermission):
+			params["failure_reason"] = "permission_denied"
+			common.ApiErrorI18n(c, i18n.MsgUserNoPermissionHigherLevel)
+		case errors.Is(err, gorm.ErrRecordNotFound):
+			params["failure_reason"] = "target_not_found"
+			common.ApiErrorI18n(c, i18n.MsgUserNotExists)
+		case errors.Is(err, model.ErrWalletQuotaLimitExceeded):
+			params["failure_reason"] = "quota_limit_exceeded"
+			common.ApiError(c, err)
+		default:
+			params["failure_reason"] = "database_error"
+			common.ApiError(c, err)
+		}
+		return
+	}
+
+	params["target_username"] = adjustment.Username
+	params["from"] = adjustment.Before
+	params["to"] = adjustment.After
+	if req.Mode != "override" {
+		params["quota"] = req.Value
+	}
+	success = true
+	operation := model.AuditOperation{Action: action, Params: params}
+	model.RecordLogWithAdminInfo(adjustment.UserID, model.LogTypeTopup,
+		auditContentEN(action, params), auditOperatorInfo(c), &operation, c)
+	c.JSON(http.StatusOK, gin.H{"success": true, "message": ""})
+}

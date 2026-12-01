@@ -1,0 +1,57 @@
+package router
+
+import (
+	"embed"
+	"net/http"
+	"strings"
+
+	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/controller"
+	"github.com/QuantumNous/new-api/middleware"
+	"github.com/gin-contrib/gzip"
+	"github.com/gin-contrib/static"
+	"github.com/gin-gonic/gin"
+)
+
+// WebAssets holds the embedded dashboard frontend assets.
+type WebAssets struct {
+	BuildFS   embed.FS
+	IndexPage []byte
+}
+
+func SetWebRouter(router *gin.Engine, assets WebAssets, pluginDispatcher gin.HandlerFunc) {
+	frontendFS := common.EmbedFolder(assets.BuildFS, "web/dist")
+
+	router.NoRoute(
+		pluginDispatcher,
+		middleware.RouteTag("web"),
+		gzip.Gzip(gzip.DefaultCompression),
+		middleware.AccessTokenAudit(),
+		middleware.GlobalWebRateLimit(),
+		middleware.Cache(),
+		static.Serve("/", frontendFS),
+		func(c *gin.Context) {
+			uri := c.Request.RequestURI
+			// 旧 qqbind 页面入口 /bind 与 /bind/ 已下线；浏览器访问统一送到自助绑定页
+			// （安全设置里的「账号绑定 → QQ」），不再回 SPA 首页或管理员 /users。
+			// 只对 GET/HEAD 跳转：机器人若误把非 GET 请求打到根路径，应拿到 JSON 404。
+			if (c.Request.Method == http.MethodGet || c.Request.Method == http.MethodHead) &&
+				(uri == "/bind" || uri == "/bind/") {
+				c.Redirect(http.StatusFound, "/security")
+				return
+			}
+			// /bind/* 是机器人绑定接口的旧入口，未匹配到路由时必须回 JSON 404，
+			// 不能落到下面的 SPA 兜底把整页 index.html 当接口结果返回给机器人。
+			if strings.HasPrefix(uri, "/v1") ||
+				strings.HasPrefix(uri, "/api") ||
+				strings.HasPrefix(uri, "/assets") ||
+				uri == "/bind" ||
+				strings.HasPrefix(uri, "/bind/") {
+				controller.RelayNotFound(c)
+				return
+			}
+			c.Header("Cache-Control", "no-cache")
+			c.Data(http.StatusOK, "text/html; charset=utf-8", assets.IndexPage)
+		},
+	)
+}

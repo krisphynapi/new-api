@@ -1,0 +1,219 @@
+/*
+Copyright (C) 2023-2026 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+For commercial licensing, please contact support@quantumnous.com
+*/
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { cleanup, renderHook } from '@testing-library/react'
+import type { ReactNode } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { checkIsActive } from '@/components/layout/lib/url-utils'
+import type { NavItem } from '@/components/layout/types'
+import {
+  parseSidebarModulesAdmin,
+  serializeSidebarModulesAdmin,
+} from '@/features/system-settings/maintenance/config'
+import { useAuthStore } from '@/stores/auth-store'
+
+import { useSidebarConfig } from '../use-sidebar-config'
+import { useSidebarData } from '../use-sidebar-data'
+
+beforeEach(() => {
+  vi.stubGlobal('localStorage', {
+    getItem: () => null,
+    setItem: () => undefined,
+    removeItem: () => undefined,
+  })
+})
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+  useAuthStore.getState().auth.reset()
+})
+
+// spec 086：日志可能合并进「Logs」母项（logGroup 默认开启）。
+// 该 helper 在合并时返回子项，在平铺（logGroup=false）时返回 general 分组全部项，
+// 使断言只关心「Usage/Audit/Task Logs 的可见性与顺序」。
+function logGroupChildren(
+  groups: Array<{ id?: string; items: NavItemLike[] }>
+): NavItemLike[] {
+  const general = groups.find((group) => group.id === 'general')
+  const logsParent = general?.items.find(
+    (item) => item.id === 'logs' && Array.isArray(item.items)
+  )
+  if (logsParent && Array.isArray(logsParent.items)) {
+    return logsParent.items as NavItemLike[]
+  }
+  return general?.items ?? []
+}
+
+type NavItemLike = {
+  id?: string
+  title: string
+  url?: string
+  items?: NavItemLike[]
+}
+
+function sidebarFor(admin?: object, user?: object, canConfigure = true, role = 1) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+  client.setQueryData(['status'], {
+    SidebarModulesAdmin: admin ? JSON.stringify(admin) : '',
+  })
+  useAuthStore.getState().auth.setUser({
+    id: 1,
+    username: 'alice',
+    role,
+    permissions: { sidebar_settings: canConfigure },
+    sidebar_modules: user ? JSON.stringify(user) : '',
+  })
+  function Wrapper(props: { children: ReactNode }) {
+    return (
+      <QueryClientProvider client={client}>
+        {props.children}
+      </QueryClientProvider>
+    )
+  }
+  const result = renderHook(
+    () => useSidebarConfig(useSidebarData().navGroups),
+    { wrapper: Wrapper }
+  )
+  return result
+}
+
+describe('security sidebar visibility', () => {
+  it('does not add a standalone QQ bindings entry after merging into Users', () => {
+    const { result } = sidebarFor({
+      sections: [{
+        id: 'admin',
+        items: [{ id: 'channels', title: 'Channels', url: '/channels', icon: 'Radio' }],
+      }],
+    }, undefined, true, 100)
+    const admin = result.current.find((group) => group.id === 'admin')
+    expect(admin?.items.map((item) => item.id)).not.toContain('qq-bindings')
+  })
+
+  it('old configurations show Security & Access immediately after Profile and keep API Keys', () => {
+    const { result } = sidebarFor(
+      { personal: { enabled: true, personal: true, topup: true } },
+      { personal: { enabled: true, personal: true } }
+    )
+    expect(
+      result.current
+        .find((group) => group.id === 'personal')
+        ?.items.map((item) => item.title)
+    ).toEqual([
+      // spec 340：野生猴子已移到「常规」分组，不再出现在「个人」里。
+      'Wallet',
+      'Profile',
+      'Security & Access',
+      'System Activity',
+    ])
+    expect(
+      result.current
+        .flatMap((group) => group.items)
+        .some((item) => item.title === 'API Keys')
+    ).toBe(true)
+  })
+  it.each([
+    [{ personal: { enabled: true, security: false } }, undefined],
+    [{ personal: { enabled: false } }, { personal: { security: true } }],
+    [undefined, { personal: { enabled: true, security: false } }],
+    [undefined, { personal: { enabled: false } }],
+  ])(
+    'admin or user disablement hides Security & Access (%j, %j)',
+    (admin, user) => {
+      const { result } = sidebarFor(admin, user)
+      expect(
+        result.current
+          .flatMap((group) => group.items)
+          .some((item) => item.title === 'Security & Access')
+      ).toBe(false)
+    }
+  )
+  it('users without sidebar configuration permission retain the admin view', () => {
+    const { result } = sidebarFor(
+      undefined,
+      { personal: { security: false } },
+      false
+    )
+    expect(
+      result.current
+        .flatMap((group) => group.items)
+        .some((item) => item.title === 'Security & Access')
+    ).toBe(true)
+  })
+})
+
+describe('audit log sidebar entry', () => {
+  it('admin settings default Audit Logs to visible and preserve its independent toggle when saved', () => {
+    const config = parseSidebarModulesAdmin(
+      '{"console":{"enabled":true,"log":true}}'
+    )
+    expect(config.console.audit).toBe(true)
+    config.console.audit = false
+    const saved = parseSidebarModulesAdmin(serializeSidebarModulesAdmin(config))
+    const { result } = sidebarFor(saved)
+    // spec 086：日志合并进可展开「Logs」母项，可见性按子项独立过滤。
+    const logChildren = logGroupChildren(result.current)
+    expect(logChildren.map((item) => item.title)).not.toContain('Audit Logs')
+    expect(logChildren.map((item) => item.title)).toContain('Usage Logs')
+  })
+
+  it('shows Audit Logs right after Usage Logs inside the merged Logs group', () => {
+    const { result } = sidebarFor(
+      { console: { enabled: true, log: true } },
+      { console: { enabled: true, log: true } }
+    )
+    const children = logGroupChildren(result.current)
+    const usageIndex = children.findIndex((item) => item.title === 'Usage Logs')
+    expect(children[usageIndex + 1]).toMatchObject({
+      title: 'Audit Logs',
+      url: '/usage-logs/audit',
+    })
+    const selected = children.filter((item) =>
+      checkIsActive('/usage-logs/audit', item as NavItem)
+    )
+    expect(selected.map((item) => item.title)).toEqual(['Audit Logs'])
+  })
+
+  it.each([
+    [{ console: { enabled: true, audit: false } }, undefined],
+    [{ console: { enabled: false } }, { console: { audit: true } }],
+    [undefined, { console: { enabled: true, audit: false } }],
+    [undefined, { console: { enabled: false } }],
+  ])(
+    'admin and personal visibility rules can hide Audit Logs (%j, %j)',
+    (admin, user) => {
+      const { result } = sidebarFor(admin, user)
+      expect(
+        result.current
+          .flatMap((group) => group.items)
+          .some((item) => item.title === 'Audit Logs')
+      ).toBe(false)
+    }
+  )
+
+  it('hiding Usage Logs does not hide the independently configured Audit Logs entry', () => {
+    const { result } = sidebarFor({ console: { enabled: true, log: false } })
+    const logChildren = logGroupChildren(result.current)
+    expect(logChildren.map((item) => item.title)).not.toContain('Usage Logs')
+    expect(logChildren.map((item) => item.title)).toContain('Audit Logs')
+  })
+})

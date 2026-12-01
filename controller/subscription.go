@@ -1,0 +1,806 @@
+package controller
+
+import (
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/model"
+	"github.com/QuantumNous/new-api/service/authz"
+	"github.com/QuantumNous/new-api/setting/operation_setting"
+	"github.com/QuantumNous/new-api/setting/ratio_setting"
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+)
+
+// ---- Shared types ----
+
+type SubscriptionPlanDTO struct {
+	Plan model.SubscriptionPlan `json:"plan"`
+}
+
+type BillingPreferenceRequest struct {
+	BillingPreference string `json:"billing_preference"`
+}
+
+type SubscriptionBalancePayRequest struct {
+	PlanId int `json:"plan_id"`
+}
+
+// ---- User APIs ----
+
+func GetSubscriptionPlans(c *gin.Context) {
+	if !operation_setting.IsPaymentComplianceConfirmed() {
+		common.ApiSuccess(c, []SubscriptionPlanDTO{})
+		return
+	}
+
+	var plans []model.SubscriptionPlan
+	if err := model.DB.Where("enabled = ?", true).Order("sort_order desc, id desc").Find(&plans).Error; err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	result := make([]SubscriptionPlanDTO, 0, len(plans))
+	for _, p := range plans {
+		p.NormalizeDefaults()
+		result = append(result, SubscriptionPlanDTO{
+			Plan: p,
+		})
+	}
+	common.ApiSuccess(c, result)
+}
+
+func GetSubscriptionSelf(c *gin.Context) {
+	userId := c.GetInt("id")
+	settingMap, _ := model.GetUserSetting(userId, false)
+	pref := common.NormalizeBillingPreference(settingMap.BillingPreference)
+
+	// Get all subscriptions (including expired)
+	allSubscriptions, err := model.GetAllUserSubscriptions(userId)
+	if err != nil {
+		allSubscriptions = []model.SubscriptionSummary{}
+	}
+
+	// Get active subscriptions for backward compatibility
+	activeSubscriptions, err := model.GetAllActiveUserSubscriptions(userId)
+	if err != nil {
+		activeSubscriptions = []model.SubscriptionSummary{}
+	}
+
+	common.ApiSuccess(c, gin.H{
+		"billing_preference": pref,
+		"subscriptions":      activeSubscriptions, // all active subscriptions
+		"all_subscriptions":  allSubscriptions,    // all subscriptions including expired
+	})
+}
+
+func UpdateSubscriptionPreference(c *gin.Context) {
+	userId := c.GetInt("id")
+	var req BillingPreferenceRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		common.ApiErrorMsg(c, "参数错误")
+		return
+	}
+	pref := common.NormalizeBillingPreference(req.BillingPreference)
+
+	user, err := model.GetUserById(userId, true)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	current := user.GetSetting()
+	current.BillingPreference = pref
+	if err := model.UpdateUserSetting(user.Id, current); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, gin.H{"billing_preference": pref})
+}
+
+// validatePlanPurchaseEligibility 校验并规范化套餐的购买资格规则，顺带确认引用的分组存在。
+func validatePlanPurchaseEligibility(plan *model.SubscriptionPlan) error {
+	normalized, err := model.NormalizePurchaseEligibility(plan.PurchaseEligibility)
+	if err != nil {
+		return err
+	}
+	rules, err := model.ParsePurchaseEligibility(normalized)
+	if err != nil {
+		return err
+	}
+	groups := ratio_setting.GetGroupRatioCopy()
+	for _, rule := range rules {
+		if rule.Type == model.PurchaseEligibilityGroupQuota {
+			if _, ok := groups[rule.Group]; !ok {
+				return fmt.Errorf("购买资格规则引用的分组不存在: %s", rule.Group)
+			}
+		}
+	}
+	plan.PurchaseEligibility = normalized
+	return nil
+}
+
+// subscriptionEligibilityBlocked 返回拦截原因；数据读取失败时不阻塞购买（记日志）。
+func subscriptionEligibilityBlocked(userId int, plan *model.SubscriptionPlan) (string, bool) {
+	failures, err := model.CheckPurchaseEligibility(userId, plan)
+	if err != nil {
+		common.SysLog(fmt.Sprintf("subscription eligibility check failed: plan=%d user=%d err=%v", plan.Id, userId, err))
+		return "", false
+	}
+	if len(failures) > 0 {
+		return failures[0].Message, true
+	}
+	return "", false
+}
+
+func SubscriptionRequestBalancePay(c *gin.Context) {
+	if !requirePaymentCompliance(c) {
+		return
+	}
+
+	userId := c.GetInt("id")
+	var req SubscriptionBalancePayRequest
+	if err := c.ShouldBindJSON(&req); err != nil || req.PlanId <= 0 {
+		common.ApiErrorMsg(c, "参数错误")
+		return
+	}
+
+	plan, err := model.GetSubscriptionPlanById(req.PlanId)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	if reason, blocked := subscriptionEligibilityBlocked(userId, plan); blocked {
+		common.ApiErrorMsg(c, reason)
+		return
+	}
+
+	if err := model.PurchaseSubscriptionWithBalance(userId, req.PlanId); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, nil)
+}
+
+// GetSubscriptionPlanEligibility 返回当前用户是否满足某个套餐的购买资格，
+// 以及未满足的具体原因，供前端在购买前展示并禁用到支付按钮。
+func GetSubscriptionPlanEligibility(c *gin.Context) {
+	userId := c.GetInt("id")
+	planId, err := strconv.Atoi(c.Param("id"))
+	if err != nil || planId <= 0 {
+		common.ApiErrorMsg(c, "无效的ID")
+		return
+	}
+	plan, err := model.GetSubscriptionPlanById(planId)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	failures, err := model.CheckPurchaseEligibility(userId, plan)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, gin.H{
+		"eligible": len(failures) == 0,
+		"failures": failures,
+	})
+}
+
+// ---- Admin APIs ----
+
+func AdminListSubscriptionPlans(c *gin.Context) {
+	var plans []model.SubscriptionPlan
+	if err := model.DB.Order("sort_order desc, id desc").Find(&plans).Error; err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	result := make([]SubscriptionPlanDTO, 0, len(plans))
+	for _, p := range plans {
+		p.NormalizeDefaults()
+		result = append(result, SubscriptionPlanDTO{
+			Plan: p,
+		})
+	}
+	common.ApiSuccess(c, result)
+}
+
+type AdminUpsertSubscriptionPlanRequest struct {
+	Plan model.SubscriptionPlan `json:"plan"`
+}
+
+// normalizeSubscriptionPlanType 归一化套餐类型并做类型互斥清理（spec 235）。
+//
+// 背景：之前更新接口的 updateMap 没有 plan_type / priority_enabled 字段，
+// 管理员在界面把「按量套餐」改成「优先通行证」后保存，类型根本没有落库，
+// 列表里仍然是普通套餐（root cause）。这里统一处理创建与更新两条路径：
+//   - 类型只允许 standard / priority_pass
+//   - 通行证类型强制清空额度与升级/降级分组
+//   - 普通类型清空通行证相关的优先级开关
+func normalizeSubscriptionPlanType(plan *model.SubscriptionPlan) error {
+	planType := strings.ToLower(strings.TrimSpace(plan.PlanType))
+	switch planType {
+	case "":
+		planType = model.SubscriptionPlanTypeStandard
+	case model.SubscriptionPlanTypeStandard, model.SubscriptionPlanTypePriorityPass, model.SubscriptionPlanTypeMeteredToken:
+	default:
+		return errors.New("套餐类型不合法")
+	}
+	plan.PlanType = planType
+
+	if plan.PlanType == model.SubscriptionPlanTypePriorityPass || plan.PlanType == model.SubscriptionPlanTypeMeteredToken {
+		// 通行证和按量 Token 套餐都不做分组升降级。
+		plan.UpgradeGroup = ""
+		plan.DowngradeGroup = ""
+	}
+	if plan.PlanType == model.SubscriptionPlanTypeMeteredToken {
+		// 按量 Token 套餐不参与旧 quota 池；清零旧 quota 字段，避免误扣。
+		plan.TotalAmount = 0
+		plan.QuotaResetPeriod = model.SubscriptionResetNever
+		plan.QuotaResetCustomSeconds = 0
+		plan.PriorityEnabled = nil
+	}
+	return nil
+}
+
+func AdminCreateSubscriptionPlan(c *gin.Context) {
+	if !requirePaymentCompliance(c) {
+		return
+	}
+
+	var req AdminUpsertSubscriptionPlanRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		common.ApiErrorMsg(c, "参数错误")
+		return
+	}
+	req.Plan.Id = 0
+	if strings.TrimSpace(req.Plan.Title) == "" {
+		common.ApiErrorMsg(c, "套餐标题不能为空")
+		return
+	}
+	if req.Plan.PriceAmount < 0 {
+		common.ApiErrorMsg(c, "价格不能为负数")
+		return
+	}
+	if req.Plan.PriceAmount > 9999 {
+		common.ApiErrorMsg(c, "价格不能超过9999")
+		return
+	}
+	if req.Plan.Currency == "" {
+		req.Plan.Currency = "USD"
+	}
+	req.Plan.Currency = "USD"
+	if req.Plan.AllowBalancePay == nil {
+		req.Plan.AllowBalancePay = common.GetPointer(true)
+	}
+	if req.Plan.AllowWalletOverflow == nil {
+		req.Plan.AllowWalletOverflow = common.GetPointer(true)
+	}
+	if req.Plan.DurationUnit == "" {
+		req.Plan.DurationUnit = model.SubscriptionDurationMonth
+	}
+	if req.Plan.DurationValue <= 0 && req.Plan.DurationUnit != model.SubscriptionDurationCustom {
+		req.Plan.DurationValue = 1
+	}
+	if req.Plan.MaxPurchasePerUser < 0 {
+		common.ApiErrorMsg(c, "购买上限不能为负数")
+		return
+	}
+	if req.Plan.TotalAmount < 0 {
+		common.ApiErrorMsg(c, "总额度不能为负数")
+		return
+	}
+	if req.Plan.MeterTokenTotal < 0 {
+		common.ApiErrorMsg(c, "按量 Token 总量不能为负数")
+		return
+	}
+	// 套餐类型归一化与互斥清理（spec 235）。
+	if err := normalizeSubscriptionPlanType(&req.Plan); err != nil {
+		common.ApiErrorMsg(c, err.Error())
+		return
+	}
+	if err := validatePlanPurchaseEligibility(&req.Plan); err != nil {
+		common.ApiErrorMsg(c, err.Error())
+		return
+	}
+	req.Plan.UpgradeGroup = strings.TrimSpace(req.Plan.UpgradeGroup)
+	if req.Plan.UpgradeGroup != "" {
+		if _, ok := ratio_setting.GetGroupRatioCopy()[req.Plan.UpgradeGroup]; !ok {
+			common.ApiErrorMsg(c, "升级分组不存在")
+			return
+		}
+	}
+	req.Plan.DowngradeGroup = strings.TrimSpace(req.Plan.DowngradeGroup)
+	if req.Plan.DowngradeGroup != "" {
+		if _, ok := ratio_setting.GetGroupRatioCopy()[req.Plan.DowngradeGroup]; !ok {
+			common.ApiErrorMsg(c, "降级分组不存在")
+			return
+		}
+	}
+	req.Plan.QuotaResetPeriod = model.NormalizeResetPeriod(req.Plan.QuotaResetPeriod)
+	if req.Plan.QuotaResetPeriod == model.SubscriptionResetCustom && req.Plan.QuotaResetCustomSeconds <= 0 {
+		common.ApiErrorMsg(c, "自定义重置周期需大于0秒")
+		return
+	}
+	err := model.DB.Create(&req.Plan).Error
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	model.InvalidateSubscriptionPlanCache(req.Plan.Id)
+	common.ApiSuccess(c, req.Plan)
+}
+
+func AdminUpdateSubscriptionPlan(c *gin.Context) {
+	if !requirePaymentCompliance(c) {
+		return
+	}
+
+	id, _ := strconv.Atoi(c.Param("id"))
+	if id <= 0 {
+		common.ApiErrorMsg(c, "无效的ID")
+		return
+	}
+	var req AdminUpsertSubscriptionPlanRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		common.ApiErrorMsg(c, "参数错误")
+		return
+	}
+	if strings.TrimSpace(req.Plan.Title) == "" {
+		common.ApiErrorMsg(c, "套餐标题不能为空")
+		return
+	}
+	if req.Plan.PriceAmount < 0 {
+		common.ApiErrorMsg(c, "价格不能为负数")
+		return
+	}
+	if req.Plan.PriceAmount > 9999 {
+		common.ApiErrorMsg(c, "价格不能超过9999")
+		return
+	}
+	req.Plan.Id = id
+	if req.Plan.Currency == "" {
+		req.Plan.Currency = "USD"
+	}
+	req.Plan.Currency = "USD"
+	if req.Plan.DurationUnit == "" {
+		req.Plan.DurationUnit = model.SubscriptionDurationMonth
+	}
+	if req.Plan.DurationValue <= 0 && req.Plan.DurationUnit != model.SubscriptionDurationCustom {
+		req.Plan.DurationValue = 1
+	}
+	if req.Plan.MaxPurchasePerUser < 0 {
+		common.ApiErrorMsg(c, "购买上限不能为负数")
+		return
+	}
+	if req.Plan.TotalAmount < 0 {
+		common.ApiErrorMsg(c, "总额度不能为负数")
+		return
+	}
+	if req.Plan.MeterTokenTotal < 0 {
+		common.ApiErrorMsg(c, "按量 Token 总量不能为负数")
+		return
+	}
+	// 套餐类型归一化与互斥清理（spec 235）：更新路径也必须落库 plan_type，
+	// 否则在界面改了类型保存后仍然是旧类型。
+	// 请求体没有带 plan_type 时沿用库里的现有类型，避免老客户端把通行证套餐误降级成普通套餐。
+	if strings.TrimSpace(req.Plan.PlanType) == "" {
+		var existing model.SubscriptionPlan
+		if err := model.DB.Model(&model.SubscriptionPlan{}).Where("id = ?", id).First(&existing).Error; err == nil {
+			req.Plan.PlanType = existing.PlanType
+		}
+	}
+	if err := normalizeSubscriptionPlanType(&req.Plan); err != nil {
+		common.ApiErrorMsg(c, err.Error())
+		return
+	}
+	if err := validatePlanPurchaseEligibility(&req.Plan); err != nil {
+		common.ApiErrorMsg(c, err.Error())
+		return
+	}
+	req.Plan.UpgradeGroup = strings.TrimSpace(req.Plan.UpgradeGroup)
+	if req.Plan.UpgradeGroup != "" {
+		if _, ok := ratio_setting.GetGroupRatioCopy()[req.Plan.UpgradeGroup]; !ok {
+			common.ApiErrorMsg(c, "升级分组不存在")
+			return
+		}
+	}
+	req.Plan.DowngradeGroup = strings.TrimSpace(req.Plan.DowngradeGroup)
+	if req.Plan.DowngradeGroup != "" {
+		if _, ok := ratio_setting.GetGroupRatioCopy()[req.Plan.DowngradeGroup]; !ok {
+			common.ApiErrorMsg(c, "降级分组不存在")
+			return
+		}
+	}
+	req.Plan.QuotaResetPeriod = model.NormalizeResetPeriod(req.Plan.QuotaResetPeriod)
+	if req.Plan.QuotaResetPeriod == model.SubscriptionResetCustom && req.Plan.QuotaResetCustomSeconds <= 0 {
+		common.ApiErrorMsg(c, "自定义重置周期需大于0秒")
+		return
+	}
+
+	err := model.DB.Transaction(func(tx *gorm.DB) error {
+		// update plan (allow zero values updates with map)
+		updateMap := map[string]any{
+			"title":                      req.Plan.Title,
+			"subtitle":                   req.Plan.Subtitle,
+			"price_amount":               req.Plan.PriceAmount,
+			"currency":                   req.Plan.Currency,
+			"duration_unit":              req.Plan.DurationUnit,
+			"duration_value":             req.Plan.DurationValue,
+			"custom_seconds":             req.Plan.CustomSeconds,
+			"enabled":                    req.Plan.Enabled,
+			"sort_order":                 req.Plan.SortOrder,
+			"stripe_price_id":            req.Plan.StripePriceId,
+			"creem_product_id":           req.Plan.CreemProductId,
+			"waffo_pancake_product_id":   req.Plan.WaffoPancakeProductId,
+			"max_purchase_per_user":      req.Plan.MaxPurchasePerUser,
+			"total_amount":               req.Plan.TotalAmount,
+			"upgrade_group":              req.Plan.UpgradeGroup,
+			"downgrade_group":            req.Plan.DowngradeGroup,
+			"quota_reset_period":         req.Plan.QuotaResetPeriod,
+			"quota_reset_custom_seconds": req.Plan.QuotaResetCustomSeconds,
+			"plan_type":                  req.Plan.PlanType,
+			"meter_group":                req.Plan.MeterGroup,
+			"meter_models":               req.Plan.MeterModels,
+			"meter_token_total":          req.Plan.MeterTokenTotal,
+			"priority_enabled":           req.Plan.PriorityEnabled,
+			"priority_value":             req.Plan.PriorityValue,
+			// spec 260：按支付方式定价（余额仍用 price_amount）
+			"payment_prices":       normalizePaymentPrices(req.Plan.PaymentPrices),
+			"purchase_eligibility": req.Plan.PurchaseEligibility,
+			"updated_at":           common.GetTimestamp(),
+		}
+		if req.Plan.AllowBalancePay != nil {
+			updateMap["allow_balance_pay"] = *req.Plan.AllowBalancePay
+		}
+		if req.Plan.AllowWalletOverflow != nil {
+			updateMap["allow_wallet_overflow"] = *req.Plan.AllowWalletOverflow
+		}
+		if err := tx.Model(&model.SubscriptionPlan{}).Where("id = ?", id).Updates(updateMap).Error; err != nil {
+			return err
+		}
+		return nil
+	})
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	model.InvalidateSubscriptionPlanCache(id)
+	common.ApiSuccess(c, nil)
+}
+
+type AdminUpdateSubscriptionPlanStatusRequest struct {
+	Enabled *bool `json:"enabled"`
+}
+
+func AdminUpdateSubscriptionPlanStatus(c *gin.Context) {
+	if !requirePaymentCompliance(c) {
+		return
+	}
+
+	id, _ := strconv.Atoi(c.Param("id"))
+	if id <= 0 {
+		common.ApiErrorMsg(c, "无效的ID")
+		return
+	}
+	var req AdminUpdateSubscriptionPlanStatusRequest
+	if err := c.ShouldBindJSON(&req); err != nil || req.Enabled == nil {
+		common.ApiErrorMsg(c, "参数错误")
+		return
+	}
+	if err := model.DB.Model(&model.SubscriptionPlan{}).Where("id = ?", id).Update("enabled", *req.Enabled).Error; err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	model.InvalidateSubscriptionPlanCache(id)
+	common.ApiSuccess(c, nil)
+}
+
+type AdminBindSubscriptionRequest struct {
+	UserId int `json:"user_id"`
+	PlanId int `json:"plan_id"`
+}
+
+func AdminBindSubscription(c *gin.Context) {
+	if !requirePaymentCompliance(c) {
+		return
+	}
+
+	var req AdminBindSubscriptionRequest
+	if err := c.ShouldBindJSON(&req); err != nil || req.UserId <= 0 || req.PlanId <= 0 {
+		common.ApiErrorMsg(c, "参数错误")
+		return
+	}
+	if authz.SelfGrantBlocked(c, req.UserId) {
+		common.ApiErrorMsg(c, authz.SelfGrantMessage())
+		return
+	}
+	msg, err := model.AdminBindSubscription(req.UserId, req.PlanId, "")
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	if msg != "" {
+		common.ApiSuccess(c, gin.H{"message": msg})
+		return
+	}
+	common.ApiSuccess(c, nil)
+}
+
+// ---- Admin: user subscription management ----
+
+func AdminListUserSubscriptions(c *gin.Context) {
+	userId, _ := strconv.Atoi(c.Param("id"))
+	if userId <= 0 {
+		common.ApiErrorMsg(c, "无效的用户ID")
+		return
+	}
+	subs, err := model.GetAllUserSubscriptions(userId)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, subs)
+}
+
+type AdminCreateUserSubscriptionRequest struct {
+	PlanId int `json:"plan_id"`
+	// Quota 管理员自定义额度（单位与套餐额度一致，-1 或缺省表示用套餐额度）（spec 237）。
+	Quota *int64 `json:"quota"`
+}
+
+type AdminResetSubscriptionRequest struct {
+	PlanId           int   `json:"plan_id"`
+	AdvanceResetTime *bool `json:"advance_reset_time"`
+}
+
+func resolveAdvanceResetTime(value *bool) bool {
+	if value == nil {
+		return true
+	}
+	return *value
+}
+
+func recordSubscriptionResetUserLogs(c *gin.Context, result *model.SubscriptionResetResult, adminInfo *model.AuditAdminInfo) {
+	if result == nil || result.ResetCount == 0 {
+		return
+	}
+	content := fmt.Sprintf("管理员重置订阅套餐 %s（ID: %d）额度", result.PlanTitle, result.PlanId)
+	for _, userId := range result.AffectedUserIds {
+		model.RecordLogWithAdminInfo(userId, model.LogTypeManage, content, adminInfo, nil, c)
+	}
+}
+
+// AdminCreateUserSubscription creates a new user subscription from a plan (no payment).
+func AdminCreateUserSubscription(c *gin.Context) {
+	if !requirePaymentCompliance(c) {
+		return
+	}
+
+	userId, _ := strconv.Atoi(c.Param("id"))
+	if userId <= 0 {
+		common.ApiErrorMsg(c, "无效的用户ID")
+		return
+	}
+	if authz.SelfGrantBlocked(c, userId) {
+		common.ApiErrorMsg(c, authz.SelfGrantMessage())
+		return
+	}
+	var req AdminCreateUserSubscriptionRequest
+	if err := c.ShouldBindJSON(&req); err != nil || req.PlanId <= 0 {
+		common.ApiErrorMsg(c, "参数错误")
+		return
+	}
+	var quotaOverride int64 = -1
+	if req.Quota != nil && *req.Quota >= 0 {
+		quotaOverride = *req.Quota
+	}
+	msg, err := model.AdminBindSubscription(userId, req.PlanId, "", quotaOverride)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	if msg != "" {
+		common.ApiSuccess(c, gin.H{"message": msg})
+		return
+	}
+	common.ApiSuccess(c, nil)
+}
+
+func AdminResetUserSubscriptionsByPlan(c *gin.Context) {
+	userId, _ := strconv.Atoi(c.Param("id"))
+	if userId <= 0 {
+		common.ApiErrorMsg(c, "无效的用户ID")
+		return
+	}
+	var req AdminResetSubscriptionRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		common.ApiErrorMsg(c, "参数错误")
+		return
+	}
+	if req.PlanId <= 0 {
+		common.ApiErrorMsg(c, "参数错误")
+		return
+	}
+	advanceResetTime := resolveAdvanceResetTime(req.AdvanceResetTime)
+	result, err := model.AdminResetUserSubscriptionsByPlan(userId, req.PlanId, advanceResetTime)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	recordSubscriptionResetUserLogs(c, result, auditOperatorInfo(c))
+	recordManageAuditFor(c, userId, "subscription.user_plan_reset", map[string]any{
+		"target_user_id":     userId,
+		"plan_id":            result.PlanId,
+		"plan_title":         result.PlanTitle,
+		"reset_count":        result.ResetCount,
+		"user_count":         result.UserCount,
+		"advance_reset_time": result.AdvanceResetTime,
+	})
+	common.ApiSuccess(c, result)
+}
+
+func AdminResetPlanSubscriptions(c *gin.Context) {
+	planId, _ := strconv.Atoi(c.Param("id"))
+	if planId <= 0 {
+		common.ApiErrorMsg(c, "无效的ID")
+		return
+	}
+	var req AdminResetSubscriptionRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		common.ApiErrorMsg(c, "参数错误")
+		return
+	}
+	advanceResetTime := resolveAdvanceResetTime(req.AdvanceResetTime)
+	result, err := model.AdminResetPlanSubscriptions(planId, advanceResetTime)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	recordSubscriptionResetUserLogs(c, result, auditOperatorInfo(c))
+	common.SysLog(fmt.Sprintf("admin reset subscription plan %d quota: reset_count=%d user_count=%d advance_reset_time=%t",
+		result.PlanId, result.ResetCount, result.UserCount, result.AdvanceResetTime))
+	recordManageAudit(c, "subscription.plan_reset", map[string]any{
+		"plan_id":            result.PlanId,
+		"plan_title":         result.PlanTitle,
+		"reset_count":        result.ResetCount,
+		"user_count":         result.UserCount,
+		"advance_reset_time": result.AdvanceResetTime,
+	})
+	common.ApiSuccess(c, result)
+}
+
+// AdminInvalidateUserSubscription cancels a user subscription immediately.
+func AdminInvalidateUserSubscription(c *gin.Context) {
+	subId, _ := strconv.Atoi(c.Param("id"))
+	if subId <= 0 {
+		common.ApiErrorMsg(c, "无效的订阅ID")
+		return
+	}
+	msg, err := model.AdminInvalidateUserSubscription(subId)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	if msg != "" {
+		common.ApiSuccess(c, gin.H{"message": msg})
+		return
+	}
+	common.ApiSuccess(c, nil)
+}
+
+type AdminAdjustSubscriptionQuotaRequest struct {
+	// Delta 额度增减量：正数增加、负数扣减。
+	Delta int64 `json:"delta"`
+}
+
+// AdminAdjustUserSubscriptionQuota 调整订阅额度（spec 237）。
+func AdminAdjustUserSubscriptionQuota(c *gin.Context) {
+	subId, _ := strconv.Atoi(c.Param("id"))
+	if subId <= 0 {
+		common.ApiErrorMsg(c, "无效的订阅ID")
+		return
+	}
+	var req AdminAdjustSubscriptionQuotaRequest
+	if err := c.ShouldBindJSON(&req); err != nil || req.Delta == 0 {
+		common.ApiErrorMsg(c, "参数错误")
+		return
+	}
+	// spec 339：不能给自己名下的订阅调额度。
+	var owner model.UserSubscription
+	if err := model.DB.Select("user_id").Where("id = ?", subId).First(&owner).Error; err == nil &&
+		authz.SelfGrantBlocked(c, owner.UserId) {
+		common.ApiErrorMsg(c, authz.SelfGrantMessage())
+		return
+	}
+	total, err := model.AdminAdjustUserSubscriptionQuota(subId, req.Delta)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, gin.H{"amount_total": total})
+}
+
+// AdminDeleteUserSubscription hard-deletes a user subscription.
+func AdminDeleteUserSubscription(c *gin.Context) {
+	subId, _ := strconv.Atoi(c.Param("id"))
+	if subId <= 0 {
+		common.ApiErrorMsg(c, "无效的订阅ID")
+		return
+	}
+	msg, err := model.AdminDeleteUserSubscription(subId)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	if msg != "" {
+		common.ApiSuccess(c, gin.H{"message": msg})
+		return
+	}
+	common.ApiSuccess(c, nil)
+}
+
+// normalizePaymentPrices 归一化「按支付方式定价」JSON（spec 260）。
+//
+// 只保留合法的 方式 -> 正数价格；空串/非法 JSON 归一为空串（表示未配置，
+// 各方式回退基准价）。余额键会被剔除：余额支付固定用 price_amount。
+func normalizePaymentPrices(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	var prices map[string]float64
+	if err := common.UnmarshalJsonStr(trimmed, &prices); err != nil {
+		return ""
+	}
+	cleaned := make(map[string]float64, len(prices))
+	for key, value := range prices {
+		method := strings.ToLower(strings.TrimSpace(key))
+		if method == "" || method == "balance" || value < 0 {
+			continue
+		}
+		cleaned[method] = value
+	}
+	if len(cleaned) == 0 {
+		return ""
+	}
+	encoded, err := common.Marshal(cleaned)
+	if err != nil {
+		return ""
+	}
+	return string(encoded)
+}
+
+// AdminListSubscriptionOrders 后台「订单管理」：查看全站订阅订单（spec 261）。
+//
+// 仅 root 可见（路由层 AdminAuth + RootAuth + 权限 billing.read 三重把关）。
+// 支持按状态、支付方式、套餐、时间范围筛选，以及订单号/用户名/邮箱关键字搜索。
+func AdminListSubscriptionOrders(c *gin.Context) {
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	pageSize, _ := strconv.Atoi(c.DefaultQuery("page_size", "20"))
+	planId, _ := strconv.Atoi(c.DefaultQuery("plan_id", "0"))
+	start, _ := strconv.ParseInt(c.DefaultQuery("start", "0"), 10, 64)
+	end, _ := strconv.ParseInt(c.DefaultQuery("end", "0"), 10, 64)
+
+	orders, total, err := model.ListSubscriptionOrders(model.SubscriptionOrderQuery{
+		Page:     page,
+		PageSize: pageSize,
+		Status:   c.Query("status"),
+		Provider: c.Query("provider"),
+		PlanId:   planId,
+		Keyword:  c.Query("keyword"),
+		Start:    start,
+		End:      end,
+	})
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, gin.H{
+		"items":     orders,
+		"total":     total,
+		"page":      page,
+		"page_size": pageSize,
+	})
+}

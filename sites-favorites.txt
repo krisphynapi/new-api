@@ -1,0 +1,16 @@
+# 用户收藏的 API 中转站 / 生图站（勿删）
+# 更新: 2026-11-20
+https://api.cocoapi.top/       # coco（渠道178 type60）
+https://tokendos.com/          # TokenDos
+https://www.apisou.com/        # AI中转站导航/比价
+https://ao.mkei.cn/            # Ao
+https://cli.999554.xyz/        # 云舟API
+https://runapi.ai/             # RunAPI
+# 邮箱: 3194428948@qq.com (smtp.qq.com:465 SSL)
+https://newapi.yimingtalk.online/   # yimingtalk
+https://api.cingsi.xyz/         # 辞思 API
+https://ao.mkei.cn/
+https://cun.ai/                  # CUN.AI
+https://moyuu.cc/                # Moyuu
+https://790053500.com/           # 鑫旺Neko API
+# 其他注册过(域名待补): SuperAPI / 闪耀模型 / THQ API / 蛋炒饭API / Puff.win / Jasper / yz(yzapi)

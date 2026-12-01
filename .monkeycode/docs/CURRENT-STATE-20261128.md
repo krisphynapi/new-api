@@ -1,0 +1,113 @@
+# Krisphyn New API 现场事实快照（2026-11-28 建立，最近更新 2026-11-29）
+
+核验时间：2026-11-28 23:00（UTC+8）。核验方式：服务器 SSH 只读检查 + 本地仓库与 GitCode 比对。
+本文只描述**当前事实**，是现场状态的唯一现行版本（旧交接手册与归档已于 2026-11-29 删除）。
+开发与发布约定见 [`DEV-WORKFLOW.md`](DEV-WORKFLOW.md)。
+
+## 1. 代码与发布溯源
+
+| 项 | 当前值 | 核验方式 |
+|---|---|---|
+| GitCode 分支 | `feat/auto-key-rotation` @ `943311f` | `git fetch` 后比对 |
+| 本地开发检出 | `/home/harness/New-api`，同提交，工作区干净 | `git status` |
+| 服务器源码副本 | 已删除（2026-11-29），服务器只保留部署产物与回滚备份 | `ls /data` |
+| 发布标签 | `release-20261128` → `a1e235b`；`release-20261128.1` → `1ab17cb`；`release-20261129` → `943311f` | `git tag -v` |
+| 生产/测试运行二进制 | `sha256 29614d69c9f1b6…e9bd1`，两实例一致 | `docker exec … sha256sum /new-api` |
+| 运行二进制来源 | **由 `943311f` 干净构建**：`vcs.revision=943311f`、`vcs.modified=false`、`GOEXPERIMENT=greenteagc`、`CGO_ENABLED=0` | `go version -m` |
+| 上一版本（回滚点） | `sha256 94d9cfb7…0b2fb185` → `/data/new-api-deploy-backups/20261128-clean/new-api` | `sha256sum` |
+
+**最近一次发布（2026-11-29 14:05–14:06 +0800）：** 版本串 `-rice-quota-panel`，`943311f` 干净构建，
+前端 `index.8314c012d5.js`。内容：用户面板按模型展示全站/个人 Rice 额度与剩余。
+3039 先切（启动 8 秒），3037 跟进（停机约 29 秒，无 migration、无 panic），三域名 `/api/status` 均 200。
+
+**溯源缺口已闭合（2026-11-28 23:23）：** 前端用仓库内 `rsbuild` 从 `web/src` 重新构建，
+后端从干净工作区编译并注入 `Version=-clean-1ab17cb`，两实例以 `docker cp` 替换后重启。
+3039 先切、观测通过后 3037 跟进；3037 停机约 23 秒（含 5 秒 `database migration`，无报错），
+3039 停机约 8 秒。回滚只需把上一版本二进制 `docker cp` 回容器并 `docker restart`。
+**注意：容器是 `golang:1.26.10-alpine` 起的，二进制在容器可写层里；一旦 `docker rm`/重建容器，
+`/new-api` 会丢，必须重新 `docker cp`。**
+
+## 2. 服务与路由
+
+| 域名 | 本机端口 | 容器 | 数据库 | `/api/status` |
+|---|---|---|---|---|
+| `api.krisphyn.cc`、`direct-api.krisphyn.cc` | `3037` | `new-paid-media-checkin-d9` | `newapi_paid` | 200 |
+| `test.krisphyn.cc` | `3039` | `new-api-test-1.5.4` | `newapi_paid` | 200 |
+
+- **两个实例共用生产库 `newapi_paid`。** `3039` 虽然名为 test，写库即写生产数据。
+- 临时隔离实例 `3040` 已于 11-28 15:1x 删除：无容器、无专用库、无数据目录。
+- nginx 配置根为 `/data/nginx`（软链到 `/data/migrate/config/etc/nginx`），容器挂载同一路径；
+  站点文件 `sites-available/{api,direct-api,test}.krisphyn.cc`。
+- 旧 nginx 副本 `/data/migrate/data/nginx`（仍然是 `3020` 老端口）已改名为
+  `nginx.stale-20261128`，避免改错文件。
+- 其他同机容器（不属于本仓库范围）：`agent2api`、`wb-next`、`workbuddy-prod`、`nginx`、`postgres`。
+
+## 3. 主机资源现场（快照，持续变化）
+
+- 根分区 20G，已用 18G，可用 1.6G，**92%**（23:26 实测；清理前为 1.4G / 93%）。
+- `/data/new-api-deploy-backups` 占 **720M**，5 个约 136M 的二进制（已删掉 3 份同哈希冗余：
+  同构建曾存多份、`9b6abbaa` 曾有三份）：
+  | sha256 前缀 | 路径 | 说明 |
+  |---|---|---|
+  | `94d9cfb7` | `20261128-clean/new-api` | **当前生产/测试运行版**，`1ab17cb` 干净构建 |
+  | `9283d1bd` | `new-api-billing-retry-fix` | 上一版（脏树构建），**当前回滚点** |
+  | `3383551e` | `20261128-168b072/new-paid-media-checkin-d9.new-api` | `168b072` 发布版 |
+  | `9b6abbaa` | `20261128-168b072/new-api-commerce-calendar-prod` | 商品概况日历版（中间版本，可再清） |
+  | `0bc10791` | `20261128-3039-before-sync/new-api-test-1.5.4.new-api` | 3039 同步前旧版（可再清） |
+- 上传暂存压缩包已删；新版二进制单独存 `20261129-rice-panel/new-api`（`29614d69…`，当前运行）。
+- `/root/newapi-pre-sync-20261128T030932Z`（9.9M）是 11-28 推送前的服务器源码备份。
+- 每日备份脚本 `/data/backup/krisphyn-backup.sh` 仍按 11-13 手册描述存在，本次未核验其调度。
+
+## 4. 本地构建环境
+
+- Go：`/home/harness/.local/toolchains/go`，**1.26.11**（`go.mod` 要求 1.26.10，向后兼容）。
+- 前端：`node v22.23.2`；**未安装 bun**，实际用 `pnpm` + 仓库的 `oxfmt`。
+  `web/node_modules` 已装好（约 1.6G）。
+- 构建产物/临时目录按需创建，勿写入仓库。
+
+## 5. 未闭环事项（按优先级）
+
+1. **大米饭追缴未执行**：11-28 计费缺陷共 17 人欠 2,320,628 额度（≈$4.64）；余额充足的 6 人已扣
+   130,975（≈$0.26，管理日志 `1665476–1665481`）；剩余 **11 人欠 2,189,653（≈$4.38）**，
+   原计划「扣明天的大米饭额度」，该动作未落库。
+2. 前端 7 项既有 TypeScript 错误（退款/订阅/账单/工单），干净基线同样复现，未清理。
+3. 商品与支付概况「待支付」曾显示 `$101,001,255.20`，疑似额度当金额显示，未排查。
+4. 备份目录仍有中间版本（`9b6abbaa`、`0bc10791`）与上传压缩包共约 315M 可清，磁盘 92%。
+5. `/opt/dsh` 是**另一套 Python 运维 Agent**（`dsh-web.service`，已停用/disabled），
+   与 node 版 DeepSeek Harness（`dsh-official.service`）不是同一系统，勿混用。
+6. 建议轮换已在聊天记录中出现过的 SSH 密码与 GitCode 凭证，并改用密钥登录。
+7. `TRUSTED_PROXIES` 未配置、`SESSION_COOKIE_SECURE` 未开启（启动告警），生产前置 nginx+Cloudflare，
+   建议显式配置。
+8. **Rice 模型额度口径**：`rice_model_limits` 的「全站」只统计 `rice_setting.groups`（当前仅 `Rice`）
+   分组内、按 Rice 计费的请求；同一模型的付费分组流量（如 `Luna`）不占该上限。
+   判定用「今日已用 + 本次预估 prompt tokens」，completion 无预估，临近上限时最后一笔可能穿透。
+   当前生产只配了一条：`gpt-6-luna` 全站 `600,000,000`/天、个人不限（11-29 12:37 由 `LucasyNc` 保存）。
+9. 用户面板已按模型展示「全站 / 个人」额度与剩余（`943311f`，2026-11-29 上线）。
+
+## 6. 凭证与敏感信息（只记位置，不记内容）
+
+- 服务器 SSH + GitCode：`/home/harness/.local/share/host-credentials/krisphyn.cc.json`（600，明文）。
+- DeepSeek Harness 已于 2026-11-29 整体删除（单元、npm 包、`~/.dsh`、`/opt/dsh`），原先以 `Environment=` 明文写在单元里的模型 Key 建议视为已泄露并轮换。
+- 纪律：凭证不进仓库、不进脚本、不进日志、不进提交历史。
+
+## 7. 工作区与目录规范
+
+| 路径 | 角色 | 规则 |
+|---|---|---|
+| `/home/harness/New-api` | **唯一代码检出**（分支 `feat/auto-key-rotation`） | 改动只在这里做；结束必须干净 |
+| `/home/harness/KrisphynAPI` | 已删除（原 dsh workspace 软链）；源码只用 `/home/harness/New-api` 一个路径 | 不要再建别名 |
+| `/home/harness/workspace` | 空目录（dsh 遗留测试文件已清） | 不放业务文件 |
+| `/home/harness/.local/toolchains/go` | Go 工具链 | 用绝对路径调用 |
+| `/home/harness/.local/share/host-credentials/` | 凭证（明文 600） | 只在运行时读取 |
+| `/data/new-api-krisphyn-1.5.3-src` | 服务器源码检出（只读参考） | 只 fast-forward，不在此构建 |
+
+约定：文档跟着代码走，不散落在 home 根目录；临时产物放 `/tmp` 或专用构建目录，用完清理；
+会话转录、审计类材料归档到项目目录，不回灌进仓库。
+
+## 8. 接手验收建议顺序
+
+1. 读本文件 + `DEV-WORKFLOW.md` + `AGENTS.md`（计费改动另读 `.agents/rules/billing.md`）。
+2. 只读核对三个域名与 `3037/3039` 健康，确认 `3039` 共库事实。
+3. 决定「测试环境是否要独立库」——这是共库漂移的唯一结构性出路。
+4. 按授权决定运行二进制重建与备份清理。
+5. 处理 §5 第 1 条追缴，落库前先备份 `users.quota` 与对应 `rice_balances`。

@@ -1,0 +1,197 @@
+/*
+Copyright (C) 2023-2026 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+For commercial licensing, please contact support@quantumnous.com
+*/
+import { useQuery } from '@tanstack/react-query'
+
+import { api } from '@/lib/api'
+
+export interface CommerceOrderStatusCount {
+  status: string
+  count: number
+  money: number
+}
+
+export interface CommerceProviderRow {
+  provider: string
+  count: number
+  success_count: number
+  success_amount: number
+}
+
+export interface CommercePlanRow {
+  plan_id: number
+  title: string
+  count: number
+  success_count: number
+  success_amount: number
+}
+
+export interface CommerceTrendPoint {
+  date: string
+  count: number
+  success_count: number
+  success_amount: number
+}
+
+export interface CommerceTypeRow {
+  type: string
+  total_orders: number
+  success_orders: number
+  success_amount: number
+  pending_amount: number
+}
+
+export interface CommerceStats {
+  range_days: number
+  start: number
+  end: number
+  overview: {
+    total_orders: number
+    success_orders: number
+    pending_orders: number
+    failed_orders: number
+    expired_orders: number
+    other_orders?: number
+    total_amount: number
+    success_amount: number
+    pending_amount: number
+  }
+  by_status: CommerceOrderStatusCount[]
+  by_provider: CommerceProviderRow[]
+  by_plan: CommercePlanRow[]
+  trend: CommerceTrendPoint[]
+  redemption: {
+    total: number
+    enabled: number
+    used: number
+    disabled: number
+    expired: number
+    total_quota: number
+    redeemed_quota: number
+    usage_rate: number
+  }
+  subscription: {
+    active_total: number
+    by_plan: CommercePlanRow[]
+  }
+  topup: {
+    overview: {
+      total_orders: number
+      success_orders: number
+      pending_orders: number
+      failed_orders: number
+      other_orders?: number
+      success_amount: number
+      pending_amount: number
+    }
+    by_provider: CommerceProviderRow[]
+    trend: CommerceTrendPoint[]
+  }
+  by_type: CommerceTypeRow[]
+  generated_at: number
+}
+
+export interface CommerceStatsParams {
+  /** 近 N 天（与 start/end 二选一） */
+  rangeDays?: number
+  /** 自定义区间（unix 秒） */
+  start?: number
+  end?: number
+}
+
+export async function getCommerceStats(
+  params: CommerceStatsParams
+): Promise<CommerceStats | null> {
+  const query: Record<string, number> = {}
+  if (params.start && params.end) {
+    query.start = params.start
+    query.end = params.end
+  } else if (params.rangeDays) {
+    query.range = params.rangeDays
+  }
+  const res = await api.get<{ success: boolean; data?: CommerceStats }>(
+    '/api/subscription/admin/commerce-stats',
+    { params: query }
+  )
+  return res.data?.data ?? null
+}
+
+export function useCommerceStats(params: CommerceStatsParams) {
+  return useQuery({
+    queryKey: ['commerce-stats', params],
+    queryFn: () => getCommerceStats(params),
+    staleTime: 30_000,
+  })
+}
+
+/** 订单流水合并视图的一行：订阅订单或钱包充值。 */
+export interface UnifiedOrderItem {
+  kind: 'subscription' | 'topup'
+  id: number
+  trade_no: string
+  user_id: number
+  username: string
+  plan_id: number
+  plan_title: string
+  money: number
+  /** 仅充值记录：增加的额度 */
+  amount?: number
+  payment_method: string
+  payment_provider: string
+  status: string
+  create_time: number
+  complete_time: number
+}
+
+export interface UnifiedOrdersParams {
+  page: number
+  pageSize: number
+  kind?: 'all' | 'subscription' | 'topup'
+  status?: string
+  keyword?: string
+}
+
+export async function getUnifiedOrders(
+  params: UnifiedOrdersParams
+): Promise<{ items: UnifiedOrderItem[]; total: number }> {
+  const query: Record<string, string | number> = {
+    p: params.page,
+    page_size: params.pageSize,
+  }
+  if (params.kind) query.kind = params.kind
+  if (params.status) query.status = params.status
+  if (params.keyword) query.keyword = params.keyword
+
+  const res = await api.get<{
+    success: boolean
+    data?: { items?: UnifiedOrderItem[]; total?: number }
+  }>('/api/subscription/admin/orders/unified', { params: query })
+
+  return {
+    items: res.data?.data?.items ?? [],
+    total: res.data?.data?.total ?? 0,
+  }
+}
+
+export function useUnifiedOrders(params: UnifiedOrdersParams) {
+  return useQuery({
+    queryKey: ['commerce-unified-orders', params],
+    queryFn: () => getUnifiedOrders(params),
+    staleTime: 15_000,
+  })
+}

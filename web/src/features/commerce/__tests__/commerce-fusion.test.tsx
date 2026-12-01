@@ -1,0 +1,141 @@
+/*
+Copyright (C) 2023-2026 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+For commercial licensing, please contact support@quantumnous.com
+*/
+import { render, screen } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
+
+import { Commerce } from '../index'
+
+vi.mock('@/stores/auth-store', () => ({
+  useAuthStore: (selector: (state: unknown) => unknown) =>
+    selector({ auth: { user: { id: 1, role: 100 } } }),
+}))
+
+const stats = {
+  range_days: 30,
+  start: 0,
+  end: 0,
+  overview: {
+    total_orders: 10,
+    success_orders: 8,
+    pending_orders: 1,
+    failed_orders: 1,
+    expired_orders: 0,
+    total_amount: 100,
+    success_amount: 80,
+    pending_amount: 10,
+  },
+  by_status: [],
+  by_provider: [{ provider: 'epay', count: 8, success_count: 6, success_amount: 60 }],
+  by_plan: [{ plan_id: 1, title: '月度套餐', count: 4, success_count: 3, success_amount: 30 }],
+  trend: [],
+  redemption: {
+    total: 10,
+    enabled: 5,
+    used: 3,
+    disabled: 1,
+    expired: 1,
+    total_quota: 0,
+    redeemed_quota: 1500000,
+    usage_rate: 30,
+  },
+  subscription: { active_total: 3, by_plan: [] },
+  topup: {
+    overview: {
+      total_orders: 4,
+      success_orders: 3,
+      pending_orders: 1,
+      failed_orders: 0,
+      expired_orders: 0,
+      success_amount: 20,
+      pending_amount: 5,
+    },
+    by_provider: [],
+    trend: [],
+  },
+  by_type: [
+    { type: 'topup', total_orders: 4, success_orders: 3, success_amount: 20, pending_amount: 5 },
+    { type: 'subscription', total_orders: 6, success_orders: 5, success_amount: 60, pending_amount: 0 },
+  ],
+  generated_at: 0,
+}
+
+vi.mock('../api', () => ({
+  useCommerceStats: () => ({ data: stats }),
+}))
+
+// 融合页内部依赖较重（统计面板、订单流、套餐/兑换码表格），这里只验证分区结构
+vi.mock('../components/commerce-stats-panel', () => ({
+  CommerceStatsPanel: () => <div data-testid='stats-panel' />,
+}))
+vi.mock('../components/orders-tab', () => ({
+  OrdersTab: () => <div data-testid='orders-tab' />,
+}))
+vi.mock('@/features/subscriptions/components/subscriptions-provider', () => ({
+  SubscriptionsProvider: (props: { children: React.ReactNode }) => props.children,
+  useSubscriptions: () => ({ complianceConfirmed: true }),
+}))
+vi.mock('@/features/subscriptions/components/subscriptions-table', () => ({
+  SubscriptionsTable: () => <div data-testid='plans-table' />,
+}))
+vi.mock('@/features/subscriptions/components/subscriptions-primary-buttons', () => ({
+  SubscriptionsPrimaryButtons: () => null,
+}))
+vi.mock('@/features/subscriptions/components/subscriptions-dialogs', () => ({
+  SubscriptionsDialogs: () => null,
+}))
+vi.mock('@/features/redemption-codes/components/redemptions-provider', () => ({
+  RedemptionsProvider: (props: { children: React.ReactNode }) => props.children,
+}))
+vi.mock('@/features/redemption-codes/components/redemptions-table', () => ({
+  RedemptionsTable: () => <div data-testid='redemptions-table' />,
+}))
+vi.mock('@/features/redemption-codes/components/redemptions-primary-buttons', () => ({
+  RedemptionsPrimaryButtons: () => null,
+}))
+vi.mock('@/features/redemption-codes/components/redemptions-dialogs', () => ({
+  RedemptionsDialogs: () => null,
+}))
+
+describe('Commerce fused page', () => {
+  it('renders metrics, the four revenue breakdowns and all management sections on one page', () => {
+    render(<Commerce />)
+
+    expect(screen.getByTestId('stats-panel')).toBeInTheDocument()
+
+    // 四条收入构成线同屏（业务类型 / 支付渠道 / 套餐 / 兑换码）
+    expect(screen.getByText('Revenue by business type')).toBeInTheDocument()
+    expect(screen.getByText('Revenue by payment provider')).toBeInTheDocument()
+    expect(screen.getByText('Revenue by plan')).toBeInTheDocument()
+    expect(screen.getByText('Redemption usage')).toBeInTheDocument()
+
+    // 管理分区同页存在：订单流水（默认展开）+ 套餐 + 兑换码
+    expect(screen.getByText('Order stream')).toBeInTheDocument()
+    expect(screen.getByTestId('orders-tab')).toBeInTheDocument()
+    expect(screen.getByText('Subscription plans')).toBeInTheDocument()
+    // 「兑换码」既是收入构成的一行、也是管理分区标题，允许出现多次
+    expect(screen.getAllByText('Redemption codes').length).toBeGreaterThan(0)
+  })
+
+  it('labels business types with readable names instead of raw keys', () => {
+    render(<Commerce />)
+
+    expect(screen.getByText('Top-up records')).toBeInTheDocument()
+    expect(screen.getByText('Subscription orders')).toBeInTheDocument()
+  })
+})

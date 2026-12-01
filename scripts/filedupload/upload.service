@@ -1,0 +1,16 @@
+[Unit]
+Description=Large File Upload Service
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/data
+ExecStart=/usr/bin/python3 /opt/upload/upload_server.py 8899 /data/uploads
+Restart=always
+RestartSec=5
+Environment=TZ=Asia/Shanghai
+StandardOutput=append:/var/log/upload.log
+StandardError=append:/var/log/upload.log
+
+[Install]
+WantedBy=multi-user.target

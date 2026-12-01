@@ -1,0 +1,1441 @@
+/*
+Copyright (C) 2023-2026 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+For commercial licensing, please contact support@quantumnous.com
+*/
+/*
+ * The stage, wires, sky and flier rules below are copied from Magpie's
+ * plugins_routing_routing.css (the source of the routing page and its
+ * pigeon), kept under .ulr-shell so they cannot leak into the rest of NewAPI.
+ */
+.ulr-shell {
+  --fg: var(--foreground);
+  --fg-2: var(--secondary-foreground, var(--muted-foreground));
+  --line: var(--border);
+  --muted: var(--muted-foreground);
+  --card-2: var(--muted);
+  --accent: var(--primary);
+  --green: var(--chart-2, #22c55e);
+  --red: var(--destructive);
+  --code-font: var(--font-mono);
+  --code: var(--font-mono);
+  --code-stretch: 100%;
+  --code-style: normal;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: visible;
+}
+
+.ulr-topbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 0 2px;
+}
+
+.ulr-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted-foreground);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.ulr-title {
+  margin: 4px 0 0;
+  color: var(--foreground);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.ulr-subtitle {
+  max-width: 640px;
+  margin: 5px 0 0;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.ulr-topmeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.ulr-statline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 0 2px;
+}
+
+.ulr-statline-gap {
+  flex: 1 1 auto;
+}
+
+.ulr-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted-foreground);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.ulr-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--chart-2, #22c55e);
+  box-shadow: 0 0 0 0
+    color-mix(in srgb, var(--chart-2, #22c55e) 45%, transparent);
+  animation: ulr-live 1.8s ease-out infinite;
+}
+
+@keyframes ulr-live {
+  70%,
+  100% {
+    box-shadow: 0 0 0 8px
+      color-mix(in srgb, var(--chart-2, #22c55e) 0%, transparent);
+  }
+}
+
+.ulr-source-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--muted-foreground) 8%, transparent);
+}
+
+.ulr-source-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted-foreground);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background 0.16s ease,
+    color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+.ulr-source-btn:hover {
+  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+  color: var(--foreground);
+}
+
+.ulr-source-btn.is-active {
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
+}
+
+.ulr-source-btn:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.ulr-flight-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 8px 20px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--muted-foreground);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow-x: auto;
+}
+
+.ulr-flight-strip > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ulr-flight-time {
+  font-family: var(--font-mono);
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.ulr-flight-user,
+.ulr-flight-model {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--foreground);
+}
+
+.ulr-flight-provider {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ulr-flight-status {
+  flex-shrink: 0;
+  border-radius: 999px;
+  padding: 2px 7px;
+  font-weight: 600;
+}
+
+.ulr-flight-status--ok {
+  color: var(--green);
+  background: color-mix(in srgb, var(--green) 10%, transparent);
+}
+
+.ulr-flight-status--bad {
+  color: var(--red);
+  background: color-mix(in srgb, var(--red) 10%, transparent);
+}
+
+/* ---- Magpie routing stage ---- */
+
+.ulr-shell .rt {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px 16px 12px;
+  margin: 0;
+  overflow: visible;
+}
+
+.ulr-shell .rt-top {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ulr-shell .rt-what {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.ulr-shell .rt-what b {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.ulr-shell .rt-mode {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--fg-2);
+  line-height: 1.45;
+}
+
+.ulr-shell .rt-stage {
+  position: relative;
+  display: grid;
+  grid-template-columns:
+    fit-content(max(124px, 15%)) fit-content(max(124px, 15%))
+    minmax(0, 1fr);
+  column-gap: 56px;
+  align-items: center;
+  padding: 22px 2px;
+  overflow: visible;
+}
+
+.ulr-shell .rt-stage > :is(.rt-srcs, .rt-hub) {
+  min-width: 124px;
+}
+
+.ulr-shell .rt-wires {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.ulr-shell .rt-wires path {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1.5;
+  stroke-dasharray: 2 6;
+  animation: rtflow 1.7s linear infinite;
+  transition:
+    opacity 0.3s,
+    stroke 0.3s;
+}
+
+.ulr-shell .rt-wires path.live {
+  stroke: var(--agent, var(--muted));
+  stroke-dasharray: 3 5;
+  animation: rtflow 0.7s linear infinite;
+}
+
+.ulr-shell .rt-wires path.lit {
+  stroke: var(--agent, var(--muted));
+}
+
+.ulr-shell .rt-wires path.rest {
+  stroke-dasharray: 2 6;
+  opacity: 0.45;
+}
+
+.ulr-shell .rt-flows {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.ulr-shell .rt-flows path {
+  fill: none;
+  stroke: var(--agent, var(--muted));
+  stroke-width: 1.5;
+  stroke-dasharray: 3 5;
+}
+
+@keyframes rtflow {
+  to {
+    stroke-dashoffset: -8;
+  }
+}
+
+.ulr-shell .rt-sky {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.ulr-shell .rt-sky .pkt {
+  fill: var(--agent, var(--fg));
+  filter: drop-shadow(0 0 3px var(--agent, var(--muted)));
+}
+
+.ulr-shell .rt-sky .pkt.back {
+  fill: var(--card);
+  stroke: var(--agent, var(--fg));
+  stroke-width: 2.25;
+}
+
+.ulr-shell .rt-sky .pkt.back.err {
+  fill: var(--agent, var(--card));
+  stroke: var(--red);
+}
+
+.ulr-shell .rt-sky path.via {
+  fill: none;
+  stroke: none;
+}
+
+.ulr-shell .rt-sky .pkt.held {
+  opacity: var(--rt-held, 1);
+}
+
+.ulr-shell .rt-flier {
+  color: var(--fg);
+}
+
+.ulr-shell .rt-flier .body,
+.ulr-shell .rt-flier .tail,
+.ulr-shell .rt-flier .wing path:first-child,
+.ulr-shell .rt-flier .wing.far {
+  fill: currentColor;
+}
+
+.ulr-shell .rt-flier .wing.far {
+  opacity: 0.45;
+}
+
+.ulr-shell .rt-flier .belly {
+  fill: var(--card);
+}
+
+.ulr-shell .rt-flier .wing .bar {
+  fill: none;
+  stroke: var(--card);
+  stroke-width: 1.3;
+  stroke-linecap: round;
+}
+
+.ulr-shell .rt-flier .wing {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: rtflap 0.42s cubic-bezier(0.45, 0, 0.3, 1) infinite;
+}
+
+.ulr-shell .rt-flier .wing.far {
+  animation-delay: -0.03s;
+}
+
+@keyframes rtflap {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+  55% {
+    transform: scaleY(-0.62) skewX(-8deg);
+  }
+}
+
+.ulr-shell .rt-flier .rt-lift {
+  animation: rtcome 0.3s ease-out;
+  transition:
+    transform 0.45s cubic-bezier(0.3, 0, 0.2, 1),
+    opacity 0.45s;
+}
+
+.ulr-shell .rt-flier.away .rt-lift {
+  transform: translate(14px, -16px) scale(0.8);
+  opacity: 0;
+}
+
+@keyframes rtcome {
+  from {
+    transform: translate(-6px, -10px) scale(0.85);
+    opacity: 0;
+  }
+}
+
+.ulr-shell .rt-srcs {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.ulr-shell .rt-srcs.many .rt-node {
+  padding: 8px 8px 7px;
+}
+
+.ulr-shell .rt-src b::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin: 0 6px 1px 0;
+  border-radius: 50%;
+  background: var(--agent);
+  vertical-align: middle;
+}
+
+.ulr-shell .rt-srcs.many .rt-node .rt-ic .ic,
+.ulr-shell .rt-srcs.many .rt-node .rt-ic .ic svg {
+  width: 20px;
+  height: 20px;
+}
+
+.ulr-shell .rt-node {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 12px 8px 10px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  text-align: center;
+}
+
+.ulr-shell .rt-node .rt-ic .ic,
+.ulr-shell .rt-node .rt-bird {
+  width: 26px;
+  height: 26px;
+  margin-bottom: 3px;
+}
+
+.ulr-shell .rt-node .rt-ic .ic svg {
+  width: 26px;
+  height: 26px;
+}
+
+.ulr-shell .rt-node b {
+  font-size: 13px;
+  font-weight: 600;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ulr-shell .rt-node small {
+  font-size: 11px;
+  color: var(--muted);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ulr-shell .rt-hub {
+  border-color: var(--fg);
+  box-shadow: 0 0 0 4px var(--card-2);
+}
+
+.ulr-shell .rt-hub i {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 560;
+  margin-top: 5px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--fg);
+  color: var(--card);
+}
+
+.ulr-shell .rt-hub.tick,
+.ulr-shell .rt-src.tick {
+  animation: rttick 0.4s ease-out;
+}
+
+@keyframes rttick {
+  40% {
+    transform: scale(1.04);
+  }
+}
+
+.ulr-shell .rt-bird svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.ulr-shell .rt-accts {
+  position: relative;
+  z-index: 1;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+  min-width: 0;
+}
+
+.ulr-shell .rt-accts li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 10px minmax(0, max-content) max-content;
+  align-items: center;
+  column-gap: 7px;
+  row-gap: 5px;
+  justify-self: start;
+  width: fit-content;
+  max-width: min(100%, 360px);
+  padding: 6px 9px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 12.5px;
+  transition:
+    opacity 0.3s,
+    border-color 0.3s,
+    transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.ulr-shell .rt-accts li {
+  margin-left: calc(var(--depth, 0) * 18px);
+}
+
+.ulr-shell .rt-accts li.rt-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-self: start;
+  width: fit-content;
+  max-width: min(calc(100% - var(--depth, 0) * 18px), 330px);
+  padding: 3px 8px;
+  font-size: 11.5px;
+  color: var(--fg);
+  background: var(--card);
+  background: color-mix(in srgb, var(--agent, var(--fg-2)) 4%, var(--card));
+  border: 1px solid var(--line);
+  border-color: color-mix(in srgb, var(--agent, var(--line)) 30%, var(--line));
+  border-style: solid;
+  box-shadow: inset 3px 0 0
+    color-mix(in srgb, var(--agent, var(--fg-2)) 55%, transparent);
+  flex-wrap: wrap;
+  row-gap: 4px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.ulr-shell .rt-accts li.rt-sub.on {
+  border-style: solid;
+  border-color: var(--fg-2);
+  color: var(--fg);
+}
+
+.ulr-shell .rt-accts li.rt-sub svg {
+  flex: none;
+  color: var(--fg-2);
+}
+
+.ulr-shell .rt-accts li.rt-sub code.mdl {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ulr-shell .rt-accts li.rt-sub i {
+  margin-left: auto;
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 560;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--fg-2);
+  white-space: nowrap;
+}
+
+.ulr-shell .rt-accts li.rt-sub b {
+  min-width: 0;
+  flex: 0 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ulr-shell .rt-accts li.rt-sub b > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ulr-shell .rt-accts b {
+  font-weight: 560;
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ulr-shell .rt-accts li:not(.rt-sub) > b {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  max-width: min(24ch, 40vw);
+}
+
+.ulr-shell .rt-accts li:not(.rt-sub) > b > * {
+  flex: none;
+}
+
+.ulr-shell .rt-accts li:not(.rt-sub) > b > span:not(.ic) {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ulr-shell .rt-accts li:not(.rt-sub) > b > span.who {
+  flex-shrink: 100;
+}
+
+.ulr-shell .rt-accts b > span:not(.ic) {
+  font-weight: 450;
+  color: var(--muted);
+}
+
+.ulr-shell .rt-accts b > span.who {
+  color: var(--fg);
+  font-weight: 560;
+}
+
+.ulr-shell .rt-accts b .ic {
+  display: inline-flex;
+  width: 16px;
+  height: 16px;
+  margin-right: 7px;
+  vertical-align: -3px;
+}
+
+.ulr-shell .rt-accts b code.mdl,
+.ulr-shell .rt-accts b code {
+  font: var(--code-style) 500 11px/1.5 var(--code-font);
+  font-stretch: var(--code-stretch);
+  color: var(--fg-2);
+  background: var(--card-2);
+  border-radius: 5px;
+  padding: 0 5px;
+}
+
+.ulr-shell .rt-accts b code.mdl {
+  margin-left: 7px;
+  font-weight: 450;
+}
+
+.ulr-shell .rt-accts li.rt-sub code.mdl {
+  color: var(--fg);
+  background: color-mix(in srgb, var(--agent, var(--fg-2)) 16%, var(--card));
+}
+
+.ulr-shell .rt-accts li.rt-sub .dot {
+  border-color: var(--agent, var(--fg-2));
+}
+
+.ulr-shell .rt-accts em {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: right;
+}
+
+.ulr-shell .rt-accts .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid var(--muted);
+}
+
+.ulr-shell .rt-accts li.on {
+  border-color: var(--fg);
+}
+
+.ulr-shell .rt-accts li.on em {
+  color: var(--fg);
+}
+
+.ulr-shell .rt-accts li.on .dot {
+  background: var(--fg);
+  border-color: var(--fg);
+}
+
+.ulr-shell .rt-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+  flex-wrap: wrap;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.ulr-shell .rt-cap {
+  flex: 1 1 20em;
+  margin: 0;
+  min-height: 3em;
+  display: flex;
+  align-items: center;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--fg);
+}
+
+.ulr-shell .rt-cap.in {
+  animation: rtin 0.4s ease-out;
+}
+
+@keyframes rtin {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+.ulr-shell .rt-stats {
+  display: flex;
+  gap: 18px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.ulr-shell .rt-stats > span {
+  display: flex;
+  flex-direction: column;
+}
+
+.ulr-shell .rt-stats b {
+  font-size: 19px;
+  line-height: 1.2;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+}
+
+.ulr-shell .rt-log {
+  padding-top: 10px;
+  margin-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.ulr-shell .rt-log-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  color: var(--fg);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ulr-shell .rt-log-head .grow {
+  flex: 1;
+}
+
+.ulr-shell .rt-log-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 2px;
+  padding: 2px 7px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.ulr-shell .rt-log-btn:hover {
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+  color: var(--fg);
+}
+
+.ulr-shell .rt-log-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.ulr-shell .rt-steps {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  max-height: 210px;
+  overflow-y: auto;
+}
+
+.ulr-shell .rt-steps li {
+  position: relative;
+  padding-left: 20px;
+  color: var(--fg-2);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.ulr-shell .rt-steps li::before {
+  content: "";
+  position: absolute;
+  left: 5px;
+  top: 0.5em;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.ulr-shell .rt-steps li.why {
+  color: var(--fg);
+}
+
+.ulr-shell .rt-steps li.why::before {
+  background: var(--fg);
+}
+
+.ulr-shell .rt-steps li.ok::before {
+  background: var(--green);
+}
+
+.ulr-shell .rt-steps li.bad::before {
+  background: var(--red);
+}
+
+.ulr-shell .rt-bodies {
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--card);
+}
+
+.ulr-shell .rt-detail-grid {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 14px;
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 12px;
+}
+
+.ulr-shell .rt-detail-grid dt {
+  color: var(--muted);
+}
+
+.ulr-shell .rt-detail-grid dd {
+  margin: 0;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+
+.ulr-shell .rt-detail-grid dd.rt-mono {
+  font-family: var(--code-font);
+  font-size: 11px;
+}
+
+.ulr-shell .rt-ctx {
+  display: grid;
+  gap: 5px;
+  margin-top: 12px;
+}
+
+.ulr-shell .rt-ctx-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 10px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.ulr-shell .rt-ctx-head b {
+  color: var(--fg);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ulr-shell .rt-ctx-head b small {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 450;
+}
+
+.ulr-shell .rt-ctx-look {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--muted-foreground) 8%, transparent);
+}
+
+.ulr-shell .rt-ctx-look-btn {
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background 0.16s ease,
+    color 0.16s ease;
+}
+
+.ulr-shell .rt-ctx-look-btn:hover {
+  color: var(--fg);
+}
+
+.ulr-shell .rt-ctx-look-btn.is-active {
+  background: var(--card);
+  color: var(--fg);
+}
+
+.ulr-shell .rt-ctx-look-btn:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.ulr-shell .rt-ctx-map {
+  display: block;
+  width: 100%;
+  height: 76px;
+  overflow: hidden;
+  border-radius: 9px;
+  background: var(--line);
+}
+
+.ulr-shell .rt-ctx-fill {
+  transition:
+    x 0.5s ease,
+    y 0.5s ease,
+    width 0.5s ease,
+    height 0.5s ease;
+}
+
+.ulr-shell .rt-ctx-fill--prompt {
+  fill: var(--accent);
+}
+
+.ulr-shell .rt-ctx-fill--completion {
+  fill: var(--fg-2);
+}
+
+.ulr-shell .rt-ctx-fill--free {
+  fill: color-mix(in srgb, var(--muted-foreground) 16%, var(--card));
+}
+
+.ulr-shell .rt-ctx-waffle {
+  display: grid;
+  grid-template-columns: repeat(40, minmax(0, 1fr));
+  grid-template-rows: repeat(10, minmax(0, 1fr));
+  gap: 2px;
+  height: 76px;
+  padding: 4px;
+  overflow: hidden;
+  border-radius: 9px;
+  background: var(--line);
+}
+
+.ulr-shell .rt-ctx-cell {
+  min-width: 0;
+  min-height: 0;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--muted-foreground) 16%, var(--card));
+}
+
+.ulr-shell .rt-ctx-cell--prompt {
+  background: var(--accent);
+}
+
+.ulr-shell .rt-ctx-cell--completion {
+  background: var(--fg-2);
+}
+
+.ulr-shell .rt-ctx-cell--free {
+  background: color-mix(in srgb, var(--muted-foreground) 16%, var(--card));
+}
+
+.ulr-shell .rt-ctx-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ulr-shell .rt-ctx-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ulr-shell .rt-ctx-legend i.rt-ctx-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+}
+
+.ulr-shell .rt-ctx-dot--prompt {
+  background: var(--accent);
+}
+
+.ulr-shell .rt-ctx-dot--completion {
+  background: var(--fg-2);
+}
+
+.ulr-shell .rt-ctx-dot--free {
+  background: color-mix(in srgb, var(--muted-foreground) 30%, var(--card));
+}
+
+.ulr-shell .rt-more {
+  margin-top: 2px;
+}
+
+.ulr-shell .rt-req-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 2px;
+  color: var(--fg);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ulr-shell .rt-req-head .grow {
+  flex: 1;
+}
+
+.ulr-shell .rt-req-head > span {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.ulr-shell .rt-reqs {
+  display: flex;
+  flex-direction: column;
+  max-height: 320px;
+  margin-top: 6px;
+  padding: 4px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+}
+
+.ulr-shell .rt-req {
+  display: grid;
+  grid-template-columns:
+    auto fit-content(32%) minmax(min(14em, 30%), 1fr)
+    fit-content(40%);
+  align-items: center;
+  gap: 12px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  color: var(--fg-2);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ulr-shell .rt-req:hover {
+  background: color-mix(in srgb, var(--fg) 5%, transparent);
+}
+
+.ulr-shell .rt-req[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+  border-color: var(--line);
+  color: var(--fg);
+}
+
+.ulr-shell .rt-req .at {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ulr-shell .rt-req .asked {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ulr-shell .rt-req .asked .ag {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.ulr-shell .rt-req .asked .m,
+.ulr-shell .rt-req .to .said {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ulr-shell .rt-req .to {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--fg);
+}
+
+.ulr-shell .rt-req .to .said {
+  display: flex;
+  min-width: 0;
+  gap: 5px;
+}
+
+.ulr-shell .rt-req .to .said .who {
+  flex: none;
+  max-width: 45%;
+  color: var(--muted);
+}
+
+.ulr-shell .rt-req .to .said .mdl {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.ulr-shell .rt-req .to i {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--green);
+}
+
+.ulr-shell .rt-req.bad .to {
+  color: var(--red);
+}
+
+.ulr-shell .rt-req.bad .to i {
+  background: var(--red);
+}
+
+.ulr-shell .rt-req .meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 2px 0;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ulr-shell .rt-metric {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.ulr-shell .rt-metric .k {
+  color: var(--muted);
+}
+
+.ulr-shell .rt-metric .v {
+  color: var(--fg-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.ulr-shell .rt-metric + .rt-metric::before {
+  content: "·";
+  margin: 0 5px;
+  color: var(--muted);
+}
+
+/* ---- NewAPI chrome ---- */
+
+.ulr-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  padding: 2px 4px 0;
+  color: var(--muted-foreground);
+  font-size: 10px;
+}
+
+.ulr-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ulr-legend-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+}
+
+.ulr-legend-dot--ok {
+  background: var(--chart-2, #16a34a);
+}
+
+.ulr-legend-dot--bad {
+  background: var(--destructive);
+}
+
+.ulr-legend-note {
+  margin-left: auto;
+  text-align: right;
+}
+
+.ulr-loading,
+.ulr-empty {
+  display: flex;
+  min-height: 260px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 32px;
+  text-align: center;
+  color: var(--muted-foreground);
+}
+
+.ulr-empty h3 {
+  margin: 0;
+  color: var(--foreground);
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.ulr-empty p {
+  max-width: 380px;
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+@media (max-width: 760px) {
+  .ulr-topbar {
+    flex-direction: column;
+  }
+
+  .ulr-topmeta {
+    justify-content: flex-start;
+  }
+
+  .ulr-statline {
+    align-items: flex-start;
+  }
+
+  .ulr-statline-gap {
+    display: none;
+  }
+
+  .ulr-source-toggle {
+    order: -1;
+  }
+
+  /* Magpie's own max560 stage: sources and magpie above, the list below.
+     The sky and wires stay in place, so the pigeon still flies on phones. */
+  .ulr-shell .rt-stage {
+    grid-template-columns: 1fr 1fr;
+    column-gap: 28px;
+    row-gap: 26px;
+    padding: 18px 2px;
+  }
+
+  .ulr-shell .rt-stage > :is(.rt-srcs, .rt-hub) {
+    min-width: 0;
+  }
+
+  .ulr-shell .rt-accts {
+    grid-column: 1 / -1;
+    padding-left: 22px;
+  }
+
+  .ulr-shell .rt-accts li {
+    grid-template-columns: 10px minmax(0, 1fr);
+  }
+
+  .ulr-shell .rt-accts em {
+    grid-column: 2;
+    white-space: normal;
+    text-align: left;
+  }
+
+  .ulr-shell .rt-foot {
+    align-items: flex-start;
+  }
+
+  .ulr-shell .rt-cap {
+    flex-basis: 100%;
+    min-height: 0;
+  }
+
+  .ulr-shell .rt-stats {
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 14px;
+  }
+
+  .ulr-shell .rt-req {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 2px 8px;
+    padding: 8px;
+  }
+
+  .ulr-shell .rt-req .at {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .ulr-shell .rt-req .asked {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .ulr-shell .rt-req .to {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .ulr-shell .rt-req .meta {
+    grid-column: 2;
+    grid-row: 3;
+    justify-content: flex-start;
+  }
+
+  .ulr-legend-note {
+    width: 100%;
+    margin-left: 0;
+    text-align: left;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ulr-shell .rt-wires path,
+  .ulr-shell .rt-wires path.live,
+  .ulr-shell .rt-flier .wing,
+  .ulr-shell .rt-flier .rt-lift,
+  .ulr-shell .rt-hub.tick,
+  .ulr-shell .rt-src.tick,
+  .ulr-shell .rt-cap.in {
+    animation: none !important;
+  }
+
+  .ulr-shell .rt-accts li {
+    transition: none;
+  }
+}
