@@ -2429,6 +2429,8 @@
     "Disable Two-Factor Authentication": "停用雙重身份驗證",
     "disabled": "已停用",
     "Disabled": "已停用",
+    "Request Body Compression": "請求體壓縮",
+    "Compresses the request body sent to this upstream (gzip or zstd) to shorten upload time for long prompts. Only enable when the upstream accepts encoded request bodies.": "轉發到該上游時壓縮請求體（gzip 或 zstd），縮短長提示詞的上傳時間。僅當上游能解壓請求體時開啟。",
     "Disabled {{channels}} channels on this upstream": "已停用該上游上的 {{channels}} 個渠道",
     "Disabled all channels with tag: {{tag}}": "已停用標籤「{{tag}}」下的所有渠道",
     "Disabled channels with tag {{tag}}": "停用標籤為 {{tag}} 的渠道",

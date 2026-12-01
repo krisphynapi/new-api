@@ -84,6 +84,7 @@ const CONFIGURATION_BLOCKS = {
       'proxy',
       'http_protocol',
       'http2_connection_shards',
+      'upstream_body_encoding',
       'disable_task_polling_sleep',
     ],
   },
@@ -180,6 +181,8 @@ export function getChannelConfigurationState(
       values.proxy?.trim() ||
       (values.http_protocol && values.http_protocol !== 'auto') ||
       (values.http2_connection_shards ?? 1) > 1 ||
+      (values.upstream_body_encoding &&
+        values.upstream_body_encoding !== 'none') ||
       values.disable_task_polling_sleep
     ),
     upstreamModelDetection:

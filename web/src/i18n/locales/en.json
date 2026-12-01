@@ -2435,6 +2435,8 @@
     "Disable Two-Factor Authentication": "Disable Two-Factor Authentication",
     "disabled": "disabled",
     "Disabled": "Disabled",
+    "Request Body Compression": "Request Body Compression",
+    "Compresses the request body sent to this upstream (gzip or zstd) to shorten upload time for long prompts. Only enable when the upstream accepts encoded request bodies.": "Compresses the request body sent to this upstream (gzip or zstd) to shorten upload time for long prompts. Only enable when the upstream accepts encoded request bodies.",
     "Disabled {{channels}} channels on this upstream": "Disabled {{channels}} channels on this upstream",
     "Disabled all channels with tag: {{tag}}": "Disabled all channels with tag: {{tag}}",
     "Disabled channels with tag {{tag}}": "Disabled channels with tag {{tag}}",

@@ -11,8 +11,10 @@ import (
 	"testing"
 
 	"github.com/QuantumNous/new-api/relay/common"
+	"github.com/QuantumNous/new-api/relaykit/dto"
 
 	"github.com/gin-gonic/gin"
+	"github.com/klauspost/compress/zstd"
 )
 
 func newCompressTestRequest(t *testing.T, payload []byte) *http.Request {
@@ -147,5 +149,68 @@ func TestMaybeCompressUpstreamBody_SkipsUnknownLength(t *testing.T) {
 	body, _ := io.ReadAll(req.Body)
 	if !bytes.Equal(body, payload) {
 		t.Fatalf("body was modified")
+	}
+}
+
+func TestMaybeCompressUpstreamBody_ChannelSettingOverridesWhitelist(t *testing.T) {
+	withGzipChannels(t, "")
+
+	payload := []byte(`{"model":"gpt-6-luna","input":"` + strings.Repeat("hello world ", 8000) + `"}`)
+	req := newCompressTestRequest(t, payload)
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	info := &common.RelayInfo{ChannelMeta: &common.ChannelMeta{ChannelId: 244, ChannelSetting: dto.ChannelSettings{UpstreamBodyEncoding: "gzip"}}}
+
+	MaybeCompressUpstreamBody(c, info, req)
+
+	if got := req.Header.Get("Content-Encoding"); got != "gzip" {
+		t.Fatalf("Content-Encoding = %q, want gzip", got)
+	}
+}
+
+func TestMaybeCompressUpstreamBody_ChannelSettingNoneDisablesWhitelist(t *testing.T) {
+	withGzipChannels(t, "244")
+
+	payload := []byte(`{"a":"` + strings.Repeat("x", 100000) + `"}`)
+	req := newCompressTestRequest(t, payload)
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	info := &common.RelayInfo{ChannelMeta: &common.ChannelMeta{ChannelId: 244, ChannelSetting: dto.ChannelSettings{UpstreamBodyEncoding: "none"}}}
+
+	MaybeCompressUpstreamBody(c, info, req)
+
+	if got := req.Header.Get("Content-Encoding"); got != "" {
+		t.Fatalf("explicit none should stay plain, got %q", got)
+	}
+	if req.ContentLength != int64(len(payload)) {
+		t.Fatalf("body changed: %d != %d", req.ContentLength, len(payload))
+	}
+}
+
+func TestMaybeCompressUpstreamBody_ZstdChannelSetting(t *testing.T) {
+	withGzipChannels(t, "")
+
+	payload := []byte(`{"a":"` + strings.Repeat("zstd payload ", 8000) + `"}`)
+	req := newCompressTestRequest(t, payload)
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	info := &common.RelayInfo{ChannelMeta: &common.ChannelMeta{ChannelId: 244, ChannelSetting: dto.ChannelSettings{UpstreamBodyEncoding: "zstd"}}}
+
+	MaybeCompressUpstreamBody(c, info, req)
+	if got := req.Header.Get("Content-Encoding"); got != "zstd" {
+		t.Fatalf("Content-Encoding = %q, want zstd", got)
+	}
+	compressed, err := io.ReadAll(req.Body)
+	if err != nil {
+		t.Fatalf("read body: %v", err)
+	}
+	zr, err := zstd.NewReader(bytes.NewReader(compressed))
+	if err != nil {
+		t.Fatalf("zstd reader: %v", err)
+	}
+	defer zr.Close()
+	got, err := io.ReadAll(zr)
+	if err != nil {
+		t.Fatalf("decompress: %v", err)
+	}
+	if !bytes.Equal(got, payload) {
+		t.Fatalf("zstd roundtrip mismatch")
 	}
 }
