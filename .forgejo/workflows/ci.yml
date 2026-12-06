@@ -44,7 +44,10 @@ jobs:
             https://*) ;;
             *) echo 'The CI runner must provide an HTTPS Forgejo URL.' >&2; exit 1 ;;
           esac
-          test -r "$GIT_SSL_CAINFO"
+          if ! test -r "$GIT_SSL_CAINFO"; then
+            echo 'The CI runner must mount its Forgejo CA bundle.' >&2
+            exit 1
+          fi
           printf 'NEW_API_FORGEJO_URL=%s\n' "$NEW_API_FORGEJO_URL" >> "$GITHUB_ENV"
 
       - name: Check out the commit
