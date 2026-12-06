@@ -9,11 +9,12 @@ import sys
 import tempfile
 
 
-def go_failures(log):
+def go_failures(log, required_output):
     failures = set()
     failed_packages = set()
     failed_test_packages = set()
     packages_finished = 0
+    diagnostics = {test: [] for test in required_output}
     for line in log:
         event = json.loads(line)
         action = event["Action"]
@@ -21,6 +22,10 @@ def go_failures(log):
             r"^(panic:|fatal error:|signal:)", event.get("Output", "")
         )):
             raise ValueError("Go compilation failed or a test process crashed")
+        if action == "output":
+            name = f"{event['Package']} :: {event.get('Test', '')}"
+            if name in diagnostics:
+                diagnostics[name].append(event["Output"])
         if action not in ("pass", "skip", "fail"):
             continue
         package = event["Package"]
@@ -34,6 +39,10 @@ def go_failures(log):
             failures.add(f"{package} :: {test}")
     if not packages_finished or failed_packages != failed_test_packages:
         raise ValueError("Go test did not finish cleanly or failed outside a test case")
+    for failure in failures & required_output.keys():
+        output = "".join(diagnostics[failure])
+        if any(not re.search(pattern, output) for pattern in required_output[failure]):
+            raise ValueError(f"Go test failed differently from the known baseline: {failure}")
     return list(failures)
 
 
@@ -55,7 +64,7 @@ def main():
             print("".join(collections.deque(log, maxlen=40)), file=sys.stderr)
             raise ValueError(f"{suite} exited with status {result.returncode}")
         if suite == "go":
-            failures = go_failures(log)
+            failures = go_failures(log, baseline.get("go_required_output", {}))
         else:
             output = log.read()
             if suite == "typescript":

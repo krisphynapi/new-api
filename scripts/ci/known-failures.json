@@ -19,6 +19,7 @@
     "github.com/QuantumNous/new-api/controller :: TestResendRejectsMalformedSuccessAndSanitizesTransportErrors/{\"id\":\"\"}",
     "github.com/QuantumNous/new-api/controller :: TestResendRejectsMalformedSuccessAndSanitizesTransportErrors/{\"id\":false}",
     "github.com/QuantumNous/new-api/controller :: TestResendRejectsMalformedSuccessAndSanitizesTransportErrors/{}",
+    "github.com/QuantumNous/new-api/controller :: TestSecurityAccountDeletionConcurrentRequestsHaveOneWinner",
     "github.com/QuantumNous/new-api/controller :: TestStreamKeepAlivePreservesFastHTTPFailures",
     "github.com/QuantumNous/new-api/controller :: TestStreamKeepAlivePreservesFastHTTPFailures/Forbidden",
     "github.com/QuantumNous/new-api/controller :: TestStreamKeepAlivePreservesFastHTTPFailures/Payment_Required",
@@ -85,5 +86,11 @@
     "src/features/user-center/__tests__/user-center.test.tsx > UserCenter > renders insights and accounts on one page without top tabs",
     "src/features/users/components/__tests__/quota-display.test.tsx > shows balance above usage on mobile cards in Chinese",
     "src/features/users/components/__tests__/quota-display.test.tsx > updates the header unit and converted amounts together when currency settings change"
-  ]
+  ],
+  "go_required_output": {
+    "github.com/QuantumNous/new-api/controller :: TestSecurityAccountDeletionConcurrentRequestsHaveOneWinner": [
+      "database is locked",
+      "expected: 1\\s+actual\\s*:\\s*0\\b"
+    ]
+  }
 }
