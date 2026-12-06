@@ -122,9 +122,10 @@ def route_switch(config, route, original, current, live_start, target, target_st
         replace_file(route, original)
         run(proxy + ["-t"])
         run(proxy + ["-s", "reload"])
-        wait_ready(direct(current), time.monotonic() + 10, live_start)
-        wait_ready(config["public_url"], time.monotonic() + 25, live_start)
         print(f"Restored traffic to the previous instance on {current}", file=sys.stderr)
+        if live_start is not None:
+            wait_ready(direct(current), time.monotonic() + 10, live_start)
+            wait_ready(config["public_url"], time.monotonic() + 25, live_start)
         raise
 
 
@@ -238,11 +239,12 @@ def main():
         previous = int(prev[1]) if prev else None
         legacy = inspect(DOCKER, "container", config["legacy"])
         if command == b"status\n":
-            print(f"active_port={current} previous_port={previous or '-'} healthy={bool(ready(direct(current)))}")
-            try:
-                image_environment(legacy)
-            except ReleaseError as error:
-                print(f"release_blocked={error}")
+            live_start = ready(direct(current))
+            wait_ready(config["public_url"], time.monotonic() + 10, live_start)
+            if not config.get("public_routes_ready"):
+                raise ReleaseError("Finish preparing the production proxy and shared app configuration first")
+            print(f"active_port={current} previous_port={previous or '-'} healthy=true", flush=True)
+            image_environment(legacy)
             return
         slots = released_slots()
         if command == b"maintain\n":
@@ -255,10 +257,10 @@ def main():
         used = state / f"used-{tag_id}"
         if used.exists():
             raise ReleaseError("This signed tag was already applied")
-        live_start = ready(direct(current))
-        wait_ready(config["public_url"], time.monotonic() + 10, live_start)
         image_match = DEPLOY.fullmatch(payload)
         if image_match:
+            live_start = ready(direct(current))
+            wait_ready(config["public_url"], time.monotonic() + 10, live_start)
             if not config.get("public_routes_ready"):
                 raise ReleaseError("Finish preparing the production proxy and shared app configuration first")
             image_environment(legacy)
@@ -268,6 +270,10 @@ def main():
                 config, state, legacy, revision, image_match[1].decode(), occupied,
             )
         elif payload == b"rollback previous":
+            try:
+                live_start = ready(direct(current))
+            except (OSError, ValueError, KeyError, ReleaseError):
+                live_start = None
             target = previous
             if target is None:
                 raise ReleaseError("There is no previous release")

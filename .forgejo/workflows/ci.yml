@@ -6,6 +6,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      verify_image:
+        description: Build a rehearsal image from the CI branch
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -103,7 +108,11 @@ jobs:
 
   image:
     needs: check
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: >-
+      ${{ !cancelled() && (
+        (github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.check.result == 'success') ||
+        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/production-ci' && github.event.inputs.verify_image == 'true')
+      ) }}
     runs-on: new-api-ci
     timeout-minutes: 40
     steps:
