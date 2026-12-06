@@ -11,7 +11,6 @@ import { Textarea } from '@/components/ui/textarea'
 
 import {
   adminListRefundRequests,
-  adminRefundQrcodeUrl,
   adminReviewRefundRequest,
 } from '@/features/wallet/api/refund'
 import type {

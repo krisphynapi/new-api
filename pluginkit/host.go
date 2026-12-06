@@ -37,11 +37,13 @@ const MaxPluginKeyLength = 30
 // test derives the set from new-api's routers and checks this list.
 var newAPIReservedKeys = []string{
 	"401", "403", "404", "500", "503", "about", "ali", "api", "assets", "bind", "channels", "chat", "chat2link",
-	"console", "dashboard", "errors", "forbidden", "forgot-password", "keys", "login", "mj", "models",
-	"oauth", "otp", "pg", "playground", "pricing", "privacy-policy", "profile", "rankings",
-	"redemption-codes", "register", "request-processing", "reset", "security", "setup", "sign-in",
-	"sign-up", "subscriptions", "suno", "system-info", "system-settings", "task-plugins", "usage-logs",
-	"user", "user-agreement", "users", "v1", "v1beta", "wallet",
+	"commerce", "console", "dashboard", "errors", "forbidden", "forgot-password", "image-generator", "inject-center", "keys",
+	"login", "lucky-wheel", "lucky-wheel-admin", "mj", "model-monitor", "models", "monitor-admin",
+	"oauth", "otp", "pg", "playground", "pricing", "privacy-policy", "product-names", "profile",
+	"qq-bindings", "questionnaires", "rankings",
+	"redemption-codes", "register", "request-processing", "reset", "rice", "security", "setup", "sign-in",
+	"sign-up", "subscriptions", "suno", "system-info", "system-settings", "task-plugins", "tickets", "usage-logs",
+	"user", "user-agreement", "users", "v1", "v1beta", "wallet", "wild-monkey",
 }
 
 // NewAPIReservedKeys returns, sorted, the plugin keys new-api refuses because

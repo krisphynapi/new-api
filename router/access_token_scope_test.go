@@ -78,6 +78,13 @@ var accessTokenExemptRoutes = []string{
 	// 注册前置：微信扫码预绑定，此时用户尚未登录。
 	"GET /api/oauth/wechat/register-prebind",
 
+	// QQ 机器人匿名入口（使用 X-Bot-Token 鉴权）。
+	"POST /api/qqbot/bind",
+	"POST /api/qqbot/unbind",
+	"GET /api/qqbot/lookup",
+	"POST /api/qqbot/checkin",
+	"GET /api/qqbot/checkin/status",
+
 	// Wild Monkey 代理转发用 wm- 专用密钥鉴权，不经过 dashboard 个人令牌认证。
 	// gin 的 Any() 会展开成下列 method，逐条登记为 exempt。
 	"CONNECT /api/wild-monkey/raw/*path",

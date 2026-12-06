@@ -95,7 +95,6 @@ import {
 import {
   GROUP_SCOPED_RULE_TYPES,
   MODEL_SCOPED_RULE_TYPES,
-  USAGE_RULE_TYPES,
   WINDOWED_RULE_TYPES,
   type EligibilityOperator,
   type EligibilityRangeType,

@@ -67,10 +67,10 @@ describe('pricing controls', () => {
     const props = toolbarProps()
     render(<PricingSidebar {...props} />)
     expect(
-      screen.getByRole('button', { name: /default.*Cache hit rate 80%/ })
+      screen.getByRole('button', { name: /default.*80% cache/ })
     ).toBeVisible()
     expect(
-      screen.getByRole('button', { name: /premium.*Cache hit rate 64%/ })
+      screen.getByRole('button', { name: /premium.*64% cache/ })
     ).toBeVisible()
   })
 

@@ -6,7 +6,7 @@ import type {
   RefundQrcodeUploadResponse,
   RefundRequest,
   RefundSettings,
-} from './types'
+} from '../types/refund'
 
 export async function getRefundSettings(): Promise<ApiResponse<RefundSettings>> {
   const res = await api.get('/api/user/refund/settings')

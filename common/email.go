@@ -43,6 +43,7 @@ func smtpTLSConfig() *tls.Config {
 }
 
 func newSMTPClient(addr string) (*smtp.Client, error) {
+	heloDomain := domainFromEmail(SMTPFrom, SMTPServer)
 	if SMTPSSLEnabled || (SMTPPort == 465 && !SMTPStartTLSEnabled) {
 		conn, err := tls.Dial("tcp", addr, smtpTLSConfig())
 		if err != nil {
@@ -53,12 +54,25 @@ func newSMTPClient(addr string) (*smtp.Client, error) {
 			_ = conn.Close()
 			return nil, err
 		}
+		if heloDomain != "" {
+			if err := client.Hello(heloDomain); err != nil {
+				_ = client.Close()
+				return nil, err
+			}
+		}
 		return client, nil
 	}
 
 	client, err := smtp.Dial(addr)
 	if err != nil {
 		return nil, err
+	}
+
+	if heloDomain != "" {
+		if err := client.Hello(heloDomain); err != nil {
+			_ = client.Close()
+			return nil, err
+		}
 	}
 
 	if SMTPStartTLSEnabled {
@@ -132,11 +146,6 @@ func sendEmailLegacy(subject string, receiver string, content string) error {
 		return err
 	}
 	defer client.Close()
-	if heloDomain := domainFromEmail(SMTPFrom, SMTPServer); heloDomain != "" {
-		if err = client.Hello(heloDomain); err != nil {
-			return err
-		}
-	}
 	if shouldAuthenticateSMTP() {
 		if err = client.Auth(auth); err != nil {
 			return err

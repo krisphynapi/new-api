@@ -60,7 +60,7 @@ export function useSubscriptionsColumns(): ColumnDef<PlanRecord>[] {
                   <PriorityPassBadge size='xs' />
                 )}
                 {plan.plan_type === 'metered_token' && (
-                  <Badge variant='secondary' size='xs'>
+                  <Badge variant='secondary' className='h-4 px-1.5 text-[10px]'>
                     {t('Metered token')}
                   </Badge>
                 )}

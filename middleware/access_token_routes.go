@@ -536,6 +536,47 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 
 	// router/relay-router.go
 	"POST /pg/chat/completions": accessTokenSessionRule,
+
+	// Fork public & session-only & user & Casbin admin routes
+	"GET /api/ticket-attachment/:name": accessTokenAnyRule,
+
+	"POST /api/channel/verify-upstream-credential": accessTokenSessionRule,
+	"POST /api/channel/:id/upstream-credential":    accessTokenSessionRule,
+	"DELETE /api/channel/:id/upstream-credential":  accessTokenSessionRule,
+	"GET /api/channel/:id/upstream-credential":     accessTokenSessionRule,
+	"POST /api/ticket/upload":                      accessTokenSessionRule,
+	"GET /api/refund-qrcode/:name":                 accessTokenSessionRule,
+	"GET /api/user/refund/qrcode/:name":            accessTokenSessionRule,
+	"POST /api/user/refund/qrcode":                 accessTokenSessionRule,
+	"POST /api/user/refund/apply":                  accessTokenSessionRule,
+	"POST /api/user/refund/:id/cancel":             accessTokenSessionRule,
+
+	"GET /api/lucky-wheel/config":               accessTokenScopeRule("wallet:read"),
+	"GET /api/lucky-wheel/me":                   accessTokenScopeRule("wallet:read"),
+	"GET /api/lucky-wheel/milestone":            accessTokenScopeRule("wallet:read"),
+	"POST /api/lucky-wheel/draw":                accessTokenScopeRule("wallet:write"),
+	"GET /api/user/qq/status":                   accessTokenScopeRule("profile:read"),
+	"POST /api/user/qq/bind-code":               accessTokenScopeRule("account_security:write"),
+	"GET /api/user/empty-output-refund/summary": accessTokenScopeRule("wallet:read"),
+	"GET /api/user/refund/settings":             accessTokenScopeRule("wallet:read"),
+	"GET /api/user/refund/eligible-orders":      accessTokenScopeRule("wallet:read"),
+	"GET /api/user/refund/self":                 accessTokenScopeRule("wallet:read"),
+
+	"GET /api/system-info/live":                  accessTokenScopeRule(service.AccessTokenScopeOf(authz.OpsRead)),
+	"GET /api/system-info/live/history":          accessTokenScopeRule(service.AccessTokenScopeOf(authz.OpsRead)),
+	"GET /api/account-access/tokens":             accessTokenScopeRule(service.AccessTokenScopeOf(authz.RiskRead)),
+	"POST /api/account-access/tokens/:id/revoke": accessTokenScopeRule(service.AccessTokenScopeOf(authz.RiskWrite)),
+	"POST /api/option/announcement-image":        accessTokenScopeRule(service.AccessTokenScopeOf(authz.OptionWrite)),
+	"GET /api/lucky-wheel/admin/config":          accessTokenScopeRule(service.AccessTokenScopeOf(authz.LuckyWheelRead)),
+	"PUT /api/lucky-wheel/admin/config":          accessTokenScopeRule(service.AccessTokenScopeOf(authz.LuckyWheelConfigure)),
+	"GET /api/lucky-wheel/admin/draws":           accessTokenScopeRule(service.AccessTokenScopeOf(authz.LuckyWheelRead)),
+	"POST /api/lucky-wheel/admin/grant":          accessTokenScopeRule(service.AccessTokenScopeOf(authz.LuckyWheelGrant)),
+	"GET /api/lucky-wheel/admin/stats":           accessTokenScopeRule(service.AccessTokenScopeOf(authz.LuckyWheelRead)),
+	"GET /api/user/refund/list":                  accessTokenScopeRule(service.AccessTokenScopeOf(authz.RefundRead)),
+	"POST /api/user/refund/:id/review":           accessTokenScopeRule(service.AccessTokenScopeOf(authz.RefundWrite)),
+	"GET /api/user/qq/list":                      accessTokenScopeRule(service.AccessTokenScopeOf(authz.QQBindingRead)),
+	"POST /api/user/qq/set":                      accessTokenScopeRule(service.AccessTokenScopeOf(authz.QQBindingBind)),
+	"POST /api/user/qq/clear":                    accessTokenScopeRule(service.AccessTokenScopeOf(authz.QQBindingUnbind)),
 }
 
 var (
