@@ -250,7 +250,7 @@ func TestRestoreTaskPutsModelBackAfterCooldown(t *testing.T) {
 	require.Len(t, settings.ModelFailureRemovals, 1)
 	settings.ModelFailureRemovals[0].RestoreAt = common.GetTimestamp() - 1
 	stored.SetSetting(settings)
-	require.NoError(t, stored.Save())
+	require.NoError(t, model.DB.Model(stored).Select("setting").Updates(stored).Error)
 
 	runChannelModelFailureRestoreOnce()
 

@@ -18,8 +18,11 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import type { SystemTaskFilters } from '@/features/system-settings/types'
 import { api } from '@/lib/api'
+import { requireServerSuccess } from '@/lib/server-error-message'
 
 import type {
+  NodeSync,
+  NodeSyncResponse,
   SystemInstanceDeleteResponse,
   SystemInstanceListResponse,
   SystemLiveMetricsResponse,
@@ -27,7 +30,11 @@ import type {
   SystemTaskHistoryDeleteResponse,
 } from './types'
 
-export async function getSystemLiveMetricHistory(from?: number, to?: number, limit = 20000) {
+export async function getSystemLiveMetricHistory(
+  from?: number,
+  to?: number,
+  limit = 20000
+) {
   const params = new URLSearchParams({ limit: String(limit) })
   if (from) params.set('from', String(from))
   if (to) params.set('to', String(to))
@@ -42,6 +49,13 @@ export async function getSystemLiveMetrics() {
     '/api/system-info/live'
   )
   return res.data
+}
+
+/** Each sync topic and whether every node has loaded its latest change. */
+export async function getNodeSync(): Promise<NodeSync> {
+  const res = await api.get<NodeSyncResponse>('/api/system-info/sync')
+  const sync = requireServerSuccess(res.data).data
+  return { topics: sync?.topics ?? [], nodes: sync?.nodes ?? [] }
 }
 
 export async function listSystemInstances() {

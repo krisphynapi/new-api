@@ -45,6 +45,7 @@ import {
   Wallet,
   WandSparkles,
   Wheat,
+  Workflow,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
@@ -317,9 +318,16 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
         },
         {
           id: 'task-plugins',
-          title: t('Task Plugins'),
+          title: t('Plugins'),
           url: '/task-plugins',
           icon: PlugZap,
+          requiredPermission: { resource: 'ops', action: 'read' },
+        },
+        {
+          id: 'request-processing',
+          title: t('Request processing'),
+          url: '/request-processing',
+          icon: Workflow,
           requiredPermission: { resource: 'ops', action: 'read' },
         },
         {

@@ -60,6 +60,7 @@ import { Route as AuthenticatedProductNamesIndexRouteImport } from './routes/_au
 import { Route as AuthenticatedProfileIndexRouteImport } from './routes/_authenticated/profile/index'
 import { Route as AuthenticatedQqBindingsIndexRouteImport } from './routes/_authenticated/qq-bindings/index'
 import { Route as AuthenticatedQuestionnairesIndexRouteImport } from './routes/_authenticated/questionnaires/index'
+import { Route as AuthenticatedRequestProcessingIndexRouteImport } from './routes/_authenticated/request-processing/index'
 import { Route as AuthenticatedRiceIndexRouteImport } from './routes/_authenticated/rice/index'
 import { Route as AuthenticatedRiceAdminRouteImport } from './routes/_authenticated/rice/admin'
 import { Route as AuthenticatedSecurityIndexRouteImport } from './routes/_authenticated/security/index'
@@ -96,6 +97,7 @@ import { Route as AuthenticatedSystemSettingsSupportIndexRouteImport } from './r
 import { Route as AuthenticatedSystemSettingsSupportSectionRouteImport } from './routes/_authenticated/system-settings/support/$section'
 import { Route as AuthenticatedTicketsAdminIndexRouteImport } from './routes/_authenticated/tickets/admin/index'
 import { Route as AuthenticatedWildMonkeyAdminIndexRouteImport } from './routes/_authenticated/wild-monkey/admin/index'
+import { Route as AuthenticatedOauthPluginKeyCallbackRouteImport } from './routes/_authenticated/oauth/plugin/$key/callback'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -373,6 +375,12 @@ const AuthenticatedQuestionnairesIndexRoute =
     path: '/questionnaires/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedRequestProcessingIndexRoute =
+  AuthenticatedRequestProcessingIndexRouteImport.update({
+    id: '/request-processing/',
+    path: '/request-processing/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedRiceIndexRoute = AuthenticatedRiceIndexRouteImport.update({
   id: '/rice/',
   path: '/rice/',
@@ -584,6 +592,12 @@ const AuthenticatedWildMonkeyAdminIndexRoute =
     path: '/wild-monkey/admin/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedOauthPluginKeyCallbackRoute =
+  AuthenticatedOauthPluginKeyCallbackRouteImport.update({
+    id: '/oauth/plugin/$key/callback',
+    path: '/oauth/plugin/$key/callback',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -639,6 +653,7 @@ export interface FileRoutesByFullPath {
   '/profile/': typeof AuthenticatedProfileIndexRoute
   '/qq-bindings/': typeof AuthenticatedQqBindingsIndexRoute
   '/questionnaires/': typeof AuthenticatedQuestionnairesIndexRoute
+  '/request-processing/': typeof AuthenticatedRequestProcessingIndexRoute
   '/rice/': typeof AuthenticatedRiceIndexRoute
   '/security/': typeof AuthenticatedSecurityIndexRoute
   '/system-info/': typeof AuthenticatedSystemInfoIndexRoute
@@ -671,6 +686,7 @@ export interface FileRoutesByFullPath {
   '/system-settings/support/': typeof AuthenticatedSystemSettingsSupportIndexRoute
   '/tickets/admin/': typeof AuthenticatedTicketsAdminIndexRoute
   '/wild-monkey/admin/': typeof AuthenticatedWildMonkeyAdminIndexRoute
+  '/oauth/plugin/$key/callback': typeof AuthenticatedOauthPluginKeyCallbackRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -725,6 +741,7 @@ export interface FileRoutesByTo {
   '/profile': typeof AuthenticatedProfileIndexRoute
   '/qq-bindings': typeof AuthenticatedQqBindingsIndexRoute
   '/questionnaires': typeof AuthenticatedQuestionnairesIndexRoute
+  '/request-processing': typeof AuthenticatedRequestProcessingIndexRoute
   '/rice': typeof AuthenticatedRiceIndexRoute
   '/security': typeof AuthenticatedSecurityIndexRoute
   '/system-info': typeof AuthenticatedSystemInfoIndexRoute
@@ -757,6 +774,7 @@ export interface FileRoutesByTo {
   '/system-settings/support': typeof AuthenticatedSystemSettingsSupportIndexRoute
   '/tickets/admin': typeof AuthenticatedTicketsAdminIndexRoute
   '/wild-monkey/admin': typeof AuthenticatedWildMonkeyAdminIndexRoute
+  '/oauth/plugin/$key/callback': typeof AuthenticatedOauthPluginKeyCallbackRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -815,6 +833,7 @@ export interface FileRoutesById {
   '/_authenticated/profile/': typeof AuthenticatedProfileIndexRoute
   '/_authenticated/qq-bindings/': typeof AuthenticatedQqBindingsIndexRoute
   '/_authenticated/questionnaires/': typeof AuthenticatedQuestionnairesIndexRoute
+  '/_authenticated/request-processing/': typeof AuthenticatedRequestProcessingIndexRoute
   '/_authenticated/rice/': typeof AuthenticatedRiceIndexRoute
   '/_authenticated/security/': typeof AuthenticatedSecurityIndexRoute
   '/_authenticated/system-info/': typeof AuthenticatedSystemInfoIndexRoute
@@ -847,6 +866,7 @@ export interface FileRoutesById {
   '/_authenticated/system-settings/support/': typeof AuthenticatedSystemSettingsSupportIndexRoute
   '/_authenticated/tickets/admin/': typeof AuthenticatedTicketsAdminIndexRoute
   '/_authenticated/wild-monkey/admin/': typeof AuthenticatedWildMonkeyAdminIndexRoute
+  '/_authenticated/oauth/plugin/$key/callback': typeof AuthenticatedOauthPluginKeyCallbackRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -904,6 +924,7 @@ export interface FileRouteTypes {
     | '/profile/'
     | '/qq-bindings/'
     | '/questionnaires/'
+    | '/request-processing/'
     | '/rice/'
     | '/security/'
     | '/system-info/'
@@ -936,6 +957,7 @@ export interface FileRouteTypes {
     | '/system-settings/support/'
     | '/tickets/admin/'
     | '/wild-monkey/admin/'
+    | '/oauth/plugin/$key/callback'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -990,6 +1012,7 @@ export interface FileRouteTypes {
     | '/profile'
     | '/qq-bindings'
     | '/questionnaires'
+    | '/request-processing'
     | '/rice'
     | '/security'
     | '/system-info'
@@ -1022,6 +1045,7 @@ export interface FileRouteTypes {
     | '/system-settings/support'
     | '/tickets/admin'
     | '/wild-monkey/admin'
+    | '/oauth/plugin/$key/callback'
   id:
     | '__root__'
     | '/'
@@ -1079,6 +1103,7 @@ export interface FileRouteTypes {
     | '/_authenticated/profile/'
     | '/_authenticated/qq-bindings/'
     | '/_authenticated/questionnaires/'
+    | '/_authenticated/request-processing/'
     | '/_authenticated/rice/'
     | '/_authenticated/security/'
     | '/_authenticated/system-info/'
@@ -1111,6 +1136,7 @@ export interface FileRouteTypes {
     | '/_authenticated/system-settings/support/'
     | '/_authenticated/tickets/admin/'
     | '/_authenticated/wild-monkey/admin/'
+    | '/_authenticated/oauth/plugin/$key/callback'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -1493,6 +1519,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedQuestionnairesIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/request-processing/': {
+      id: '/_authenticated/request-processing/'
+      path: '/request-processing'
+      fullPath: '/request-processing/'
+      preLoaderRoute: typeof AuthenticatedRequestProcessingIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/rice/': {
       id: '/_authenticated/rice/'
       path: '/rice'
@@ -1745,6 +1778,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedWildMonkeyAdminIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/oauth/plugin/$key/callback': {
+      id: '/_authenticated/oauth/plugin/$key/callback'
+      path: '/oauth/plugin/$key/callback'
+      fullPath: '/oauth/plugin/$key/callback'
+      preLoaderRoute: typeof AuthenticatedOauthPluginKeyCallbackRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
   }
 }
 
@@ -1874,6 +1914,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedProfileIndexRoute: typeof AuthenticatedProfileIndexRoute
   AuthenticatedQqBindingsIndexRoute: typeof AuthenticatedQqBindingsIndexRoute
   AuthenticatedQuestionnairesIndexRoute: typeof AuthenticatedQuestionnairesIndexRoute
+  AuthenticatedRequestProcessingIndexRoute: typeof AuthenticatedRequestProcessingIndexRoute
   AuthenticatedRiceIndexRoute: typeof AuthenticatedRiceIndexRoute
   AuthenticatedSecurityIndexRoute: typeof AuthenticatedSecurityIndexRoute
   AuthenticatedSystemInfoIndexRoute: typeof AuthenticatedSystemInfoIndexRoute
@@ -1886,6 +1927,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedInjectCenterAdminIndexRoute: typeof AuthenticatedInjectCenterAdminIndexRoute
   AuthenticatedTicketsAdminIndexRoute: typeof AuthenticatedTicketsAdminIndexRoute
   AuthenticatedWildMonkeyAdminIndexRoute: typeof AuthenticatedWildMonkeyAdminIndexRoute
+  AuthenticatedOauthPluginKeyCallbackRoute: typeof AuthenticatedOauthPluginKeyCallbackRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
@@ -1922,6 +1964,8 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedProfileIndexRoute: AuthenticatedProfileIndexRoute,
   AuthenticatedQqBindingsIndexRoute: AuthenticatedQqBindingsIndexRoute,
   AuthenticatedQuestionnairesIndexRoute: AuthenticatedQuestionnairesIndexRoute,
+  AuthenticatedRequestProcessingIndexRoute:
+    AuthenticatedRequestProcessingIndexRoute,
   AuthenticatedRiceIndexRoute: AuthenticatedRiceIndexRoute,
   AuthenticatedSecurityIndexRoute: AuthenticatedSecurityIndexRoute,
   AuthenticatedSystemInfoIndexRoute: AuthenticatedSystemInfoIndexRoute,
@@ -1936,6 +1980,8 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedTicketsAdminIndexRoute: AuthenticatedTicketsAdminIndexRoute,
   AuthenticatedWildMonkeyAdminIndexRoute:
     AuthenticatedWildMonkeyAdminIndexRoute,
+  AuthenticatedOauthPluginKeyCallbackRoute:
+    AuthenticatedOauthPluginKeyCallbackRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =

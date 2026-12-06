@@ -640,6 +640,15 @@ func SetApiRouter(router *gin.Engine) {
 			taskPluginRoute.DELETE("/:key/versions/:version", middleware.RequirePermission(authz.OpsWrite), controller.DeleteTaskPluginVersion)
 		}
 		handlePermissionRoute(apiRouter.Group("", middleware.AdminAuth()), http.MethodGet, "/task_plugin_options", authz.TaskPluginBind, controller.GetTaskPluginOptions)
+		// Channel editors read the instances to bind them; changing them is
+		// plugin management, as installing a plugin is.
+		handlePermissionRoute(apiRouter.Group("", middleware.AdminAuth()), http.MethodGet, "/request_plugin/instances", authz.TaskPluginBind, controller.GetRequestPluginInstances)
+		requestPluginRoute := apiRouter.Group("/request_plugin")
+		requestPluginRoute.Use(middleware.RootAuth())
+		{
+			requestPluginRoute.PUT("/instances", controller.UpdateRequestPluginInstances)
+			requestPluginRoute.POST("/dry_run", controller.DryRunRequestPlugins)
+		}
 		registerChannelRoutes(apiRouter)
 		registerAuthzRoutes(apiRouter)
 		tokenRoute := apiRouter.Group("/token")
@@ -710,6 +719,7 @@ func SetApiRouter(router *gin.Engine) {
 			systemInfoRoute.GET("/live", middleware.RequirePermission(authz.OpsRead), controller.GetSystemLiveMetrics)
 			systemInfoRoute.GET("/live/history", middleware.RequirePermission(authz.OpsRead), controller.GetSystemLiveMetricHistory)
 			systemInfoRoute.GET("/instances", middleware.RequirePermission(authz.OpsRead), controller.ListSystemInstances)
+			systemInfoRoute.GET("/sync", middleware.RequirePermission(authz.OpsRead), controller.GetNodeSync)
 			systemInfoRoute.DELETE("/stale-instances", middleware.RequirePermission(authz.OpsWrite), controller.DeleteStaleSystemInstances)
 			systemInfoRoute.DELETE("/instances/:node_name", middleware.RequirePermission(authz.OpsWrite), controller.DeleteStaleSystemInstance)
 		}

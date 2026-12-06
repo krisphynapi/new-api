@@ -100,9 +100,16 @@ func isEpayTopUpEnabled() bool {
 }
 
 func isEpayWebhookConfigured() bool {
+	var legacyKeyReady bool
+	if paymentSetting := operation_setting.GetPaymentSetting(); paymentSetting.EpaySignType == operation_setting.EpaySignTypeRSA {
+		legacyKeyReady = strings.TrimSpace(paymentSetting.EpayMerchantPrivateKey) != "" &&
+			strings.TrimSpace(paymentSetting.EpayPlatformPublicKey) != ""
+	} else {
+		legacyKeyReady = strings.TrimSpace(operation_setting.EpayKey) != ""
+	}
 	legacyConfigured := strings.TrimSpace(operation_setting.PayAddress) != "" &&
 		strings.TrimSpace(operation_setting.EpayId) != "" &&
-		strings.TrimSpace(operation_setting.EpayKey) != ""
+		legacyKeyReady
 	// 多账号：只要有一个启用中的账号，也视为已配置
 	return legacyConfigured || operation_setting.HasEnabledEpayProvider()
 }

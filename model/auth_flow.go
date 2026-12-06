@@ -32,6 +32,7 @@ const (
 	AuthFlowPurposeTwoFASetup     = "2fa_setup"
 	AuthFlowPurposeSecurityProof  = "security_proof"
 	AuthFlowPurposeEmailBinding   = "email_binding"
+	AuthFlowPurposePluginLogin    = "plugin_login"
 	// AuthFlowPurposeRegisterPrebind 注册前完成的第三方账号预绑定票据。
 	// 注册接口必须凭该票据落库，并把票据中的第三方账号直接写成新用户的绑定，
 	// 从而实现「注册即已绑定 OAuth」的硬拦截。
@@ -289,6 +290,23 @@ func ConsumeAuthFlowWithAction(token string, match AuthFlowMatch, action func(tx
 		return nil, err
 	}
 	return &consumed, nil
+}
+
+// UpdateAuthFlowPayload replaces the payload of an unconsumed, unexpired flow
+// only while it still holds expected, so of two concurrent submits of one
+// step exactly one proceeds. It reports whether this call made the change;
+// payload must differ from expected.
+func UpdateAuthFlowPayload(token string, match AuthFlowMatch, expected, payload string) (bool, error) {
+	if token == "" || match.Purpose == "" {
+		return false, ErrAuthFlowInvalid
+	}
+	result := applyAuthFlowMatch(DB.Model(&AuthFlow{}), token, match).
+		Where("consumed_at IS NULL AND expires_at > ? AND payload = ?", time.Now(), expected).
+		Update("payload", payload)
+	if result.Error != nil {
+		return false, result.Error
+	}
+	return result.RowsAffected == 1, nil
 }
 
 func DeleteExpiredAuthFlows(now time.Time) error {
