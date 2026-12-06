@@ -38,13 +38,14 @@ function StatBadge(props: {
   label: string;
   value: string | number;
   accent: string;
-  tone: "sky" | "rose" | "violet";
+  tone: "sky" | "rose" | "violet" | "amber";
   route?: boolean;
 }) {
   const routeTone = {
     sky: "border-sky-500/35 bg-sky-500/10",
     rose: "border-rose-500/35 bg-rose-500/10",
     violet: "border-violet-500/35 bg-violet-500/10",
+    amber: "border-amber-500/35 bg-amber-500/10",
   }[props.tone];
   return (
     <span
@@ -136,6 +137,13 @@ export function CommonLogsStats(props: {
         value={stats?.tpm || 0}
         accent="bg-violet-500"
         tone="violet"
+        route={props.variant === "route"}
+      />
+      <StatBadge
+        label={t("Quota per minute")}
+        value={sensitiveVisible ? formatLogQuota(stats?.qpm || 0) : "••••"}
+        accent="bg-amber-500"
+        tone="amber"
         route={props.variant === "route"}
       />
       {props.showSearch !== false && (

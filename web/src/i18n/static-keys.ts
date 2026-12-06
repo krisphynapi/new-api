@@ -389,9 +389,14 @@ export const STATIC_I18N_KEYS = [
   'Match models containing this name',
   'Match models ending with this name',
 
+  // Usage log stats (dynamic key passed into t)
+  'Quota per minute',
+
+  // Playground generation mode strip (dynamic key passed into t)
+  'Click to switch generation mode',
+
   // Playground parameter controls
-  'Temperature',
-  'Top P',
+  'Temperature',  'Top P',
   'Frequency Penalty',
   'Presence Penalty',
   'Max Tokens',
