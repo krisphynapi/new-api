@@ -569,6 +569,7 @@ func SetApiRouter(router *gin.Engine) {
 			optionRoute.PUT("/groups", middleware.RequirePermission(authz.OptionWrite), middleware.RequirePermission(authz.OptionPricingWrite), controller.SaveGroupSettings)
 			optionRoute.PUT("/passkey/domains", middleware.RequirePermission(authz.OptionWrite), controller.UpdatePasskeyDomains)
 			optionRoute.GET("/model_pricing", middleware.RequirePermission(authz.OptionRead), controller.GetModelPricingConfig)
+			optionRoute.GET("/model_pricing/issues", middleware.RequirePermission(authz.OptionRead), controller.GetModelPricingIssues)
 			optionRoute.PATCH("/model_pricing", middleware.RequirePermission(authz.OptionPricingWrite), controller.UpdateModelPricingConfig)
 			optionRoute.POST("/model_pricing/convert", middleware.RequirePermission(authz.OptionPricingWrite), controller.PreviewModelPricingConversion)
 			optionRoute.POST("/model_pricing/preview", middleware.RequirePermission(authz.OptionPricingWrite), controller.PreviewModelPricing)

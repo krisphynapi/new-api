@@ -65,12 +65,16 @@ export function createSectionRegistry<
   }
 
   /**
-   * Get navigation items for sidebar
+   * Get navigation items for sidebar, with an optional badge per section
    */
-  function getSectionNavItems(t: TFunction) {
+  function getSectionNavItems(
+    t: TFunction,
+    badges?: Partial<Record<SectionId, string>>
+  ) {
     return sections.map((section) => ({
       title: t(section.titleKey),
       url: navUrl(section.id),
+      badge: badges?.[section.id as SectionId],
     }))
   }
 
@@ -80,13 +84,18 @@ export function createSectionRegistry<
    * Used to split one settings area into several sidebar parents
    * without duplicating URL construction.
    */
-  function getSectionNavItemsByIds(t: TFunction, ids: readonly string[]) {
+  function getSectionNavItemsByIds(
+    t: TFunction,
+    ids: readonly string[],
+    badges?: Partial<Record<SectionId, string>>
+  ) {
     const wanted = new Set(ids)
     return sections
       .filter((section) => wanted.has(section.id))
       .map((section) => ({
         title: t(section.titleKey),
         url: navUrl(section.id),
+        badge: badges?.[section.id as SectionId],
       }))
   }
 

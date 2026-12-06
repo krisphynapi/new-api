@@ -21,9 +21,14 @@ import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { resolveSidebarView } from '@/components/layout/lib/sidebar-view-registry'
-import type { NavGroup, ResolvedSidebarView } from '@/components/layout/types'
+import type {
+  NavGroup,
+  ResolvedSidebarView,
+  SidebarBadges,
+} from '@/components/layout/types'
 import { applySidebarStructure } from '@/features/sidebar-customization/structure'
 import { useSystemSidebarStructure } from '@/features/sidebar-customization/use-sidebar-structure'
+import { useModelPricingIssueBadge } from '@/features/system-settings/models/pricing-issues'
 import { hasPermission } from '@/lib/admin-permissions'
 import { ROLE } from '@/lib/roles'
 import { useAuthStore } from '@/stores/auth-store'
@@ -52,7 +57,9 @@ export function useSidebarView(): ResolvedSidebarView {
   const pathname = useLocation({ select: (l) => l.pathname })
   const userRole = useAuthStore((s) => s.auth.user?.role)
   const user = useAuthStore((s) => s.auth.user)
-  const rootSidebarData = useSidebarData()
+  const modelPricingBadge = useModelPricingIssueBadge()
+  const badges: SidebarBadges = { modelPricing: modelPricingBadge }
+  const rootSidebarData = useSidebarData(badges)
   const systemSidebarStructure = useSystemSidebarStructure()
   const configFilteredRoot = useSidebarConfig(rootSidebarData.navGroups)
 
@@ -94,7 +101,7 @@ export function useSidebarView(): ResolvedSidebarView {
   const view = resolveSidebarView(pathname)
 
   if (view) {
-    const groups = view.getNavGroups(t)
+    const groups = view.getNavGroups(t, badges)
     // spec 192：系统设置内层侧边栏也支持自定义（增删改母项/子项、调顺序）。
     const navGroups =
       view.id === 'system-settings'

@@ -307,7 +307,20 @@ export function BasicAuthSection({ defaultValues }: BasicAuthSectionProps) {
       }
     }
 
-    for (const update of updates) {
+    const turnstileEnableUpdate = updates.find(
+      (update) =>
+        update.key === 'TurnstileCheckEnabled' && update.value === true
+    )
+    const orderedUpdates = turnstileEnableUpdate
+      ? [
+          ...updates.filter(
+            (update) => update.key !== 'TurnstileCheckEnabled'
+          ),
+          turnstileEnableUpdate,
+        ]
+      : updates
+
+    for (const update of orderedUpdates) {
       await updateOption.mutateAsync(update)
     }
   }
