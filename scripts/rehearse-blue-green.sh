@@ -158,11 +158,19 @@ for ((attempt=0; attempt<5; attempt++)); do
   sleep 1
 done
 grep -Fxq 'data: before-switch' "$scratch/stream.out"
+(
+  for ((request=0; request<40; request++)); do
+    curl -fsS --max-time 2 -o /dev/null "http://$proxy_address/api/status"
+    sleep 0.15
+  done
+) &
+traffic_pid=$!
 switch_to "$green" green
 touch "$scratch/finish-stream"
 wait "$stream_pid"
+wait "$traffic_pid"
 grep -Fxq 'data: after-switch' "$scratch/stream.out"
-echo 'The pre-switch SSE connection finished successfully.'
+echo 'All 40 health requests succeeded and the pre-switch SSE connection finished.'
 printf 'Switched to green at %s\n' "$green_image"
 
 docker stop --timeout 1 "$green" >/dev/null
