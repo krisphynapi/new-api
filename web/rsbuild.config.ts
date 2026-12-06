@@ -86,6 +86,7 @@ export default defineConfig(({ envMode }) => {
       // Remove console in production
       removeConsole: isProd ? ['log'] : false,
       buildCache: false,
+      printFileSize: process.env.NEW_API_IMAGE_BUILD !== '1',
     },
     tools: {
       rspack: {
