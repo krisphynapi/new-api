@@ -18,14 +18,10 @@ timeout 90 head -c "$((limit + 1))" > "$work/context.tar"
 size=$(stat -c %s "$work/context.tar")
 ((size > 0 && size <= limit)) || { echo 'Invalid build context size.' >&2; exit 2; }
 
-awk '$1 == "MemAvailable:" { ok = ($2 >= 3145728) } END { exit !ok }' /proc/meminfo &&
-    awk '$1 == "full" { ok = (substr($3, 7) + 0 < 2) } END { exit !ok }' /proc/pressure/memory &&
-    awk '$1 == "full" { ok = (substr($3, 7) + 0 < 5) } END { exit !ok }' /proc/pressure/io ||
-    { echo 'Production resource pressure is too high for an image build.' >&2; exit 1; }
-
 tag="new-api-ci-release:$revision"
 # Keep the first published build for the revision usable by a signed release.
 if ! docker image inspect "$tag" >/dev/null 2>&1; then
+    /usr/local/libexec/new-api-ci-headroom --wait
     /usr/local/libexec/new-api-ci-headroom timeout --kill-after=15 35m \
         docker build --platform linux/amd64 \
         --build-arg BUILD_PARALLELISM=2 \

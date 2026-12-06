@@ -22,7 +22,7 @@ concurrency:
 jobs:
   check:
     runs-on: new-api-ci
-    timeout-minutes: 45
+    timeout-minutes: 55
     env:
       GOWORK: 'off'
       GOMAXPROCS: '2'
@@ -30,21 +30,6 @@ jobs:
       GOMEMLIMIT: '1000MiB'
 
     steps:
-      - name: Wait for capacity on the production host
-        shell: bash
-        run: |
-          for ((attempt = 0; attempt < 30; attempt++)); do
-            if awk '$1 == "MemAvailable:" { ok = ($2 >= 3145728) } END { exit !ok }' /proc/meminfo &&
-               awk '$1 == "full" { ok = (substr($3, 7) + 0 < 2) } END { exit !ok }' /proc/pressure/memory &&
-               awk '$1 == "full" { ok = (substr($3, 7) + 0 < 5) } END { exit !ok }' /proc/pressure/io; then
-              exit 0
-            fi
-            if ((attempt == 0)); then echo 'Waiting for memory and disk headroom before starting CI.'; fi
-            sleep 20
-          done
-          echo 'The production host is still busy. Retry CI after load drops.' >&2
-          exit 1
-
       - name: Check the private Forgejo endpoint
         run: |
           case "$NEW_API_FORGEJO_URL" in
@@ -74,6 +59,7 @@ jobs:
         run: |
           mkdir -p web/dist
           touch web/dist/index.html
+          bash scripts/ci/run-with-headroom --wait
           bash scripts/ci/run-with-headroom bash -ec '
             go vet ./...
             go build ./...
@@ -92,7 +78,9 @@ jobs:
         id: web-dependencies
         if: ${{ !cancelled() && steps.bun.outcome == 'success' }}
         working-directory: web
-        run: bash ../scripts/ci/run-with-headroom bun install --frozen-lockfile
+        run: |
+          bash ../scripts/ci/run-with-headroom --wait
+          bash ../scripts/ci/run-with-headroom bun install --frozen-lockfile --network-concurrency=4 --concurrent-scripts=2
 
       - name: Type-check the frontend
         if: ${{ !cancelled() && steps.web-dependencies.outcome == 'success' }}
@@ -114,7 +102,7 @@ jobs:
         (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/production-ci' && github.event.inputs.verify_image == 'true')
       ) }}
     runs-on: new-api-ci
-    timeout-minutes: 40
+    timeout-minutes: 50
     steps:
       - name: Check out the verified commit
         uses: https://github.com/actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0

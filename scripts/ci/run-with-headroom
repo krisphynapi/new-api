@@ -1,6 +1,24 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+if [[ ${1:-} == --wait ]]; then
+    for ((attempt = 0; attempt <= 24; attempt++)); do
+        if awk '$1 == "MemAvailable:" { ok = ($2 >= 3145728) } END { exit !ok }' /proc/meminfo &&
+            awk '$1 == "full" { ok = (substr($3, 7) + 0 < 2) } END { exit !ok }' /proc/pressure/memory &&
+            awk '$1 == "full" { ok = (substr($3, 7) + 0 < 5) } END { exit !ok }' /proc/pressure/io; then
+            exit 0
+        fi
+        if ((attempt == 24)); then
+            echo 'The production host still lacks capacity after waiting 8 minutes.' >&2
+            exit 1
+        fi
+        if ((attempt == 0)); then
+            echo 'Waiting up to 8 minutes for memory and disk headroom.' >&2
+        fi
+        sleep 20
+    done
+fi
+
 if (($# == 0)); then
     exit 2
 fi
