@@ -154,9 +154,13 @@ def slot_port(container):
 
 
 def maintain(config, current, previous, slots):
-    inactive = [slot for slot in slots if slot_port(slot) != current]
+    inactive = [slot for slot in slots if slot_port(slot) != current
+                and (slot["State"]["Running"] or slot_port(slot) != previous)]
     if not inactive:
         return
+    active_start = ready(direct(current))
+    if ready(config["public_url"]) != active_start:
+        raise ReleaseError("The public route does not reach the active slot")
     processes = run(DOCKER + [
         "exec", config["proxy"], "sh", "-c", "ps -eo args 2>/dev/null || ps -o args",
     ], capture_output=True).stdout
@@ -229,6 +233,8 @@ def main():
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
+            if command == b"maintain\n":
+                return
             raise ReleaseError("Another release operation is running") from None
         original = route.read_text()
         match = UPSTREAM.findall(original)
