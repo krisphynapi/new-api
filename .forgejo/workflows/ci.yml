@@ -87,8 +87,18 @@ jobs:
         if: ${{ !cancelled() && steps.bun.outcome == 'success' }}
         working-directory: web
         run: |
-          bash ../scripts/ci/run-with-headroom --wait
-          bash ../scripts/ci/run-with-headroom bun install --frozen-lockfile --network-concurrency=4 --concurrent-scripts=2
+          for attempt in 1 2; do
+            if bash ../scripts/ci/run-with-headroom --wait \
+                bun install --frozen-lockfile --network-concurrency=2 --concurrent-scripts=1; then
+              exit 0
+            else
+              status=$?
+            fi
+            if [[ $status != 143 || $attempt == 2 ]]; then
+              exit "$status"
+            fi
+            echo 'Retrying dependency installation when the production host recovers.'
+          done
 
       - name: Type-check the frontend
         if: ${{ !cancelled() && steps.web-dependencies.outcome == 'success' }}
