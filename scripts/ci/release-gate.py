@@ -103,7 +103,7 @@ def replace_file(path, contents):
             temp.unlink(missing_ok=True)
 
 
-def route_switch(config, route, original, current, target, target_start):
+def route_switch(config, route, original, current, live_start, target, target_start):
     if not UPSTREAM.search(original):
         raise ReleaseError("Managed OpenResty upstream is missing")
     updated = UPSTREAM.sub(lambda m: f"{m[1]}{target};", original)
@@ -122,7 +122,8 @@ def route_switch(config, route, original, current, target, target_start):
         replace_file(route, original)
         run(proxy + ["-t"])
         run(proxy + ["-s", "reload"])
-        wait_ready(config["public_url"], time.monotonic() + 25, ready(direct(current)))
+        wait_ready(direct(current), time.monotonic() + 10, live_start)
+        wait_ready(config["public_url"], time.monotonic() + 25, live_start)
         print(f"Restored traffic to the previous instance on {current}", file=sys.stderr)
         raise
 
@@ -152,13 +153,16 @@ def slot_port(container):
 
 
 def maintain(config, current, previous, slots):
-    processes = run(DOCKER + ["top", config["proxy"], "-eo", "args"], capture_output=True).stdout
+    inactive = [slot for slot in slots if slot_port(slot) != current]
+    if not inactive:
+        return
+    processes = run(DOCKER + [
+        "exec", config["proxy"], "sh", "-c", "ps -eo args 2>/dev/null || ps -o args",
+    ], capture_output=True).stdout
     if b"worker process is shutting down" in processes:
         return
-    for slot in slots:
+    for slot in inactive:
         port = slot_port(slot)
-        if port == current:
-            continue
         if slot["State"]["Running"]:
             run(DOCKER + ["stop", "--time", "30", slot["Id"]], stdout=subprocess.DEVNULL)
         if port != previous:
@@ -276,7 +280,7 @@ def main():
 
         if target_start == live_start:
             raise ReleaseError("Could not distinguish active and candidate instances")
-        route_switch(config, route, original, current, target, target_start)
+        route_switch(config, route, original, current, live_start, target, target_start)
         used.touch(exist_ok=False)
         print(f"active_port={target} previous_port={current}")
 
