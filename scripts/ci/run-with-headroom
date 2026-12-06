@@ -10,7 +10,7 @@ host_ready() {
 if [[ ${1:-} == --wait ]]; then
     for ((attempt = 0; attempt <= 24; attempt++)); do
         if host_ready; then
-            exit 0
+            break
         fi
         if ((attempt == 24)); then
             echo 'The production host still lacks capacity after waiting 8 minutes.' >&2
@@ -21,6 +21,10 @@ if [[ ${1:-} == --wait ]]; then
         fi
         sleep 20
     done
+    shift
+    if (($# == 0)); then
+        exit 0
+    fi
 fi
 
 if (($# == 0)); then
