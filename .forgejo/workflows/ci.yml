@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       verify_image:
-        description: Build a rehearsal image from the CI branch
+        description: Build a rehearsal image from the CI branch without repeating the full check suite
         type: boolean
         default: false
 
@@ -21,6 +21,8 @@ concurrency:
 
 jobs:
   check:
+    if: >-
+      ${{ !(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/production-ci' && github.event.inputs.verify_image == 'true') }}
     runs-on: new-api-ci
     timeout-minutes: 55
     env:
