@@ -47,11 +47,10 @@ func SetApiRouter(router *gin.Engine) {
 		apiRouter.GET("/vendor/icon/:name", controller.GetVendorIcon)
 		//apiRouter.GET("/midjourney", controller.GetMidjourney)
 		apiRouter.GET("/home_page_content", controller.GetHomePageContent)
-		apiRouter.GET("/pricing", middleware.HeaderNavModuleAuth("pricing"), controller.GetPricing)
+		apiRouter.GET("/pricing", middleware.DisableCache(), middleware.HeaderNavModuleAuth("pricing"), controller.GetPricing)
 		perfMetricsRoute := apiRouter.Group("/perf-metrics")
 		// 分组/模型监控数据必须实时：删改分组后立即生效，禁止浏览器/中间层缓存。
-		perfMetricsRoute.Use(middleware.DisableCache())
-		perfMetricsRoute.Use(middleware.HeaderNavModulePublicOrUserAuth("pricing"))
+		perfMetricsRoute.Use(middleware.DisableCache(), middleware.HeaderNavModulePublicOrUserAuth("pricing"))
 		{
 			perfMetricsRoute.GET("/summary", controller.GetPerfMetricsSummary)
 			perfMetricsRoute.GET("/cache-hit-rates", controller.GetCacheHitRates)
@@ -725,6 +724,7 @@ func SetApiRouter(router *gin.Engine) {
 		}
 
 		dataRoute := apiRouter.Group("/data")
+		dataRoute.GET("/perf-metrics/summary", middleware.DisableCache(), middleware.AdminAuth(), middleware.RequirePermission(authz.LogRead), controller.GetDashboardPerfMetricsSummary)
 		dataRoute.GET("/", middleware.AdminAuth(), middleware.RequirePermission(authz.LogRead), controller.GetAllQuotaDates)
 		dataRoute.GET("/users", middleware.AdminAuth(), middleware.RequirePermission(authz.LogRead), controller.GetQuotaDatesByUser)
 		dataRoute.GET("/self", middleware.UserAuth(), controller.GetUserQuotaDates)
@@ -808,6 +808,7 @@ func SetApiRouter(router *gin.Engine) {
 			modelsRoute.POST("/sync_upstream", middleware.RequirePermission(authz.ModelWrite), controller.SyncUpstreamModels)
 			modelsRoute.POST("/delete", middleware.RequirePermission(authz.ModelWrite), controller.BatchDeleteModelMeta)
 			modelsRoute.GET("/missing", middleware.RequirePermission(authz.ModelRead), controller.GetMissingModels)
+			modelsRoute.GET("/square_usage", middleware.RequirePermission(authz.ModelRead), controller.GetModelSquareUsage)
 			modelsRoute.GET("/group-models", middleware.RequirePermission(authz.ModelRead), controller.ListGroupModels)
 			modelsRoute.GET("/", middleware.RequirePermission(authz.ModelRead), controller.GetAllModelsMeta)
 			modelsRoute.GET("/search", middleware.RequirePermission(authz.ModelRead), controller.SearchModelsMeta)

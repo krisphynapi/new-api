@@ -31,6 +31,7 @@ const (
 	MsgDistributorInvalidPlayground            = "distributor.invalid_playground_request"
 	MsgDistributorGroupAccessDenied            = "distributor.group_access_denied"
 	MsgDistributorGetChannelFailed             = "distributor.get_channel_failed"
+	MsgDistributorModelNotFound                = "distributor.model_not_found"
 	MsgDistributorNoAvailableChannel           = "distributor.no_available_channel"
 	// spec 278：多分组（auto）逐个尝试后仍无渠道，报错要点名「哪几个分组都没有该模型」。
 	MsgDistributorNoAvailableChannelMultiGroup = "distributor.no_available_channel_multi_group"

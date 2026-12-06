@@ -514,6 +514,12 @@ func TokenAuthReadOnly() func(c *gin.Context) {
 		}
 
 		userCache, err := model.GetUserCache(token.UserId)
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			// A self-deleted account keeps its API keys; they must read as invalid.
+			common.ApiErrorStatus(c, http.StatusUnauthorized, errors.New(common.TranslateMessage(c, i18n.MsgTokenInvalid)))
+			c.Abort()
+			return
+		}
 		if err != nil {
 			// 用户已删除时给明确的 401，而不是 500：管理端/客户端能正确识别
 			// 令牌失效，不会误判为服务故障。
@@ -643,6 +649,11 @@ func TokenAuth() func(c *gin.Context) {
 		}
 
 		userCache, err := model.GetUserCache(token.UserId)
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			// A self-deleted account keeps its API keys; they must read as invalid.
+			abortWithOpenAiMessage(c, http.StatusUnauthorized, common.TranslateMessage(c, i18n.MsgTokenInvalid))
+			return
+		}
 		if err != nil {
 			// 用户已删除 / 缓存与数据库不一致时，令牌可能仍是有效状态。
 			// 这类请求应被明确拒绝（401），而不是回 500 "Database error"——

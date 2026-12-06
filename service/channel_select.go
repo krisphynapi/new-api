@@ -43,7 +43,7 @@ func AppendTaskPluginIdentityFilter(c *gin.Context, pluginKey string) {
 	}
 	if c.Request != nil && c.Request.URL != nil {
 		// An ordinary request may run on a plugin channel whose relay routes serve its path.
-		filter.RequestPath = c.Request.URL.Path
+		filter.RequestPath = common.NormalizeRelayPath(c.Request.URL.Path)
 	}
 	GetChannelConstraints(c).AddFilter(filter)
 }
@@ -144,17 +144,14 @@ func smartRetryExclusion(param *RetryParam, group string) map[int]bool {
 //	Retry=3: GroupB, priority1 (startRetryIndex=2, priorityRetry=1)
 //	         分组B, 优先级1
 func CacheGetRandomSatisfiedChannel(param *RetryParam) (*model.Channel, string, error) {
-	var channel *model.Channel
-	var err error
-	selectGroup := param.TokenGroup
-	userGroup := common.GetContextKeyString(param.Ctx, constant.ContextKeyUserGroup)
 	filters := GetChannelConstraints(param.Ctx).Filters
 	affinityRetryOffset := param.Ctx.GetInt(ginKeyChannelAffinityRetryOffset)
 
 	if param.TokenGroup == "auto" {
+		userGroup := common.GetContextKeyString(param.Ctx, constant.ContextKeyUserGroup)
 		autoGroups := GetRequestAutoGroups(param.Ctx, userGroup)
 		if len(autoGroups) == 0 {
-			return nil, selectGroup, errors.New("auto groups is not enabled")
+			return nil, param.TokenGroup, errors.New("auto groups is not enabled")
 		}
 
 		// startGroupIndex: the group index to start searching from
@@ -168,6 +165,8 @@ func CacheGetRandomSatisfiedChannel(param *RetryParam) (*model.Channel, string, 
 			}
 		}
 
+		// A later group can still serve the model after an earlier lookup fails.
+		var lookupErr error
 		for i := startGroupIndex; i < len(autoGroups); i++ {
 			autoGroup := autoGroups[i]
 			// Calculate priorityRetry for current group
@@ -180,14 +179,17 @@ func CacheGetRandomSatisfiedChannel(param *RetryParam) (*model.Channel, string, 
 			priorityRetry := max(groupRetry-affinityRetryOffset, 0)
 			logger.LogDebug(param.Ctx, "Auto selecting group: %s, priorityRetry: %d", autoGroup, priorityRetry)
 
-			channel, _ = model.GetRandomSatisfiedChannelEx(
+			candidate, groupErr := model.GetRandomSatisfiedChannelEx(
 				autoGroup,
 				param.ModelName,
 				priorityRetry,
 				filters,
 				smartRetryExclusion(param, autoGroup),
 			)
-			if channel == nil {
+			if groupErr != nil {
+				lookupErr = groupErr
+			}
+			if groupErr != nil || candidate == nil {
 				// Current group has no available channel for this model, try next group
 				// 当前分组没有该模型的可用渠道，尝试下一个分组
 				logger.LogDebug(param.Ctx, "No available channel in group %s for model %s at priorityRetry %d, trying next group", autoGroup, param.ModelName, priorityRetry)
@@ -202,7 +204,6 @@ func CacheGetRandomSatisfiedChannel(param *RetryParam) (*model.Channel, string, 
 				continue
 			}
 			common.SetContextKey(param.Ctx, constant.ContextKeyAutoGroup, autoGroup)
-			selectGroup = autoGroup
 			logger.LogDebug(param.Ctx, "Auto selected group: %s", autoGroup)
 
 			// Prepare state for next retry
@@ -224,21 +225,22 @@ func CacheGetRandomSatisfiedChannel(param *RetryParam) (*model.Channel, string, 
 				// 保持在当前分组，保存当前状态
 				common.SetContextKey(param.Ctx, constant.ContextKeyAutoGroupIndex, i)
 			}
-			break
+			return candidate, autoGroup, nil
 		}
-	} else {
-		channel, err = model.GetRandomSatisfiedChannelEx(
-			param.TokenGroup,
-			param.ModelName,
-			max(param.GetRetry()-affinityRetryOffset, 0),
-			filters,
-			smartRetryExclusion(param, param.TokenGroup),
-		)
-		if err != nil {
-			return nil, param.TokenGroup, err
-		}
+		return nil, param.TokenGroup, lookupErr
 	}
-	return channel, selectGroup, nil
+
+	channel, err := model.GetRandomSatisfiedChannelEx(
+		param.TokenGroup,
+		param.ModelName,
+		max(param.GetRetry()-affinityRetryOffset, 0),
+		filters,
+		smartRetryExclusion(param, param.TokenGroup),
+	)
+	if err != nil {
+		return nil, param.TokenGroup, err
+	}
+	return channel, param.TokenGroup, nil
 }
 
 func pinnedTaskPluginIdentities(c *gin.Context, expected string) ([]int, []string) {
@@ -278,16 +280,11 @@ func pinnedTaskPluginIdentities(c *gin.Context, expected string) ([]int, []strin
 			}
 			pluginKeys = append(pluginKeys, candidate.Meta.Key)
 			for _, channelType := range candidate.Meta.ChannelTypes {
-				if channelType == 0 || channelType == constant.ChannelTypeTaskPlugin {
-					continue
-				}
 				if _, duplicate := seen[channelType]; duplicate {
 					continue
 				}
-				if plugin, indexed := generation.GetByChannelType(channelType); indexed && plugin == candidate {
-					seen[channelType] = struct{}{}
-					channelTypes = append(channelTypes, channelType)
-				}
+				seen[channelType] = struct{}{}
+				channelTypes = append(channelTypes, channelType)
 			}
 		}
 		if expectedFound {
@@ -323,8 +320,7 @@ type ChannelSelectError struct {
 	// FilterKind and Channel identify a candidate rejected by request filters.
 	FilterKind dto.ChannelFilterKind
 	Channel    *model.Channel
-	// NoAvailableChannel marks the "no channel for this group and model"
-	// outcome so the distributor can name the claiming task plugin.
+	// NoAvailableChannel lets the distributor log any plugins claiming the model.
 	NoAvailableChannel bool
 }
 
@@ -402,7 +398,15 @@ func SelectChannelForRequest(c *gin.Context, modelName string, retry *RetryParam
 
 	if channel == nil {
 		var err error
+		var configured bool
 		channel, selectGroup, err = CacheGetRandomSatisfiedChannel(retry)
+		if channel == nil && err == nil {
+			groups := []string{usingGroup}
+			if usingGroup == "auto" {
+				groups = GetRequestAutoGroups(c, common.GetContextKeyString(c, constant.ContextKeyUserGroup))
+			}
+			configured, err = model.IsModelConfiguredForGroups(groups, modelName)
+		}
 		if err != nil {
 			showGroup := usingGroup
 			if usingGroup == "auto" {
@@ -414,26 +418,29 @@ func SelectChannelForRequest(c *gin.Context, modelName string, retry *RetryParam
 			}
 		}
 		if channel == nil {
-			// spec 278：多分组（auto）下报错要讲清「是哪些分组都没有这个模型」。
-			// 单分组仍用原文案，auto 用带分组清单的文案，避免「auto 分组下无模型」这种误导。
 			params := map[string]any{"Group": usingGroup, "Model": modelName}
-			msgID := i18n.MsgDistributorNoAvailableChannel
-			if usingGroup == "auto" {
-				userGroup := common.GetContextKeyString(c, constant.ContextKeyUserGroup)
-				triedGroups := GetRequestAutoGroups(c, userGroup)
-				if len(triedGroups) > 0 {
-					params["Groups"] = strings.Join(triedGroups, "、")
-					params["Count"] = len(triedGroups)
-					params["First"] = triedGroups[0]
-					params["Second"] = ""
-					if len(triedGroups) > 1 {
-						params["Second"] = triedGroups[1]
+			status, messageID := http.StatusNotFound, i18n.MsgDistributorModelNotFound
+			if configured {
+				status, messageID = http.StatusServiceUnavailable, i18n.MsgDistributorNoAvailableChannel
+				// spec 278：多分组（auto）下报错要讲清「是哪些分组都没有可用渠道」。
+				// 单分组仍用原文案，auto 用带分组清单的文案，避免「auto 分组下无模型」这种误导。
+				if usingGroup == "auto" {
+					userGroup := common.GetContextKeyString(c, constant.ContextKeyUserGroup)
+					triedGroups := GetRequestAutoGroups(c, userGroup)
+					if len(triedGroups) > 0 {
+						params["Groups"] = strings.Join(triedGroups, "、")
+						params["Count"] = len(triedGroups)
+						params["First"] = triedGroups[0]
+						params["Second"] = ""
+						if len(triedGroups) > 1 {
+							params["Second"] = triedGroups[1]
+						}
+						messageID = i18n.MsgDistributorNoAvailableChannelMultiGroup
 					}
-					msgID = i18n.MsgDistributorNoAvailableChannelMultiGroup
 				}
 			}
 			return nil, selectGroup, &ChannelSelectError{
-				StatusCode: http.StatusServiceUnavailable, Code: types.ErrorCodeModelNotFound, MessageID: msgID,
+				StatusCode: status, Code: types.ErrorCodeModelNotFound, MessageID: messageID,
 				Params: params, NoAvailableChannel: true,
 			}
 		}

@@ -10,6 +10,7 @@ import (
 
 	"github.com/Calcium-Ion/go-epay/epay"
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/logger"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
@@ -157,8 +158,13 @@ func SubscriptionEpayNotify(c *gin.Context) {
 			providerHint = order.PaymentProviderId
 		}
 	}
-	verifyInfo, _ := verifyEpayCallback(params, providerHint, params["pid"])
+	verifyInfo, client := verifyEpayCallback(params, providerHint, params["pid"])
 	if verifyInfo == nil {
+		_, _ = c.Writer.Write([]byte("fail"))
+		return
+	}
+	if !epayCallbackPartnerMatches(client, params) {
+		logger.LogWarn(c.Request.Context(), common.LogText("Epay webhook partner id mismatch path=%q client_ip=%s callback_pid=%q", c.Request.RequestURI, c.ClientIP(), params["pid"]))
 		_, _ = c.Writer.Write([]byte("fail"))
 		return
 	}
@@ -213,8 +219,13 @@ func SubscriptionEpayReturn(c *gin.Context) {
 			providerHint = order.PaymentProviderId
 		}
 	}
-	verifyInfo, _ := verifyEpayCallback(params, providerHint, params["pid"])
+	verifyInfo, client := verifyEpayCallback(params, providerHint, params["pid"])
 	if verifyInfo == nil {
+		c.Redirect(http.StatusFound, paymentReturnPath("/wallet?pay=fail"))
+		return
+	}
+	if !epayCallbackPartnerMatches(client, params) {
+		logger.LogWarn(c.Request.Context(), common.LogText("Epay webhook partner id mismatch path=%q client_ip=%s callback_pid=%q", c.Request.RequestURI, c.ClientIP(), params["pid"]))
 		c.Redirect(http.StatusFound, paymentReturnPath("/wallet?pay=fail"))
 		return
 	}

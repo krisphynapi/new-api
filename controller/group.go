@@ -90,16 +90,18 @@ func GetDeclaredOverseasGroups(c *gin.Context) {
 func GetUserGroups(c *gin.Context) {
 	usableGroups := make(map[string]map[string]any)
 	userGroup := ""
-	userId := c.GetInt("id")
-	userGroup, _ = model.GetUserGroup(userId, false)
-	userUsableGroups := service.GetUsableGroupsForRole(userGroup, c.GetInt("role"))
-	// spec 039：未完成「非中国大陆用户身份声明」的用户，看不到需声明分组。
-	// 这只是 UI 层收敛；真正的硬拦截在鉴权中间件（middleware/auth.go），
-	// 防止用户绕过界面直接指定分组名调用 API。
 	declared := false
-	if userCache, err := model.GetUserCache(userId); err == nil && userCache != nil {
-		declared = userCache.DeclarationAcceptedAt > 0
+	// /api/user/groups is public, so anonymous requests have no user id and use the public groups
+	if userId := c.GetInt("id"); userId > 0 {
+		userGroup, _ = model.GetUserGroup(userId, false)
+		// spec 039：未完成「非中国大陆用户身份声明」的用户，看不到需声明分组。
+		// 这只是 UI 层收敛；真正的硬拦截在鉴权中间件（middleware/auth.go），
+		// 防止用户绕过界面直接指定分组名调用 API。
+		if userCache, err := model.GetUserCache(userId); err == nil && userCache != nil {
+			declared = userCache.DeclarationAcceptedAt > 0
+		}
 	}
+	userUsableGroups := service.GetUsableGroupsForRole(userGroup, c.GetInt("role"))
 	for groupName, _ := range ratio_setting.GetGroupRatioCopy() {
 		// UserUsableGroups contains the groups that the user can use
 		if desc, ok := userUsableGroups[groupName]; ok {
