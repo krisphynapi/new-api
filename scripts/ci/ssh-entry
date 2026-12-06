@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+case "${SSH_ORIGINAL_COMMAND:-}" in
+    build)
+        exec /usr/bin/sudo -n -u new-api-build /usr/local/libexec/new-api-ci-build
+        ;;
+    status)
+        printf 'status\n' | /usr/bin/sudo -n /usr/local/libexec/new-api-release
+        ;;
+    release)
+        { printf 'release\n'; /usr/bin/timeout 20 /usr/bin/head -c 16385; } |
+            /usr/bin/sudo -n /usr/local/libexec/new-api-release
+        ;;
+    *)
+        echo 'Allowed commands are status, build, and release.' >&2
+        exit 2
+        ;;
+esac

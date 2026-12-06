@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main]
+    branches: [main, codex/production-ci]
   workflow_dispatch:
 
 permissions:
@@ -91,3 +91,25 @@ jobs:
         if: ${{ !cancelled() && steps.web-dependencies.outcome == 'success' }}
         working-directory: web
         run: bun run test --maxWorkers=2
+
+  image:
+    needs: check
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: new-api-ci
+    timeout-minutes: 40
+    steps:
+      - name: Check out the verified commit
+        uses: https://github.com/actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          github-server-url: ${{ env.NEW_API_FORGEJO_URL }}
+          persist-credentials: false
+
+      - name: Build and publish the immutable Docker image on the CI host
+        env:
+          NEW_API_CI_SSH_HOST: ${{ vars.NEW_API_CI_SSH_HOST }}
+          NEW_API_CI_SSH_KNOWN_HOSTS: ${{ vars.NEW_API_CI_SSH_KNOWN_HOSTS }}
+          NEW_API_CI_SSH_KEY: ${{ secrets.NEW_API_CI_SSH_KEY }}
+        run: |
+          set -o pipefail
+          { printf '%s\n' "$(git rev-parse HEAD)"; git archive HEAD; } |
+            bash scripts/ci/remote.sh build | tee -a "$GITHUB_STEP_SUMMARY"
