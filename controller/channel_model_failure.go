@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
-	"github.com/QuantumNous/new-api/i18n"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/service"
 
@@ -19,7 +18,7 @@ import (
 func RestoreChannelRemovedModel(c *gin.Context) {
 	channelId, err := strconv.Atoi(c.Param("id"))
 	if err != nil || channelId <= 0 {
-		common.ApiErrorI18n(c, i18n.MsgInvalidParams)
+		common.ApiErrorT(c, "Invalid parameters")
 		return
 	}
 	var request struct {
@@ -31,7 +30,7 @@ func RestoreChannelRemovedModel(c *gin.Context) {
 	}
 	modelName := strings.TrimSpace(request.Model)
 	if modelName == "" {
-		common.ApiErrorI18n(c, i18n.MsgInvalidParams)
+		common.ApiErrorT(c, "Invalid parameters")
 		return
 	}
 
@@ -45,6 +44,6 @@ func RestoreChannelRemovedModel(c *gin.Context) {
 		return
 	}
 	service.ResetChannelModelFailure(channelId, modelName)
-	model.RecordLog(c.GetInt("id"), model.LogTypeManage, fmt.Sprintf("手动恢复渠道 #%d（%s）模型 %s", channel.Id, channel.Name, modelName))
+	model.RecordLog(c.GetInt("id"), model.LogTypeManage, common.NewMessage(fmt.Sprintf("手动恢复渠道 #%d（%s）模型 %s", channel.Id, channel.Name, modelName)))
 	common.ApiSuccess(c, nil)
 }

@@ -338,7 +338,7 @@ export function useSidebarData(): SidebarData {
   const structuredGroups = applySidebarStructure(navGroups, customStructure, (key) =>
     t(key)
   )
-    return {
+  return {
     navGroups: structuredGroups,
   }
 }

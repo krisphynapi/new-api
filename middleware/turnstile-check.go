@@ -26,10 +26,7 @@ func TurnstileCheck() gin.HandlerFunc {
 					c.Next()
 					return
 				}
-				c.JSON(http.StatusOK, gin.H{
-					"success": false,
-					"message": "Turnstile token 为空",
-				})
+				common.ApiErrorT(c, "Turnstile token is empty")
 				c.Abort()
 				return
 			}

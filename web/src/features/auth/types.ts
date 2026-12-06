@@ -198,6 +198,11 @@ export interface SystemStatus {
   recharge_notice?: string
   recharge_notice_enabled?: boolean
   recharge_countdown_seconds?: number
+  log_export_enabled?: boolean
+  log_max_range_days?: number
+  quota_remind_enabled?: boolean
+  /** Site default low balance reminder threshold, in quota units */
+  quota_remind_threshold?: number
   [key: string]: unknown
 }
 

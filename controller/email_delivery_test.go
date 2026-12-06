@@ -163,7 +163,7 @@ func TestEmailProviderOptionRejectsInvalidValues(t *testing.T) {
 			context.Request = httptest.NewRequest(http.MethodPut, "/api/option/", strings.NewReader(string(body)))
 			UpdateOption(context)
 			assert.Contains(t, response.Body.String(), `"success":false`)
-			assert.Contains(t, response.Body.String(), `"message":"Email sending method must be SMTP or Resend"`)
+			assert.Contains(t, response.Body.String(), `"message_key":"Email sending method must be SMTP or Resend"`)
 			assert.Equal(t, "smtp", common.OptionMap["EmailProvider"])
 		})
 	}
@@ -184,7 +184,7 @@ func TestEmailProviderCannotActivateIncompleteResend(t *testing.T) {
 			context.Request = httptest.NewRequest(http.MethodPut, "/api/option/", strings.NewReader(`{"key":"EmailProvider","value":"resend"}`))
 			require.NotPanics(t, func() { UpdateOption(context) }, "invalid activation must fail before accessing storage")
 			assert.Contains(t, response.Body.String(), `"success":false`)
-			assert.Contains(t, response.Body.String(), `"message":"Resend `)
+			assert.Contains(t, response.Body.String(), `"message_key":"Resend `)
 			assert.Equal(t, "smtp", common.OptionMap["EmailProvider"])
 			assert.NotContains(t, response.Body.String(), "test-key")
 		})
@@ -227,7 +227,7 @@ func TestResendSettingsChangesKeepActiveDeliveryWorking(t *testing.T) {
 				assert.Equal(t, test.value, common.OptionMap[test.key])
 				return
 			}
-			assert.Contains(t, response.Body.String(), `"message":"Resend `)
+			assert.Contains(t, response.Body.String(), `"message_key":"Resend `)
 			assert.Equal(t, before, common.OptionMap[test.key])
 		})
 	}

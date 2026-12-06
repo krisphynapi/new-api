@@ -53,7 +53,7 @@ func runClawback(apply bool) {
 			fmt.Printf("clawback user %d failed: %v\n", r.Id, err)
 			os.Exit(1)
 		}
-		model.RecordLog(r.Id, model.LogTypeSystem, fmt.Sprintf("邀请奖励口径纠正：扣回按邀请人数多发的 %s 额度，保留每位邀请者 3 个鸡蛋", logger.LogQuota(amt)))
+		model.RecordLog(r.Id, model.LogTypeSystem, common.NewMessage(fmt.Sprintf("邀请奖励口径纠正：扣回按邀请人数多发的 %s 额度，保留每位邀请者 3 个鸡蛋", logger.LogQuota(amt))))
 		fmt.Printf("clawback id=%d invites=%d quota=%d\n", r.Id, r.Cnt, amt)
 	}
 }

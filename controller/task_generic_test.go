@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -20,7 +21,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"sync"
 )
 
 func setupGenericTaskTest(t *testing.T) *model.Task {
@@ -405,29 +405,37 @@ func TestDisabledArtifactStorePreservesPluginUpstreamContent(t *testing.T) {
 	assert.Equal(t, "bytes 0-13/14", recorder.Header().Get("Content-Range"))
 }
 
-// Our hailuo plugin proxies /v1/files/download with the channel credential
-// instead of following the signed OSS redirect. The channel's Request Header
-// Override still wins over the plugin's Authorization (spec198).
+// hailuo looks the MiniMax download link up with utils.fetch; the signed OSS
+// link then gets a plain GET without the channel key, even for HEAD clients.
 func TestTaskArtifactContentFollowsHailuoRetrieveLink(t *testing.T) {
 	task := setupGenericTaskTest(t)
 	var mu sync.Mutex
-	var downloadRequests []string
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/v1/files/download" {
+	var ossRequests []string
+	var upstream *httptest.Server
+	upstream = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/files/retrieve":
+			assert.Equal(t, "Bearer provider-key", r.Header.Get("Authorization"))
+			if r.URL.Query().Get("file_id") == "login-fail" {
+				_, _ = w.Write([]byte(`{"base_resp":{"status_code":1004,"status_msg":"login fail"}}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"file":{"download_url":"` + upstream.URL + `/oss/video.mp4?Expires=1&Signature=sig"},"base_resp":{"status_code":0}}`))
+		case "/oss/video.mp4":
+			mu.Lock()
+			ossRequests = append(ossRequests, r.Method+" range="+r.Header.Get("Range")+" authorization="+r.Header.Get("Authorization"))
+			mu.Unlock()
+			w.Header().Set("Content-Type", "video/mp4")
+			if r.Header.Get("Range") != "" {
+				w.Header().Set("Content-Range", "bytes 0-3/10")
+				w.WriteHeader(http.StatusPartialContent)
+				_, _ = w.Write([]byte("mp4!"))
+				return
+			}
+			_, _ = w.Write([]byte("mp4!video!"))
+		default:
 			t.Errorf("unexpected upstream request %s", r.URL.Path)
-			return
 		}
-		mu.Lock()
-		downloadRequests = append(downloadRequests, r.Method+" range="+r.Header.Get("Range")+" authorization="+r.Header.Get("Authorization"))
-		mu.Unlock()
-		w.Header().Set("Content-Type", "video/mp4")
-		if r.Header.Get("Range") != "" {
-			w.Header().Set("Content-Range", "bytes 0-3/10")
-			w.WriteHeader(http.StatusPartialContent)
-			_, _ = w.Write([]byte("mp4!"))
-			return
-		}
-		_, _ = w.Write([]byte("mp4!video!"))
 	}))
 	defer upstream.Close()
 	allowPrivateTaskMediaTest(t)
@@ -439,7 +447,7 @@ func TestTaskArtifactContentFollowsHailuoRetrieveLink(t *testing.T) {
 		"type":     constant.ChannelTypeMiniMax,
 		"key":      "provider-key",
 		"base_url": upstream.URL,
-		// The credentialed download request carries the channel overrides.
+		// Neither utils.fetch nor the credentialless OSS link gets overrides.
 		"header_override": `{"Authorization":"Bearer override"}`,
 	}).Error)
 	task.Platform = constant.TaskPlatform("hailuo")
@@ -471,9 +479,13 @@ func TestTaskArtifactContentFollowsHailuoRetrieveLink(t *testing.T) {
 	assert.Empty(t, head.Body.String())
 	assert.Equal(t, "video/mp4", head.Header().Get("Content-Type"))
 
+	failed := request(http.MethodGet, "login-fail")
+	assert.Equal(t, http.StatusInternalServerError, failed.Code)
+	assert.Contains(t, failed.Body.String(), "artifact_plugin_error")
+
 	mu.Lock()
 	defer mu.Unlock()
-	assert.Equal(t, []string{"GET range=bytes=0-3 authorization=Bearer override", "HEAD range= authorization=Bearer override"}, downloadRequests)
+	assert.Equal(t, []string{"GET range=bytes=0-3 authorization=", "GET range= authorization="}, ossRequests)
 }
 
 func TestProjectedTaskArtifactValidationRejectsAmbiguousIdentity(t *testing.T) {

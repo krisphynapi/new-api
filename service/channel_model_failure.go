@@ -185,7 +185,7 @@ func TrackChannelModelFailure(c *gin.Context, channelError types.ChannelError, e
 		return
 	}
 	logger.LogInfo(c, fmt.Sprintf("model failure guard removed channel #%d model %s after %d consecutive failures, restores at %d", updated.Id, modelName, count, restoreAt))
-	model.RecordLog(0, model.LogTypeManage, fmt.Sprintf("渠道 #%d（%s）模型 %s 连续失败 %d 次，已自动从该渠道移除该模型，%d 分钟后自动恢复", updated.Id, updated.Name, modelName, count, int(dto.ModelFailureRestoreCooldown.Minutes())))
+	model.RecordLog(0, model.LogTypeManage, common.NewMessage(fmt.Sprintf("渠道 #%d（%s）模型 %s 连续失败 %d 次，已自动从该渠道移除该模型，%d 分钟后自动恢复", updated.Id, updated.Name, modelName, count, int(dto.ModelFailureRestoreCooldown.Minutes()))))
 }
 
 // ResetChannelModelFailureForRequest clears the consecutive failure counter of
@@ -259,7 +259,7 @@ func runChannelModelFailureRestoreOnce() {
 			restored++
 			resetChannelModelFailure(channel.Id, removal.Model)
 			logger.LogInfo(ctx, fmt.Sprintf("channel model failure restore: channel #%d model %s back after cooldown", updated.Id, removal.Model))
-			model.RecordLog(0, model.LogTypeManage, fmt.Sprintf("渠道 #%d（%s）模型 %s 冷却结束，已自动恢复到该渠道", updated.Id, updated.Name, removal.Model))
+			model.RecordLog(0, model.LogTypeManage, common.NewMessage(fmt.Sprintf("渠道 #%d（%s）模型 %s 冷却结束，已自动恢复到该渠道", updated.Id, updated.Name, removal.Model)))
 		}
 	}
 	if restored > 0 {

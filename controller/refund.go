@@ -208,7 +208,7 @@ func ApplyRefund(c *gin.Context) {
 		return
 	}
 	model.RecordLog(c.GetInt("id"), model.LogTypeSystem,
-		fmt.Sprintf("提交退款申请 #%d，订单 %s，申请金额 %.2f", row.Id, row.TradeNo, float64(row.RefundAmountMinor)/100))
+		common.NewMessage(fmt.Sprintf("提交退款申请 #%d，订单 %s，申请金额 %.2f", row.Id, row.TradeNo, float64(row.RefundAmountMinor)/100)))
 	common.ApiSuccess(c, row)
 }
 
@@ -267,6 +267,6 @@ func AdminReviewRefundRequest(c *gin.Context) {
 		return
 	}
 	model.RecordLog(c.GetInt("id"), model.LogTypeSystem,
-		fmt.Sprintf("审核退款申请 #%d：approve=%v", id, req.Approve))
+		common.NewMessage(fmt.Sprintf("审核退款申请 #%d：approve=%v", id, req.Approve)))
 	common.ApiSuccess(c, gin.H{"ok": true})
 }
