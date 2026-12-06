@@ -47,6 +47,10 @@ type ChannelSettings struct {
 	// smart 智能路由的价格评分，不影响实际计费扣费。0 表示未填写，评分时
 	// 按中性处理。
 	UpstreamCostRatio float64 `json:"upstream_cost_ratio,omitempty"`
+	// UpstreamBodyEncoding 控制转发到该渠道上游时是否压缩请求体，用于降低
+	// 上行带宽、缩短首字前的上传时间。可选值："none"/""（关闭）、"gzip"、
+	// "zstd"。只有上游确实解压 Content-Encoding 时才应开启。
+	UpstreamBodyEncoding string `json:"upstream_body_encoding,omitempty"`
 }
 
 // ChannelModelFailureRemoval describes one model removed by the failure guard.

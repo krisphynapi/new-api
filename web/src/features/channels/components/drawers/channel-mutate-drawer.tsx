@@ -2282,6 +2282,56 @@ export function ChannelMutateDrawer({
     </div>
   )
 
+  const upstreamBodyCompressionFields = (
+    <FormField
+      control={form.control}
+      name='upstream_body_encoding'
+      render={({ field }) => (
+        <FormItem>
+          <FormLabel>{t('Request Body Compression')}</FormLabel>
+          <Select
+            disabled={sensitiveLocked}
+            items={[
+              {
+                value: 'none',
+                label: t('Disabled'),
+              },
+              {
+                value: 'gzip',
+                label: 'gzip',
+              },
+              {
+                value: 'zstd',
+                label: 'zstd',
+              },
+            ]}
+            value={field.value || 'none'}
+            onValueChange={(value) => field.onChange(value || 'none')}
+          >
+            <FormControl>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+            </FormControl>
+            <SelectContent alignItemWithTrigger={false}>
+              <SelectGroup>
+                <SelectItem value='none'>{t('Disabled')}</SelectItem>
+                <SelectItem value='gzip'>gzip</SelectItem>
+                <SelectItem value='zstd'>zstd</SelectItem>
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+          <FormDescription>
+            {t(
+              'Compresses the request body sent to this upstream (gzip or zstd) to shorten upload time for long prompts. Only enable when the upstream accepts encoded request bodies.'
+            )}
+          </FormDescription>
+          <FormMessage />
+        </FormItem>
+      )}
+    />
+  )
+
   const httpProtocolFields = (
     <FormField
       control={form.control}
@@ -5179,6 +5229,7 @@ export function ChannelMutateDrawer({
                 {ttsDebugFields}
                 {modelPingLimitFields}
                 {httpProtocolFields}
+                {upstreamBodyCompressionFields}
                 {httpShardsFields}
                 {upstreamCostFields}
               </fieldset>

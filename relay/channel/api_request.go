@@ -345,6 +345,8 @@ func DoApiRequest(a Adaptor, c *gin.Context, info *common.RelayInfo, requestBody
 	if err = ApplyHeaderOverride(info, c, req); err != nil {
 		return nil, err
 	}
+	// 白名单渠道（UPSTREAM_GZIP_CHANNELS）的上游请求体压成 gzip；不满足条件时保持明文
+	MaybeCompressUpstreamBody(c, info, req)
 	resp, err := doRequest(c, req, info)
 	if err != nil {
 		return nil, fmt.Errorf("do request failed: %w", err)

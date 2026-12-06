@@ -2429,6 +2429,8 @@
     "Disable Two-Factor Authentication": "Отключить двухфакторную аутентификацию",
     "disabled": "отключено",
     "Disabled": "Отключено",
+    "Request Body Compression": "Сжатие тела запроса",
+    "Compresses the request body sent to this upstream (gzip or zstd) to shorten upload time for long prompts. Only enable when the upstream accepts encoded request bodies.": "Сжимает тело запроса, отправляемого этому апстриму (gzip или zstd), чтобы сократить время загрузки длинных промптов. Включайте только если апстрим принимает сжатое тело.",
     "Disabled {{channels}} channels on this upstream": "Отключено каналов на этом upstream: {{channels}}",
     "Disabled all channels with tag: {{tag}}": "Все каналы с тегом {{tag}} отключены",
     "Disabled channels with tag {{tag}}": "Отключены каналы с тегом {{tag}}",

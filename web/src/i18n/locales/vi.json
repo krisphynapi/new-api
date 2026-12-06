@@ -2429,6 +2429,8 @@
     "Disable Two-Factor Authentication": "Vô hiệu hóa Xác thực hai yếu tố",
     "disabled": "vô hiệu hóa",
     "Disabled": "Đã tắt",
+    "Request Body Compression": "Nén nội dung yêu cầu",
+    "Compresses the request body sent to this upstream (gzip or zstd) to shorten upload time for long prompts. Only enable when the upstream accepts encoded request bodies.": "Nén nội dung yêu cầu gửi tới upstream này (gzip hoặc zstd) để rút ngắn thời gian tải lên với prompt dài. Chỉ bật khi upstream chấp nhận nội dung đã nén.",
     "Disabled {{channels}} channels on this upstream": "Đã vô hiệu hóa {{channels}} kênh trên upstream này",
     "Disabled all channels with tag: {{tag}}": "Đã tắt tất cả kênh với nhãn: {{tag}}",
     "Disabled channels with tag {{tag}}": "Đã vô hiệu hóa các kênh có thẻ {{tag}}",
