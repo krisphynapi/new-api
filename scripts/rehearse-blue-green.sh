@@ -33,10 +33,16 @@ cleanup() {
 }
 trap cleanup EXIT
 
+run_container() {
+  # The CI host's rootless runtime cannot mount sysfs in job containers.
+  docker run --security-opt apparmor=unconfined \
+    --tmpfs /sys:ro,nosuid,nodev,noexec,size=64k "$@"
+}
+
 password=$(openssl rand -hex 24)
 session_secret=$(openssl rand -hex 32)
 docker network create "$project" >/dev/null
-docker run -d --name "$postgres" --network "$project" --network-alias database \
+run_container -d --name "$postgres" --network "$project" --network-alias database \
   -e "POSTGRES_PASSWORD=$password" -e POSTGRES_DB=newapi_rehearsal postgres:16.15-alpine >/dev/null
 
 for ((attempt=0; attempt<45; attempt++)); do
@@ -46,7 +52,7 @@ done
 docker exec "$postgres" pg_isready -q -h 127.0.0.1 -d newapi_rehearsal -U postgres
 
 start_api() {
-  docker run -d --name "$1" --network "$project" -p 127.0.0.1::3000 \
+  run_container -d --name "$1" --network "$project" -p 127.0.0.1::3000 \
     -e "SQL_DSN=postgresql://postgres:$password@database:5432/newapi_rehearsal?sslmode=disable" \
     -e "SESSION_SECRET=$session_secret" -e SQL_MAX_IDLE_CONNS=2 -e SQL_MAX_OPEN_CONNS=8 \
     -e "NODE_TYPE=$2" "$3" >/dev/null
@@ -131,10 +137,10 @@ class Handler(BaseHTTPRequestHandler):
 
 HTTPServer(("0.0.0.0", 8081), Handler).serve_forever()
 PY
-docker run -d --name "$stream" --network "$project" \
+run_container -d --name "$stream" --network "$project" \
   --mount "type=bind,src=$scratch,dst=/test,readonly" python:3.12-alpine python /test/stream.py >/dev/null
 write_route "$blue" blue
-docker run -d --name "$proxy" --network "$project" -p 127.0.0.1::8080 \
+run_container -d --name "$proxy" --network "$project" -p 127.0.0.1::8080 \
   --mount "type=bind,src=$scratch,dst=/etc/nginx/conf.d,readonly" nginx:stable-alpine >/dev/null
 proxy_address=$(docker port "$proxy" 8080/tcp)
 for ((attempt=0; attempt<15; attempt++)); do
