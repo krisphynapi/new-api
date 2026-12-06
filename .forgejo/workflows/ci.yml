@@ -55,6 +55,19 @@ jobs:
           go-version-file: go.mod
           cache: false
 
+      - name: Download Go dependencies
+        run: |
+          for attempt in 1 2 3; do
+            if bash scripts/ci/run-with-headroom --wait bash -ec \
+                'go mod download && (cd relaykit && go mod download)'; then
+              exit 0
+            fi
+            if [[ $attempt == 3 ]]; then
+              exit 1
+            fi
+            echo 'Retrying Go dependency downloads after the production host recovers.'
+          done
+
       - name: Vet and build Go modules
         run: |
           mkdir -p web/dist
@@ -91,11 +104,9 @@ jobs:
             if bash ../scripts/ci/run-with-headroom --wait \
                 bun install --frozen-lockfile --network-concurrency=2 --concurrent-scripts=1; then
               exit 0
-            else
-              status=$?
             fi
-            if [[ $status != 143 || $attempt == 2 ]]; then
-              exit "$status"
+            if [[ $attempt == 2 ]]; then
+              exit 1
             fi
             echo 'Retrying dependency installation when the production host recovers.'
           done
