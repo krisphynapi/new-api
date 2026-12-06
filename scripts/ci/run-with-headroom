@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if (($# == 0)); then
+    exit 2
+fi
+
+setsid -- "$@" &
+task=$!
+(
+    high_samples=0
+    while kill -0 "$task" 2>/dev/null; do
+        sleep 10
+        if awk '$1 == "full" && substr($2, 7) + 0 >= 5 { exit 1 }' /proc/pressure/memory &&
+            awk '$1 == "full" && substr($2, 7) + 0 >= 12 { exit 1 }' /proc/pressure/io; then
+            high_samples=0
+            continue
+        fi
+        high_samples=$((high_samples + 1))
+        if ((high_samples < 4)); then
+            continue
+        fi
+        echo 'Stopped CI after sustained pressure on the production host.' >&2
+        kill -TERM -- "-$task" 2>/dev/null || exit 0
+        sleep 5
+        kill -KILL -- "-$task" 2>/dev/null || :
+        exit 0
+    done
+) &
+watchdog=$!
+trap 'kill -TERM -- "-$task" "$watchdog" 2>/dev/null || :' EXIT
+wait "$task"

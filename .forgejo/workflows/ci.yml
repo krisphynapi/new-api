@@ -21,6 +21,8 @@ jobs:
     env:
       GOWORK: 'off'
       GOMAXPROCS: '2'
+      GOFLAGS: '-p=1'
+      GOMEMLIMIT: '1000MiB'
 
     steps:
       - name: Wait for capacity on the production host
@@ -67,10 +69,12 @@ jobs:
         run: |
           mkdir -p web/dist
           touch web/dist/index.html
-          go vet ./...
-          go build ./...
-          (cd relaykit && go vet ./... && go build ./...)
-          make test
+          bash scripts/ci/run-with-headroom bash -ec '
+            go vet ./...
+            go build ./...
+            (cd relaykit && go vet ./... && go build ./...)
+            make test
+          '
 
       - name: Set up Bun
         id: bun
@@ -83,17 +87,19 @@ jobs:
         id: web-dependencies
         if: ${{ !cancelled() && steps.bun.outcome == 'success' }}
         working-directory: web
-        run: bun install --frozen-lockfile
+        run: bash ../scripts/ci/run-with-headroom bun install --frozen-lockfile
 
       - name: Type-check the frontend
         if: ${{ !cancelled() && steps.web-dependencies.outcome == 'success' }}
         working-directory: web
-        run: bun run typecheck
+        run: bash ../scripts/ci/run-with-headroom bun run typecheck
 
       - name: Test the frontend
         if: ${{ !cancelled() && steps.web-dependencies.outcome == 'success' }}
         working-directory: web
-        run: bun run test --maxWorkers=2
+        env:
+          NODE_OPTIONS: '--max-old-space-size=768'
+        run: bash ../scripts/ci/run-with-headroom bun run test --maxWorkers=1
 
   image:
     needs: check

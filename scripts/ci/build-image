@@ -26,7 +26,8 @@ awk '$1 == "MemAvailable:" { ok = ($2 >= 3145728) } END { exit !ok }' /proc/memi
 tag="new-api-ci-release:$revision"
 # Keep the first published build for the revision usable by a signed release.
 if ! docker image inspect "$tag" >/dev/null 2>&1; then
-    timeout --kill-after=15 35m docker build --platform linux/amd64 \
+    /usr/local/libexec/new-api-ci-headroom timeout --kill-after=15 35m \
+        docker build --platform linux/amd64 \
         --build-arg BUILD_PARALLELISM=2 \
         --label "org.opencontainers.image.revision=$revision" \
         --tag "$tag" - < "$work/context.tar" >&2
