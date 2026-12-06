@@ -88,15 +88,18 @@ func Distribute() func(c *gin.Context) {
 						return
 					}
 					if playgroundRequest.Group != "" {
-						if !service.GroupInUserUsableGroups(usingGroup, playgroundRequest.Group) && playgroundRequest.Group != usingGroup {
+						// 管理员/root 不受「用户可选分组」白名单限制：前端分组下拉用的是
+						// GetUsableGroupsForRole（管理员=全部 GroupRatio 分组），若此处仍按
+						// 普通白名单校验，就会出现「看得到分组、选中即 403 无权访问」。
+						if !playgroundGroupAllowed(c.GetInt("role"), usingGroup, playgroundRequest.Group) {
 							abortWithOpenAiMessage(c, http.StatusForbidden, i18n.T(c, i18n.MsgDistributorGroupAccessDenied))
 							return
 						}
 						common.SetContextKey(c, constant.ContextKeyUsingGroup, playgroundRequest.Group)
 					}
 				}
-			 // auto 智能模型：在 token 模型限制校验之后、渠道选择之前改写为真实模型。
-			 // 计费模型名由 BillingModelOverride 固定为 auto，上游与渠道选择使用真实模型。
+				// auto 智能模型：在 token 模型限制校验之后、渠道选择之前改写为真实模型。
+				// 计费模型名由 BillingModelOverride 固定为 auto，上游与渠道选择使用真实模型。
 				if resolvedModel := resolveAutoSmartModel(c, modelRequest.Model); resolvedModel != "" {
 					modelRequest.Model = resolvedModel
 				}
@@ -199,6 +202,20 @@ func isVideoAPIPath(path string) bool {
 // isPlaygroundRelayPath reports whether the request is a session-authenticated
 // playground relay call (chat / images / audio / videos), whose request body
 // carries the group the user picked in the playground UI.
+// playgroundGroupAllowed 判定游乐场里「当前用户能否切到指定分组」。
+// 分组下拉用的是 GetUsableGroupsForRole：管理员/root 看到的是全部 GroupRatio 分组，
+// 普通用户看到的是 UserUsableGroups 白名单。两边口径必须一致，否则管理员会出现
+// 「看得到分组、选中即 403 无权访问该分组」。
+func playgroundGroupAllowed(role int, usingGroup, requestedGroup string) bool {
+	if requestedGroup == "" || requestedGroup == usingGroup {
+		return true
+	}
+	if role >= common.RoleAdminUser && ratio_setting.ContainsGroupRatio(requestedGroup) {
+		return true
+	}
+	return service.GroupInUserUsableGroups(usingGroup, requestedGroup)
+}
+
 func isPlaygroundRelayPath(path string) bool {
 	return strings.HasPrefix(path, "/pg/")
 }
