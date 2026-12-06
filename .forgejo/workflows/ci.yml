@@ -79,7 +79,12 @@ jobs:
           '
 
       - name: Test the root Go module
-        run: bash scripts/ci/run-with-headroom --wait python3 scripts/ci/check-regressions.py go
+        run: |
+          test_tmp=$(mktemp -d /dev/shm/new-api-tests.XXXXXX)
+          trap 'rm -rf -- "$test_tmp"' EXIT
+          export GOTMPDIR="${GOTMPDIR:-${TMPDIR:-/tmp}}"
+          export TMPDIR="$test_tmp"
+          bash scripts/ci/run-with-headroom --wait python3 scripts/ci/check-regressions.py go
 
       - name: Test relaykit independently
         working-directory: relaykit

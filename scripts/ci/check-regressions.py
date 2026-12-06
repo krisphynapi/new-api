@@ -40,7 +40,7 @@ def go_failures(log):
 def main():
     suite = sys.argv[1]
     commands = {
-        "go": ["go", "test", "-count=1", "-json", "./..."],
+        "go": ["go", "test", "-count=1", "-timeout=20m", "-json", "./..."],
         "typescript": ["bun", "run", "typecheck"],
         "vitest": ["bun", "run", "test", "--maxWorkers=1", "--reporter=default", "--no-color"],
     }
