@@ -5,7 +5,7 @@ if (($# == 0)); then
     exit 2
 fi
 
-setsid -- "$@" &
+setsid -- "$@" <&0 &
 task=$!
 (
     high_samples=0
