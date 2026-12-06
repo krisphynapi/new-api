@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import re
+import stat
 import subprocess
 import sys
 import tempfile
@@ -35,7 +36,7 @@ def inspect(docker, resource, name):
     return json.loads(run(docker + [resource, "inspect", name], capture_output=True).stdout)[0]
 
 
-def ready(url):
+def ready_status(url):
     with HTTP.open(url + "/api/status", timeout=3) as response:
         status = json.load(response)
     if status.get("success") is not True or status.get("data", {}).get("setup") is not True:
@@ -43,7 +44,11 @@ def ready(url):
     started = status["data"]["start_time"]
     if not isinstance(started, int) or started <= 0:
         raise ReleaseError("Missing New API startup time")
-    return started
+    return status["data"]
+
+
+def ready(url):
+    return ready_status(url)["start_time"]
 
 
 def direct(port):
@@ -129,8 +134,22 @@ def route_switch(config, route, original, current, live_start, target, target_st
         raise
 
 
-def image_environment(legacy):
+def image_environment(config, legacy):
     env = dict(item.split("=", 1) for item in legacy["Config"]["Env"])
+    if config.get("app_secrets_file"):
+        path = Path(config["app_secrets_file"])
+        metadata = path.stat()
+        if metadata.st_uid != 0 or not stat.S_ISREG(metadata.st_mode) or metadata.st_mode & 0o077:
+            raise ReleaseError("Production secrets must be a root-only regular file")
+        secrets = json.loads(path.read_text())
+        if not isinstance(secrets, dict) or set(secrets) != {"SESSION_SECRET", "CRYPTO_SECRET"}:
+            raise ReleaseError("Expected SESSION_SECRET and CRYPTO_SECRET in the production secrets file")
+        for key, value in secrets.items():
+            if not isinstance(value, str) or len(value) < 32 or any(c in value for c in "\r\n\x00"):
+                raise ReleaseError(f"Invalid {key} in the production secrets file")
+            if env.get(key) not in (None, "", value):
+                raise ReleaseError(f"The production secrets file would change the legacy {key}")
+            env[key] = value
     if not env.get("SESSION_SECRET") or env["SESSION_SECRET"] == "random_string":
         raise ReleaseError("The current production instance needs a shared SESSION_SECRET")
     if not env.get("SQL_DSN") or not env.get("REDIS_CONN_STRING"):
@@ -175,7 +194,7 @@ def maintain(config, current, previous, slots):
 
 
 def start_candidate(config, state, legacy, revision, image, occupied):
-    env = image_environment(legacy)
+    env = image_environment(config, legacy)
     headroom = re.search(r"(?m)^MemAvailable:\s+(\d+)", Path("/proc/meminfo").read_text())
     if not headroom or int(headroom[1]) < 3 * 1024 * 1024:
         raise ReleaseError("Production needs 3 GiB of available RAM to start another instance")
@@ -250,7 +269,7 @@ def main():
             if not config.get("public_routes_ready"):
                 raise ReleaseError("Finish preparing the production proxy and shared app configuration first")
             print(f"active_port={current} previous_port={previous or '-'} healthy=true", flush=True)
-            image_environment(legacy)
+            image_environment(config, legacy)
             return
         slots = released_slots()
         if command == b"maintain\n":
@@ -269,7 +288,6 @@ def main():
             wait_ready(config["public_url"], time.monotonic() + 10, live_start)
             if not config.get("public_routes_ready"):
                 raise ReleaseError("Finish preparing the production proxy and shared app configuration first")
-            image_environment(legacy)
             maintain(config, current, previous, slots)
             occupied = {slot_port(slot) for slot in released_slots()} | {current, previous}
             target, target_start = start_candidate(
@@ -292,6 +310,12 @@ def main():
 
         if target_start == live_start:
             raise ReleaseError("Could not distinguish active and candidate instances")
+        if image_match:
+            old_status = ready_status(direct(current))
+            new_status = ready_status(direct(target))
+            for key in ("system_name", "logo", "footer_html", "theme", "HeaderNavModules", "SidebarModulesAdmin"):
+                if old_status.get(key) != new_status.get(key):
+                    raise ReleaseError(f"Release candidate does not preserve the public setting {key}")
         route_switch(config, route, original, current, live_start, target, target_start)
         used.touch(exist_ok=False)
         print(f"active_port={target} previous_port={current}")

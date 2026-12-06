@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       verify_image:
-        description: Build a rehearsal image from the CI branch without repeating the full check suite
+        description: Build a rehearsal image from the CI branch after the checks pass
         type: boolean
         default: false
 
@@ -21,8 +21,6 @@ concurrency:
 
 jobs:
   check:
-    if: >-
-      ${{ !(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/production-ci' && github.event.inputs.verify_image == 'true') }}
     runs-on: new-api-ci
     timeout-minutes: 55
     env:
@@ -57,7 +55,7 @@ jobs:
           go-version-file: go.mod
           cache: false
 
-      - name: Check and build Go modules
+      - name: Vet and build Go modules
         run: |
           mkdir -p web/dist
           touch web/dist/index.html
@@ -66,8 +64,16 @@ jobs:
             go vet ./...
             go build ./...
             (cd relaykit && go vet ./... && go build ./...)
-            make test
           '
+
+      - name: Test the root Go module
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        run: bash scripts/ci/run-with-headroom --wait python3 scripts/ci/check-regressions.py go
+
+      - name: Test relaykit independently
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        working-directory: relaykit
+        run: bash ../scripts/ci/run-with-headroom --wait go test ./...
 
       - name: Set up Bun
         id: bun
@@ -87,20 +93,20 @@ jobs:
       - name: Type-check the frontend
         if: ${{ !cancelled() && steps.web-dependencies.outcome == 'success' }}
         working-directory: web
-        run: bash ../scripts/ci/run-with-headroom bun run typecheck
+        run: bash ../scripts/ci/run-with-headroom --wait python3 ../scripts/ci/check-regressions.py typescript
 
       - name: Test the frontend
         if: ${{ !cancelled() && steps.web-dependencies.outcome == 'success' }}
         working-directory: web
         env:
           NODE_OPTIONS: '--max-old-space-size=768'
-        run: bash ../scripts/ci/run-with-headroom bun run test --maxWorkers=1
+        run: bash ../scripts/ci/run-with-headroom --wait python3 ../scripts/ci/check-regressions.py vitest
 
   image:
     needs: check
     if: >-
-      ${{ !cancelled() && (
-        (github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.check.result == 'success') ||
+      ${{ !cancelled() && needs.check.result == 'success' && (
+        (github.ref == 'refs/heads/main' && github.event_name != 'pull_request') ||
         (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/production-ci' && github.event.inputs.verify_image == 'true')
       ) }}
     runs-on: new-api-ci
