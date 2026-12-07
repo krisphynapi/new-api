@@ -139,6 +139,63 @@ export function useCommerceStats(params: CommerceStatsParams) {
   })
 }
 
+/** 利润核算的一行：一个渠道或一个分组。 */
+export interface CommerceProfitRow {
+  key: string
+  label: string
+  requests: number
+  tokens: number
+  /** 原始挂牌价：tokens × 模型倍率，不含分组倍率与渠道成本 */
+  base: number
+  /** 实际卖出金额：挂牌价 × 分组倍率 */
+  revenue: number
+  /** 上游成本：挂牌价 × 渠道上游成本倍率 */
+  cost: number
+  profit: number
+  margin: number
+  sell_ratio: number
+  cost_ratio: number
+}
+
+export interface CommerceProfitStats {
+  start: number
+  end: number
+  totals: CommerceProfitRow
+  by_channel: CommerceProfitRow[]
+  by_group: CommerceProfitRow[]
+  /** 模型倍率未配置、按默认倍率计价的模型名 */
+  pricing_missing: string[]
+}
+
+export interface CommerceProfitParams {
+  /** unix 秒 */
+  start: number
+  end: number
+}
+
+export async function getCommerceProfit(
+  params: CommerceProfitParams
+): Promise<CommerceProfitStats | null> {
+  const res = await api.get<{ success: boolean; data?: CommerceProfitStats }>(
+    '/api/subscription/admin/commerce-profit',
+    {
+      params: {
+        start_timestamp: params.start,
+        end_timestamp: params.end,
+      },
+    }
+  )
+  return res.data?.data ?? null
+}
+
+export function useCommerceProfit(params: CommerceProfitParams) {
+  return useQuery({
+    queryKey: ['commerce-profit', params],
+    queryFn: () => getCommerceProfit(params),
+    staleTime: 30_000,
+  })
+}
+
 /** 订单流水合并视图的一行：订阅订单或钱包充值。 */
 export interface UnifiedOrderItem {
   kind: 'subscription' | 'topup'

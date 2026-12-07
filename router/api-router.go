@@ -530,6 +530,7 @@ func SetApiRouter(router *gin.Engine) {
 			subscriptionAdminRoute.GET("/referral-rebates", middleware.RequirePermission(authz.BillingOrderRead), controller.AdminListReferralRebates)
 			subscriptionAdminRoute.POST("/referral-rebates/:id/retry", middleware.RequirePermission(authz.BillingRebateRetry), controller.AdminRetryReferralRebate)
 			subscriptionAdminRoute.GET("/commerce-stats", middleware.RequirePermission(authz.BillingOrderRead), controller.AdminGetCommerceStats)
+			subscriptionAdminRoute.GET("/commerce-profit", middleware.RequirePermission(authz.BillingOrderRead), controller.AdminGetCommerceProfit)
 			subscriptionAdminRoute.GET("/plans", middleware.RequirePermission(authz.BillingPlanRead), controller.AdminListSubscriptionPlans)
 			subscriptionAdminRoute.POST("/plans", middleware.RequirePermission(authz.BillingPlanWrite), controller.AdminCreateSubscriptionPlan)
 			subscriptionAdminRoute.PUT("/plans/:id", middleware.RequirePermission(authz.BillingPlanWrite), controller.AdminUpdateSubscriptionPlan)

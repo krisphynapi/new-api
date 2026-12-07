@@ -50,6 +50,7 @@ import { useAuthStore } from '@/stores/auth-store'
 
 import { useCommerceStats } from './api'
 import { CommerceStatsPanel } from './components/commerce-stats-panel'
+import { ProfitPanel } from './components/profit-panel'
 import { OrdersTab } from './components/orders-tab'
 import { RefundRequestsTab } from './components/refund-requests-tab'
 
@@ -249,6 +250,8 @@ export function Commerce() {
       <SectionPageLayout.Content>
         <div className='flex flex-col gap-3 sm:gap-4'>
           <CommerceStatsPanel />
+
+          <ProfitPanel />
 
           <CompositionCard
             rowsByDim={{
