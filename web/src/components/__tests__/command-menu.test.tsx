@@ -35,12 +35,7 @@ import { useAuthStore } from '@/stores/auth-store'
 import { CommandMenu } from '../command-menu'
 import { Search } from '../search'
 
-const adminEntries = [
-  'Channels',
-  'Models',
-  'Users & Risk',
-  'Commerce & Payments',
-]
+const adminEntries = ['Channels', 'Models', 'Users & Risk']
 const superAdminEntries = [
   'System Info',
   'Plugins',
@@ -90,7 +85,6 @@ async function searchEntriesFor(role: number, sidebarModulesAdmin = '') {
               channel: { read: true },
               model: { read: true },
               user: { read: true },
-              billing: { read: true },
             },
           }
         : undefined,
