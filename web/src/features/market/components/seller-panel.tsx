@@ -42,7 +42,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
-import { formatQuota } from '@/lib/format'
+import { grass } from '../format'
 import { cn } from '@/lib/utils'
 
 import {
@@ -227,7 +227,7 @@ export function SellerPanel() {
             </span>
           </div>
           <div className='ml-auto flex items-center gap-2'>
-            <span className='font-mono text-sm font-semibold'>{formatQuota(depositAmount)}</span>
+            <span className='font-mono text-sm font-semibold'>{grass(depositAmount)}</span>
             <Button size='sm' className='gap-1.5' disabled={depositing} onClick={() => void payDeposit()}>
               {depositing ? <Loader2 className='size-3.5 animate-spin' /> : null}
               {t('Pay deposit')}
@@ -238,7 +238,7 @@ export function SellerPanel() {
       {!needsDeposit && deposit.data?.paid && deposit.data.paid_quota > 0 ? (
         <div className='text-muted-foreground flex items-center gap-1.5 text-[11px]'>
           <ShieldCheck className='size-3.5 text-emerald-600' />
-          {t('Seller deposit paid')} · {formatQuota(deposit.data.paid_quota)}
+          {t('Seller deposit paid')} · {grass(deposit.data.paid_quota)}
         </div>
       ) : null}
       <div className='grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6'>
@@ -246,11 +246,11 @@ export function SellerPanel() {
         <MiniStat label={t('Pending review')} value={String(stat?.pending ?? 0)} />
         <MiniStat label={t('Rejected')} value={String(stat?.rejected ?? 0)} />
         <MiniStat label={t('Paid orders')} value={String(stat?.paid_orders ?? 0)} />
-        <MiniStat label={t('My income')} value={formatQuota(stat?.income ?? 0)} />
+        <MiniStat label={t('My income')} value={grass(stat?.income ?? 0)} />
         <MiniStat
           label={t('Commission')}
           value={`${stat?.commission_pct ?? 0}%`}
-          hint={formatQuota(stat?.commission ?? 0)}
+          hint={grass(stat?.commission ?? 0)}
         />
       </div>
 
@@ -310,7 +310,7 @@ export function SellerPanel() {
               <div className='flex flex-1 flex-col gap-1.5 px-3 pb-3'>
                 <div className='truncate text-sm font-medium'>{row.name}</div>
                 <div className='text-muted-foreground flex items-center justify-between text-[11px]'>
-                  <span className='font-mono'>{formatQuota(row.price_quota)}</span>
+                  <span className='font-mono'>{grass(row.price_quota)}</span>
                   <span>
                     {t('Remaining {{n}}', { n: row.remain })} · {t('Sold {{n}}', { n: row.sold })}
                   </span>

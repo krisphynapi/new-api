@@ -35,7 +35,7 @@ import {
 } from '@/components/ui/dialog'
 import { Markdown } from '@/components/ui/markdown'
 import { Separator } from '@/components/ui/separator'
-import { formatQuota } from '@/lib/format'
+import { grass } from '../format'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -75,7 +75,7 @@ function Gallery(props: { product: MarketProduct }) {
 
   return (
     <>
-      <div className='bg-muted relative aspect-[16/9] overflow-hidden rounded-xl border'>
+      <div className='bg-muted relative aspect-[4/3] max-h-[38svh] overflow-hidden rounded-xl border sm:aspect-[16/9] sm:max-h-[46svh]'>
         {active ? (
           <img
             src={active}
@@ -319,14 +319,19 @@ function BuyDialog(props: {
               <Separator />
               <div className='flex justify-between text-sm'>
                 <span className='text-muted-foreground text-xs'>{t('Payable')}</span>
-                <span className='font-mono font-semibold'>{formatQuota(total)}</span>
+                <span className='font-mono font-semibold'>{grass(total)}</span>
               </div>
               <div className='flex justify-between text-[11px]'>
                 <span className='text-muted-foreground'>{t('Balance')}</span>
                 <span className={cn('font-mono', insufficient && 'text-destructive')}>
-                  {formatQuota(balance)}
+                  {grass(balance)}
                 </span>
               </div>
+              {product.purchase_notes ? (
+                <span className='text-muted-foreground text-[11px] font-medium'>
+                  {t('Purchase notes')}
+                </span>
+              ) : null}
               {product.purchase_notes ? (
                 <label className='text-muted-foreground flex items-start gap-2 text-[11px] leading-relaxed'>
                   <Checkbox
@@ -383,7 +388,7 @@ export function ProductDetailPage(props: { productId: number; onBack: () => void
   const gallery = parseJsonArray<GalleryItem>(product.gallery)
 
   return (
-    <div className='flex flex-col gap-4 pb-20 lg:pb-0'>
+    <div className='flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 pt-3 pb-24 sm:px-4 lg:pb-6'>
       <button
         type='button'
         onClick={props.onBack}
@@ -431,14 +436,31 @@ export function ProductDetailPage(props: { productId: number; onBack: () => void
             </section>
           ) : null}
 
-          {product.description ? (
-            <section className='flex flex-col gap-2'>
-              <h2 className='text-sm font-semibold'>{t('Details')}</h2>
+          <section className='flex flex-col gap-2'>
+            <h2 className='text-sm font-semibold'>{t('Product description')}</h2>
+            {product.description ? (
               <div className='overflow-hidden rounded-lg border px-3 py-2'>
                 <Markdown>{product.description}</Markdown>
               </div>
-            </section>
-          ) : null}
+            ) : (
+              <p className='text-muted-foreground rounded-lg border border-dashed px-3 py-3 text-xs'>
+                {t('Seller did not fill in the description')}
+              </p>
+            )}
+          </section>
+
+          <section className='flex flex-col gap-2'>
+            <h2 className='text-sm font-semibold'>{t('Purchase notes')}</h2>
+            {product.purchase_notes ? (
+              <div className='rounded-lg border px-3 py-2 text-xs leading-relaxed whitespace-pre-wrap'>
+                {product.purchase_notes}
+              </div>
+            ) : (
+              <p className='text-muted-foreground rounded-lg border border-dashed px-3 py-3 text-xs'>
+                {t('Seller did not fill in the purchase notes')}
+              </p>
+            )}
+          </section>
 
           {faq.length > 0 ? (
             <section className='flex flex-col gap-2'>
@@ -475,7 +497,7 @@ export function ProductDetailPage(props: { productId: number; onBack: () => void
           <Card className='sticky top-3 gap-3 p-4'>
             <div className='flex flex-col gap-1'>
               <span className='text-primary font-mono text-xl font-semibold tabular-nums'>
-                {formatQuota(product.price_quota)}
+                {grass(product.price_quota)}
               </span>
               <span className='text-muted-foreground text-[11px]'>
                 {t('Remaining {{n}}', { n: product.remain })} ·{' '}
@@ -501,11 +523,11 @@ export function ProductDetailPage(props: { productId: number; onBack: () => void
         </div>
       </div>
 
-      <div className='bg-background/95 supports-[backdrop-filter]:bg-background/80 fixed inset-x-0 bottom-0 z-40 border-t px-3 py-2 backdrop-blur lg:hidden'>
+      <div className='bg-background/95 supports-[backdrop-filter]:bg-background/80 fixed inset-x-0 bottom-0 z-40 border-t px-3 pt-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] backdrop-blur lg:hidden'>
         <div className='flex items-center justify-between gap-3'>
           <div className='flex flex-col'>
             <span className='text-primary font-mono text-sm font-semibold'>
-              {formatQuota(product.price_quota)}
+              {grass(product.price_quota)}
             </span>
             <span className='text-muted-foreground text-[10px]'>
               {t('Remaining {{n}}', { n: product.remain })}

@@ -19,7 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { formatQuota } from '@/lib/format'
+import { grass } from '../format'
 
 type Day = { date: string; orders: number; quota: number }
 
@@ -51,7 +51,7 @@ export function SalesTrendChart(props: { data: Day[] }) {
       <div className='flex items-center justify-between'>
         <span className='text-muted-foreground text-[10px]'>{t('Last 7 days revenue')}</span>
         <span className='text-muted-foreground font-mono text-[10px]'>
-          {hover !== null ? `${data[hover].date} · ${formatQuota(data[hover].quota)}` : `max ${formatQuota(max)}`}
+          {hover !== null ? `${data[hover].date} · ${grass(data[hover].quota)}` : `max ${grass(max)}`}
         </span>
       </div>
       <svg

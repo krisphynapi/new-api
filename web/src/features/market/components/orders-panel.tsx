@@ -30,7 +30,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { formatQuota } from '@/lib/format'
+import { grass } from '../format'
 import { cn } from '@/lib/utils'
 
 import { useMyMarketOrderDetail, useMyMarketOrders, type MarketOrder } from '../api'
@@ -84,7 +84,7 @@ function OrderDetailDialog(props: { orderId: number | null; onClose: () => void 
               <span className='text-muted-foreground'>{t('Quantity')}</span>
               <span className='text-right font-mono'>{detail.order.quantity}</span>
               <span className='text-muted-foreground'>{t('Total')}</span>
-              <span className='text-right font-mono'>{formatQuota(detail.order.total_price)}</span>
+              <span className='text-right font-mono'>{grass(detail.order.total_price)}</span>
               <span className='text-muted-foreground'>{t('Status')}</span>
               <span className='text-right'>{orderStatusBadge(detail.order.status, t)}</span>
             </div>
@@ -191,7 +191,7 @@ export function OrdersPanel() {
               <div className='text-muted-foreground mt-0.5 flex flex-wrap gap-x-3 font-mono text-[11px]'>
                 <span>{order.trade_no}</span>
                 <span>×{order.quantity}</span>
-                <span>{formatQuota(order.total_price)}</span>
+                <span>{grass(order.total_price)}</span>
                 <span>{new Date(order.created_at * 1000).toLocaleString()}</span>
               </div>
             </div>

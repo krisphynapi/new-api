@@ -45,7 +45,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { hasPermission } from '@/lib/admin-permissions'
-import { formatQuota } from '@/lib/format'
+import { grass } from '../format'
 import { useAuthStore } from '@/stores/auth-store'
 
 import {
@@ -281,11 +281,11 @@ export function AdminPanel() {
     <div className='flex flex-col gap-3'>
       <div className='market-card-enter grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7'>
         <StatPill label={t('Today orders')} value={String(statsData?.today_orders ?? 0)} />
-        <StatPill label={t('Today revenue')} value={formatQuota(statsData?.today_quota ?? 0)} />
+        <StatPill label={t('Today revenue')} value={grass(statsData?.today_quota ?? 0)} />
         <StatPill label={t('Total orders')} value={String(statsData?.total_orders ?? 0)} />
-        <StatPill label={t('Total revenue')} value={formatQuota(statsData?.total_quota ?? 0)} />
-        <StatPill label={t('Platform commission')} value={formatQuota(statsData?.commission_total ?? 0)} />
-        <StatPill label={t('Seller payout')} value={formatQuota(statsData?.seller_payout ?? 0)} />
+        <StatPill label={t('Total revenue')} value={grass(statsData?.total_quota ?? 0)} />
+        <StatPill label={t('Platform commission')} value={grass(statsData?.commission_total ?? 0)} />
+        <StatPill label={t('Seller payout')} value={grass(statsData?.seller_payout ?? 0)} />
         <StatPill
           label={t('Pending review')}
           value={String(statsData?.pending_audits ?? 0)}
@@ -338,7 +338,7 @@ export function AdminPanel() {
                       {index + 1}. {row.name}
                     </span>
                     <span className='text-muted-foreground shrink-0 font-mono text-[10px]'>
-                      {formatQuota(row.amount)} · ×{row.quantity}
+                      {grass(row.amount)} · ×{row.quantity}
                     </span>
                   </div>
                   <div className='bg-muted h-1 overflow-hidden rounded'>
@@ -439,7 +439,7 @@ export function AdminPanel() {
                               : t('Card code')}
                       </span>
                     </td>
-                    <td className='px-2 py-1.5 text-right font-mono'>{formatQuota(product.price_quota)}</td>
+                    <td className='px-2 py-1.5 text-right font-mono'>{grass(product.price_quota)}</td>
                     <td className='px-2 py-1.5 text-right font-mono'>{product.remain_stock}</td>
                     <td className='px-2 py-1.5 text-right font-mono'>{product.sold}</td>
                     <td className='px-2 py-1.5'>
@@ -569,7 +569,7 @@ export function AdminPanel() {
                       <td className='max-w-[180px] truncate px-2 py-1.5'>{order.product_name}</td>
                       <td className='px-2 py-1.5 text-right font-mono'>{order.quantity}</td>
                       <td className='px-2 py-1.5 text-right font-mono'>
-                        {formatQuota(order.total_price)}
+                        {grass(order.total_price)}
                       </td>
                       <td className='px-2 py-1.5 font-mono'>{order.user_id}</td>
                       <td className='px-2 py-1.5'>
@@ -773,7 +773,7 @@ export function AdminPanel() {
           />
           <div className='text-muted-foreground text-[11px]'>
             {t('Current')}: {Number(depositValue || 0).toLocaleString()} · ≈{' '}
-            {formatQuota(Number(depositValue || 0))}
+            {grass(Number(depositValue || 0))}
           </div>
           <DialogFooter className='gap-2'>
             <Button variant='outline' onClick={() => setDepositOpen(false)}>

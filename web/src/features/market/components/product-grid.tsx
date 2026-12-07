@@ -16,14 +16,14 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Clover, Search, Store } from 'lucide-react'
+import { Search, Store } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { formatQuota } from '@/lib/format'
+import { grass } from '../format'
 import { cn } from '@/lib/utils'
 
 import type { MarketProduct } from '../api'
@@ -48,7 +48,7 @@ function ProductCard(props: { product: MarketProduct; onOpen: (id: number) => vo
         soldOut && 'opacity-70'
       )}
     >
-      <div className='bg-muted relative aspect-[16/10] overflow-hidden'>
+      <div className='bg-muted relative aspect-square overflow-hidden sm:aspect-[16/10]'>
         {p.cover_url ? (
           <img
             src={p.cover_url}
@@ -82,18 +82,17 @@ function ProductCard(props: { product: MarketProduct; onOpen: (id: number) => vo
         ) : null}
       </div>
 
-      <div className='flex flex-col gap-1.5 p-3'>
-        <div className='flex items-start justify-between gap-2'>
-          <span className='line-clamp-1 text-sm font-semibold'>{p.name}</span>
-          <span className='text-primary flex shrink-0 items-center gap-0.5 font-mono text-sm font-semibold tabular-nums'>
-            <Clover className='size-3.5' />
-            {formatQuota(p.price_quota)}
+      <div className='flex flex-col gap-1 p-2.5 sm:gap-1.5 sm:p-3'>
+        <div className='flex flex-col gap-0.5 sm:flex-row sm:items-start sm:justify-between sm:gap-2'>
+          <span className='line-clamp-1 text-xs font-semibold sm:text-sm'>{p.name}</span>
+          <span className='text-primary font-mono text-xs font-semibold tabular-nums sm:shrink-0 sm:text-sm'>
+            {grass(p.price_quota)}
           </span>
         </div>
         {p.subtitle ? (
-          <span className='text-muted-foreground line-clamp-1 text-xs'>{p.subtitle}</span>
+          <span className='text-muted-foreground line-clamp-1 text-[11px] sm:text-xs'>{p.subtitle}</span>
         ) : null}
-        <div className='text-muted-foreground mt-0.5 flex items-center justify-between text-[11px]'>
+        <div className='text-muted-foreground mt-0.5 flex items-center justify-between text-[10px] sm:text-[11px]'>
           <span>{t('Remaining {{n}}', { n: p.remain })}</span>
           <span>{t('Sold {{n}}', { n: p.sold })}</span>
         </div>
@@ -170,7 +169,7 @@ export function ProductGrid(props: { onOpen: (id: number) => void }) {
           {t('No products yet')}
         </div>
       ) : (
-        <div className='grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3'>
+        <div className='grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-3'>
           {products.map((p, index) => (
             <div key={p.id} style={{ animationDelay: `${Math.min(index, 9) * 35}ms` }}>
               <ProductCard product={p} onOpen={props.onOpen} />

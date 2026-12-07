@@ -32,7 +32,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
-import { formatQuota } from '@/lib/format'
+import { grass } from '../format'
 import { cn } from '@/lib/utils'
 
 import {
@@ -188,7 +188,7 @@ export function AuditPanel() {
                   {row.subtitle || row.description || '—'}
                 </div>
                 <div className='text-muted-foreground flex flex-wrap gap-x-3 font-mono text-[10px]'>
-                  <span>{formatQuota(row.price_quota)}</span>
+                  <span>{grass(row.price_quota)}</span>
                   <span>
                     {row.deliver_type === 'quota_redemption' ? t('Quota code') : t('Card code')}
                   </span>
@@ -303,7 +303,7 @@ export function AuditPanel() {
                 />
               ) : null}
               <div className='text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px]'>
-                <span>{formatQuota(detail.price_quota)}</span>
+                <span>{grass(detail.price_quota)}</span>
                 <span>{t('Remaining {{n}}', { n: detail.remain_stock })}</span>
                 <span>{t('Sold {{n}}', { n: detail.sold })}</span>
                 <span>
