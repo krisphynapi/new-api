@@ -143,11 +143,13 @@ export function useCommerceStats(params: CommerceStatsParams) {
 export interface CommerceProfitRow {
   key: string
   label: string
+  channel_id?: number
+  group?: string
   requests: number
   tokens: number
-  /** 原始挂牌价：tokens × 模型倍率，不含分组倍率与渠道成本 */
+  /** 挂牌价：卖价 ÷ 分组倍率，即不含分组加价的模型标准价 */
   base: number
-  /** 实际卖出金额：挂牌价 × 分组倍率 */
+  /** 实际卖价：日志实际扣费额度（含缓存折扣） */
   revenue: number
   /** 上游成本：挂牌价 × 渠道上游成本倍率 */
   cost: number
@@ -163,8 +165,11 @@ export interface CommerceProfitStats {
   totals: CommerceProfitRow
   by_channel: CommerceProfitRow[]
   by_group: CommerceProfitRow[]
+  /** 渠道 × 分组交叉明细：同一渠道服务多个分组时利润分别计算 */
+  by_channel_group: CommerceProfitRow[]
   /** 模型倍率未配置、按默认倍率计价的模型名 */
   pricing_missing: string[]
+  quota_per_unit: number
 }
 
 export interface CommerceProfitParams {

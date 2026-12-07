@@ -1,31 +1,37 @@
 package controller
 
 import (
+	"fmt"
 	"net/http"
 	"sort"
 	"strconv"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
 
 	"github.com/gin-gonic/gin"
 )
 
-// spec 341：利润核算。
+// spec 341：利润核算（v2，按日志实际扣费口径）。
 //
-//  卖价   = 该条日志实际计费分组的倍率（group ratio）
-//  成本   = 该条日志最终落地渠道在渠道设置里填的上游成本倍率（upstream_cost_ratio）
-//  定价   = 模型基础倍率 × tokens（不含分组倍率、不含渠道加价），即原始挂牌价
-//  利润   = 定价 × (卖价 − 成本)
+//	卖价 = 日志实际扣费额度 quota（含缓存折扣、分组倍率等一切真实计价因素）
+//	挂牌价 = 卖价 ÷ 分组倍率（把分组加价剥掉，得到模型标准价）
+//	成本 = 挂牌价 × 渠道上游成本倍率（channel setting 的 upstream_cost_ratio）
+//	利润 = 卖价 − 成本
 //
-// 渠道归属取 logs.channel_id —— 重试链路里日志记录的是真正完成请求的渠道，
-// 因此串行重试不会把利润记到首个被尝试的渠道上。
-// 一次请求里同一渠道可能服务多个分组、多个模型，所以按渠道汇总时
-// sell_ratio = 收入 / 定价、cost_ratio = 成本 / 定价，天然是加权值。
+// 第一版按 tokens×模型倍率 推算挂牌价，遇到高缓存命中（实测 99% cache）会把
+// 卖价高估数倍，和日志页「用量」对不上。现在全部以 logs.quota 为准。
+//
+// 渠道归属取 logs.channel_id —— 重试链路里日志记录的是真正完成请求的渠道。
+// 同一渠道可能服务多个分组，各分组倍率不同，因此除渠道/分组两个维度外，
+// 额外给出「渠道 × 分组」交叉维度，利润按真实组合分别计算。
 
 type commerceProfitRow struct {
 	Key       string  `json:"key"`
 	Label     string  `json:"label"`
+	ChannelId int     `json:"channel_id,omitempty"`
+	Group     string  `json:"group,omitempty"`
 	Requests  int64   `json:"requests"`
 	Tokens    int64   `json:"tokens"`
 	Base      float64 `json:"base"`
@@ -75,6 +81,12 @@ func (acc *profitAccumulator) toRow(key, label string) commerceProfitRow {
 	return row
 }
 
+type profitCrossBucket struct {
+	channelId int
+	group     string
+	acc       profitAccumulator
+}
+
 func roundMoney(value float64) float64 {
 	return float64(int64(value*10000+0.5)) / 10000
 }
@@ -118,51 +130,73 @@ func AdminGetCommerceProfit(c *gin.Context) {
 		return
 	}
 
+	quotaPerUnit := common.QuotaPerUnit
+	if quotaPerUnit <= 0 {
+		quotaPerUnit = 500000
+	}
+
 	byChannel := make(map[int]*profitAccumulator)
 	byGroup := make(map[string]*profitAccumulator)
+	byCross := make(map[string]*profitCrossBucket)
 	total := &profitAccumulator{}
 	missingModels := make(map[string]struct{})
 
 	for _, bucket := range buckets {
-		modelRatio, exists, _ := ratio_setting.GetModelRatio(bucket.ModelName)
-		completionRatio := ratio_setting.GetCompletionRatio(bucket.ModelName)
-		if !exists {
+		if bucket.Quota <= 0 {
+			continue
+		}
+		if _, exists, _ := ratio_setting.GetModelRatio(bucket.ModelName); !exists {
 			missingModels[bucket.ModelName] = struct{}{}
 		}
 
-		// 原始挂牌价：tokens × 模型倍率，1M tokens 对应的美元金额。
-		base := (float64(bucket.PromptTokens) + float64(bucket.CompletionTokens)*completionRatio) * modelRatio / 1_000_000
-		if base < 0 {
-			base = 0
+		groupLabel := bucket.Group
+		if groupLabel == "" {
+			groupLabel = "default"
 		}
 
+		// 卖价 = 日志实际扣费；挂牌价 = 卖价 ÷ 分组倍率。
+		revenue := float64(bucket.Quota) / quotaPerUnit
 		groupRatio := ratio_setting.GetGroupRatio(bucket.Group)
+		if groupRatio <= 0 {
+			groupRatio = 1
+		}
+		base := revenue / groupRatio
+
 		costRatio := 0.0
 		if meta, ok := channelMeta[bucket.ChannelId]; ok {
 			costRatio = meta.UpstreamCost
 		}
-
-		revenue := base * groupRatio
 		cost := base * costRatio
-		total.add(bucket.Requests, bucket.PromptTokens+bucket.CompletionTokens, base, revenue, cost)
+
+		requests := bucket.Requests
+		tokens := bucket.PromptTokens + bucket.CompletionTokens
+
+		total.add(requests, tokens, base, revenue, cost)
 
 		acc := byChannel[bucket.ChannelId]
 		if acc == nil {
 			acc = &profitAccumulator{}
 			byChannel[bucket.ChannelId] = acc
 		}
-		acc.add(bucket.Requests, bucket.PromptTokens+bucket.CompletionTokens, base, revenue, cost)
+		acc.add(requests, tokens, base, revenue, cost)
 
-		acc = byGroup[bucket.Group]
+		acc = byGroup[groupLabel]
 		if acc == nil {
 			acc = &profitAccumulator{}
-			byGroup[bucket.Group] = acc
+			byGroup[groupLabel] = acc
 		}
-		acc.add(bucket.Requests, bucket.PromptTokens+bucket.CompletionTokens, base, revenue, cost)
+		acc.add(requests, tokens, base, revenue, cost)
+
+		crossKey := fmt.Sprintf("%d|%s", bucket.ChannelId, groupLabel)
+		entry := byCross[crossKey]
+		if entry == nil {
+			entry = &profitCrossBucket{channelId: bucket.ChannelId, group: groupLabel}
+			byCross[crossKey] = entry
+		}
+		entry.acc.add(requests, tokens, base, revenue, cost)
 	}
 
-	channelRows := make([]commerceProfitRow, 0, len(byChannel))
-	for channelId, acc := range byChannel {
+	channelLabel := func(channelId int) string {
 		label := "#" + strconv.Itoa(channelId)
 		if meta, ok := channelMeta[channelId]; ok {
 			if meta.Name != "" {
@@ -171,19 +205,33 @@ func AdminGetCommerceProfit(c *gin.Context) {
 		} else {
 			label = "#" + strconv.Itoa(channelId) + " (已删除)"
 		}
-		channelRows = append(channelRows, acc.toRow(strconv.Itoa(channelId), label))
+		return label
+	}
+
+	channelRows := make([]commerceProfitRow, 0, len(byChannel))
+	for channelId, acc := range byChannel {
+		row := acc.toRow(strconv.Itoa(channelId), channelLabel(channelId))
+		row.ChannelId = channelId
+		channelRows = append(channelRows, row)
 	}
 	channelRows = normalizeProfitRows(channelRows)
 
 	groupRows := make([]commerceProfitRow, 0, len(byGroup))
 	for group, acc := range byGroup {
-		label := group
-		if label == "" {
-			label = "default"
-		}
-		groupRows = append(groupRows, acc.toRow(label, label))
+		row := acc.toRow(group, group)
+		row.Group = group
+		groupRows = append(groupRows, row)
 	}
 	groupRows = normalizeProfitRows(groupRows)
+
+	crossRows := make([]commerceProfitRow, 0, len(byCross))
+	for key, entry := range byCross {
+		row := entry.acc.toRow(key, channelLabel(entry.channelId)+" · "+entry.group)
+		row.ChannelId = entry.channelId
+		row.Group = entry.group
+		crossRows = append(crossRows, row)
+	}
+	crossRows = normalizeProfitRows(crossRows)
 
 	missing := make([]string, 0, len(missingModels))
 	for name := range missingModels {
@@ -200,15 +248,18 @@ func AdminGetCommerceProfit(c *gin.Context) {
 	totals.SellRatio = roundRatio(totals.SellRatio)
 	totals.CostRatio = roundRatio(totals.CostRatio)
 
+
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
 		"data": gin.H{
 			"start":            startTimestamp,
 			"end":              endTimestamp,
+			"quota_per_unit":   quotaPerUnit,
 			"totals":           totals,
 			"by_channel":       channelRows,
 			"by_group":         groupRows,
+			"by_channel_group": crossRows,
 			"pricing_missing":  missing,
 		},
 	})

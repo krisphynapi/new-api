@@ -14,6 +14,7 @@ type ProfitBucket struct {
 	Requests         int64  `json:"requests"`
 	PromptTokens     int64  `json:"prompt_tokens"`
 	CompletionTokens int64  `json:"completion_tokens"`
+	Quota            int64  `json:"quota"`
 }
 
 // AggregateProfitBuckets 按「最终落地渠道 + 计费分组 + 模型」聚合消费日志。
@@ -21,7 +22,7 @@ type ProfitBucket struct {
 func AggregateProfitBuckets(startTimestamp, endTimestamp int64) ([]ProfitBucket, error) {
 	buckets := make([]ProfitBucket, 0)
 	query := LOG_DB.Table("logs").
-		Select("channel_id, "+logGroupCol+" AS grp, model_name, COUNT(*) AS requests, COALESCE(SUM(prompt_tokens), 0) AS prompt_tokens, COALESCE(SUM(completion_tokens), 0) AS completion_tokens").
+		Select("channel_id, "+logGroupCol+" AS grp, model_name, COUNT(*) AS requests, COALESCE(SUM(prompt_tokens), 0) AS prompt_tokens, COALESCE(SUM(completion_tokens), 0) AS completion_tokens, COALESCE(SUM(quota), 0) AS quota").
 		Where("type = ?", LogTypeConsume)
 	if startTimestamp > 0 {
 		query = query.Where("created_at >= ?", startTimestamp)

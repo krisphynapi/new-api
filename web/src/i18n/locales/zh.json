@@ -9699,6 +9699,7 @@
     "Product description": "商品描述",
     "Seller did not fill in the description": "卖家未填写商品描述。",
     "Seller did not fill in the purchase notes": "卖家未填写购买须知，付款前请与卖家确认细则。",
-    "Deposit is set in 草. Enter 0 to waive it.": "保证金按草设置，填 0 表示免收。"
+    "Deposit is set in 草. Enter 0 to waive it.": "保证金按草设置，填 0 表示免收。",
+    "Channel × group": "渠道 × 分组"
   }
 }

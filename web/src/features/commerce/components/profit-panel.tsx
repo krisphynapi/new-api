@@ -27,7 +27,7 @@ import { useCommerceProfit, type CommerceProfitRow } from '../api'
 import { getCalendarPeriodRange } from './commerce-stats-panel'
 
 type PeriodSelection = 'day' | 'week' | 'month'
-type ProfitView = 'channel' | 'group'
+type ProfitView = 'channel' | 'group' | 'channel_group'
 
 const PERIOD_OPTIONS: Array<{ value: PeriodSelection; label: string }> = [
   { value: 'day', label: 'Today' },
@@ -36,10 +36,11 @@ const PERIOD_OPTIONS: Array<{ value: PeriodSelection; label: string }> = [
 ]
 
 function formatMoney(value: number): string {
-  return `$${Number(value || 0).toLocaleString('en-US', {
+  // 站点计价单位是草，不再显示美元符号
+  return `${Number(value || 0).toLocaleString('en-US', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-  })}`
+  })} 草`
 }
 
 function formatRatio(value: number): string {
@@ -121,7 +122,12 @@ export function ProfitPanel() {
   const loading = query.isLoading
   const error = query.isError
 
-  const rows = view === 'channel' ? data?.by_channel ?? [] : data?.by_group ?? []
+  const rows =
+    view === 'channel'
+      ? data?.by_channel ?? []
+      : view === 'group'
+        ? data?.by_group ?? []
+        : data?.by_channel_group ?? []
   const totals = data?.totals
   const missing = data?.pricing_missing ?? []
 
@@ -153,7 +159,7 @@ export function ProfitPanel() {
               {t(option.label)}
             </button>
           ))}
-          {(['channel', 'group'] as const).map((item) => (
+          {(['channel', 'group', 'channel_group'] as const).map((item) => (
             <button
               key={item}
               type='button'
@@ -166,7 +172,11 @@ export function ProfitPanel() {
                   : 'border-border text-muted-foreground hover:text-foreground'
               )}
             >
-              {item === 'channel' ? t('By channel') : t('By group')}
+              {item === 'channel'
+                ? t('By channel')
+                : item === 'group'
+                  ? t('By group')
+                  : t('Channel × group')}
             </button>
           ))}
         </div>
