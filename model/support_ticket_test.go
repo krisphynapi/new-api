@@ -144,6 +144,21 @@ func TestUpdateSupportTicketStatusRejectsUnknownStatus(t *testing.T) {
 	assert.Equal(t, TicketStatusResolved, updated.Status)
 }
 
+func TestAddSupportTicketUnreadAccumulatesAndClamps(t *testing.T) {
+	setupTicketTest(t)
+	ticket := &SupportTicket{UserId: 9, Subject: "Unread ticket", Status: TicketStatusOpen}
+	require.NoError(t, CreateSupportTicket(ticket,
+		&SupportTicketMessage{AuthorKind: TicketMessageAuthor, Content: "First message"}))
+
+	require.NoError(t, AddSupportTicketUnread(ticket.Id, 2, 3))
+	require.NoError(t, AddSupportTicketUnread(ticket.Id, 1, -4))
+	require.NoError(t, AddSupportTicketUnread(ticket.Id, 0, 1))
+	updated, err := GetSupportTicket(ticket.Id)
+	require.NoError(t, err)
+	assert.Equal(t, 3, updated.UserUnread)
+	assert.Equal(t, 1, updated.AdminUnread)
+}
+
 func TestListSupportTicketsFiltersByStatusAndKeyword(t *testing.T) {
 	setupTicketTest(t)
 

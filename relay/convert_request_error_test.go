@@ -45,9 +45,7 @@ func (*imageReservation) Refund(*gin.Context)        {}
 func (*imageReservation) NeedsRefund() bool          { return false }
 func (s *imageReservation) ReleaseForRetry() error   { s.held = 0; return nil }
 
-func (*imageReservation) Source() string                { return "wallet" }
 func (s *imageReservation) ReserveBeforeSubmit(quota int) error { return s.Reserve(quota) }
-func (*imageReservation) ReleaseForRetry() error        { return nil }
 
 func TestImageRequestReservesFinalQuantityBeforeUpstream(t *testing.T) {
 	service.InitHttpClient()

@@ -154,7 +154,7 @@ func TestRecordTaskResultSamplesTerminalTasks(t *testing.T) {
 func TestRecordImmediateTaskResultSamplesSuccessOnly(t *testing.T) {
 	hotBuckets.Clear()
 	t.Cleanup(func() { hotBuckets.Clear() })
-	info := &relaycommon.RelayInfo{OriginModelName: "image-model", UsingGroup: "a", StartTime: time.Now().Add(-2 * time.Second)}
+	info := &relaycommon.RelayInfo{OriginModelName: "video-model", UsingGroup: "a", StartTime: time.Now().Add(-2 * time.Second)}
 	RecordImmediateTaskResult(info, &relaycommon.TaskInfo{Status: model.TaskStatusSuccess, TotalTokens: 4096})
 	RecordImmediateTaskResult(info, relaycommon.FailTaskInfo("boom"))
 	RecordImmediateTaskResult(info, &relaycommon.TaskInfo{Status: model.TaskStatusInProgress})
@@ -162,7 +162,7 @@ func TestRecordImmediateTaskResultSamplesSuccessOnly(t *testing.T) {
 
 	merged := mergedHotBuckets()
 	require.Len(t, merged, 1)
-	got := merged[bucketKey{model: "image-model", group: "a"}]
+	got := merged[bucketKey{model: "video-model", group: "a"}]
 	assert.GreaterOrEqual(t, got.totalLatencyMs, int64(2000))
 	assert.Equal(t, counters{
 		requestCount:   1,

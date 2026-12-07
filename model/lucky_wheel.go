@@ -45,7 +45,7 @@ type LuckyWheelDraw struct {
 	PrizeName   string `json:"prize_name" gorm:"type:varchar(128);not null;default:''"`
 	QuotaAmount int64  `json:"quota_amount" gorm:"not null;default:0"`
 	PrizeType   string `json:"prize_type" gorm:"type:varchar(16);not null;default:'quota'"`
-	Content     string `json:"content" gorm:"type:text"`
+	Content     string `json:"content" gorm:"type:text;not null"`
 }
 
 func (LuckyWheelDraw) TableName() string { return "lucky_wheel_draws" }

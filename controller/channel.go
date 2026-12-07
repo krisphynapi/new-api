@@ -2487,33 +2487,27 @@ func ManageMultiKeys(c *gin.Context) {
 			return
 		}
 
-		existingKeys := channel.GetKeys()
-		existingSet := make(map[string]struct{}, len(existingKeys))
-		for _, key := range existingKeys {
-			existingSet[strings.TrimSpace(key)] = struct{}{}
-		}
-		addedKeys := make([]string, 0, len(newKeys))
-		for _, key := range newKeys {
-			if _, ok := existingSet[key]; ok {
-				continue
+		addedCount := 0
+		_, err = model.UpdateChannelLocked(channel.Id, func(stored *model.Channel) error {
+			existingKeys := stored.GetKeys()
+			existingSet := make(map[string]struct{}, len(existingKeys))
+			for _, key := range existingKeys {
+				existingSet[strings.TrimSpace(key)] = struct{}{}
 			}
-			existingSet[key] = struct{}{}
-			addedKeys = append(addedKeys, key)
-		}
-		if len(addedKeys) == 0 {
-			c.JSON(http.StatusOK, gin.H{
-				"success": false,
-				"message": "所添加的密钥已存在",
-			})
-			return
-		}
-
-		allKeys := append(existingKeys, addedKeys...)
-		channel.Key = strings.Join(allKeys, "\n")
-		channel.ChannelInfo.IsMultiKey = true
-		channel.ChannelInfo.MultiKeySize = len(allKeys)
-
-		err = channel.Update()
+			for _, key := range newKeys {
+				if _, exists := existingSet[key]; !exists {
+					existingKeys = append(existingKeys, key)
+					addedCount++
+				}
+			}
+			if addedCount == 0 {
+				return errors.New("所添加的密钥已存在")
+			}
+			stored.Key = strings.Join(existingKeys, "\n")
+			stored.ChannelInfo.IsMultiKey = true
+			stored.ChannelInfo.MultiKeySize = len(existingKeys)
+			return nil
+		})
 		if err != nil {
 			common.ApiError(c, err)
 			return
@@ -2521,8 +2515,8 @@ func ManageMultiKeys(c *gin.Context) {
 		model.InitChannelCache()
 		c.JSON(http.StatusOK, gin.H{
 			"success": true,
-			"message": fmt.Sprintf("已添加 %d 个密钥", len(addedKeys)),
-			"data":    len(addedKeys),
+			"message": fmt.Sprintf("已添加 %d 个密钥", addedCount),
+			"data":    addedCount,
 		})
 		return
 
@@ -2551,35 +2545,28 @@ func ManageMultiKeys(c *gin.Context) {
 			return
 		}
 
-		keys := channel.GetKeys()
-		if keyIndex >= len(keys) {
-			c.JSON(http.StatusOK, gin.H{
-				"success": false,
-				"message": "密钥索引超出范围",
-			})
-			return
-		}
-		keys[keyIndex] = newKey
-		channel.Key = strings.Join(keys, "\n")
-		channel.ChannelInfo.MultiKeySize = len(keys)
-		// 覆盖为新的明文密钥后，清除该 key 的禁用状态，使其回到可用。
-		if channel.ChannelInfo.MultiKeyStatusList != nil {
-			delete(channel.ChannelInfo.MultiKeyStatusList, keyIndex)
-		}
-		if channel.ChannelInfo.MultiKeyDisabledTime != nil {
-			delete(channel.ChannelInfo.MultiKeyDisabledTime, keyIndex)
-		}
-		if channel.ChannelInfo.MultiKeyDisabledReason != nil {
-			delete(channel.ChannelInfo.MultiKeyDisabledReason, keyIndex)
-		}
-		restoreMultiKeyChannelIfAvailable(channel)
-
-		err = channel.Update()
+		var keyBefore string
+		stored, err := model.UpdateChannelLocked(channel.Id, func(stored *model.Channel) error {
+			keys := stored.GetKeys()
+			if keyIndex >= len(keys) {
+				return errors.New("密钥索引超出范围")
+			}
+			keyBefore = stored.Key
+			keys[keyIndex] = newKey
+			stored.Key = strings.Join(keys, "\n")
+			stored.ChannelInfo.MultiKeySize = len(keys)
+			delete(stored.ChannelInfo.MultiKeyStatusList, keyIndex)
+			delete(stored.ChannelInfo.MultiKeyDisabledTime, keyIndex)
+			delete(stored.ChannelInfo.MultiKeyDisabledReason, keyIndex)
+			restoreMultiKeyChannelIfAvailable(stored)
+			return nil
+		})
 		if err != nil {
 			common.ApiError(c, err)
 			return
 		}
 		model.InitChannelCache()
+		service.RevokeRemovedChannelCredentials(stored, keyBefore, stored.Key)
 		c.JSON(http.StatusOK, gin.H{
 			"success": true,
 			"message": "密钥已更新",

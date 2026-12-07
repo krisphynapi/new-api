@@ -254,7 +254,12 @@ func TestModelSquareGroupVisibility(t *testing.T) {
 			assert.Empty(t, modelSquareData[perfmetrics.QueryResult](t, GetPerfMetrics, detailPath, "").Groups)
 			assert.Empty(t, modelSquareData[perfmetrics.SummaryAllResult](t, GetPerfMetricsSummary, summaryPath, "").Models)
 			dashboard := modelSquareData[perfmetrics.SummaryAllResult](t, GetDashboardPerfMetricsSummary, "/api/data/perf-metrics/summary", "")
-			assert.Len(t, dashboard.Models, 2)
+			require.Len(t, dashboard.Models, 3)
+			for _, summary := range dashboard.Models {
+				if summary.ModelName == "wildcard" {
+					assert.True(t, summary.NoTraffic)
+				}
+			}
 			require.NotNil(t, dashboard.Summary)
 			assert.Equal(t, 33.33, dashboard.Summary.SuccessRate)
 		})

@@ -63,6 +63,12 @@ func main() {
 		common.FatalLog(common.LogText("failed to initialize resources: %s", err.Error()))
 		return
 	}
+	if *common.MigrateOnly {
+		if err := model.CloseDB(); err != nil {
+			common.FatalLog(common.LogText("failed to close database: %s", err.Error()))
+		}
+		return
+	}
 
 	// 风控重构（access_v2）：注册账号访问状态台账（只新增两张表，
 	// 不改动任何既有表数据）。失败只记日志，不阻断启动（降级优先）。
@@ -378,6 +384,9 @@ func InitResources() error {
 
 	// 加载环境变量
 	common.InitEnv()
+	if *common.MigrateOnly && !common.IsMasterNode {
+		return errors.New("database migrations require a master node")
+	}
 
 	logger.SetupLogger()
 
@@ -391,6 +400,9 @@ func InitResources() error {
 	if err != nil {
 		common.FatalLog(common.LogText("failed to initialize database: %s", err.Error()))
 		return err
+	}
+	if *common.MigrateOnly {
+		return model.InitLogDB()
 	}
 	// Before the loads below: a write made while they run is reloaded later.
 	service.ReadStartupSyncRevisions()
