@@ -92,7 +92,7 @@ func GrantInviteeRewardByOAuthCount(userId int) error {
 				return err
 			}
 			RecordLog(userId, LogTypeSystem,
-				"完成 "+logger.LogQuota(tier.Quota)+" 档邀请梯度奖励")
+				common.NewMessage("完成 "+logger.LogQuota(tier.Quota)+" 档邀请梯度奖励"))
 		}
 		return DB.Model(&User{}).Where("id = ?", userId).
 			Update("reward_tiers_issued", count).Error

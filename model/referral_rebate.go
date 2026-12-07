@@ -244,9 +244,9 @@ func GrantReferralRebate(source string, tradeNo string, inviteeId int, baseAmoun
 		return
 	}
 
-	RecordLog(inviterId, LogTypeSystem,
+	RecordLog(inviterId, LogTypeSystem, common.NewMessage(
 		"推荐返佣："+logger.LogQuota(rewardQuota)+"（好友充值 "+strconv.FormatFloat(baseAmount, 'f', 2, 64)+
-			" × "+percent.String()+"%）")
+			" × "+percent.String()+"%）"))
 }
 
 // saveRebateRecord 写入非发放状态的记录（skipped / failed）。写失败只记系统日志。

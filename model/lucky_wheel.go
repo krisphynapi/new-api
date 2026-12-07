@@ -45,7 +45,7 @@ type LuckyWheelDraw struct {
 	PrizeName   string `json:"prize_name" gorm:"type:varchar(128);not null;default:''"`
 	QuotaAmount int64  `json:"quota_amount" gorm:"not null;default:0"`
 	PrizeType   string `json:"prize_type" gorm:"type:varchar(16);not null;default:'quota'"`
-	Content     string `json:"content" gorm:"type:text;not null;default:''"`
+	Content     string `json:"content" gorm:"type:text;not null"`
 }
 
 func (LuckyWheelDraw) TableName() string { return "lucky_wheel_draws" }
@@ -60,10 +60,10 @@ type LuckyWheelMilestoneGrant struct {
 func (LuckyWheelMilestoneGrant) TableName() string { return "lucky_wheel_milestone_grants" }
 
 type LuckyWheelWeeklyGrant struct {
-	Id       int    `json:"id" gorm:"primaryKey;autoIncrement"`
-	WeekKey  string `json:"week_key" gorm:"type:varchar(16);uniqueIndex:idx_lw_week;not null"`
-	UserId   int    `json:"user_id" gorm:"uniqueIndex:idx_lw_week;not null"`
-	GrantedAt int64 `json:"granted_at" gorm:"not null"`
+	Id        int    `json:"id" gorm:"primaryKey;autoIncrement"`
+	WeekKey   string `json:"week_key" gorm:"type:varchar(16);uniqueIndex:idx_lw_week;not null"`
+	UserId    int    `json:"user_id" gorm:"uniqueIndex:idx_lw_week;not null"`
+	GrantedAt int64  `json:"granted_at" gorm:"not null"`
 }
 
 func (LuckyWheelWeeklyGrant) TableName() string { return "lucky_wheel_weekly_grants" }
@@ -82,9 +82,9 @@ type LuckyWheelPrize struct {
 
 // LuckyWheelMilestone 充值里程碑：累计充值满 threshold 元发 tickets 张券。
 type LuckyWheelMilestone struct {
-	ID        string `json:"id"`
+	ID        string  `json:"id"`
 	Threshold float64 `json:"threshold"`
-	Tickets   int    `json:"tickets"`
+	Tickets   int     `json:"tickets"`
 }
 
 // LuckyWheelRankingTier 每周用量榜第 rank 名奖励 tickets 张券。
@@ -94,13 +94,13 @@ type LuckyWheelRankingTier struct {
 }
 
 type LuckyWheelConfig struct {
-	Enabled            bool                  `json:"enabled"`
-	MoneyPerChance     float64               `json:"money_per_chance"`
-	ChanceValidityDays int                   `json:"chance_validity_days"`
-	DailyDrawLimit     int                   `json:"daily_draw_limit"`
-	Prizes             []LuckyWheelPrize     `json:"prizes"`
-	Milestones         []LuckyWheelMilestone `json:"milestones"`
-	RankingEnabled     bool                  `json:"ranking_enabled"`
+	Enabled            bool                    `json:"enabled"`
+	MoneyPerChance     float64                 `json:"money_per_chance"`
+	ChanceValidityDays int                     `json:"chance_validity_days"`
+	DailyDrawLimit     int                     `json:"daily_draw_limit"`
+	Prizes             []LuckyWheelPrize       `json:"prizes"`
+	Milestones         []LuckyWheelMilestone   `json:"milestones"`
+	RankingEnabled     bool                    `json:"ranking_enabled"`
 	RankingTiers       []LuckyWheelRankingTier `json:"ranking_tiers"`
 }
 
@@ -312,8 +312,12 @@ func CountDrawsToday(userId int) (int64, error) {
 }
 
 func ListMyDraws(userId int, page, size int) ([]LuckyWheelDraw, int64, error) {
-	if page < 1 { page = 1 }
-	if size < 1 || size > 50 { size = 20 }
+	if page < 1 {
+		page = 1
+	}
+	if size < 1 || size > 50 {
+		size = 20
+	}
 	var total int64
 	if err := DB.Model(&LuckyWheelDraw{}).Where("user_id = ?", userId).Count(&total).Error; err != nil {
 		return nil, 0, err
@@ -325,14 +329,24 @@ func ListMyDraws(userId int, page, size int) ([]LuckyWheelDraw, int64, error) {
 }
 
 func ListAllDraws(userId int, page, size int) ([]LuckyWheelDraw, int64, error) {
-	if page < 1 { page = 1 }
-	if size < 1 || size > 100 { size = 20 }
+	if page < 1 {
+		page = 1
+	}
+	if size < 1 || size > 100 {
+		size = 20
+	}
 	base := DB.Model(&LuckyWheelDraw{})
-	if userId > 0 { base = base.Where("user_id = ?", userId) }
+	if userId > 0 {
+		base = base.Where("user_id = ?", userId)
+	}
 	var total int64
-	if err := base.Count(&total).Error; err != nil { return nil, 0, err }
+	if err := base.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
 	q := DB.Model(&LuckyWheelDraw{})
-	if userId > 0 { q = q.Where("user_id = ?", userId) }
+	if userId > 0 {
+		q = q.Where("user_id = ?", userId)
+	}
 	var rows []LuckyWheelDraw
 	err := q.Order("drawn_at DESC").Offset((page - 1) * size).Limit(size).Find(&rows).Error
 	return rows, total, err
@@ -374,8 +388,12 @@ func GetLuckyWheelConfigFromOption() LuckyWheelConfig {
 	raw := strings.TrimSpace(common.OptionMap["LuckyWheelConfig"])
 	common.OptionMapRWMutex.RUnlock()
 	cfg := DefaultLuckyWheelConfig()
-	if raw == "" { return cfg }
-	if err := json.Unmarshal([]byte(raw), &cfg); err != nil { return DefaultLuckyWheelConfig() }
+	if raw == "" {
+		return cfg
+	}
+	if err := json.Unmarshal([]byte(raw), &cfg); err != nil {
+		return DefaultLuckyWheelConfig()
+	}
 	return cfg
 }
 

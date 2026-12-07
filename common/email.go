@@ -43,6 +43,7 @@ func smtpTLSConfig() *tls.Config {
 }
 
 func newSMTPClient(addr string) (*smtp.Client, error) {
+	heloDomain := domainFromEmail(SMTPFrom, SMTPServer)
 	if SMTPSSLEnabled || (SMTPPort == 465 && !SMTPStartTLSEnabled) {
 		conn, err := tls.Dial("tcp", addr, smtpTLSConfig())
 		if err != nil {
@@ -53,12 +54,25 @@ func newSMTPClient(addr string) (*smtp.Client, error) {
 			_ = conn.Close()
 			return nil, err
 		}
+		if heloDomain != "" {
+			if err := client.Hello(heloDomain); err != nil {
+				_ = client.Close()
+				return nil, err
+			}
+		}
 		return client, nil
 	}
 
 	client, err := smtp.Dial(addr)
 	if err != nil {
 		return nil, err
+	}
+
+	if heloDomain != "" {
+		if err := client.Hello(heloDomain); err != nil {
+			_ = client.Close()
+			return nil, err
+		}
 	}
 
 	if SMTPStartTLSEnabled {
@@ -88,7 +102,15 @@ func SendEmail(subject string, receiver string, content string) error {
 	// 池为空时明确报错，不再静默走隐藏的传统路径。
 	pool := GetEmailAccountPool()
 	if len(pool) == 0 {
-		return errors.New("未配置发信账号：请在「系统设置 → 发信账号池」添加至少一个账号")
+		OptionMapRWMutex.RLock()
+		provider := OptionMap["EmailProvider"]
+		OptionMapRWMutex.RUnlock()
+		switch provider {
+		case "", "smtp", "resend":
+			return errors.New("未配置发信账号：请在「系统设置 → 发信账号池」添加至少一个账号")
+		default:
+			return NewMessage("Email sending method must be SMTP or Resend")
+		}
 	}
 	if _, err := SendEmailWithPool(pool, subject, receiver, content); err != nil {
 		return err
@@ -105,7 +127,7 @@ func sendEmailLegacy(subject string, receiver string, content string) error {
 		return err2
 	}
 	if SMTPServer == "" && SMTPAccount == "" {
-		return fmt.Errorf("SMTP 服务器未配置")
+		return NewMessage("SMTP server is not configured")
 	}
 	encodedSubject := fmt.Sprintf("=?UTF-8?B?%s?=", base64.StdEncoding.EncodeToString([]byte(subject)))
 	mail := []byte(fmt.Sprintf("To: %s\r\n"+
@@ -124,11 +146,6 @@ func sendEmailLegacy(subject string, receiver string, content string) error {
 		return err
 	}
 	defer client.Close()
-	if heloDomain := domainFromEmail(SMTPFrom, SMTPServer); heloDomain != "" {
-		if err = client.Hello(heloDomain); err != nil {
-			return err
-		}
-	}
 	if shouldAuthenticateSMTP() {
 		if err = client.Auth(auth); err != nil {
 			return err
@@ -156,7 +173,7 @@ func sendEmailLegacy(subject string, receiver string, content string) error {
 	}
 	err = client.Quit()
 	if err != nil {
-		SysError(fmt.Sprintf("failed to send email to %s: %v", receiver, err))
+		SysError(LogText("failed to send email to %s: %v", receiver, err))
 	}
 	return err
 }

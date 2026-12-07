@@ -139,6 +139,11 @@ const BILLING_SECTIONS = [
           EpayId: settings.EpayId,
           EpayKey: settings.EpayKey,
           EpayProviders: settings.EpayProviders ?? '[]',
+          EpaySignType: settings['payment_setting.epay_sign_type'],
+          EpayMerchantPrivateKey:
+            settings['payment_setting.epay_merchant_private_key'],
+          EpayPlatformPublicKey:
+            settings['payment_setting.epay_platform_public_key'],
           Price: settings.Price,
           MinTopUp: settings.MinTopUp,
           CustomCallbackAddress: settings.CustomCallbackAddress,

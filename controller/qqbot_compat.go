@@ -76,7 +76,7 @@ func QQBotCompatBind(c *gin.Context) {
 	if u != nil {
 		username = u.Username
 	}
-	model.RecordLog(userId, model.LogTypeSystem, "QQ 机器人完成账号绑定")
+	model.RecordLog(userId, model.LogTypeSystem, common.NewMessage("QQ 机器人完成账号绑定"))
 	resp := gin.H{
 		"ok":       true,
 		"username": username,

@@ -64,7 +64,7 @@ func (quotaExpiryHandler) Run(ctx context.Context, task *model.SystemTask, runne
 			time.Unix(detail.GrantedAt, 0).Format("2006-01-02 15:04"),
 			time.Unix(detail.ExpiresAt, 0).Format("2006-01-02 15:04"),
 		)
-		model.RecordLog(detail.UserId, model.LogTypeSystem, content)
+		model.RecordLog(detail.UserId, model.LogTypeSystem, common.NewMessage(content))
 	}
 	if len(details) > 0 {
 		common.SysLog(fmt.Sprintf("quota expiry sweep: expired %d batch(es), deducted %d quota",

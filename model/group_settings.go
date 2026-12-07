@@ -2,6 +2,7 @@ package model
 
 import (
 	"errors"
+	"maps"
 	"math"
 	"strconv"
 	"strings"
@@ -43,6 +44,12 @@ func SaveGroupSettings(values map[string]string, renames map[string]string, expe
 		var before, after map[string]float64
 		if common.UnmarshalJsonStr(current.Value, &before) != nil || common.UnmarshalJsonStr(values["GroupRatio"], &after) != nil {
 			return errors.New("invalid group ratios")
+		}
+		if strings.TrimSpace(expected) != "" {
+			var expectedMap map[string]float64
+			if common.UnmarshalJsonStr(expected, &expectedMap) != nil || !maps.Equal(before, expectedMap) {
+				return errors.New("group settings changed concurrently, please refresh and retry")
+			}
 		}
 		if after == nil {
 			return errors.New("group ratios must be an object")

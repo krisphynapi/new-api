@@ -4,15 +4,43 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/model"
 	perfmetrics "github.com/QuantumNous/new-api/pkg/perf_metrics"
+	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
 
 	"github.com/gin-gonic/gin"
 	"github.com/samber/lo"
 )
 
+func usablePerfMetricGroups(c *gin.Context) []string {
+	userGroup := common.GetContextKeyString(c, constant.ContextKeyUserGroup)
+	usableGroups := service.GetUsableGroupsForRole(userGroup, c.GetInt("role"))
+	// A non-nil empty list restricts the metrics query to zero groups.
+	groups := make([]string, 0, len(usableGroups))
+	for group := range usableGroups {
+		// spec 180：管理员排除的分组不参与模型监控
+		if !ratio_setting.IsGroupMonitorExcluded(group) && (group == "auto" || ratio_setting.ContainsGroupRatio(group)) {
+			groups = append(groups, group)
+		}
+	}
+	return groups
+}
+
 func GetPerfMetricsSummary(c *gin.Context) {
+	getPerfMetricsSummary(c, usablePerfMetricGroups(c))
+}
+
+func GetDashboardPerfMetricsSummary(c *gin.Context) {
+	activeGroups := lo.Filter(append(lo.Keys(ratio_setting.GetGroupRatioCopy()), "auto"), func(group string, _ int) bool {
+		return !ratio_setting.IsGroupMonitorExcluded(group)
+	})
+	getPerfMetricsSummary(c, activeGroups)
+}
+
+func getPerfMetricsSummary(c *gin.Context, groups []string) {
 	hours := 24
 	if rawHours := c.Query("hours"); rawHours != "" {
 		if parsed, err := strconv.Atoi(rawHours); err == nil {
@@ -20,14 +48,12 @@ func GetPerfMetricsSummary(c *gin.Context) {
 		}
 	}
 
-	activeGroups := append(lo.Keys(ratio_setting.GetGroupRatioCopy()), "auto")
-
-	// spec 180：管理员排除的分组不参与模型监控（前端也会过滤，这里做后端兜底，
-	// 避免被排除的分组数据通过其他入口回流）。
-	activeGroups = lo.Filter(activeGroups, func(group string, _ int) bool {
-		return !ratio_setting.IsGroupMonitorExcluded(group)
-	})
-	result, err := perfmetrics.QuerySummaryAll(hours, activeGroups)
+	recentModels := c.QueryArray("recent_model")
+	if len(recentModels) > perfmetrics.MaxRecentModels {
+		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid parameters"))
+		return
+	}
+	result, err := perfmetrics.QuerySummaryAll(hours, groups, recentModels...)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"success": false,
@@ -56,10 +82,10 @@ func GetPerfMetricsSummary(c *gin.Context) {
 	// spec 178：补上每个模型真实所属的分组（依据 perf_metrics 里的实际调用量），
 	// 让模型监控可以按分组渲染，而不是靠渠道配置推测。
 	windowStart, windowEnd := perfmetrics.QueryWindowBounds(hours)
-	if groupsByModel, err := model.GetPerfMetricsGroupsByModel(windowStart, windowEnd, activeGroups); err == nil {
+	if groupsByModel, err := model.GetPerfMetricsGroupsByModel(windowStart, windowEnd, groups); err == nil {
 		for i := range result.Models {
-			if groups := groupsByModel[result.Models[i].ModelName]; len(groups) > 0 {
-				result.Models[i].Groups = groups
+			if modelGroups := groupsByModel[result.Models[i].ModelName]; len(modelGroups) > 0 {
+				result.Models[i].Groups = modelGroups
 			}
 		}
 	}
@@ -67,8 +93,8 @@ func GetPerfMetricsSummary(c *gin.Context) {
 	// 只要分组里有启用渠道在服务，就列出该模型（即使窗口内没有任何请求）。
 	// 这些模型没有性能数据，用 no_traffic 标记，前端以「未知 / 无数据」呈现，
 	// 而不是整条从监控列表里消失。
-	activeGroupSet := make(map[string]struct{}, len(activeGroups))
-	for _, group := range activeGroups {
+	activeGroupSet := make(map[string]struct{}, len(groups))
+	for _, group := range groups {
 		activeGroupSet[group] = struct{}{}
 	}
 	indexByName := make(map[string]int, len(result.Models))
@@ -149,7 +175,7 @@ func GetPerfMetrics(c *gin.Context) {
 		Model:         modelName,
 		Group:         c.Query("group"),
 		Hours:         hours,
-		AllowedGroups: append(lo.Keys(ratio_setting.GetGroupRatioCopy()), "auto"),
+		AllowedGroups: usablePerfMetricGroups(c),
 	})
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{

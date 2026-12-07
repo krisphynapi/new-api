@@ -51,7 +51,7 @@ func runEggFix(apply bool) {
 			fmt.Printf("clawback user %d failed: %v\n", r.Id, err)
 			os.Exit(1)
 		}
-		model.RecordLog(r.Id, model.LogTypeSystem, fmt.Sprintf("邀请奖励纠错：扣回按邀请人数误发的 %s（每人应得 3 个鸡蛋）", logger.LogQuota(amt)))
+		model.RecordLog(r.Id, model.LogTypeSystem, common.NewMessage(fmt.Sprintf("邀请奖励纠错：扣回按邀请人数误发的 %s（每人应得 3 个鸡蛋）", logger.LogQuota(amt))))
 		fmt.Printf("clawback id=%d invited=%d quota=%d\n", r.Id, r.Cnt, amt)
 	}
 	fmt.Println("done")

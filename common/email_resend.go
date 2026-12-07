@@ -3,8 +3,6 @@ package common
 import (
 	"bytes"
 	"context"
-	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"net/mail"
@@ -24,13 +22,13 @@ var resendEmailClient = &http.Client{
 func ValidateResendConfiguration(apiKey, from string) error {
 	apiKey = strings.TrimSpace(apiKey)
 	if apiKey == "" || strings.ContainsAny(apiKey, "\r\n\x00") {
-		return errors.New("Resend API key is not configured or invalid")
+		return NewMessage("Resend API key is not configured or invalid")
 	}
 	if strings.ContainsAny(from, "\r\n\x00") {
-		return errors.New("Resend sender address is not configured or invalid")
+		return NewMessage("Resend sender address is not configured or invalid")
 	}
 	if _, err := mail.ParseAddress(strings.TrimSpace(from)); err != nil {
-		return errors.New("Resend sender address is not configured or invalid")
+		return NewMessage("Resend sender address is not configured or invalid")
 	}
 	return nil
 }
@@ -52,7 +50,7 @@ func sendResendEmail(apiKey, from, subject, receiver, content string) error {
 	for address := range strings.SplitSeq(receiver, ";") {
 		recipient, err := mail.ParseAddress(strings.TrimSpace(address))
 		if err != nil || len(to) >= 50 {
-			return errors.New("Invalid email address")
+			return NewMessage("Invalid email address")
 		}
 		to = append(to, recipient.Address)
 	}
@@ -63,20 +61,20 @@ func sendResendEmail(apiKey, from, subject, receiver, content string) error {
 		HTML    string   `json:"html"`
 	}{sender.String(), to, subject, content})
 	if err != nil {
-		return errors.New("Resend request failed")
+		return NewMessage("Resend request failed")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://api.resend.com/emails", bytes.NewReader(payload))
 	if err != nil {
-		return errors.New("Resend request failed")
+		return NewMessage("Resend request failed")
 	}
 	req.Header.Set("Authorization", "Bearer "+apiKey)
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := resendEmailClient.Do(req)
 	if err != nil {
-		SysError(fmt.Sprintf("Resend request failed: error=%q", err))
-		return errors.New("Resend request failed")
+		SysError(LogText("Resend request failed: error=%q", err))
+		return NewMessage("Resend request failed")
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
@@ -87,14 +85,14 @@ func sendResendEmail(apiKey, from, subject, receiver, content string) error {
 			Message string `json:"message"`
 		}
 		_ = DecodeJson(io.LimitReader(resp.Body, 4096), &failure)
-		SysError(fmt.Sprintf("Resend rejected the email: status=%d name=%q message=%q", resp.StatusCode, failure.Name, failure.Message))
-		return fmt.Errorf("Resend email delivery failed (HTTP %d)", resp.StatusCode)
+		SysError(LogText("Resend rejected the email: status=%d name=%q message=%q", resp.StatusCode, failure.Name, failure.Message))
+		return NewMessage("Resend email delivery failed (HTTP {{status}})", map[string]any{"status": resp.StatusCode})
 	}
 	var result struct {
 		ID string `json:"id"`
 	}
 	if err := DecodeJson(io.LimitReader(resp.Body, 4096), &result); err != nil || strings.TrimSpace(result.ID) == "" {
-		return errors.New("Invalid Resend delivery response")
+		return NewMessage("Invalid Resend delivery response")
 	}
 	return nil
 }

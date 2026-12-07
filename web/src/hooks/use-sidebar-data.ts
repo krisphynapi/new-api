@@ -46,10 +46,11 @@ import {
   WandSparkles,
   Wheat,
   Store,
+  Workflow,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
-import type { SidebarData } from '@/components/layout/types'
+import type { SidebarBadges, SidebarData } from '@/components/layout/types'
 import { applySidebarStructure } from '@/features/sidebar-customization/structure'
 import { useSidebarStructure } from '@/features/sidebar-customization/use-sidebar-structure'
 import { useStatus } from '@/hooks/use-status'
@@ -60,7 +61,7 @@ import { useStatus } from '@/hooks/use-status'
  * These are shown when the URL does not match any nested sidebar view
  * registered in `layout/lib/sidebar-view-registry.ts`.
  */
-export function useSidebarData(): SidebarData {
+export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
   const { t } = useTranslation()
   const { status } = useStatus()
 
@@ -326,9 +327,16 @@ export function useSidebarData(): SidebarData {
         },
         {
           id: 'task-plugins',
-          title: t('Task Plugins'),
+          title: t('Plugins'),
           url: '/task-plugins',
           icon: PlugZap,
+          requiredPermission: { resource: 'ops', action: 'read' },
+        },
+        {
+          id: 'request-processing',
+          title: t('Request processing'),
+          url: '/request-processing',
+          icon: Workflow,
           requiredPermission: { resource: 'ops', action: 'read' },
         },
         {
@@ -338,6 +346,7 @@ export function useSidebarData(): SidebarData {
           activeUrls: ['/system-settings'],
           icon: Settings,
           requiredPermission: { resource: 'option', action: 'read' },
+          badge: badges.modelPricing,
         },
       ],
     },
@@ -347,7 +356,7 @@ export function useSidebarData(): SidebarData {
   const structuredGroups = applySidebarStructure(navGroups, customStructure, (key) =>
     t(key)
   )
-    return {
+  return {
     navGroups: structuredGroups,
   }
 }

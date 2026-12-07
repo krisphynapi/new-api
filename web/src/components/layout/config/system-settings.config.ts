@@ -39,7 +39,7 @@ import { getSecuritySectionNavItems } from '@/features/system-settings/security/
 import { getSiteSectionNavItems } from '@/features/system-settings/site/section-registry.constants'
 import { getSupportSectionNavItems } from '@/features/system-settings/support/section-registry.constants'
 
-import type { NavGroup, SidebarView } from '../types'
+import type { NavGroup, SidebarBadges, SidebarView } from '../types'
 
 /** 「计费」母项下的子页（定价与额度）。 */
 const BILLING_GROUP_IDS = [
@@ -59,7 +59,10 @@ const PAYMENT_GROUP_IDS = ['payment', 'sponsor'] as const
  * header already provides top-level context — the inner group label
  * scopes the items as "administration" actions.
  */
-function getSystemSettingsNavGroups(t: TFunction): NavGroup[] {
+function getSystemSettingsNavGroups(
+  t: TFunction,
+  badges: SidebarBadges
+): NavGroup[] {
   return [
     {
       id: 'system-administration',
@@ -79,7 +82,10 @@ function getSystemSettingsNavGroups(t: TFunction): NavGroup[] {
           // spec 192：原「计费与支付」拆成两个母项，子页 id 与 URL 保持不变。
           title: t('Billing'),
           icon: CreditCard,
-          items: getBillingSectionNavItemsByIds(t, BILLING_GROUP_IDS),
+          badge: badges.modelPricing,
+          items: getBillingSectionNavItemsByIds(t, BILLING_GROUP_IDS, {
+            'model-pricing': badges.modelPricing,
+          }),
         },
         {
           title: t('Payment'),

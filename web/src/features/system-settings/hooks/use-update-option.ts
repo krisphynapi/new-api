@@ -33,6 +33,8 @@ const STATUS_RELATED_KEYS = new Set([
   'Notice',
   'LogConsumeEnabled',
   'IgnoreResponseModelMismatch',
+  'log_setting.user_export_enabled',
+  'log_setting.max_range_days',
   'QuotaPerUnit',
   'USDExchangeRate',
   'DisplayInCurrencyEnabled',
@@ -49,6 +51,8 @@ const STATUS_RELATED_KEYS = new Set([
   'checkin_setting.enabled',
   'checkin_setting.qq_only',
   'checkin_setting.qq_group_url',
+  'QuotaRemindEnabled',
+  'QuotaRemindThreshold',
 ])
 
 export function useUpdateOption() {

@@ -110,7 +110,7 @@ func main() {
 				fmt.Printf("clawback user %d failed: %v\n", r.Id, err)
 				os.Exit(1)
 			}
-			model.RecordLog(r.Id, model.LogTypeSystem, fmt.Sprintf("邀请奖励口径调整扣回 %s（原按邀请人数发放，改为每位邀请者 %d 个鸡蛋）", logger.LogQuota(-delta), per))
+			model.RecordLog(r.Id, model.LogTypeSystem, common.NewMessage(fmt.Sprintf("邀请奖励口径调整扣回 %s（原按邀请人数发放，改为每位邀请者 %d 个鸡蛋）", logger.LogQuota(-delta), per)))
 			fmt.Printf("clawback id=%d quota=%d\n", r.Id, -delta)
 			continue
 		}
@@ -119,7 +119,7 @@ func main() {
 				fmt.Printf("topup user %d failed: %v\n", r.Id, err)
 				os.Exit(1)
 			}
-			model.RecordLog(r.Id, model.LogTypeSystem, fmt.Sprintf("邀请奖励补发差额 %s（调整为每位邀请者 %d 个鸡蛋）", logger.LogQuota(delta), per))
+			model.RecordLog(r.Id, model.LogTypeSystem, common.NewMessage(fmt.Sprintf("邀请奖励补发差额 %s（调整为每位邀请者 %d 个鸡蛋）", logger.LogQuota(delta), per)))
 			fmt.Printf("topup id=%d quota=%d\n", r.Id, delta)
 			continue
 		}
@@ -128,7 +128,7 @@ func main() {
 			fmt.Printf("credit user %d failed: %v\n", id, err)
 			os.Exit(1)
 		}
-		model.RecordLog(id, model.LogTypeSystem, fmt.Sprintf("邀请奖励补发 %s（邀请奖励，每位邀请者 %d 个鸡蛋）", logger.LogQuota(amt), per))
+		model.RecordLog(id, model.LogTypeSystem, common.NewMessage(fmt.Sprintf("邀请奖励补发 %s（邀请奖励，每位邀请者 %d 个鸡蛋）", logger.LogQuota(amt), per)))
 		fmt.Printf("credited id=%d quota=%d\n", id, amt)
 	}
 	fmt.Printf("skipped=%d\n", skipped)

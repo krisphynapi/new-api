@@ -1,10 +1,10 @@
 package controller
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -28,10 +28,7 @@ import (
 func TestStatus(c *gin.Context) {
 	err := model.PingDB()
 	if err != nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{
-			"success": false,
-			"message": "数据库连接失败",
-		})
+		writeAccountStatusError(c, http.StatusServiceUnavailable, "Database connection failed")
 		return
 	}
 	// 获取HTTP统计信息
@@ -181,6 +178,10 @@ func GetStatus(c *gin.Context) {
 		"checkin_enabled":             operation_setting.GetCheckinSetting().Enabled,
 		"checkin_qq_only":             operation_setting.IsCheckinQQOnly(),
 		"checkin_qq_group_url":        operation_setting.GetCheckinQQGroupUrl(),
+		"log_export_enabled":          operation_setting.GetLogSetting().UserExportEnabled,
+		"log_max_range_days":          operation_setting.GetLogSetting().MaxRangeDays,
+		"quota_remind_enabled":        common.QuotaRemindEnabled,
+		"quota_remind_threshold":      common.QuotaRemindThreshold,
 	}
 
 	// 根据启用状态注入可选内容
@@ -291,23 +292,37 @@ func SendEmailVerification(c *gin.Context) {
 	}
 
 	if model.IsEmailAlreadyTaken(email) {
-		common.ApiErrorI18n(c, i18n.MsgUserEmailAlreadyTaken)
+		common.ApiErrorT(c, "Email address is already in use")
 		return
 	}
 	code := common.GenerateVerificationCode(6)
 	common.RegisterVerificationCodeWithKey(email, code, common.EmailVerificationPurpose)
 	// 邮件模板可自定义（spec 037）：主题/正文从 email_template.verification_* 读取，
-	// {{变量}} 由 RenderEmailTemplate 替换为真实值。未配置时用内置默认（与旧文案一致）。
+	// {{变量}} 由 RenderEmailTemplate 替换为真实值。管理员自定义时走模板发送，否则按请求语言使用默认多语言文案。
 	tpl := operation_setting.GetEmailTemplateSetting()
-	vars := map[string]string{
-		"site_name":       common.SystemName,
-		"email":           email,
-		"code":            code,
-		"expires_minutes": strconv.Itoa(common.VerificationValidMinutes),
-		"time":            time.Now().Format("2006-01-02 15:04:05"),
+	def := operation_setting.GetDefaultEmailTemplateSetting()
+	if tpl.VerificationSubject != def.VerificationSubject || tpl.VerificationBody != def.VerificationBody {
+		vars := map[string]string{
+			"site_name":       common.SystemName,
+			"email":           email,
+			"code":            code,
+			"expires_minutes": strconv.Itoa(common.VerificationValidMinutes),
+			"time":            time.Now().Format("2006-01-02 15:04:05"),
+		}
+		err = common.SendTemplatedEmail(tpl.VerificationSubject, tpl.VerificationBody, email, vars)
+	} else {
+		// The address may not belong to an account yet, so the mail follows the
+		// request language.
+		systemName := map[string]any{"SystemName": common.SystemName}
+		subject := i18n.T(c, i18n.MsgEmailVerificationSubject, systemName)
+		content := fmt.Sprintf("<p>%s</p>"+
+			"<p>%s</p>"+
+			"<p>%s</p>",
+			i18n.T(c, i18n.MsgEmailVerificationGreeting, systemName),
+			i18n.T(c, i18n.MsgEmailVerificationCode, map[string]any{"Code": code}),
+			i18n.T(c, i18n.MsgEmailVerificationValidity, map[string]any{"Minutes": common.VerificationValidMinutes}))
+		err = common.SendEmail(subject, email, content)
 	}
-	// spec 047：走统一入口（渲染 + 套品牌 HTML 外壳 + 发送）
-	err = common.SendTemplatedEmail(tpl.VerificationSubject, tpl.VerificationBody, email, vars)
 	if err != nil {
 		common.ApiError(c, err)
 		return
@@ -322,29 +337,57 @@ func SendEmailVerification(c *gin.Context) {
 func SendPasswordResetEmail(c *gin.Context) {
 	email := model.NormalizeEmail(c.Query("email"))
 	if err := common.Validate.Var(email, "required,email"); err != nil {
-		common.ApiErrorI18n(c, i18n.MsgInvalidParams)
+		common.ApiErrorT(c, "Invalid parameters")
 		return
 	}
-	if _, err := model.GetUniqueUserByEmail(email); err == nil {
-		code := common.GenerateVerificationCode(0)
-		common.RegisterVerificationCodeWithKey(email, code, common.PasswordResetPurpose)
-		link := fmt.Sprintf("%s/user/reset?email=%s&token=%s", system_setting.ServerAddress, email, code)
-		// 邮件模板可自定义（spec 037）：见 email_template.password_reset_*。
-		tpl := operation_setting.GetEmailTemplateSetting()
-		vars := map[string]string{
-			"site_name":       common.SystemName,
-			"email":           email,
-			"code":            code,
-			"link":            link,
-			"expires_minutes": strconv.Itoa(common.VerificationValidMinutes),
-			"time":            time.Now().Format("2006-01-02 15:04:05"),
-		}
-		err := common.SendTemplatedEmail(tpl.PasswordResetSubject, tpl.PasswordResetBody, email, vars)
-		if err != nil {
-			logger.LogError(c.Request.Context(), fmt.Sprintf("failed to send password reset email to %s: %s", email, err.Error()))
+	if user, err := model.GetUniqueUserByEmail(email); err == nil {
+		storedEmail := model.NormalizeEmail(user.Email)
+		if storedEmail != "" && storedEmail == email {
+			code := common.GenerateVerificationCode(0)
+			common.RegisterVerificationCodeWithKey(storedEmail, code, common.PasswordResetPurpose)
+			link := fmt.Sprintf("%s/user/reset?email=%s&token=%s", system_setting.ServerAddress, url.QueryEscape(storedEmail), url.QueryEscape(code))
+			recipient := strings.TrimSpace(user.Email)
+			var sendErr error
+			// 邮件模板可自定义（spec 037）：见 email_template.password_reset_*。
+			tpl := operation_setting.GetEmailTemplateSetting()
+			def := operation_setting.GetDefaultEmailTemplateSetting()
+			if tpl.PasswordResetSubject != def.PasswordResetSubject || tpl.PasswordResetBody != def.PasswordResetBody {
+				vars := map[string]string{
+					"site_name":       common.SystemName,
+					"email":           storedEmail,
+					"code":            code,
+					"link":            link,
+					"expires_minutes": strconv.Itoa(common.VerificationValidMinutes),
+					"time":            time.Now().Format("2006-01-02 15:04:05"),
+				}
+				sendErr = common.SendTemplatedEmail(tpl.PasswordResetSubject, tpl.PasswordResetBody, recipient, vars)
+			} else {
+				lang := user.GetSetting().Language
+				if lang == "" {
+					lang = i18n.StatedLang(c)
+				}
+				systemName := map[string]any{"SystemName": common.SystemName}
+				linkParams := map[string]any{"Link": link}
+				subject := i18n.Translate(lang, i18n.MsgEmailPasswordResetSubject, systemName)
+				content := fmt.Sprintf("<p>%s</p>"+
+					"<p>%s</p>"+
+					"<p>%s </p>"+
+					"<p>%s</p>",
+					i18n.Translate(lang, i18n.MsgEmailPasswordResetGreeting, systemName),
+					i18n.Translate(lang, i18n.MsgEmailPasswordResetLink, linkParams),
+					i18n.Translate(lang, i18n.MsgEmailPasswordResetLinkFallback, linkParams),
+					i18n.Translate(lang, i18n.MsgEmailPasswordResetValidity, map[string]any{"Minutes": common.VerificationValidMinutes}))
+				// Keep the mailbox spelling on file for delivery, including legacy mixed-case local parts.
+				sendErr = common.SendEmail(subject, recipient, content)
+			}
+			if sendErr != nil {
+				// A newer delivery may already have replaced this code.
+				common.ConsumeCodeWithKey(storedEmail, code, common.PasswordResetPurpose)
+				logger.LogError(c.Request.Context(), common.LogText("failed to send password reset email to %s: %s", storedEmail, sendErr.Error()))
+			}
 		}
 	} else if err != nil && !errors.Is(err, model.ErrEmailNotFound) {
-		logger.LogWarn(c.Request.Context(), fmt.Sprintf("skip password reset email for %s: %s", email, err.Error()))
+		logger.LogWarn(c.Request.Context(), common.LogText("skip password reset email for %s: %s", email, err.Error()))
 	}
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
@@ -359,31 +402,30 @@ type PasswordResetRequest struct {
 
 func ResetPassword(c *gin.Context) {
 	var req PasswordResetRequest
-	err := json.NewDecoder(c.Request.Body).Decode(&req)
+	err := common.DecodeJson(c.Request.Body, &req)
 	if err != nil {
 		common.ApiError(c, err)
 		return
 	}
 	req.Email = model.NormalizeEmail(req.Email)
 	if req.Email == "" || req.Token == "" {
-		common.ApiErrorI18n(c, i18n.MsgInvalidParams)
+		common.ApiErrorT(c, "Invalid parameters")
 		return
 	}
-	if !common.VerifyCodeWithKey(req.Email, req.Token, common.PasswordResetPurpose) {
-		common.ApiErrorI18n(c, i18n.MsgUserPasswordResetLinkInvalid)
+	if !common.ConsumeCodeWithKey(req.Email, req.Token, common.PasswordResetPurpose) {
+		common.ApiErrorT(c, "Password reset link is invalid or has expired")
 		return
 	}
 	password := common.GenerateVerificationCode(12)
 	err = model.ResetUserPasswordByEmail(req.Email, password)
 	if err != nil {
 		if errors.Is(err, model.ErrEmailNotFound) || errors.Is(err, model.ErrEmailAmbiguous) {
-			common.ApiErrorI18n(c, i18n.MsgUserPasswordResetLinkInvalid)
+			common.ApiErrorT(c, "Password reset link is invalid or has expired")
 			return
 		}
 		common.ApiError(c, err)
 		return
 	}
-	common.DeleteKey(req.Email, common.PasswordResetPurpose)
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",

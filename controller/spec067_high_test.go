@@ -56,7 +56,7 @@ func TestSpec067PostSetupRejectedWhenRootExists(t *testing.T) {
 	PostSetup(c)
 
 	resp := w.Body.String()
-	assert.Contains(t, resp, "系统已经初始化完成",
+	assert.Contains(t, resp, "The system is already initialized",
 		"root 已存在时必须拒绝，实际响应: %s", resp)
 
 	// 副作用断言：配置不能被改

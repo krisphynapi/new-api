@@ -1135,3 +1135,39 @@ func TestOAuthBindIgnoresLegacyGitHubUsernames(t *testing.T) {
 		})
 	}
 }
+
+func TestOAuthLoginPreservesInviter(t *testing.T) {
+	db, dialect := openTaskDialectDatabase(t, &model.User{}, &model.Log{})
+	oldDB, oldLogDB := model.DB, model.LOG_DB
+	oldMain, oldLog := common.MainDatabaseType(), common.LogDatabaseType()
+	oldRedis := common.RedisEnabled
+	model.DB, model.LOG_DB = db, db
+	common.SetDatabaseTypes(dialect, dialect)
+	common.RedisEnabled = false
+	t.Cleanup(func() {
+		model.DB, model.LOG_DB = oldDB, oldLogDB
+		common.SetDatabaseTypes(oldMain, oldLog)
+		common.RedisEnabled = oldRedis
+	})
+	inviter := model.User{Username: "inviter", AffCode: "valid-aff", Status: common.UserStatusEnabled}
+	require.NoError(t, db.Create(&inviter).Error)
+	otherInviter := model.User{Username: "other-inviter", AffCode: "other-aff", Status: common.UserStatusEnabled}
+	require.NoError(t, db.Create(&otherInviter).Error)
+	account := model.User{Username: "oauth-user", GitHubId: "123456", AffCode: "oauth-aff", InviterId: inviter.Id}
+	require.NoError(t, db.Create(&account).Error)
+	for _, tc := range []struct{ name, code string }{
+		{"another inviter", otherInviter.AffCode}, {"missing", ""}, {"invalid", "unknown-aff"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+			provider := &oauth.GitHubProvider{}
+			identity := &oauth.OAuthUser{ProviderUserID: account.GitHubId, Username: account.Username}
+			existing, _, err := findOrCreateOAuthUser(ctx, provider, identity, &oauth.OAuthToken{}, tc.code)
+			require.NoError(t, err)
+			assert.Equal(t, account.Id, existing.Id)
+			var stored model.User
+			require.NoError(t, db.First(&stored, account.Id).Error)
+			assert.Equal(t, inviter.Id, stored.InviterId, "login must not reassign the inviter")
+		})
+	}
+}

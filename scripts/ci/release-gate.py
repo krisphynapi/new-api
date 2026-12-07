@@ -172,6 +172,29 @@ def slot_port(container):
     return int(container["HostConfig"]["PortBindings"]["3000/tcp"][0]["HostPort"])
 
 
+def migrate_candidate(config, state, env_file, port, image):
+    name = f"new-api-migration-{port}"
+    run(DOCKER + [
+        "create", "--name", name, "--network", config["networks"][0],
+        "--memory", "768m", "--cpus", "1", "--env-file", env_file,
+        "--env", "NODE_TYPE=master", "--env", "GOMEMLIMIT=512MiB",
+        "--env", "PGOPTIONS=-c lock_timeout=2000 -c statement_timeout=30000",
+        image, "--migrate-only",
+    ], stdout=subprocess.DEVNULL)
+    try:
+        for network in config["networks"][1:]:
+            run(DOCKER + ["network", "connect", network, name])
+        with (state / "migration.log").open("w") as log:
+            run(DOCKER + ["start", "--attach", name], stdout=log, stderr=subprocess.STDOUT)
+        if inspect(DOCKER, "container", name)["State"]["ExitCode"] != 0:
+            raise ReleaseError("Database migration exited unsuccessfully")
+    except (OSError, subprocess.SubprocessError) as error:
+        raise ReleaseError("Database migration failed. See the production migration.log.") from error
+    finally:
+        run(DOCKER + ["rm", "-f", name], stdout=subprocess.DEVNULL)
+    print("Database migration completed", flush=True)
+
+
 def maintain(config, current, previous, slots):
     inactive = [slot for slot in slots if slot_port(slot) != current
                 and (slot["State"]["Running"] or slot_port(slot) != previous)]
@@ -222,6 +245,7 @@ def start_candidate(config, state, legacy, revision, image, occupied):
             file.write(f"{key}={value}\n")
         file.flush()
         name = f"new-api-slot-{port}"
+        migrate_candidate(config, state, file.name, port, image)
         run(DOCKER + [
             "create", "--name", name, "--label", "ai.newapi.release-slot=serving",
             "--network", config["networks"][0], "--publish", f"127.0.0.1:{port}:3000",

@@ -75,18 +75,18 @@ var (
 type SupportTicket struct {
 	Id int `json:"id" gorm:"primaryKey;autoIncrement"`
 
-	UserId     int    `json:"user_id" gorm:"index;not null"`
-	Username   string `json:"username" gorm:"type:varchar(64)"`
-	Subject    string `json:"subject" gorm:"type:varchar(200);not null"`
-	Category   string `json:"category" gorm:"type:varchar(24);index;default:'other'"`
-	Status     string `json:"status" gorm:"type:varchar(16);index;default:'open'"`
-	Priority   int    `json:"priority" gorm:"not null;default:0"`
-	RequestId  string `json:"request_id" gorm:"type:varchar(64);index"`
+	UserId    int    `json:"user_id" gorm:"index;not null"`
+	Username  string `json:"username" gorm:"type:varchar(64)"`
+	Subject   string `json:"subject" gorm:"type:varchar(200);not null"`
+	Category  string `json:"category" gorm:"type:varchar(24);index;default:'other'"`
+	Status    string `json:"status" gorm:"type:varchar(16);index;default:'open'"`
+	Priority  int    `json:"priority" gorm:"not null;default:0"`
+	RequestId string `json:"request_id" gorm:"type:varchar(64);index"`
 	// OccurredAt 用户填写的问题发生时间（unix 秒），0 表示未填写。
 	OccurredAt int64 `json:"occurred_at" gorm:"bigint;not null;default:0"`
 	// Images 附件图片 URL 列表（JSON 数组文本），最多 3 张。
-	Images     string `json:"images" gorm:"type:text"`
-	LastReplyAt int64 `json:"last_reply_at" gorm:"bigint;not null;default:0"`
+	Images      string `json:"images" gorm:"type:text"`
+	LastReplyAt int64  `json:"last_reply_at" gorm:"bigint;not null;default:0"`
 	// 未读计数：用户回复时 admin_unread+1，管理员回复时 user_unread+1；
 	// 打开详情（用户/管理员）即清零，驱动导航上的消息气泡。
 	UserUnread  int `json:"user_unread" gorm:"not null;default:0"`
@@ -103,7 +103,7 @@ type SupportTicket struct {
 type SupportTicketMessage struct {
 	Id int `json:"id" gorm:"primaryKey;autoIncrement"`
 
-	TicketId int    `json:"ticket_id" gorm:"index;not null"`
+	TicketId int `json:"ticket_id" gorm:"index;not null"`
 	// AuthorKind 见 TicketMessage* 常量。
 	AuthorKind string `json:"author_kind" gorm:"type:varchar(16);not null;default:'author'"`
 	// AuthorId 是发言者用户 id；机器人消息为 0。
@@ -123,10 +123,10 @@ func AddSupportTicketUnread(ticketID, userDelta, adminDelta int) error {
 	}
 	updates := map[string]any{}
 	if userDelta != 0 {
-		updates["user_unread"] = gorm.Expr("GREATEST(user_unread + ?, 0)", userDelta)
+		updates["user_unread"] = gorm.Expr("CASE WHEN user_unread + ? < 0 THEN 0 ELSE user_unread + ? END", userDelta, userDelta)
 	}
 	if adminDelta != 0 {
-		updates["admin_unread"] = gorm.Expr("GREATEST(admin_unread + ?, 0)", adminDelta)
+		updates["admin_unread"] = gorm.Expr("CASE WHEN admin_unread + ? < 0 THEN 0 ELSE admin_unread + ? END", adminDelta, adminDelta)
 	}
 	return DB.Model(&SupportTicket{}).Where("id = ?", ticketID).Updates(updates).Error
 }

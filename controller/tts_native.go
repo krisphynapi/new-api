@@ -182,7 +182,7 @@ func ttsBill(c *gin.Context, channel *model.Channel, group, modelName, text stri
 	}
 	usage := &dto.Usage{PromptTokens: chars, TotalTokens: chars}
 	usage.PromptTokensDetails.TextTokens = chars
-	service.PostAudioConsumeQuota(c, info, usage, "")
+	service.PostAudioConsumeQuota(c, info, usage, nil)
 }
 
 // TTSSpeechSubmit POST /v1/tts/ 提交合成任务。
