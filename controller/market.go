@@ -92,6 +92,10 @@ func GetMarketProduct(c *gin.Context) {
 		common.ApiErrorMsg(c, "商品已下架")
 		return
 	}
+	if p.AuditStatus != model.MarketAuditApproved {
+		common.ApiErrorMsg(c, "商品不存在")
+		return
+	}
 	if !p.GroupVisibleIn(c.GetString("group")) {
 		common.ApiErrorMsg(c, "商品不存在")
 		return

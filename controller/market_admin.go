@@ -97,6 +97,8 @@ type marketProductPayload struct {
 	RemainStock   int    `json:"remain_stock"`
 	SortOrder     int    `json:"sort_order"`
 	Status        int    `json:"status"`
+	// TestContent 仅自售商品使用：审核时管理员核验的测试卡密，落库加密。
+	TestContent string `json:"test_content"`
 }
 
 func validateMarketGallery(raw string) error {
@@ -285,6 +287,8 @@ func AdminCreateMarketProduct(c *gin.Context) {
 		FileName:      payload.FileName,
 		SortOrder:     payload.SortOrder,
 		Status:        model.MarketStatusOn,
+		SellerUserId:  model.MarketOfficialSeller,
+		AuditStatus:   model.MarketAuditApproved,
 		CreatedBy:     actor,
 		CreatedAt:     common.GetTimestamp(),
 		UpdatedAt:     common.GetTimestamp(),
@@ -645,13 +649,73 @@ func AdminMarketStats(c *gin.Context) {
 		}
 	}
 
+	var pendingAudits int64
+	model.DB.Model(&model.MarketProduct{}).
+		Where("audit_status = ?", model.MarketAuditPending).Count(&pendingAudits)
+
+	var commissionTotal, sellerPayout int64
+	model.DB.Model(&model.MarketOrder{}).
+		Where("status = ?", model.MarketOrderPaid).
+		Select("COALESCE(SUM(commission),0)").Scan(&commissionTotal)
+	model.DB.Model(&model.MarketOrder{}).
+		Where("status = ?", model.MarketOrderPaid).
+		Select("COALESCE(SUM(seller_income),0)").Scan(&sellerPayout)
+
+	// 近 7 天日序列，供前端画销售曲线
+	days := make([]gin.H, 0, 7)
+	for i := 6; i >= 0; i-- {
+		from := start - int64(i)*86400
+		to := from + 86400
+		var orders, gmv int64
+		model.DB.Model(&model.MarketOrder{}).
+			Where("status = ? AND created_at >= ? AND created_at < ?", model.MarketOrderPaid, from, to).
+			Select("COUNT(*)").Scan(&orders)
+		model.DB.Model(&model.MarketOrder{}).
+			Where("status = ? AND created_at >= ? AND created_at < ?", model.MarketOrderPaid, from, to).
+			Select("COALESCE(SUM(total_price),0)").Scan(&gmv)
+		days = append(days, gin.H{
+			"date":   time.Unix(from, 0).Format("01-02"),
+			"orders": orders,
+			"quota":  gmv,
+		})
+	}
+
+	type topRow struct {
+		ProductId   int
+		ProductName string
+		Quantity    int64
+		Amount      int64
+	}
+	var top []topRow
+	model.DB.Model(&model.MarketOrder{}).
+		Where("status = ?", model.MarketOrderPaid).
+		Select("product_id, MAX(product_name) AS product_name, COALESCE(SUM(quantity),0) AS quantity, COALESCE(SUM(total_price),0) AS amount").
+		Group("product_id").
+		Order("amount DESC").
+		Limit(5).Scan(&top)
+	topProducts := make([]gin.H, 0, len(top))
+	for _, row := range top {
+		topProducts = append(topProducts, gin.H{
+			"id":       row.ProductId,
+			"name":     row.ProductName,
+			"quantity": row.Quantity,
+			"amount":   row.Amount,
+		})
+	}
+
 	common.ApiSuccess(c, gin.H{
-		"today_orders":   todayOrders,
-		"today_quota":    todayQuota,
-		"total_orders":   totalOrders,
-		"total_quota":    totalQuota,
+		"today_orders":    todayOrders,
+		"today_quota":     todayQuota,
+		"total_orders":    totalOrders,
+		"total_quota":     totalQuota,
 		"stock_available": stockAvailable + copyableRemain,
-		"low_stock":      lowStock,
+		"low_stock":       lowStock,
+		"pending_audits":  pendingAudits,
+		"commission_total": commissionTotal,
+		"seller_payout":   sellerPayout,
+		"daily":           days,
+		"top_products":    topProducts,
+		"commission_pct":  model.MarketCommissionPercent(),
 	})
 }
 
@@ -663,4 +727,160 @@ func AdminListMarketLogs(c *gin.Context) {
 		return
 	}
 	common.ApiSuccess(c, gin.H{"items": logs})
+}
+// AdminListMarketAudits GET /api/market/admin/audits?status=0
+// 默认列待审；status=1 已通过，status=2 已驳回。
+func AdminListMarketAudits(c *gin.Context) {
+	status := 0
+	if v, err := strconv.Atoi(c.DefaultQuery("status", "0")); err == nil {
+		status = v
+	}
+	var rows []model.MarketProduct
+	if err := model.DB.Where("seller_user_id > 0 AND audit_status = ?", status).
+		Order("id DESC").Limit(200).Find(&rows).Error; err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	items := make([]gin.H, 0, len(rows))
+	for _, p := range rows {
+		view := buildMarketAdminView(p)
+		items = append(items, gin.H{
+			"id":             view.Id,
+			"name":           view.Name,
+			"subtitle":       view.Subtitle,
+			"description":    view.Description,
+			"cover_url":      view.CoverUrl,
+			"gallery":        view.Gallery,
+			"category":       view.Category,
+			"price_quota":    view.PriceQuota,
+			"deliver_type":   view.DeliverType,
+			"stock_mode":     view.StockMode,
+			"quota_per_code": view.QuotaPerCode,
+			"remain_stock":   view.RemainStock,
+			"remain":         view.Remain,
+			"status":         view.Status,
+			"audit_status":   view.AuditStatus,
+			"audit_note":     view.AuditNote,
+			"seller_user_id": view.SellerUserId,
+			"created_at":     view.CreatedAt,
+			"updated_at":     view.UpdatedAt,
+		})
+	}
+	common.ApiSuccess(c, gin.H{"items": items})
+}
+
+// AdminAuditMarketProduct POST /api/market/admin/products/:id/audit
+// action=approve 通过并上架；action=reject 驳回并强制下架（必须写原因）。
+func AdminAuditMarketProduct(c *gin.Context) {
+	actor := c.GetInt("id")
+	id, _ := strconv.Atoi(c.Param("id"))
+	var body struct {
+		Action string `json:"action"`
+		Note   string `json:"note"`
+	}
+	if err := c.ShouldBindJSON(&body); err != nil || id <= 0 {
+		common.ApiErrorMsg(c, "请求参数不合法")
+		return
+	}
+	if len([]rune(body.Note)) > 200 {
+		common.ApiErrorMsg(c, "审核备注过长")
+		return
+	}
+	p, err := model.GetMarketProduct(id)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	if p.SellerUserId == model.MarketOfficialSeller {
+		common.ApiErrorMsg(c, "官方商品不需要审核")
+		return
+	}
+	now := common.GetTimestamp()
+	switch body.Action {
+	case "approve":
+		if err := model.DB.Model(&model.MarketProduct{}).Where("id = ?", id).
+			Updates(map[string]any{
+				"audit_status": model.MarketAuditApproved,
+				"audit_note":   body.Note,
+				"audited_by":   actor,
+				"audited_at":   now,
+				"status":       model.MarketStatusOn,
+				"updated_at":   now,
+			}).Error; err != nil {
+			common.ApiError(c, err)
+			return
+		}
+		model.WriteMarketAdminLog(actor, "product.audit.approve", id, 0, p.Name)
+	case "reject":
+		if strings.TrimSpace(body.Note) == "" {
+			common.ApiErrorMsg(c, "驳回必须填写原因")
+			return
+		}
+		if err := model.DB.Model(&model.MarketProduct{}).Where("id = ?", id).
+			Updates(map[string]any{
+				"audit_status": model.MarketAuditRejected,
+				"audit_note":   body.Note,
+				"audited_by":   actor,
+				"audited_at":   now,
+				"status":       model.MarketStatusOff,
+				"updated_at":   now,
+			}).Error; err != nil {
+			common.ApiError(c, err)
+			return
+		}
+		model.WriteMarketAdminLog(actor, "product.audit.reject", id, 0, body.Note)
+	default:
+		common.ApiErrorMsg(c, "action 不合法")
+		return
+	}
+	updated, _ := model.GetMarketProduct(id)
+	common.ApiSuccess(c, buildMarketAdminView(*updated))
+}
+
+// AdminMarketTestContent GET /api/market/admin/products/:id/test-content
+// 管理员查看卖家提交的测试卡密，用于审核核验；每次查看写审计。
+func AdminMarketTestContent(c *gin.Context) {
+	actor := c.GetInt("id")
+	id, _ := strconv.Atoi(c.Param("id"))
+	p, err := model.GetMarketProduct(id)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	if p.TestCipher == "" {
+		common.ApiSuccess(c, gin.H{"content": ""})
+		return
+	}
+	plain, err := model.DecryptMarketContent(p.TestCipher, p.TestNonce)
+	if err != nil {
+		common.ApiErrorMsg(c, "测试卡密解密失败")
+		return
+	}
+	model.WriteMarketAdminLog(actor, "product.test_view", id, 0, "test content revealed")
+	common.ApiSuccess(c, gin.H{"content": plain})
+}
+
+// AdminMarketCommissionPATCH PATCH /api/market/admin/commission {percent}
+// 调整平台抽成比例（0-50），写入 options 表并即时生效。
+func AdminMarketCommission(c *gin.Context) {
+	actor := c.GetInt("id")
+	var body struct {
+		Percent int `json:"percent"`
+	}
+	if err := c.ShouldBindJSON(&body); err != nil {
+		common.ApiErrorMsg(c, "请求参数不合法")
+		return
+	}
+	if body.Percent < 0 {
+		body.Percent = 0
+	}
+	if body.Percent > 50 {
+		body.Percent = 50
+	}
+	if err := model.UpdateOption("market_commission_percent", strconv.Itoa(body.Percent)); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	model.WriteMarketAdminLog(actor, "market.commission", 0, 0, "percent="+strconv.Itoa(body.Percent))
+	common.ApiSuccess(c, gin.H{"percent": body.Percent})
 }

@@ -108,6 +108,64 @@ export interface MarketStats {
   total_quota: number
   stock_available: number
   low_stock: Array<{ id: number; name: string; remain: number }>
+  pending_audits: number
+  commission_total: number
+  seller_payout: number
+  commission_pct: number
+  daily: Array<{ date: string; orders: number; quota: number }>
+  top_products: Array<{ id: number; name: string; quantity: number; amount: number }>
+}
+
+export interface MarketSellerProduct {
+  id: number
+  name: string
+  subtitle: string
+  cover_url: string
+  category: string
+  price_quota: number
+  deliver_type: MarketProduct['deliver_type']
+  stock_mode: MarketProduct['stock_mode']
+  remain_stock: number
+  remain: number
+  sold: number
+  status: number
+  audit_status: number
+  audit_note: string
+  purchase_limit: number
+  created_at: number
+  updated_at: number
+}
+
+export interface MarketSellerStats {
+  selling: number
+  pending: number
+  rejected: number
+  paid_orders: number
+  income: number
+  commission: number
+  commission_pct: number
+}
+
+export interface MarketAuditItem {
+  id: number
+  name: string
+  subtitle: string
+  description: string
+  cover_url: string
+  gallery: string
+  category: string
+  price_quota: number
+  deliver_type: MarketProduct['deliver_type']
+  stock_mode: MarketProduct['stock_mode']
+  quota_per_code: number
+  remain_stock: number
+  remain: number
+  status: number
+  audit_status: number
+  audit_note: string
+  seller_user_id: number
+  created_at: number
+  updated_at: number
 }
 
 export interface MarketAdminLog {
@@ -291,6 +349,7 @@ export interface MarketProductPayload {
   file_key: string
   file_name: string
   remain_stock: number
+  test_content?: string
   sort_order: number
   status: number
 }
@@ -377,6 +436,123 @@ export async function uploadMarketFile(file: File) {
   return unwrap(res)
 }
 
+// ---------------------------------------------------------------------------
+// 自售（卖家）
+// ---------------------------------------------------------------------------
+
+export function useMarketSellerProducts(enabled: boolean) {
+  return useQuery({
+    queryKey: ['market-seller-products'],
+    queryFn: async () => {
+      const res = await api.get<Envelope<{ items: MarketSellerProduct[]; limit: number }>>(
+        '/api/market/seller/products'
+      )
+      return unwrap(res)
+    },
+    enabled,
+    staleTime: 10_000,
+  })
+}
+
+export function useMarketSellerStats(enabled: boolean) {
+  return useQuery({
+    queryKey: ['market-seller-stats'],
+    queryFn: async () => {
+      const res = await api.get<Envelope<MarketSellerStats>>('/api/market/seller/stats')
+      return unwrap(res)
+    },
+    enabled,
+    staleTime: 15_000,
+  })
+}
+
+export async function createSellerProduct(payload: MarketProductPayload) {
+  const res = await api.post<Envelope<MarketAdminProduct>>('/api/market/seller/products', payload)
+  return unwrap(res)
+}
+
+export async function updateSellerProduct(id: number, payload: MarketProductPayload) {
+  const res = await api.put<Envelope<MarketAdminProduct>>(
+    `/api/market/seller/products/${id}`,
+    payload
+  )
+  return unwrap(res)
+}
+
+export async function setSellerProductStatus(id: number, status: number) {
+  const res = await api.patch<Envelope<{ id: number; status: number }>>(
+    `/api/market/seller/products/${id}/status`,
+    { status }
+  )
+  return unwrap(res)
+}
+
+export async function deleteSellerProduct(id: number) {
+  const res = await api.delete<Envelope<{ id: number }>>(`/api/market/seller/products/${id}`)
+  return unwrap(res)
+}
+
+export async function importSellerStock(id: number, text: string) {
+  const res = await api.post<Envelope<{ imported: number; duplicated: number; empty: number }>>(
+    `/api/market/seller/products/${id}/stock`,
+    { text }
+  )
+  return unwrap(res)
+}
+
+export async function getSellerProductDetail(id: number): Promise<MarketAdminProduct> {
+  const res = await api.get<Envelope<MarketAdminProduct>>(`/api/market/seller/products/${id}`)
+  return unwrap(res)
+}
+
+export async function getSellerTestContent(id: number) {
+  const res = await api.get<Envelope<{ content: string }>>(
+    `/api/market/seller/products/${id}/test-content`
+  )
+  return unwrap(res)
+}
+
+// ---------------------------------------------------------------------------
+// 审核（管理端）
+// ---------------------------------------------------------------------------
+
+export function useMarketAudits(status: number, enabled: boolean) {
+  return useQuery({
+    queryKey: ['market-audits', status],
+    queryFn: async () => {
+      const res = await api.get<Envelope<{ items: MarketAuditItem[] }>>(
+        '/api/market/admin/audits',
+        { params: { status } }
+      )
+      return unwrap(res).items
+    },
+    enabled,
+    staleTime: 5_000,
+  })
+}
+
+export async function auditMarketProduct(id: number, action: 'approve' | 'reject', note: string) {
+  const res = await api.post<Envelope<MarketAdminProduct>>(
+    `/api/market/admin/products/${id}/audit`,
+    { action, note }
+  )
+  return unwrap(res)
+}
+
+export async function getAdminTestContent(id: number) {
+  const res = await api.get<Envelope<{ content: string }>>(
+    `/api/market/admin/products/${id}/test-content`
+  )
+  return unwrap(res)
+}
+
+export async function setMarketCommission(percent: number) {
+  const res = await api.patch<Envelope<{ percent: number }>>('/api/market/admin/commission', {
+    percent,
+  })
+  return unwrap(res)
+}
+
 export function useInvalidateMarket() {
   const client = useQueryClient()
   return () => {
@@ -387,6 +563,9 @@ export function useInvalidateMarket() {
     client.invalidateQueries({ queryKey: ['market-stats'] })
     client.invalidateQueries({ queryKey: ['market-logs'] })
     client.invalidateQueries({ queryKey: ['market-stock'] })
+    client.invalidateQueries({ queryKey: ['market-seller-products'] })
+    client.invalidateQueries({ queryKey: ['market-seller-stats'] })
+    client.invalidateQueries({ queryKey: ['market-audits'] })
   }
 }
 

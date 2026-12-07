@@ -43,8 +43,8 @@ function ProductCard(props: { product: MarketProduct; onOpen: (id: number) => vo
         if (e.key === 'Enter' || e.key === ' ') props.onOpen(p.id)
       }}
       className={cn(
-        'group cursor-pointer gap-0 overflow-hidden p-0 transition-colors',
-        'hover:border-primary/40 focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none',
+        'market-card-enter group cursor-pointer gap-0 overflow-hidden p-0 transition-all duration-200',
+        'hover:border-primary/40 hover:-translate-y-0.5 hover:shadow-lg focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none',
         soldOut && 'opacity-70'
       )}
     >
@@ -162,8 +162,10 @@ export function ProductGrid(props: { onOpen: (id: number) => void }) {
         </div>
       ) : (
         <div className='grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3'>
-          {products.map((p) => (
-            <ProductCard key={p.id} product={p} onOpen={props.onOpen} />
+          {products.map((p, index) => (
+            <div key={p.id} style={{ animationDelay: `${Math.min(index, 9) * 35}ms` }}>
+              <ProductCard product={p} onOpen={props.onOpen} />
+            </div>
           ))}
         </div>
       )}

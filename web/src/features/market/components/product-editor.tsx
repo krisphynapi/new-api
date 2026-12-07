@@ -38,7 +38,9 @@ import { cn } from '@/lib/utils'
 
 import {
   createMarketProduct,
+  createSellerProduct,
   updateMarketProduct,
+  updateSellerProduct,
   uploadMarketFile,
   type MarketAdminProduct,
 } from '../api'
@@ -70,6 +72,7 @@ type FormState = {
   fileKey: string
   fileName: string
   fileSize: number
+  testContent: string
 }
 
 const EMPTY: FormState = {
@@ -95,6 +98,7 @@ const EMPTY: FormState = {
   fileKey: '',
   fileName: '',
   fileSize: 0,
+  testContent: '',
 }
 
 function parseArray<T>(raw: string, fallback: T[]): T[] {
@@ -153,6 +157,8 @@ export function ProductEditor(props: {
   product: MarketAdminProduct | null
   onOpenChange: (open: boolean) => void
   onSaved: () => void
+  /** 卖家模式：隐藏官方专属项（私有文件、状态、可见分组），强制填测试卡密。 */
+  sellerMode?: boolean
 }) {
   const { t } = useTranslation()
   const [form, setForm] = useState<FormState>(EMPTY)
@@ -210,6 +216,10 @@ export function ProductEditor(props: {
       toast.error(t('Quota per code must be a positive integer'))
       return
     }
+    if (props.sellerMode && !isEdit && !form.testContent.trim()) {
+      toast.error(t('Test card code is required for review'))
+      return
+    }
     if (isFile && !form.fileKey) {
       toast.error(t('Please upload the delivery file'))
       return
@@ -238,10 +248,17 @@ export function ProductEditor(props: {
       file_name: isFile ? form.fileName : '',
       file_size: isFile ? form.fileSize : 0,
       remain_stock: props.product ? props.product.remain_stock : 0,
+      test_content: props.sellerMode ? form.testContent.trim() : '',
     }
     setSaving(true)
     try {
-      if (isEdit && props.product) {
+      if (props.sellerMode) {
+        if (isEdit && props.product) {
+          await updateSellerProduct(props.product.id, payload)
+        } else {
+          await createSellerProduct(payload)
+        }
+      } else if (isEdit && props.product) {
         await updateMarketProduct(props.product.id, payload)
       } else {
         await createMarketProduct(payload)
@@ -264,7 +281,11 @@ export function ProductEditor(props: {
             {isEdit ? t('Edit product') : t('New product')}
           </DialogTitle>
           <DialogDescription className='text-xs'>
-            {isEdit ? t('Changes take effect immediately') : t('Fill in the basics, then publish')}
+            {props.sellerMode
+              ? t('Submitted products are reviewed by admin before going on sale')
+              : isEdit
+                ? t('Changes take effect immediately')
+                : t('Fill in the basics, then publish')}
           </DialogDescription>
         </DialogHeader>
 
@@ -321,16 +342,19 @@ export function ProductEditor(props: {
                     onChange={(e) => set('sortOrder', e.target.value.replace(/[^\-\d]/g, ''))}
                   />
                 </Field>
-                <Field label={t('Status')}>
-                  <select
-                    className={selectClass}
-                    value={String(form.status)}
-                    onChange={(e) => set('status', Number(e.target.value))}
-                  >
-                    <option value='1'>{t('On shelf')}</option>
-                    <option value='0'>{t('Off shelf')}</option>
-                  </select>
-                </Field>
+                {props.sellerMode ? null : (
+                  <Field label={t('Status')}>
+                    <select
+                      className={selectClass}
+                      value={String(form.status)}
+                      onChange={(e) => set('status', Number(e.target.value))}
+                    >
+                      <option value='1'>{t('On shelf')}</option>
+                      <option value='0'>{t('Off shelf')}</option>
+                    </select>
+                  </Field>
+                )}
+                {props.sellerMode ? null : (
                 <Field
                   label={t('Visible groups')}
                   hint={t('Leave empty = all groups, comma separated')}
@@ -342,6 +366,7 @@ export function ProductEditor(props: {
                     placeholder='default,vip'
                   />
                 </Field>
+                )}
               </div>
             </TabsContent>
 
@@ -486,8 +511,8 @@ export function ProductEditor(props: {
                     onChange={(e) => set('deliverType', e.target.value)}
                   >
                     <option value='text'>{t('Text / card code')}</option>
-                    <option value='quota'>{t('Quota redemption code')}</option>
-                    <option value='file'>{t('Private file download')}</option>
+                    <option value='quota_redemption'>{t('Quota redemption code')}</option>
+                    {props.sellerMode ? null : <option value='file'>{t('Private file download')}</option>}
                   </select>
                 </Field>
 
@@ -559,6 +584,20 @@ export function ProductEditor(props: {
                   </Field>
                 ) : null}
 
+                {props.sellerMode ? (
+                  <Field
+                    label={t('Test card code')}
+                    hint={t('Admin verifies this code before approving; encrypted at rest')}
+                    wide
+                  >
+                    <Textarea
+                      value={form.testContent}
+                      className='min-h-[60px] font-mono text-xs'
+                      placeholder={t('Leave empty to keep the current test code')}
+                      onChange={(e) => set('testContent', e.target.value)}
+                    />
+                  </Field>
+                ) : null}
                 <Field label={t('Stock on hand')} hint={t('Adjusted via stock manager')}>
                   <Input value={props.product ? String(props.product.remain_stock) : '0'} disabled readOnly />
                 </Field>

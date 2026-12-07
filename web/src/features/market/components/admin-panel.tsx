@@ -54,6 +54,7 @@ import {
   revealMarketOrderContent,
   setMarketProductStatus,
   useInvalidateMarket,
+  setMarketCommission,
   useMarketAdminOrders,
   useMarketAdminProducts,
   useMarketLogs,
@@ -61,7 +62,9 @@ import {
   type MarketAdminProduct,
   type MarketOrder,
 } from '../api'
+import { AuditPanel } from './audit-panel'
 import { ProductEditor } from './product-editor'
+import { SalesTrendChart } from './sales-chart'
 import { StockManagerDialog } from './stock-manager'
 
 function StatPill(props: { label: string; value: string; hint?: string }) {
@@ -214,13 +217,16 @@ export function AdminPanel() {
   const canReveal = hasPermission(user, 'market', 'content_read')
   const invalidate = useInvalidateMarket()
 
-  const [section, setSection] = useState<'products' | 'orders' | 'logs'>('products')
+  const [section, setSection] = useState<'products' | 'audits' | 'orders' | 'logs'>('products')
   const [editorOpen, setEditorOpen] = useState(false)
   const [editing, setEditing] = useState<MarketAdminProduct | null>(null)
   const [stockProduct, setStockProduct] = useState<MarketAdminProduct | null>(null)
   const [stockOpen, setStockOpen] = useState(false)
   const [orderAction, setOrderAction] = useState<OrderAction>(null)
   const [revealOrder, setRevealOrder] = useState<number | null>(null)
+  const [commissionOpen, setCommissionOpen] = useState(false)
+  const [commissionValue, setCommissionValue] = useState('')
+  const [commissionBusy, setCommissionBusy] = useState(false)
 
   const stats = useMarketStats(true)
   const products = useMarketAdminProducts(true)
@@ -266,23 +272,73 @@ export function AdminPanel() {
 
   return (
     <div className='flex flex-col gap-3'>
-      <div className='grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-6'>
+      <div className='market-card-enter grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7'>
         <StatPill label={t('Today orders')} value={String(statsData?.today_orders ?? 0)} />
         <StatPill label={t('Today revenue')} value={formatQuota(statsData?.today_quota ?? 0)} />
         <StatPill label={t('Total orders')} value={String(statsData?.total_orders ?? 0)} />
         <StatPill label={t('Total revenue')} value={formatQuota(statsData?.total_quota ?? 0)} />
-        <StatPill label={t('Stock available')} value={String(statsData?.stock_available ?? 0)} />
+        <StatPill label={t('Platform commission')} value={formatQuota(statsData?.commission_total ?? 0)} />
+        <StatPill label={t('Seller payout')} value={formatQuota(statsData?.seller_payout ?? 0)} />
         <StatPill
-          label={t('Low stock')}
-          value={String(statsData?.low_stock?.length ?? 0)}
-          hint={statsData?.low_stock?.[0]?.name}
+          label={t('Pending review')}
+          value={String(statsData?.pending_audits ?? 0)}
+          hint={t('Stock available') + ' ' + String(statsData?.stock_available ?? 0)}
         />
+      </div>
+
+      <div className='grid grid-cols-1 gap-3 lg:grid-cols-[1.5fr_1fr]'>
+        <div className='bg-card market-card-enter rounded-lg border p-3'>
+          <SalesTrendChart data={statsData?.daily ?? []} />
+        </div>
+        <div className='bg-card market-card-enter flex flex-col gap-2 rounded-lg border p-3'>
+          <div className='flex items-center justify-between'>
+            <span className='text-[11px] font-medium'>{t('Top products')}</span>
+            <button
+              type='button'
+              className='hover:bg-muted rounded-full border px-2 py-0.5 text-[10px] transition-colors'
+              onClick={() => {
+                setCommissionValue(String(statsData?.commission_pct ?? 10))
+                setCommissionOpen(true)
+              }}
+            >
+              {t('Commission')} {statsData?.commission_pct ?? 0}%
+            </button>
+          </div>
+          {(statsData?.top_products?.length ?? 0) === 0 ? (
+            <span className='text-muted-foreground py-6 text-center text-[11px]'>
+              {t('No sales yet')}
+            </span>
+          ) : (
+            statsData?.top_products?.map((row, index) => {
+              const max = Math.max(1, ...(statsData?.top_products ?? []).map((x) => x.amount))
+              return (
+                <div key={row.id} className='flex flex-col gap-0.5'>
+                  <div className='flex items-center justify-between text-[11px]'>
+                    <span className='truncate'>
+                      {index + 1}. {row.name}
+                    </span>
+                    <span className='text-muted-foreground shrink-0 font-mono text-[10px]'>
+                      {formatQuota(row.amount)} · ×{row.quantity}
+                    </span>
+                  </div>
+                  <div className='bg-muted h-1 overflow-hidden rounded'>
+                    <div
+                      className='bg-primary h-full rounded transition-all duration-500'
+                      style={{ width: `${Math.round((row.amount / max) * 100)}%` }}
+                    />
+                  </div>
+                </div>
+              )
+            })
+          )}
+        </div>
       </div>
 
       <div className='flex flex-wrap items-center gap-2'>
         {(
           [
             ['products', t('Products')],
+            ['audits', t('Review queue')],
             ['orders', t('Orders')],
             ['logs', t('Audit log')],
           ] as const
@@ -317,6 +373,8 @@ export function AdminPanel() {
           ) : null}
         </div>
       </div>
+
+      {section === 'audits' ? <AuditPanel /> : null}
 
       {section === 'products' ? (
         <div className='overflow-x-auto rounded-lg border'>
@@ -629,6 +687,48 @@ export function AdminPanel() {
         onDone={() => void invalidate()}
       />
       <ContentDialog orderId={revealOrder} onClose={() => setRevealOrder(null)} />
+
+      <Dialog open={commissionOpen} onOpenChange={setCommissionOpen}>
+        <DialogContent className='sm:max-w-sm'>
+          <DialogHeader>
+            <DialogTitle className='text-base'>{t('Platform commission')}</DialogTitle>
+            <DialogDescription className='text-xs'>
+              {t('Percent taken from each seller sale; affects new orders only')}
+            </DialogDescription>
+          </DialogHeader>
+          <Input
+            value={commissionValue}
+            inputMode='numeric'
+            onChange={(e) => setCommissionValue(e.target.value.replace(/[^\d]/g, ''))}
+            placeholder='10'
+          />
+          <DialogFooter className='gap-2'>
+            <Button variant='outline' onClick={() => setCommissionOpen(false)}>
+              {t('Cancel')}
+            </Button>
+            <Button
+              className='gap-1.5'
+              disabled={commissionBusy}
+              onClick={async () => {
+                setCommissionBusy(true)
+                try {
+                  await setMarketCommission(Number(commissionValue || 0))
+                  toast.success(t('Saved'))
+                  setCommissionOpen(false)
+                  void invalidate()
+                } catch (error) {
+                  toast.error(error instanceof Error ? error.message : t('Operation failed'))
+                } finally {
+                  setCommissionBusy(false)
+                }
+              }}
+            >
+              {commissionBusy ? <Loader2 className='size-4 animate-spin' /> : null}
+              {t('Save')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

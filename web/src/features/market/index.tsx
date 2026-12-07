@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { ReceiptText, Settings, Store } from 'lucide-react'
+import { ReceiptText, Settings, Store, Tag } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from '@tanstack/react-router'
@@ -26,11 +26,14 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { hasPermission } from '@/lib/admin-permissions'
 import { useAuthStore } from '@/stores/auth-store'
 
+import './market.css'
+
 import { AdminPanel } from './components/admin-panel'
 import { OrdersPanel } from './components/orders-panel'
 import { ProductGrid } from './components/product-grid'
+import { SellerPanel } from './components/seller-panel'
 
-type MarketTab = 'browse' | 'orders' | 'admin'
+type MarketTab = 'browse' | 'orders' | 'sell' | 'admin'
 
 export function MarketPage() {
   const { t } = useTranslation()
@@ -57,6 +60,10 @@ export function MarketPage() {
               <ReceiptText className='size-4' />
               {t('My orders')}
             </TabsTrigger>
+            <TabsTrigger value='sell' className='gap-1.5 px-3'>
+              <Tag className='size-4' />
+              {t('Sell here')}
+            </TabsTrigger>
             {canAdmin ? (
               <TabsTrigger value='admin' className='gap-1.5 px-3'>
                 <Settings className='size-4' />
@@ -70,6 +77,9 @@ export function MarketPage() {
           </TabsContent>
           <TabsContent value='orders'>
             <OrdersPanel />
+          </TabsContent>
+          <TabsContent value='sell'>
+            <SellerPanel />
           </TabsContent>
           {canAdmin ? (
             <TabsContent value='admin'>

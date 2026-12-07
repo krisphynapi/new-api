@@ -75,6 +75,12 @@ func CreateMarketOrder(userId, productId, quantity int, idemKey string) (*Market
 		if p.Status != MarketStatusOn {
 			return ErrMarketProductOffShelf
 		}
+		if p.AuditStatus != MarketAuditApproved {
+			if p.AuditStatus == MarketAuditRejected {
+				return ErrMarketAuditRejected
+			}
+			return ErrMarketAuditPending
+		}
 		if !p.GroupVisibleIn(user.Group) {
 			return ErrMarketGroupDenied
 		}
@@ -97,6 +103,11 @@ func CreateMarketOrder(userId, productId, quantity int, idemKey string) (*Market
 		if int64(total) > int64(common.MaxWalletQuota) {
 			return ErrMarketInvalidPrice
 		}
+		// 自售商品在成交时结算给卖家，官方商品（seller=0）全额归站点。
+		income, commission := 0, 0
+		if p.SellerUserId > 0 {
+			income, commission = MarketSplitIncome(total)
+		}
 		if user.Quota < total {
 			return ErrMarketInsufficientQuota
 		}
@@ -118,6 +129,19 @@ func CreateMarketOrder(userId, productId, quantity int, idemKey string) (*Market
 			return ErrMarketInsufficientQuota
 		}
 
+		// ⑥.1 卖家结算：与扣款同事务，避免「钱扣了卖家没收到」
+		if p.SellerUserId > 0 && income > 0 {
+			sellerRes := tx.Model(&User{}).
+				Where("id = ? AND quota <= ?", p.SellerUserId, common.MaxWalletQuota-income).
+				Update("quota", gorm.Expr("quota + ?", income))
+			if sellerRes.Error != nil {
+				return sellerRes.Error
+			}
+			if sellerRes.RowsAffected != 1 {
+				return fmt.Errorf("卖家额度结算失败")
+			}
+		}
+
 		// ⑦ 落单
 		now := common.GetTimestamp()
 		order = MarketOrder{
@@ -129,6 +153,9 @@ func CreateMarketOrder(userId, productId, quantity int, idemKey string) (*Market
 			UnitPrice:      p.PriceQuota,
 			TotalPrice:     total,
 			Status:         MarketOrderPaid,
+			SellerUserId:   p.SellerUserId,
+			SellerIncome:   income,
+			Commission:     commission,
 			IdempotencyKey: idemKey,
 			CreatedAt:      now,
 		}
@@ -157,6 +184,19 @@ func CreateMarketOrder(userId, productId, quantity int, idemKey string) (*Market
 				}
 			}
 		}
+		// pool 商品按「可用池行数」回写剩余库存：导入/售出后前端展示与下单校验才不会失真
+		if p.StockMode == MarketStockPool {
+			var available int64
+			if err := tx.Model(&MarketStockItem{}).
+				Where("product_id = ? AND status = ?", p.Id, MarketItemAvailable).
+				Count(&available).Error; err != nil {
+				return err
+			}
+			if err := tx.Model(&MarketProduct{}).Where("id = ?", p.Id).
+				Update("remain_stock", available).Error; err != nil {
+				return err
+			}
+		}
 		items = newItems
 		created = true
 		return nil
@@ -169,6 +209,11 @@ func CreateMarketOrder(userId, productId, quantity int, idemKey string) (*Market
 	if created && order.TotalPrice > 0 {
 		if cacheErr := cacheDecrUserQuota(userId, int64(order.TotalPrice)); cacheErr != nil {
 			common.SysLog("failed to sync market debit to quota cache: " + cacheErr.Error())
+		}
+	}
+	if created && order.SellerUserId > 0 && order.SellerIncome > 0 {
+		if cacheErr := cacheIncrUserQuota(order.SellerUserId, int64(order.SellerIncome)); cacheErr != nil {
+			common.SysLog("failed to sync market seller income to quota cache: " + cacheErr.Error())
 		}
 	}
 	return &order, items, nil
@@ -299,6 +344,7 @@ type MarketDeliveredItem struct {
 // 已发货不退量：卡密作废但不放回，防一码两卖。
 func RefundMarketOrder(actor, orderId int, reason string) error {
 	var order MarketOrder
+	clawed := 0
 	err := DB.Transaction(func(tx *gorm.DB) error {
 		if err := lockForUpdate(tx).First(&order, orderId).Error; err != nil {
 			return ErrMarketProductNotFound
@@ -327,6 +373,20 @@ func RefundMarketOrder(actor, orderId int, reason string) error {
 			}).Error; err != nil {
 			return err
 		}
+		// 自售订单从卖家追回收入；卖家余额不足时只记日志，买家退款优先。
+		if order.SellerUserId > 0 && order.SellerIncome > 0 {
+			res := tx.Model(&User{}).
+				Where("id = ? AND quota >= ?", order.SellerUserId, order.SellerIncome).
+				Update("quota", gorm.Expr("quota - ?", order.SellerIncome))
+			if res.Error != nil {
+				return res.Error
+			}
+			if res.RowsAffected == 1 {
+				clawed = order.SellerIncome
+			} else {
+				common.SysLog(fmt.Sprintf("market refund: seller %d has insufficient quota to claw back order %d (%d)", order.SellerUserId, orderId, order.SellerIncome))
+			}
+		}
 		if err := tx.Model(&MarketOrderItem{}).Where("order_id = ?", orderId).
 			Update("revoked", 1).Error; err != nil {
 			return err
@@ -342,6 +402,11 @@ func RefundMarketOrder(actor, orderId int, reason string) error {
 	}
 	if cacheErr := cacheIncrUserQuota(order.UserId, int64(order.TotalPrice)); cacheErr != nil {
 		common.SysLog("failed to sync market refund to quota cache: " + cacheErr.Error())
+	}
+	if clawed > 0 {
+		if cacheErr := cacheDecrUserQuota(order.SellerUserId, int64(clawed)); cacheErr != nil {
+			common.SysLog("failed to sync market seller clawback to quota cache: " + cacheErr.Error())
+		}
 	}
 	return nil
 }
@@ -464,6 +529,16 @@ func ImportMarketStock(actor, productId int, lines []string) (imported, duplicat
 				return createErr
 			}
 			imported++
+		}
+		var available int64
+		if err := tx.Model(&MarketStockItem{}).
+			Where("product_id = ? AND status = ?", productId, MarketItemAvailable).
+			Count(&available).Error; err != nil {
+			return err
+		}
+		if err := tx.Model(&MarketProduct{}).Where("id = ?", productId).
+			Update("remain_stock", available).Error; err != nil {
+			return err
 		}
 		return nil
 	})

@@ -35,6 +35,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"strconv"
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
@@ -60,6 +61,14 @@ const (
 	MarketOrderRefunded = 2
 	MarketOrderClosed   = 3
 
+	// 审核状态：官方商品默认通过；用户自售商品需管理员审核后才能上架。
+	MarketAuditPending  = 0
+	MarketAuditApproved = 1
+	MarketAuditRejected = 2
+
+	// MarketOfficialSeller 是官方商品的卖家占位 id（root 建的商品）。
+	MarketOfficialSeller = 0
+
 	MarketContentPreviewKeep = 4
 )
 
@@ -73,6 +82,11 @@ var (
 	ErrMarketInvalidPrice      = errors.New("商品价格未配置")
 	ErrMarketPurchaseLimit     = errors.New("超过每人限购数量")
 	ErrMarketContentInvalid    = errors.New("内容无效")
+	ErrMarketAuditPending      = errors.New("商品待审核，暂不可售")
+	ErrMarketAuditRejected     = errors.New("商品审核未通过")
+	ErrMarketSellerLimit       = errors.New("自售商品数量已达上限")
+	ErrMarketNotYourProduct    = errors.New("只能操作自己的商品")
+	ErrMarketSellerDisabled    = errors.New("自售功能已关闭")
 )
 
 type MarketProduct struct {
@@ -100,7 +114,15 @@ type MarketProduct struct {
 	FileName      string `json:"file_name" gorm:"type:varchar(200)"`
 	FileSize      int64  `json:"file_size" gorm:"default:0"`
 	SortOrder     int    `json:"sort_order" gorm:"default:0"`
-	Status        int    `json:"status" gorm:"default:1"`
+	Status        int    `json:"status" gorm:"not null;default:0"`
+	// 自售：seller_user_id=0 表示官方商品；审核通过前 status 保持下架。
+	SellerUserId int    `json:"seller_user_id" gorm:"index;default:0"`
+	AuditStatus  int    `json:"audit_status" gorm:"index;not null;default:0"`
+	AuditNote    string `json:"audit_note" gorm:"type:varchar(200)"`
+	AuditedBy    int    `json:"audited_by"`
+	AuditedAt    int64  `json:"audited_at"`
+	TestCipher   string `json:"-" gorm:"type:text"`
+	TestNonce    string `json:"-" gorm:"type:varchar(64)"`
 	CreatedBy     int    `json:"created_by"`
 	CreatedAt     int64  `json:"created_at"`
 	UpdatedAt     int64  `json:"updated_at"`
@@ -133,6 +155,10 @@ type MarketOrder struct {
 	Status         int    `json:"status" gorm:"default:1"`
 	IdempotencyKey string `json:"-" gorm:"type:varchar(64);uniqueIndex:uk_market_idem,priority:2"`
 	Remark         string `json:"remark" gorm:"type:varchar(200)"`
+	// 自售结算：卖家实收额度、平台抽成；退款时按这两列从卖家追回。
+	SellerUserId int `json:"seller_user_id" gorm:"index;default:0"`
+	SellerIncome int `json:"seller_income" gorm:"default:0"`
+	Commission   int `json:"commission" gorm:"default:0"`
 	CreatedAt      int64  `json:"created_at" gorm:"index"`
 	RefundedAt     int64  `json:"refunded_at" gorm:"default:0"`
 }
@@ -286,7 +312,7 @@ func GetMarketProduct(id int) (*MarketProduct, error) {
 // ListMarketProducts 用户侧商品列表：只回上架、且当前分组可见的。
 func ListMarketProducts(group, keyword, category string) ([]MarketProduct, error) {
 	var list []MarketProduct
-	q := DB.Where("status = ?", MarketStatusOn).
+	q := DB.Where("status = ? AND audit_status = ?", MarketStatusOn, MarketAuditApproved).
 		Order("sort_order DESC, id DESC").
 		Limit(200)
 	if keyword != "" {
@@ -320,4 +346,52 @@ func WriteMarketAdminLog(actor int, action string, productId, orderId int, detai
 		Detail:    detail,
 		CreatedAt: common.GetTimestamp(),
 	}).Error
+}
+// MarketCommissionPercent 返回平台抽成百分比（0-50），未配置时默认 10。
+// 值存在 options 表 key=market_commission_percent，管理员可在市场管理里调整。
+func MarketCommissionPercent() int {
+	raw := strings.TrimSpace(common.OptionMap["market_commission_percent"])
+	if raw == "" {
+		return 10
+	}
+	v, err := strconv.Atoi(raw)
+	if err != nil {
+		return 10
+	}
+	if v < 0 {
+		return 0
+	}
+	if v > 50 {
+		return 50
+	}
+	return v
+}
+
+// MarketSplitIncome 按当前抽成把成交额拆成卖家收入与平台抽成。
+// 抽成按整数向上取整，保证平台不亏、卖家收入不为负。
+func MarketSplitIncome(total int) (income int, commission int) {
+	if total <= 0 {
+		return 0, 0
+	}
+	pct := MarketCommissionPercent()
+	commission = (total*pct + 99) / 100
+	income = total - commission
+	if income < 0 {
+		income = 0
+	}
+	return income, commission
+}
+
+// MarketAuditStatusText 供前端/日志展示审核状态。
+func MarketAuditStatusText(status int) string {
+	switch status {
+	case MarketAuditPending:
+		return "pending"
+	case MarketAuditApproved:
+		return "approved"
+	case MarketAuditRejected:
+		return "rejected"
+	default:
+		return "unknown"
+	}
 }
