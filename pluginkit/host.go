@@ -38,7 +38,7 @@ const MaxPluginKeyLength = 30
 var newAPIReservedKeys = []string{
 	"401", "403", "404", "500", "503", "about", "ali", "api", "assets", "bind", "channels", "chat", "chat2link",
 	"commerce", "console", "dashboard", "errors", "forbidden", "forgot-password", "image-generator", "inject-center", "keys",
-	"login", "lucky-wheel", "lucky-wheel-admin", "mj", "model-monitor", "models", "monitor-admin",
+	"login", "lucky-wheel", "lucky-wheel-admin", "market", "mj", "model-monitor", "models", "monitor-admin",
 	"oauth", "otp", "pg", "playground", "pricing", "privacy-policy", "product-names", "profile",
 	"qq-bindings", "questionnaires", "rankings",
 	"redemption-codes", "register", "request-processing", "reset", "rice", "security", "setup", "sign-in",

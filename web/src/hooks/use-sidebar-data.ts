@@ -45,6 +45,7 @@ import {
   Wallet,
   WandSparkles,
   Wheat,
+  Store,
   Workflow,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -167,6 +168,14 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
           title: t('API Keys'),
           url: '/keys',
           icon: Key,
+        },
+        {
+          // Market：站内卡密市场。管理员挂商品（图文详情、多图、可上传素材），
+          // 用户用站内额度购买，付款成功即自动发货；发货内容与订单明细均在服务端加密。
+          id: 'market',
+          title: t('Market'),
+          url: '/market',
+          icon: Store,
         },
         {
           // Rice「大白饭」：邀请领免费额度（每日额度 + 永久邀请额度）。

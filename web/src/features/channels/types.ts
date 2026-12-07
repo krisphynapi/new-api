@@ -123,6 +123,7 @@ export interface ChannelSettings {
   system_prompt_override?: boolean
   http_protocol?: 'auto' | 'http1' | string
   http2_connection_shards?: number
+  upstream_body_encoding?: 'none' | 'gzip' | 'zstd' | string
   model_failure_removal_enabled?: boolean
   model_failure_threshold?: number
   model_failure_removals?: ChannelModelFailureRemoval[]

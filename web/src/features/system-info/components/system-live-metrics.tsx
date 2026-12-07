@@ -87,6 +87,13 @@ function formatRate(bps: number): string {
   return `${(bps / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
 }
 
+// 网络速率按兆比特每秒计：后端给的是字节/秒，乘 8 换成 bit 再除 1e6。
+function formatMbps(bytesPerSec: number): string {
+  if (!bytesPerSec || bytesPerSec <= 0) return "0 Mbps";
+  const mbps = (bytesPerSec * 8) / 1_000_000;
+  return `${mbps.toFixed(mbps < 10 ? 2 : 1)} Mbps`;
+}
+
 // 数值从旧值平滑补间到新值，避免每秒数字跳变闪烁。
 // 尊重 prefers-reduced-motion，首次渲染直接显示目标值。
 function AnimatedNumber(props: {
@@ -323,6 +330,7 @@ export function SystemLiveMetrics() {
   const visible = points.slice(-1800);
   const pctFormat = (v: number) => `${v.toFixed(1)}%`;
   const rateFormat = (v: number) => formatRate(v);
+  const netRateFormat = (v: number) => formatMbps(v);
   const bytesFormat = (v: number) => formatBytes(v);
   const plain2 = (v: number) => v.toFixed(2);
   const intFormat = (v: number) => Math.round(v).toLocaleString();
@@ -405,10 +413,10 @@ export function SystemLiveMetrics() {
               <Network className="h-3.5 w-3.5" /> {t("Network")}
             </div>
             <div className="mt-1 text-sm font-semibold tabular-nums">
-              ↓ <AnimatedNumber value={latest?.net_rx_bps ?? 0} format={rateFormat} />
+              ↓ <AnimatedNumber value={latest?.net_rx_bps ?? 0} format={netRateFormat} />
             </div>
             <div className="text-sm font-semibold tabular-nums">
-              ↑ <AnimatedNumber value={latest?.net_tx_bps ?? 0} format={rateFormat} />
+              ↑ <AnimatedNumber value={latest?.net_tx_bps ?? 0} format={netRateFormat} />
             </div>
             <div className="text-muted-foreground text-xs">
               {t("Cumulative")} ↓ <AnimatedNumber value={latest?.net_rx_total ?? 0} format={bytesFormat} /> · ↑{" "}
@@ -439,7 +447,7 @@ export function SystemLiveMetrics() {
           <div className="border-b px-3 py-2 text-sm font-semibold sm:px-5">
             {t("Network Rate")}
           </div>
-          <AreaTimeseriesChart points={visible} keys={NET_KEYS} valueFormat={rateFormat} axisFormatter={rateFormat} />
+          <AreaTimeseriesChart points={visible} keys={NET_KEYS} valueFormat={netRateFormat} axisFormatter={netRateFormat} />
         </div>
 
         <div className="text-muted-foreground text-xs">

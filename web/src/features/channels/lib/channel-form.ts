@@ -83,6 +83,27 @@ function isOptionalProxyURL(value: string | undefined): boolean {
   }
 }
 
+export const UPSTREAM_BODY_ENCODING_NONE = 'none'
+export const UPSTREAM_BODY_ENCODING_GZIP = 'gzip'
+export const UPSTREAM_BODY_ENCODING_ZSTD = 'zstd'
+
+export type UpstreamBodyEncoding = 'none' | 'gzip' | 'zstd'
+
+// Compresses the outbound request body only when the upstream really
+// understands Content-Encoding; unknown values fall back to off.
+export function normalizeUpstreamBodyEncoding(
+  value: string | undefined | null
+): UpstreamBodyEncoding {
+  const normalized = (value || '').trim().toLowerCase()
+  if (normalized === UPSTREAM_BODY_ENCODING_GZIP) {
+    return UPSTREAM_BODY_ENCODING_GZIP
+  }
+  if (normalized === UPSTREAM_BODY_ENCODING_ZSTD) {
+    return UPSTREAM_BODY_ENCODING_ZSTD
+  }
+  return UPSTREAM_BODY_ENCODING_NONE
+}
+
 export const HTTP_PROTOCOL_AUTO = 'auto'
 export const HTTP_PROTOCOL_HTTP1 = 'http1'
 export const MAX_HTTP2_CONNECTION_SHARDS = 8
@@ -289,6 +310,7 @@ export const channelFormSchema = z
       .refine(isOptionalProxyURL, ERROR_MESSAGES.INVALID_PROXY),
     http_protocol: z.enum(['auto', 'http1']).optional(),
     http2_connection_shards: z.number().int().optional(),
+    upstream_body_encoding: z.enum(['none', 'gzip', 'zstd']).optional(),
     upstream_cost_ratio: z.number().min(0).max(100).optional(),
     model_failure_removal_enabled: z.boolean().optional(),
     model_failure_threshold: z.number().int().min(2).max(100).optional(),
@@ -509,6 +531,7 @@ export const CHANNEL_FORM_DEFAULT_VALUES: ChannelFormValues = {
   http_protocol: HTTP_PROTOCOL_AUTO,
   http2_connection_shards: 1,
   tls_insecure_skip_verify: false,
+  upstream_body_encoding: UPSTREAM_BODY_ENCODING_NONE,
   pass_through_body_enabled: false,
   responses_websocket_enabled: false,
   system_prompt: '',
@@ -567,6 +590,7 @@ export function transformChannelToFormDefaults(
     http_protocol: HTTP_PROTOCOL_AUTO as 'auto' | 'http1',
     http2_connection_shards: 1,
     tls_insecure_skip_verify: false,
+    upstream_body_encoding: UPSTREAM_BODY_ENCODING_NONE as UpstreamBodyEncoding,
     pass_through_body_enabled: false,
     responses_websocket_enabled: false,
     system_prompt: '',
@@ -597,6 +621,9 @@ export function transformChannelToFormDefaults(
         http_protocol: protocol,
         http2_connection_shards: protocol === HTTP_PROTOCOL_HTTP1 ? 1 : shards,
         tls_insecure_skip_verify: parsed.tls_insecure_skip_verify === true,
+        upstream_body_encoding: normalizeUpstreamBodyEncoding(
+          parsed.upstream_body_encoding
+        ),
         pass_through_body_enabled: parsed.pass_through_body_enabled || false,
         responses_websocket_enabled:
           parsed.responses_websocket_enabled === true,
@@ -851,6 +878,11 @@ export function buildSettingJSON(formData: ChannelFormValues): string {
       formData.responses_websocket_enabled === true,
     system_prompt: formData.system_prompt || '',
     system_prompt_override: formData.system_prompt_override || false,
+    upstream_body_encoding:
+      formData.upstream_body_encoding === UPSTREAM_BODY_ENCODING_GZIP ||
+      formData.upstream_body_encoding === UPSTREAM_BODY_ENCODING_ZSTD
+        ? formData.upstream_body_encoding
+        : undefined,
   }
   if (
     typeof formData.upstream_cost_ratio === 'number' &&

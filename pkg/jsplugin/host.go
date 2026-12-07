@@ -61,6 +61,7 @@ var reservedRouteNamespaces = []string{
 	"/inject-center",
 	"/lucky-wheel",
 	"/lucky-wheel-admin",
+	"/market",
 	"/model-monitor",
 	"/monitor-admin",
 	"/product-names",

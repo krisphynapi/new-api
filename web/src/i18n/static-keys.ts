@@ -412,9 +412,27 @@ export const STATIC_I18N_KEYS = [
   'Match models containing this name',
   'Match models ending with this name',
 
+  // Commerce profit panel (dynamic keys passed into t)
+  'Profit calculation',
+  'Profit',
+  'Profit margin',
+  'Upstream cost',
+  'Sell ratio',
+  'Cost ratio',
+  'By channel',
+  'Margin',
+  'Listed price',
+  'No consumption in this period.',
+  'Models priced by the default ratio (no configured model ratio):',
+
+  // Usage log stats (dynamic key passed into t)
+  'Quota per minute',
+
+  // Playground generation mode strip (dynamic key passed into t)
+  'Click to switch generation mode',
+
   // Playground parameter controls
-  'Temperature',
-  'Top P',
+  'Temperature',  'Top P',
   'Frequency Penalty',
   'Presence Penalty',
   'Max Tokens',

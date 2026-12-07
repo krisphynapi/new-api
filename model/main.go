@@ -420,6 +420,15 @@ func migrateDB() error {
 		&WildMonkeyCapture{},
 		&WildMonkeyRule{},
 		&WildMonkeyPreset{},
+		// Market：卡密市场商品 / 库存 / 订单 / 发货明细 / 管理审计。
+		&MarketProduct{},
+		&MarketStockItem{},
+		&MarketOrder{},
+		&MarketOrderItem{},
+		&MarketAdminLog{},
+		&MarketSellerProfile{},
+		// Market 售后：买家发起，管理员统一处理回复。
+		&MarketAfterSale{},
 		// access_v2：账号访问状态台账 + 决策审计（只新增两张表，不动既有表数据）。
 		&AccountAccessLedger{},
 		&AccountAccessAudit{},

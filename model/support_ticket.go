@@ -87,6 +87,10 @@ type SupportTicket struct {
 	// Images 附件图片 URL 列表（JSON 数组文本），最多 3 张。
 	Images     string `json:"images" gorm:"type:text"`
 	LastReplyAt int64 `json:"last_reply_at" gorm:"bigint;not null;default:0"`
+	// 未读计数：用户回复时 admin_unread+1，管理员回复时 user_unread+1；
+	// 打开详情（用户/管理员）即清零，驱动导航上的消息气泡。
+	UserUnread  int `json:"user_unread" gorm:"not null;default:0"`
+	AdminUnread int `json:"admin_unread" gorm:"not null;default:0"`
 
 	CreatedAt int64 `json:"created_at" gorm:"bigint;not null;default:0"`
 	UpdatedAt int64 `json:"updated_at" gorm:"bigint;not null;default:0"`
@@ -110,6 +114,46 @@ type SupportTicketMessage struct {
 	BotMatched int `json:"bot_matched" gorm:"not null;default:0"`
 
 	CreatedAt int64 `json:"created_at" gorm:"bigint;not null;default:0"`
+}
+
+// AddSupportTicketUnread 原子累加工单未读计数（delta 可为负数，最低 0）。
+func AddSupportTicketUnread(ticketID, userDelta, adminDelta int) error {
+	if userDelta == 0 && adminDelta == 0 {
+		return nil
+	}
+	updates := map[string]any{}
+	if userDelta != 0 {
+		updates["user_unread"] = gorm.Expr("GREATEST(user_unread + ?, 0)", userDelta)
+	}
+	if adminDelta != 0 {
+		updates["admin_unread"] = gorm.Expr("GREATEST(admin_unread + ?, 0)", adminDelta)
+	}
+	return DB.Model(&SupportTicket{}).Where("id = ?", ticketID).Updates(updates).Error
+}
+
+// ClearSupportTicketUnread 打开详情后清零：admin=true 清管理员侧，否则清用户侧。
+func ClearSupportTicketUnread(ticketID int, admin bool) error {
+	column := "user_unread"
+	if admin {
+		column = "admin_unread"
+	}
+	return DB.Model(&SupportTicket{}).Where("id = ?", ticketID).UpdateColumn(column, 0).Error
+}
+
+// SumUserTicketUnread 当前用户全部工单的用户侧未读数。
+func SumUserTicketUnread(userID int) int64 {
+	var total int64
+	DB.Model(&SupportTicket{}).Where("user_id = ?", userID).
+		Select("COALESCE(SUM(user_unread), 0)").Scan(&total)
+	return total
+}
+
+// SumAdminTicketUnread 管理员侧未读数（不含已关闭工单）。
+func SumAdminTicketUnread() int64 {
+	var total int64
+	DB.Model(&SupportTicket{}).Where("status <> ?", TicketStatusClosed).
+		Select("COALESCE(SUM(admin_unread), 0)").Scan(&total)
+	return total
 }
 
 func (SupportTicket) TableName() string {
