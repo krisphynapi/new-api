@@ -452,6 +452,25 @@ func SellerGetMarketProduct(c *gin.Context) {
 	common.ApiSuccess(c, buildMarketAdminView(*p))
 }
 
+// SellerPreviewMarketProduct GET /api/market/seller/products/:id/preview
+//
+// 卖家预览自己的商品：不受上下架与审核状态限制，返回结构跟用户端详情一模一样
+//（发货内容仍然脱敏），前端直接拿它渲染「买家看到的样子」。
+func SellerPreviewMarketProduct(c *gin.Context) {
+	userId := c.GetInt("id")
+	id, _ := strconv.Atoi(c.Param("id"))
+	p, err := model.GetMarketProduct(id)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	if p.SellerUserId != userId {
+		common.ApiError(c, model.ErrMarketNotYourProduct)
+		return
+	}
+	common.ApiSuccess(c, buildMarketProductView(*p))
+}
+
 
 // SellerDepositInfo GET /api/market/seller/deposit
 // 返回保证金金额与是否已缴，前端据此决定能否点"发布商品"。

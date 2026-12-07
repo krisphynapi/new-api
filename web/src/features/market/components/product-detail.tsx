@@ -358,13 +358,19 @@ function BuyDialog(props: {
   )
 }
 
-export function ProductDetailPage(props: { productId: number; onBack: () => void }) {
+export function ProductDetailPage(props: {
+  productId: number
+  onBack: () => void
+  /** 卖家预览：直接注入商品数据，跳过公开接口（待审核商品公开接口取不到） */
+  previewProduct?: MarketProduct
+}) {
   const { t } = useTranslation()
-  const query = useMarketProduct(props.productId)
-  const product = query.data
+  const previewMode = Boolean(props.previewProduct)
+  const query = useMarketProduct(props.productId, !previewMode)
+  const product = props.previewProduct ?? query.data
   const [buyOpen, setBuyOpen] = useState(false)
 
-  if (query.isLoading) {
+  if (!previewMode && query.isLoading) {
     return (
       <div className='text-muted-foreground rounded-lg border border-dashed px-4 py-16 text-center text-xs'>
         {t('Loading...')}
@@ -395,7 +401,7 @@ export function ProductDetailPage(props: { productId: number; onBack: () => void
         className='text-muted-foreground hover:text-foreground flex w-fit items-center gap-1 text-xs'
       >
         <ArrowLeft className='size-3.5' />
-        {t('Back to market')}
+        {t(previewMode ? 'Close preview' : 'Back to market')}
       </button>
 
       <div className='grid grid-cols-1 gap-4 lg:grid-cols-[1fr_320px]'>
@@ -506,10 +512,14 @@ export function ProductDetailPage(props: { productId: number; onBack: () => void
             </div>
             <Button
               className='w-full'
-              disabled={product.sold_out}
+              disabled={product.sold_out || previewMode}
               onClick={() => setBuyOpen(true)}
             >
-              {product.sold_out ? t('Sold out') : t('Buy with balance')}
+              {previewMode
+                ? t('Preview mode · buying disabled')
+                : product.sold_out
+                  ? t('Sold out')
+                  : t('Buy with balance')}
             </Button>
             {product.purchase_limit > 0 ? (
               <p className='text-muted-foreground text-[11px]'>
@@ -535,10 +545,14 @@ export function ProductDetailPage(props: { productId: number; onBack: () => void
           </div>
           <Button
             className='min-w-32 flex-1'
-            disabled={product.sold_out}
+            disabled={product.sold_out || previewMode}
             onClick={() => setBuyOpen(true)}
           >
-            {product.sold_out ? t('Sold out') : t('Buy now')}
+            {previewMode
+              ? t('Preview mode · buying disabled')
+              : product.sold_out
+                ? t('Sold out')
+                : t('Buy now')}
           </Button>
         </div>
       </div>

@@ -17,8 +17,9 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import {
+  ArrowDownToLine,
+  ArrowUpFromLine,
   Eye,
-  KeyRound,
   Loader2,
   PackagePlus,
   Pencil,
@@ -26,6 +27,7 @@ import {
   RefreshCw,
   ShieldCheck,
   Trash2,
+  TriangleAlert,
 } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -43,22 +45,23 @@ import {
 } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
 import { grass } from '../format'
-import { cn } from '@/lib/utils'
 
 import {
   deleteSellerProduct,
   getSellerProductDetail,
+  getSellerPreviewProduct,
   paySellerDeposit,
   useMarketSellerDeposit,
-  getSellerTestContent,
   importSellerStock,
   setSellerProductStatus,
   useInvalidateMarket,
   useMarketSellerProducts,
   useMarketSellerStats,
   type MarketAdminProduct,
+  type MarketProduct,
   type MarketSellerProduct,
 } from '../api'
+import { ProductDetailPage } from './product-detail'
 import { ProductEditor } from './product-editor'
 
 function auditBadge(status: number, note: string, t: (key: string) => string) {
@@ -107,7 +110,10 @@ export function SellerPanel() {
   const [stockTarget, setStockTarget] = useState<MarketSellerProduct | null>(null)
   const [stockText, setStockText] = useState('')
   const [stockBusy, setStockBusy] = useState(false)
-  const [testView, setTestView] = useState<{ name: string; content: string } | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<MarketSellerProduct | null>(null)
+  const [deleteBusy, setDeleteBusy] = useState(false)
+  const [previewProduct, setPreviewProduct] = useState<MarketProduct | null>(null)
+  const [previewBusy, setPreviewBusy] = useState(false)
 
   const rows = products.data?.items ?? []
   const limit = products.data?.limit ?? 20
@@ -162,23 +168,29 @@ export function SellerPanel() {
     }
   }
 
-  const remove = async (row: MarketSellerProduct) => {
-    if (!window.confirm(`${t('Delete product')}：${row.name} ?`)) return
+  const confirmRemove = async () => {
+    if (!deleteTarget) return
+    setDeleteBusy(true)
     try {
-      await deleteSellerProduct(row.id)
+      await deleteSellerProduct(deleteTarget.id)
       toast.success(t('Deleted'))
+      setDeleteTarget(null)
       void invalidate()
     } catch (error) {
       toast.error(error instanceof Error ? error.message : t('Operation failed'))
+    } finally {
+      setDeleteBusy(false)
     }
   }
 
-  const viewTest = async (row: MarketSellerProduct) => {
+  const openPreview = async (row: MarketSellerProduct) => {
+    setPreviewBusy(true)
     try {
-      const res = await getSellerTestContent(row.id)
-      setTestView({ name: row.name, content: res.content || t('No test code on file') })
+      setPreviewProduct(await getSellerPreviewProduct(row.id))
     } catch (error) {
       toast.error(error instanceof Error ? error.message : t('Operation failed'))
+    } finally {
+      setPreviewBusy(false)
     }
   }
 
@@ -318,55 +330,80 @@ export function SellerPanel() {
                 {row.audit_status === 2 && row.audit_note ? (
                   <div className='text-[10px] text-red-500'>{row.audit_note}</div>
                 ) : null}
-                <div className='mt-1 flex items-center gap-1'>
+                <div className='mt-1 grid grid-cols-5 gap-1'>
                   <Button
                     variant='outline'
                     size='sm'
-                    className='h-7 flex-1 gap-1 text-[11px]'
+                    className='h-8 gap-1 px-1 text-[11px]'
                     onClick={() => void openEdit(row.id)}
                     disabled={loadingEdit}
                   >
-                    {loadingEdit ? <Loader2 className='size-3 animate-spin' /> : <Pencil className='size-3' />}
+                    {loadingEdit ? (
+                      <Loader2 className='size-3 animate-spin' />
+                    ) : (
+                      <Pencil className='size-3' />
+                    )}
                     {t('Edit')}
                   </Button>
-                  {row.deliver_type === 'text' && row.stock_mode === 'pool' ? (
-                    <Button
-                      variant='outline'
-                      size='icon'
-                      className='size-7'
-                      onClick={() => {
-                        setStockTarget(row)
-                        setStockText('')
-                      }}
-                    >
-                      <KeyRound className='size-3.5' />
-                    </Button>
-                  ) : null}
                   <Button
                     variant='outline'
-                    size='icon'
-                    className='size-7'
-                    onClick={() => void viewTest(row)}
+                    size='sm'
+                    className='h-8 gap-1 px-1 text-[11px]'
+                    disabled={row.deliver_type !== 'text' || row.stock_mode !== 'pool'}
+                    title={
+                      row.deliver_type !== 'text' || row.stock_mode !== 'pool'
+                        ? t('This product has no card stock to refill')
+                        : undefined
+                    }
+                    onClick={() => {
+                      setStockTarget(row)
+                      setStockText('')
+                    }}
                   >
-                    <Eye className='size-3.5' />
+                    <PackagePlus className='size-3' />
+                    {t('Restock')}
                   </Button>
                   <Button
                     variant='outline'
-                    size='icon'
-                    className='size-7'
-                    title={row.force_off === 1 && row.status !== 1 ? t('Offline by admin') : t('On shelf')}
-                    onClick={() => void toggle(row)}
+                    size='sm'
+                    className='h-8 gap-1 px-1 text-[11px]'
+                    title={
+                      row.force_off === 1 && row.status !== 1
+                        ? t('Offline by admin')
+                        : undefined
+                    }
                     disabled={row.audit_status !== 1}
+                    onClick={() => void toggle(row)}
                   >
-                    <RefreshCw className='size-3.5' />
+                    {row.status === 1 ? (
+                      <ArrowDownToLine className='size-3' />
+                    ) : (
+                      <ArrowUpFromLine className='size-3' />
+                    )}
+                    {row.status === 1 ? t('Off shelf') : t('On shelf')}
                   </Button>
                   <Button
                     variant='outline'
-                    size='icon'
-                    className='size-7'
-                    onClick={() => void remove(row)}
+                    size='sm'
+                    className='h-8 gap-1 px-1 text-[11px]'
+                    disabled={previewBusy}
+                    onClick={() => void openPreview(row)}
                   >
-                    <Trash2 className='size-3.5' />
+                    {previewBusy ? (
+                      <Loader2 className='size-3 animate-spin' />
+                    ) : (
+                      <Eye className='size-3' />
+                    )}
+                    {t('Preview')}
+                  </Button>
+                  <Button
+                    variant='outline'
+                    size='sm'
+                    className='text-destructive hover:text-destructive h-8 gap-1 px-1 text-[11px]'
+                    onClick={() => setDeleteTarget(row)}
+                  >
+                    <Trash2 className='size-3' />
+                    {t('Delete')}
                   </Button>
                 </div>
               </div>
@@ -411,21 +448,69 @@ export function SellerPanel() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={Boolean(testView)} onOpenChange={(v) => !v && setTestView(null)}>
+      <Dialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(v) => {
+          if (!v && !deleteBusy) setDeleteTarget(null)
+        }}
+      >
         <DialogContent className='sm:max-w-md'>
           <DialogHeader>
-            <DialogTitle className='text-base'>
-              {testView?.name} · {t('Test card code')}
+            <DialogTitle className='flex items-center gap-2 text-base'>
+              <TriangleAlert className='text-destructive size-4' />
+              {t('Delete product')}
             </DialogTitle>
-            <DialogDescription className='text-xs'>
-              {t('Only you and the admin reviewer can see this')}
-            </DialogDescription>
+            <DialogDescription className='text-xs'>{deleteTarget?.name}</DialogDescription>
           </DialogHeader>
-          <div className='bg-muted/40 rounded-md border px-3 py-2'>
-            <span className={cn('font-mono text-xs break-all whitespace-pre-wrap')}>
-              {testView?.content}
-            </span>
+          <div className='border-destructive/30 bg-destructive/5 text-foreground rounded-md border px-3 py-2 text-xs leading-relaxed'>
+            {t(
+              'Deleting removes the product and its remaining stock. Paid orders are not affected. This cannot be undone.'
+            )}
           </div>
+          <DialogFooter className='gap-2'>
+            <Button
+              variant='outline'
+              onClick={() => setDeleteTarget(null)}
+              disabled={deleteBusy}
+            >
+              {t('Cancel')}
+            </Button>
+            <Button
+              variant='destructive'
+              className='gap-1.5'
+              onClick={() => void confirmRemove()}
+              disabled={deleteBusy}
+            >
+              {deleteBusy ? (
+                <Loader2 className='size-4 animate-spin' />
+              ) : (
+                <Trash2 className='size-4' />
+              )}
+              {t('Delete')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(previewProduct)}
+        onOpenChange={(v) => {
+          if (!v) setPreviewProduct(null)
+        }}
+      >
+        <DialogContent className='flex h-[90svh] max-h-[90svh] w-[calc(100vw-1rem)] max-w-3xl flex-col gap-0 overflow-hidden p-0'>
+          {previewProduct ? (
+            <>
+              <DialogTitle className='sr-only'>{previewProduct.name}</DialogTitle>
+              <div className='flex min-h-0 flex-1 flex-col pt-9'>
+                <ProductDetailPage
+                  productId={previewProduct.id}
+                  previewProduct={previewProduct}
+                  onBack={() => setPreviewProduct(null)}
+                />
+              </div>
+            </>
+          ) : null}
         </DialogContent>
       </Dialog>
     </div>

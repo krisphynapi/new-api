@@ -16,10 +16,25 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Coins, Percent, TrendingDown, TrendingUp } from 'lucide-react'
+import {
+  Check,
+  ChevronDown,
+  Clover,
+  Coins,
+  Percent,
+  SlidersHorizontal,
+  TrendingDown,
+  TrendingUp,
+} from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { StatCard } from '@/features/dashboard/components/ui/stat-card'
 import { cn } from '@/lib/utils'
 
@@ -35,12 +50,39 @@ const PERIOD_OPTIONS: Array<{ value: PeriodSelection; label: string }> = [
   { value: 'month', label: 'This month' },
 ]
 
+const VIEW_OPTIONS: Array<{ value: ProfitView; label: string }> = [
+  { value: 'channel', label: 'By channel' },
+  { value: 'group', label: 'By group' },
+  { value: 'channel_group', label: 'Channel × group' },
+]
+
+/** 金额只输出数字；单位统一由 CloverAmount 的三叶草图标表示。 */
 function formatMoney(value: number): string {
-  // 站点计价单位是草，不再显示美元符号
-  return `${Number(value || 0).toLocaleString('en-US', {
+  return Number(value || 0).toLocaleString('en-US', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-  })} 草`
+  })
+}
+
+function CloverAmount(props: {
+  value: number
+  className?: string
+  /** brand：草图标固定绿色；inherit：跟随父级文字颜色（负利润显示红色） */
+  tone?: 'brand' | 'inherit'
+}) {
+  return (
+    <span className={cn('inline-flex items-center gap-1', props.className)}>
+      <Clover
+        className={cn(
+          'size-3.5 shrink-0',
+          props.tone === 'inherit'
+            ? 'text-current'
+            : 'text-emerald-600 dark:text-emerald-400'
+        )}
+      />
+      <span className='font-mono tabular-nums'>{formatMoney(props.value)}</span>
+    </span>
+  )
 }
 
 function formatRatio(value: number): string {
@@ -55,13 +97,13 @@ function formatPercent(rate: number): string {
  * 利润核算面板（spec 341）。
  *
  * 计算口径：
- *   挂牌价 = tokens × 模型基础倍率（不含任何分组倍率，取自模型定价表）
- *   卖价   = 挂牌价 × 该请求实际计费分组的倍率
+ *   卖价   = 日志实际扣费额度（含缓存折扣与分组倍率）
+ *   挂牌价 = 卖价 ÷ 分组倍率（剥掉分组加价）
  *   成本   = 挂牌价 × 该请求最终落地渠道的上游成本倍率（channel setting）
- *   利润   = 卖价 − 成本 = 挂牌价 × (分组倍率 − 渠道成本倍率)
+ *   利润   = 卖价 − 成本
  *
- * 渠道归属用日志里的 channel_id，重试时记录的是真正完成请求的那个渠道，
- * 所以不会把利润错记到首个被尝试的渠道上。
+ * 渠道归属用日志里的 channel_id，重试时记录的是真正完成请求的那个渠道。
+ * 同一渠道服务多个分组时，各分组倍率不同，按「渠道 × 分组」分开计算。
  */
 function ProfitRowItem(props: { row: CommerceProfitRow }) {
   const { t } = useTranslation()
@@ -80,7 +122,7 @@ function ProfitRowItem(props: { row: CommerceProfitRow }) {
             positive ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
           )}
         >
-          {formatMoney(row.profit)}
+          <CloverAmount value={row.profit} tone='inherit' />
         </span>
       </div>
       <div className='text-muted-foreground mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px]'>
@@ -90,11 +132,11 @@ function ProfitRowItem(props: { row: CommerceProfitRow }) {
         <span>
           {t('Cost ratio')} <span className='text-foreground/80 font-mono'>{formatRatio(row.cost_ratio)}</span>
         </span>
-        <span>
-          {t('Revenue')} <span className='text-foreground/80 font-mono'>{formatMoney(row.revenue)}</span>
+        <span className='inline-flex items-center gap-1'>
+          {t('Revenue')} <CloverAmount value={row.revenue} className='text-foreground/80' />
         </span>
-        <span>
-          {t('Upstream cost')} <span className='text-foreground/80 font-mono'>{formatMoney(row.cost)}</span>
+        <span className='inline-flex items-center gap-1'>
+          {t('Upstream cost')} <CloverAmount value={row.cost} className='text-foreground/80' />
         </span>
         <span>
           {t('Margin')} <span className='text-foreground/80 font-mono'>{formatPercent(row.margin)}</span>
@@ -139,7 +181,7 @@ export function ProfitPanel() {
             {t('Profit calculation')}
           </h3>
           <span className='text-muted-foreground truncate text-[11px]'>
-            {t('Sell ratio')} − {t('Cost ratio')} × {t('Listed price')}
+            {t('Revenue')} − {t('Listed price')} × {t('Cost ratio')}
           </span>
         </div>
         <div className='flex flex-wrap items-center justify-end gap-1.5'>
@@ -159,26 +201,32 @@ export function ProfitPanel() {
               {t(option.label)}
             </button>
           ))}
-          {(['channel', 'group', 'channel_group'] as const).map((item) => (
-            <button
-              key={item}
-              type='button'
-              aria-pressed={view === item}
-              onClick={() => setView(item)}
-              className={cn(
-                'rounded-full border px-3 py-1 text-xs transition-colors',
-                view === item
-                  ? 'bg-primary text-primary-foreground border-primary'
-                  : 'border-border text-muted-foreground hover:text-foreground'
-              )}
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger
+              render={
+                <button
+                  type='button'
+                  className='border-border text-muted-foreground hover:text-foreground inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs transition-colors'
+                />
+              }
             >
-              {item === 'channel'
-                ? t('By channel')
-                : item === 'group'
-                  ? t('By group')
-                  : t('Channel × group')}
-            </button>
-          ))}
+              <SlidersHorizontal className='size-3.5' />
+              {t('Display')}: {t(VIEW_OPTIONS.find((item) => item.value === view)?.label ?? '')}
+              <ChevronDown className='size-3.5 opacity-70' />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align='end' className='w-44'>
+              {VIEW_OPTIONS.map((item) => (
+                <DropdownMenuItem
+                  key={item.value}
+                  onClick={() => setView(item.value)}
+                  className='flex items-center gap-2 text-xs'
+                >
+                  {t(item.label)}
+                  {view === item.value ? <Check className='ml-auto size-3.5' /> : null}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
 
@@ -187,7 +235,7 @@ export function ProfitPanel() {
           <div className='bg-background/60 rounded-lg border px-2 py-1.5 sm:rounded-xl sm:p-3'>
             <StatCard
               title={t('Revenue')}
-              value={loading ? '—' : formatMoney(totals?.revenue ?? 0)}
+              value={loading ? '—' : <CloverAmount value={totals?.revenue ?? 0} />}
               description={t('Listed price') + ' ' + formatMoney(totals?.base ?? 0)}
               icon={Coins}
               tone='accent-1'
@@ -199,7 +247,7 @@ export function ProfitPanel() {
           <div className='bg-background/60 rounded-lg border px-2 py-1.5 sm:rounded-xl sm:p-3'>
             <StatCard
               title={t('Upstream cost')}
-              value={loading ? '—' : formatMoney(totals?.cost ?? 0)}
+              value={loading ? '—' : <CloverAmount value={totals?.cost ?? 0} />}
               description={`${t('Cost ratio')} ${formatRatio(totals?.cost_ratio ?? 0)}`}
               icon={TrendingDown}
               tone='accent-3'
@@ -211,7 +259,7 @@ export function ProfitPanel() {
           <div className='bg-background/60 rounded-lg border px-2 py-1.5 sm:rounded-xl sm:p-3'>
             <StatCard
               title={t('Profit')}
-              value={loading ? '—' : formatMoney(totals?.profit ?? 0)}
+              value={loading ? '—' : <CloverAmount value={totals?.profit ?? 0} />}
               description={`${t('Margin')} ${formatPercent(totals?.margin ?? 0)}`}
               icon={TrendingUp}
               tone='accent-2'

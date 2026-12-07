@@ -9700,6 +9700,12 @@
     "Seller did not fill in the description": "卖家未填写商品描述。",
     "Seller did not fill in the purchase notes": "卖家未填写购买须知，付款前请与卖家确认细则。",
     "Deposit is set in 草. Enter 0 to waive it.": "保证金按草设置，填 0 表示免收。",
-    "Channel × group": "渠道 × 分组"
+    "Channel × group": "渠道 × 分组",
+    "Display": "展示方式",
+    "Restock": "补货",
+    "This product has no card stock to refill": "该商品没有可补的卡密库存",
+    "Deleting removes the product and its remaining stock. Paid orders are not affected. This cannot be undone.": "删除后商品与剩余库存会一起消失，已成交订单不受影响，且无法恢复。",
+    "Preview mode · buying disabled": "预览模式 · 不可购买",
+    "Close preview": "关闭预览"
   }
 }

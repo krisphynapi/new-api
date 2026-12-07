@@ -211,14 +211,14 @@ export function useMarketProducts(params: { keyword?: string; category?: string 
   })
 }
 
-export function useMarketProduct(id: number) {
+export function useMarketProduct(id: number, enabled = true) {
   return useQuery({
     queryKey: ['market-product', id],
     queryFn: async () => {
       const res = await api.get<Envelope<MarketProduct>>(`/api/market/products/${id}`)
       return unwrap(res)
     },
-    enabled: id > 0,
+    enabled: enabled && id > 0,
     staleTime: 15_000,
   })
 }
@@ -559,6 +559,11 @@ export async function importSellerStock(id: number, text: string) {
     `/api/market/seller/products/${id}/stock`,
     { text }
   )
+  return unwrap(res)
+}
+
+export async function getSellerPreviewProduct(id: number): Promise<MarketProduct> {
+  const res = await api.get<Envelope<MarketProduct>>(`/api/market/seller/products/${id}/preview`)
   return unwrap(res)
 }
 

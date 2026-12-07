@@ -549,6 +549,7 @@ func SetApiRouter(router *gin.Engine) {
 			marketRoute.GET("/seller/products", controller.SellerListMarketProducts)
 			marketRoute.POST("/seller/products", middleware.UserCriticalRateLimit("market_sell"), controller.SellerCreateMarketProduct)
 			marketRoute.GET("/seller/products/:id", controller.SellerGetMarketProduct)
+			marketRoute.GET("/seller/products/:id/preview", controller.SellerPreviewMarketProduct)
 			marketRoute.PUT("/seller/products/:id", middleware.UserCriticalRateLimit("market_sell"), controller.SellerUpdateMarketProduct)
 			marketRoute.PATCH("/seller/products/:id/status", controller.SellerSetStatus)
 			marketRoute.DELETE("/seller/products/:id", controller.SellerDeleteMarketProduct)

@@ -9700,6 +9700,12 @@
     "Seller did not fill in the description": "The seller did not fill in the description.",
     "Seller did not fill in the purchase notes": "The seller did not fill in the purchase notes. Please confirm the details with the seller before paying.",
     "Deposit is set in 草. Enter 0 to waive it.": "Deposit is set in 草. Enter 0 to waive it.",
-    "Channel × group": "Channel × group"
+    "Channel × group": "Channel × group",
+    "Display": "Display",
+    "Restock": "Restock",
+    "This product has no card stock to refill": "This product has no card stock to refill",
+    "Deleting removes the product and its remaining stock. Paid orders are not affected. This cannot be undone.": "Deleting removes the product and its remaining stock. Paid orders are not affected. This cannot be undone.",
+    "Preview mode · buying disabled": "Preview mode · buying disabled",
+    "Close preview": "Close preview"
   }
 }

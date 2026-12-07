@@ -31,6 +31,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
@@ -47,6 +48,36 @@ type marketProductView struct {
 	IsOfficial bool  `json:"is_official"`
 }
 
+// marketSellerIsOfficial 判定商品是否官方自营。
+//
+// seller_user_id=0 的老官方商品直接算官方；除此以外，卖家本人是 root/管理员
+// 也按官方展示——管理员用自己的账号挂到市场卖，买家看到的不能是「用户自售」。
+// 角色几乎不变，进程内缓存 60 秒，避免商品列表每条都查一次库。
+var marketOfficialCache sync.Map // sellerUserId -> marketOfficialFlag
+
+type marketOfficialFlag struct {
+	official bool
+	at       int64
+}
+
+func marketSellerIsOfficial(sellerUserId int) bool {
+	if sellerUserId <= 0 {
+		return true
+	}
+	now := time.Now().Unix()
+	if v, ok := marketOfficialCache.Load(sellerUserId); ok {
+		if flag, valid := v.(marketOfficialFlag); valid && now-flag.at < 60 {
+			return flag.official
+		}
+	}
+	official := false
+	if user, err := model.GetUserById(sellerUserId, false); err == nil {
+		official = user.Role >= common.RoleAdminUser
+	}
+	marketOfficialCache.Store(sellerUserId, marketOfficialFlag{official: official, at: now})
+	return official
+}
+
 func buildMarketProductView(p model.MarketProduct) marketProductView {
 	remain := model.MarketRemainStock(&p)
 	return marketProductView{
@@ -54,7 +85,7 @@ func buildMarketProductView(p model.MarketProduct) marketProductView {
 		Remain:        remain,
 		Sold:          model.MarketSoldCount(p.Id),
 		SoldOut:       remain <= 0,
-		IsOfficial:    p.SellerUserId == model.MarketOfficialSeller,
+		IsOfficial:    marketSellerIsOfficial(p.SellerUserId),
 	}
 }
 
