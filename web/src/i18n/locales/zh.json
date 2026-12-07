@@ -9685,6 +9685,13 @@
     "Seller deposit paid": "保证金已缴",
     "Deposit paid": "保证金已缴",
     "Pay the seller deposit first": "先缴保证金才能发布商品",
-    "One code per line. After saving, use Import stock on the product card.": "一行一条卡密；保存后到商品卡上点「导入卡密」批量添加。"
+    "One code per line. After saving, use Import stock on the product card.": "一行一条卡密；保存后到商品卡上点「导入卡密」批量添加。",
+    "Codes (one per line)": "卡密（一行一条）",
+    "Paste or import card codes; they go into the stock pool after saving.": "直接粘贴或导入卡密，保存后写入库存池。",
+    "Import from file": "从文件导入",
+    "{{n}} lines pending import": "待导入 {{n}} 行",
+    "File must be under 4MB": "文件需小于 4MB",
+    "Seller deposit": "卖家保证金",
+    "0 = free to publish; default 350,000 quota (≈ ¥5)": "0 = 免收；默认 35 万额度（约 ¥5）"
   }
 }

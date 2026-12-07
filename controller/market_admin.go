@@ -884,3 +884,31 @@ func AdminMarketCommission(c *gin.Context) {
 	model.WriteMarketAdminLog(actor, "market.commission", 0, 0, "percent="+strconv.Itoa(body.Percent))
 	common.ApiSuccess(c, gin.H{"percent": body.Percent})
 }
+
+
+// AdminMarketDepositInfo GET /api/market/admin/deposit
+func AdminMarketDepositInfo(c *gin.Context) {
+	common.ApiSuccess(c, gin.H{
+		"amount":         model.MarketSellerDepositQuota(),
+		"default_amount": model.MarketSellerDepositDefaultQuota,
+	})
+}
+
+// AdminMarketDeposit PATCH /api/market/admin/deposit
+// 调卖家保证金金额（额度单位），0 表示免收。
+func AdminMarketDeposit(c *gin.Context) {
+	actor := c.GetInt("id")
+	var body struct {
+		Amount int64 `json:"amount"`
+	}
+	if err := c.ShouldBindJSON(&body); err != nil || body.Amount < 0 {
+		common.ApiErrorMsg(c, "请求参数不合法")
+		return
+	}
+	if err := model.SetMarketSellerDepositQuota(body.Amount); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	model.WriteMarketAdminLog(actor, "deposit.update", 0, 0, strconv.FormatInt(body.Amount, 10))
+	common.ApiSuccess(c, gin.H{"amount": body.Amount})
+}

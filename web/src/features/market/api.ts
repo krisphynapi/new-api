@@ -476,6 +476,30 @@ export function useMarketSellerStats(enabled: boolean) {
   })
 }
 
+export interface MarketAdminDeposit {
+  amount: number
+  default_amount: number
+}
+
+export function useMarketAdminDeposit(enabled: boolean) {
+  return useQuery({
+    queryKey: ['market-admin-deposit'],
+    queryFn: async () => {
+      const res = await api.get<Envelope<MarketAdminDeposit>>('/api/market/admin/deposit')
+      return unwrap(res)
+    },
+    enabled,
+    staleTime: 15_000,
+  })
+}
+
+export async function setMarketDeposit(amount: number) {
+  const res = await api.patch<Envelope<{ amount: number }>>('/api/market/admin/deposit', {
+    amount,
+  })
+  return unwrap(res)
+}
+
 export function useMarketSellerDeposit(enabled: boolean) {
   return useQuery({
     queryKey: ['market-seller-deposit'],
@@ -594,6 +618,7 @@ export function useInvalidateMarket() {
     client.invalidateQueries({ queryKey: ['market-seller-stats'] })
     client.invalidateQueries({ queryKey: ['market-audits'] })
     client.invalidateQueries({ queryKey: ['market-seller-deposit'] })
+    client.invalidateQueries({ queryKey: ['market-admin-deposit'] })
   }
 }
 

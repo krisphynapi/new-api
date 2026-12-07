@@ -39,6 +39,8 @@ import { cn } from '@/lib/utils'
 import {
   createMarketProduct,
   createSellerProduct,
+  importMarketStock,
+  importSellerStock,
   updateMarketProduct,
   updateSellerProduct,
   uploadMarketFile,
@@ -73,6 +75,7 @@ type FormState = {
   fileName: string
   fileSize: number
   testContent: string
+  stockText: string
 }
 
 const EMPTY: FormState = {
@@ -99,6 +102,7 @@ const EMPTY: FormState = {
   fileName: '',
   fileSize: 0,
   testContent: '',
+  stockText: '',
 }
 
 function parseArray<T>(raw: string, fallback: T[]): T[] {
@@ -136,6 +140,7 @@ function fromProduct(product: MarketAdminProduct): FormState {
     fileKey: product.file_key,
     fileName: product.file_name,
     fileSize: product.file_size,
+    stockText: '',
   }
 }
 
@@ -165,6 +170,7 @@ export function ProductEditor(props: {
   const [saving, setSaving] = useState(false)
   const [uploadingFile, setUploadingFile] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
+  const stockFileRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     if (!props.open) return
@@ -201,6 +207,22 @@ export function ProductEditor(props: {
       setUploadingFile(false)
       if (fileRef.current) fileRef.current.value = ''
     }
+  }
+
+  const pickStockFile = async (file: File | undefined) => {
+    if (!file) return
+    if (file.size > 4 * 1024 * 1024) {
+      toast.error(t('File must be under 4MB'))
+      return
+    }
+    const text = await file.text()
+    setForm((prev) => ({
+      ...prev,
+      stockText: prev.stockText.trim()
+        ? `${prev.stockText.trim()}\n${text.trim()}`
+        : text.trim(),
+    }))
+    if (stockFileRef.current) stockFileRef.current.value = ''
   }
 
   const save = async () => {
@@ -252,18 +274,34 @@ export function ProductEditor(props: {
     }
     setSaving(true)
     try {
+      let savedId = props.product?.id ?? 0
       if (props.sellerMode) {
         if (isEdit && props.product) {
           await updateSellerProduct(props.product.id, payload)
         } else {
-          await createSellerProduct(payload)
+          const created = await createSellerProduct(payload)
+          savedId = created?.id ?? 0
         }
       } else if (isEdit && props.product) {
         await updateMarketProduct(props.product.id, payload)
       } else {
-        await createMarketProduct(payload)
+        const created = await createMarketProduct(payload)
+        savedId = created?.id ?? 0
       }
-      toast.success(t('Saved'))
+      const codes = form.stockText.trim()
+      if (isText && form.stockMode === 'pool' && codes && savedId > 0) {
+        const res = props.sellerMode
+          ? await importSellerStock(savedId, codes)
+          : await importMarketStock(savedId, codes)
+        toast.success(
+          t('Imported {{imported}}, duplicated {{duplicated}}', {
+            imported: res.imported,
+            duplicated: res.duplicated,
+          })
+        )
+      } else {
+        toast.success(t('Saved'))
+      }
       props.onSaved()
       props.onOpenChange(false)
     } catch (error) {
@@ -537,6 +575,49 @@ export function ProductEditor(props: {
                       <option value='pool'>{t('One code per stock line')}</option>
                       <option value='copyable'>{t('Same content, sell N copies')}</option>
                     </select>
+                  </Field>
+                ) : null}
+
+                {isText && form.stockMode === 'pool' ? (
+                  <Field
+                    label={t('Codes (one per line)')}
+                    hint={t('Paste or import card codes; they go into the stock pool after saving.')}
+                    wide
+                  >
+                    <div className='flex flex-col gap-2'>
+                      <Textarea
+                        value={form.stockText}
+                        className='min-h-[96px] font-mono text-xs'
+                        placeholder={'CARD-0001\nCARD-0002'}
+                        onChange={(e) => set('stockText', e.target.value)}
+                      />
+                      <div className='flex flex-wrap items-center gap-2'>
+                        <input
+                          ref={stockFileRef}
+                          type='file'
+                          accept='.txt,.csv'
+                          className='hidden'
+                          onChange={(e) => void pickStockFile(e.target.files?.[0])}
+                        />
+                        <Button
+                          type='button'
+                          variant='outline'
+                          size='sm'
+                          className='gap-1.5'
+                          onClick={() => stockFileRef.current?.click()}
+                        >
+                          <FileUp className='size-3.5' />
+                          {t('Import from file')}
+                        </Button>
+                        {form.stockText.trim() ? (
+                          <span className='text-muted-foreground text-[10px]'>
+                            {t('{{n}} lines pending import', {
+                              n: form.stockText.split('\n').filter((line) => line.trim()).length,
+                            })}
+                          </span>
+                        ) : null}
+                      </div>
+                    </div>
                   </Field>
                 ) : null}
 

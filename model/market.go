@@ -489,3 +489,22 @@ func PayMarketSellerDeposit(userId int) (int64, error) {
 	}
 	return paid, nil
 }
+
+
+// SetMarketSellerDepositQuota 管理员调整保证金金额；OptionMap 同步由 UpdateOption 负责。
+func SetMarketSellerDepositQuota(amount int64) error {
+	if amount < 0 {
+		amount = 0
+	}
+	if amount > int64(common.MaxWalletQuota) {
+		amount = int64(common.MaxWalletQuota)
+	}
+	value := strconv.FormatInt(amount, 10)
+	if err := UpdateOption("market_seller_deposit", value); err != nil {
+		return err
+	}
+	common.OptionMapRWMutex.Lock()
+	common.OptionMap["market_seller_deposit"] = value
+	common.OptionMapRWMutex.Unlock()
+	return nil
+}

@@ -24,6 +24,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  ShieldCheck,
   Trash2,
   Undo2,
 } from 'lucide-react'
@@ -55,6 +56,8 @@ import {
   setMarketProductStatus,
   useInvalidateMarket,
   setMarketCommission,
+  setMarketDeposit,
+  useMarketAdminDeposit,
   useMarketAdminOrders,
   useMarketAdminProducts,
   useMarketLogs,
@@ -225,6 +228,10 @@ export function AdminPanel() {
   const [orderAction, setOrderAction] = useState<OrderAction>(null)
   const [revealOrder, setRevealOrder] = useState<number | null>(null)
   const [commissionOpen, setCommissionOpen] = useState(false)
+  const [depositOpen, setDepositOpen] = useState(false)
+  const [depositValue, setDepositValue] = useState('')
+  const [depositBusy, setDepositBusy] = useState(false)
+  const depositSetting = useMarketAdminDeposit(true)
   const [commissionValue, setCommissionValue] = useState('')
   const [commissionBusy, setCommissionBusy] = useState(false)
 
@@ -293,16 +300,29 @@ export function AdminPanel() {
         <div className='bg-card market-card-enter flex flex-col gap-2 rounded-lg border p-3'>
           <div className='flex items-center justify-between'>
             <span className='text-[11px] font-medium'>{t('Top products')}</span>
-            <button
-              type='button'
-              className='hover:bg-muted rounded-full border px-2 py-0.5 text-[10px] transition-colors'
-              onClick={() => {
-                setCommissionValue(String(statsData?.commission_pct ?? 10))
-                setCommissionOpen(true)
-              }}
-            >
-              {t('Commission')} {statsData?.commission_pct ?? 0}%
-            </button>
+            <div className='flex items-center gap-1'>
+              <button
+                type='button'
+                className='hover:bg-muted rounded-full border px-2 py-0.5 text-[10px] transition-colors'
+                onClick={() => {
+                  setCommissionValue(String(statsData?.commission_pct ?? 10))
+                  setCommissionOpen(true)
+                }}
+              >
+                {t('Commission')} {statsData?.commission_pct ?? 0}%
+              </button>
+              <button
+                type='button'
+                className='hover:bg-muted flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] transition-colors'
+                onClick={() => {
+                  setDepositValue(String(depositSetting.data?.amount ?? 0))
+                  setDepositOpen(true)
+                }}
+              >
+                <ShieldCheck className='size-3' />
+                {t('Seller deposit')} {formatQuota(depositSetting.data?.amount ?? 0)}
+              </button>
+            </div>
           </div>
           {(statsData?.top_products?.length ?? 0) === 0 ? (
             <span className='text-muted-foreground py-6 text-center text-[11px]'>
@@ -461,6 +481,7 @@ export function AdminPanel() {
                               variant='ghost'
                               size='icon'
                               className='size-6'
+                              title={product.status === 1 ? t('Off shelf') : t('On shelf')}
                               onClick={() => void toggleStatus(product)}
                             >
                               <RefreshCw className='size-3.5' />
@@ -469,6 +490,7 @@ export function AdminPanel() {
                               variant='ghost'
                               size='icon'
                               className='size-6'
+                              title={t('Delete product')}
                               onClick={() => void remove(product)}
                             >
                               <Trash2 className='size-3.5' />
@@ -724,6 +746,48 @@ export function AdminPanel() {
               }}
             >
               {commissionBusy ? <Loader2 className='size-4 animate-spin' /> : null}
+              {t('Save')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={depositOpen} onOpenChange={setDepositOpen}>
+        <DialogContent className='sm:max-w-sm'>
+          <DialogHeader>
+            <DialogTitle className='text-base'>{t('Seller deposit')}</DialogTitle>
+            <DialogDescription className='text-xs'>
+              {t('0 = free to publish; default 350,000 quota (≈ ¥5)')}
+            </DialogDescription>
+          </DialogHeader>
+          <Input
+            value={depositValue}
+            inputMode='numeric'
+            onChange={(e) => setDepositValue(e.target.value.replace(/[^\d]/g, ''))}
+            placeholder='350000'
+          />
+          <DialogFooter className='gap-2'>
+            <Button variant='outline' onClick={() => setDepositOpen(false)}>
+              {t('Cancel')}
+            </Button>
+            <Button
+              className='gap-1.5'
+              disabled={depositBusy}
+              onClick={async () => {
+                setDepositBusy(true)
+                try {
+                  await setMarketDeposit(Number(depositValue || 0))
+                  toast.success(t('Saved'))
+                  setDepositOpen(false)
+                  void invalidate()
+                } catch (error) {
+                  toast.error(error instanceof Error ? error.message : t('Operation failed'))
+                } finally {
+                  setDepositBusy(false)
+                }
+              }}
+            >
+              {depositBusy ? <Loader2 className='size-4 animate-spin' /> : null}
               {t('Save')}
             </Button>
           </DialogFooter>
