@@ -122,7 +122,7 @@ function fromProduct(product: MarketAdminProduct): FormState {
     subtitle: product.subtitle,
     category: product.category,
     priceQuota: String(product.price_quota),
-    deliverType: product.deliver_type,
+    deliverType: product.deliver_type === 'quota_redemption' ? 'text' : product.deliver_type,
     stockMode: product.stock_mode,
     quotaPerCode: String(product.quota_per_code),
     purchaseLimit: String(product.purchase_limit),
@@ -183,7 +183,6 @@ export function ProductEditor(props: {
   const isEdit = Boolean(props.product)
   const isFile = form.deliverType === 'file'
   const isText = form.deliverType === 'text'
-  const isQuota = form.deliverType === 'quota_redemption'
 
   const pickFile = async (file: File | undefined) => {
     if (!file) return
@@ -234,10 +233,6 @@ export function ProductEditor(props: {
       toast.error(t('Price must be a positive integer'))
       return
     }
-    if (isQuota && (!/^\d+$/.test(form.quotaPerCode) || Number(form.quotaPerCode) <= 0)) {
-      toast.error(t('Quota per code must be a positive integer'))
-      return
-    }
     if (props.sellerMode && !isEdit && !form.testContent.trim()) {
       toast.error(t('Test card code is required for review'))
       return
@@ -253,7 +248,7 @@ export function ProductEditor(props: {
       price_quota: Number(form.priceQuota),
       deliver_type: form.deliverType,
       stock_mode: isFile ? 'copyable' : form.stockMode,
-      quota_per_code: isQuota ? Number(form.quotaPerCode) : 0,
+      quota_per_code: 0,
       purchase_limit: Number(form.purchaseLimit || 0),
       sort_order: Number(form.sortOrder || 0),
       status: form.status,
@@ -560,7 +555,6 @@ export function ProductEditor(props: {
                     onChange={(e) => set('deliverType', e.target.value)}
                   >
                     <option value='text'>{t('Text / card code')}</option>
-                    <option value='quota_redemption'>{t('Quota redemption code')}</option>
                     {props.sellerMode ? null : <option value='file'>{t('Private file download')}</option>}
                   </select>
                 </Field>
@@ -618,16 +612,6 @@ export function ProductEditor(props: {
                         ) : null}
                       </div>
                     </div>
-                  </Field>
-                ) : null}
-
-                {isQuota ? (
-                  <Field label={t('Quota per code')} hint={t('Generated at purchase time')}>
-                    <Input
-                      value={form.quotaPerCode}
-                      inputMode='numeric'
-                      onChange={(e) => set('quotaPerCode', e.target.value.replace(/[^\d]/g, ''))}
-                    />
                   </Field>
                 ) : null}
 

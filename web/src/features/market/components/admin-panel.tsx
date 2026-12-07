@@ -45,7 +45,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { hasPermission } from '@/lib/admin-permissions'
-import { grass } from '../format'
+import { grass, grassAmount, quotaFromGrass } from '../format'
 import { useAuthStore } from '@/stores/auth-store'
 
 import {
@@ -315,12 +315,12 @@ export function AdminPanel() {
                 type='button'
                 className='hover:bg-muted flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] transition-colors'
                 onClick={() => {
-                  setDepositValue(String(depositSetting.data?.amount ?? 0))
+                  setDepositValue(String(grassAmount(depositSetting.data?.amount ?? 0)))
                   setDepositOpen(true)
                 }}
               >
                 <ShieldCheck className='size-3' />
-                {t('Seller deposit')} {(depositSetting.data?.amount ?? 0).toLocaleString()}
+                {t('Seller deposit')} {grass(depositSetting.data?.amount ?? 0)}
               </button>
             </div>
           </div>
@@ -762,18 +762,18 @@ export function AdminPanel() {
           <DialogHeader>
             <DialogTitle className='text-base'>{t('Seller deposit')}</DialogTitle>
             <DialogDescription className='text-xs'>
-              {t('0 = free to publish; default 350,000 quota (≈ ¥5)')}
+              {t('Deposit is set in 草. Enter 0 to waive it.')}
             </DialogDescription>
           </DialogHeader>
           <Input
             value={depositValue}
-            inputMode='numeric'
-            onChange={(e) => setDepositValue(e.target.value.replace(/[^\d]/g, ''))}
-            placeholder='350000'
+            inputMode='decimal'
+            onChange={(e) => setDepositValue(e.target.value.replace(/[^0-9.]/g, ''))}
+            placeholder='5'
           />
-          <div className='text-muted-foreground text-[11px]'>
-            {t('Current')}: {Number(depositValue || 0).toLocaleString()} · ≈{' '}
-            {grass(Number(depositValue || 0))}
+          <div className='text-muted-foreground flex flex-col gap-0.5 text-[11px]'>
+            <span>{t('Current')}: {grass(depositSetting.data?.amount ?? 0)}</span>
+            <span>{t('New')}: {grass(quotaFromGrass(Number(depositValue || 0)))}</span>
           </div>
           <DialogFooter className='gap-2'>
             <Button variant='outline' onClick={() => setDepositOpen(false)}>
@@ -785,7 +785,7 @@ export function AdminPanel() {
               onClick={async () => {
                 setDepositBusy(true)
                 try {
-                  await setMarketDeposit(Number(depositValue || 0))
+                  await setMarketDeposit(quotaFromGrass(Number(depositValue || 0)))
                   toast.success(t('Saved'))
                   setDepositOpen(false)
                   void invalidate()

@@ -9698,6 +9698,7 @@
     "Offline by admin. Contact admin to restore.": "Offline by admin. Contact admin to restore.",
     "Product description": "Product description",
     "Seller did not fill in the description": "The seller did not fill in the description.",
-    "Seller did not fill in the purchase notes": "The seller did not fill in the purchase notes. Please confirm the details with the seller before paying."
+    "Seller did not fill in the purchase notes": "The seller did not fill in the purchase notes. Please confirm the details with the seller before paying.",
+    "Deposit is set in 草. Enter 0 to waive it.": "Deposit is set in 草. Enter 0 to waive it."
   }
 }

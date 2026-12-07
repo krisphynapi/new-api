@@ -530,6 +530,7 @@ func SetApiRouter(router *gin.Engine) {
 			subscriptionAdminRoute.GET("/referral-rebates", middleware.RequirePermission(authz.BillingOrderRead), controller.AdminListReferralRebates)
 			subscriptionAdminRoute.POST("/referral-rebates/:id/retry", middleware.RequirePermission(authz.BillingRebateRetry), controller.AdminRetryReferralRebate)
 			subscriptionAdminRoute.GET("/commerce-stats", middleware.RequirePermission(authz.BillingOrderRead), controller.AdminGetCommerceStats)
+			subscriptionAdminRoute.GET("/commerce-profit", middleware.RequirePermission(authz.BillingOrderRead), controller.AdminGetCommerceProfit)
 
 		// Market（卡密市场）：用户拿站内额度买内容，付款即发货。
 		// 用户端只读自己的数据；管理端三档权限分开（read / write / content_read）。

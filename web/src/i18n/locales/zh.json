@@ -4802,7 +4802,7 @@
     "Never logged in": "从未登录",
     "Never used": "从未使用",
     "Never used an API Gateway?": "从未使用过 API 网关/中转 API？",
-    "New": "新建",
+    "New": "新值",
     "NEW": "新",
     "New access key generated": "新密钥已生成",
     "New account reuses a banned account identifier": "新账号复用已封账号标识",
@@ -9698,6 +9698,7 @@
     "Offline by admin. Contact admin to restore.": "商品已被管理员下架，请联系管理员恢复。",
     "Product description": "商品描述",
     "Seller did not fill in the description": "卖家未填写商品描述。",
-    "Seller did not fill in the purchase notes": "卖家未填写购买须知，付款前请与卖家确认细则。"
+    "Seller did not fill in the purchase notes": "卖家未填写购买须知，付款前请与卖家确认细则。",
+    "Deposit is set in 草. Enter 0 to waive it.": "保证金按草设置，填 0 表示免收。"
   }
 }
