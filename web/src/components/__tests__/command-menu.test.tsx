@@ -35,7 +35,12 @@ import { useAuthStore } from '@/stores/auth-store'
 import { CommandMenu } from '../command-menu'
 import { Search } from '../search'
 
-const adminEntries = ['Channels', 'Models', 'Users', 'Redemption Codes']
+const adminEntries = [
+  'Channels',
+  'Models',
+  'Users & Risk',
+  'Commerce & Payments',
+]
 const superAdminEntries = [
   'System Info',
   'Plugins',
@@ -74,7 +79,22 @@ afterEach(() => {
 })
 
 async function searchEntriesFor(role: number, sidebarModulesAdmin = '') {
-  useAuthStore.getState().auth.setUser({ id: 1, username: 'alice', role })
+  useAuthStore.getState().auth.setUser({
+    id: 1,
+    username: 'alice',
+    role,
+    permissions:
+      role === ROLE.ADMIN
+        ? {
+            admin_permissions: {
+              channel: { read: true },
+              model: { read: true },
+              user: { read: true },
+              billing: { read: true },
+            },
+          }
+        : undefined,
+  })
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
@@ -101,21 +121,23 @@ async function searchEntriesFor(role: number, sidebarModulesAdmin = '') {
 
   await userEvent.click(await screen.findByRole('button', { name: 'Search' }))
   const options = await screen.findAllByRole('option')
-  return options.map((option) => option.textContent)
+  return options.map((option) =>
+    option.textContent?.replaceAll(/\s+/g, ' ').trim()
+  )
 }
 
 test('regular users only find their own console pages in search', async () => {
   const entries = await searchEntriesFor(ROLE.USER)
 
   expect(entries).toEqual(
-    expect.arrayContaining(['API Keys', 'Usage Logs', 'Wallet', 'Profile'])
+    expect.arrayContaining(['API Keys', 'Logs Usage Logs', 'Wallet', 'Profile'])
   )
   for (const entry of [...adminEntries, ...superAdminEntries]) {
     expect(entries).not.toContain(entry)
   }
 })
 
-test('admins find admin pages in search but not super admin pages', async () => {
+test('admins find granted pages in search but not pages without a grant', async () => {
   const entries = await searchEntriesFor(ROLE.ADMIN)
 
   expect(entries).toEqual(expect.arrayContaining(adminEntries))

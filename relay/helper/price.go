@@ -155,13 +155,6 @@ func ModelPriceHelper(c *gin.Context, info *relaycommon.RelayInfo, promptTokens 
 		}
 	}
 
-	// 返还型模型：倍率或单价为负时，结算会向用户返还额度。
-	// 预扣费语义是"先冻结一笔额度防超用"，对返还模型没有意义，
-	// 且 PreConsumeTokenQuota 会拒绝负数 —— 这里统一跳过预扣。
-	if modelRatio < 0 || modelPrice < 0 {
-		preConsumedQuota = 0
-	}
-
 	priceData := hosttypes.PriceData{
 		FreeModel:             freeModel,
 		ModelPrice:            modelPrice,
@@ -207,6 +200,10 @@ func ModelPriceHelper(c *gin.Context, info *relaycommon.RelayInfo, promptTokens 
 			return hosttypes.PriceData{}, err
 		}
 		priceData.QuotaToPreConsume = quota
+	}
+	// 返还型模型跳过预扣，保留负倍率或负单价供结算使用。
+	if modelRatio < 0 || (usePrice && modelPrice < 0) {
+		priceData.QuotaToPreConsume = 0
 	}
 
 	if common.DebugEnabled {

@@ -31,11 +31,11 @@ import { toast } from 'sonner'
 import { describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 
-vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
-
 import { SettingsPageProvider } from '../../components/settings-page-context'
 import { positiveIntegerSchema } from '../../utils/numeric-field'
 import { GroupRatioForm } from '../group-ratio-form'
+
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 const defaults = {
   GroupRatio: '{"default":1,"vip":0.8}',
@@ -192,13 +192,13 @@ describe('group settings workspace', () => {
       screen
         .getAllByRole<HTMLInputElement>('textbox', { name: 'Group name' })
         .map((input) => input.value)
-    ).toEqual(['group_1', 'default', 'vip'])
+    ).toEqual(['default', 'group_1', 'vip'])
     expect(screen.getAllByRole('spinbutton', { name: 'Ratio' })[2]).toHaveValue(
       0.6
     )
   })
 
-  it('prepends consecutive new groups and saves them without changing existing settings', async () => {
+  it('sorts consecutive new groups and saves them without changing existing settings', async () => {
     const user = userEvent.setup()
     const onSave = vi.fn(async (_values: typeof defaults) => {})
     render(<Fixture onSave={onSave} />)
@@ -209,9 +209,11 @@ describe('group settings workspace', () => {
       screen
         .getAllByRole<HTMLInputElement>('textbox', { name: 'Group name' })
         .map((input) => input.value)
-    ).toEqual(['group_2', 'group_1', 'default', 'vip'])
+    ).toEqual(['default', 'group_1', 'group_2', 'vip'])
 
-    await user.click(screen.getByRole('button', { name: 'Save group settings' }))
+    await user.click(
+      screen.getByRole('button', { name: 'Save group settings' })
+    )
     await waitFor(() => expect(onSave).toHaveBeenCalled())
     const saved = onSave.mock.calls[0][0]
     expect(JSON.parse(saved.GroupRatio)).toEqual({

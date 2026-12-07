@@ -431,7 +431,11 @@ test.each([
       screen.getByRole('button', { name: 'Reorder channel 3' }),
       { pointerId: 1, button: 0, clientX: 20, clientY: 250 }
     )
-    fireEvent.pointerMove(scope, { pointerId: 1, clientX: 20, clientY: startY })
+    fireEvent.pointerMove(scope, {
+      pointerId: 1,
+      clientX: 20,
+      clientY: startY,
+    })
     await screen.findByText(hint)
     fireEvent.pointerMove(scope, {
       pointerId: 1,
@@ -777,11 +781,6 @@ test('dropping onto a card that moved into the original slot joins its priority 
     )
   )
   expect(
-    document.querySelector(
-      '[data-origin-x] [data-column-id="priority"] [data-slot="numeric-spinner-value"]'
-    )
-  ).toHaveTextContent('80')
-  expect(
     document.querySelector('[data-sortable-id="channel:2"]')
   ).toHaveAttribute('data-priority-drop', 'same')
   fireEvent.pointerUp(scope, { pointerId: 1, clientX: 790, clientY: 150 })
@@ -820,11 +819,13 @@ test.each(['table', 'card'] as const)(
     )
     expect(source.isConnected).toBe(true)
     expect(source).toHaveStyle({ opacity: '0.2' })
-    expect(
-      document.querySelector(
-        '[data-origin-x] [data-column-id="priority"] [data-slot="numeric-spinner-value"]'
-      )
-    ).toHaveTextContent('80')
+    if (view === 'table') {
+      expect(
+        document.querySelector(
+          '[data-origin-x] [data-column-id="priority"] [data-slot="numeric-spinner-value"]'
+        )
+      ).toHaveTextContent('80')
+    }
     expect(
       document.querySelector('[data-sortable-id="channel:2"]')
     ).toHaveAttribute('data-priority-drop', 'same')

@@ -754,8 +754,8 @@ func TestInputPreConsumeMultiplierLegacyAndRequestPrices(t *testing.T) {
 		require.NoError(t, ratio_setting.UpdateModelRatioByJSONString(previousRatios))
 		require.NoError(t, ratio_setting.UpdateModelPriceByJSONString(previousPrices))
 	})
-	require.NoError(t, ratio_setting.UpdateModelRatioByJSONString(`{"legacy-input-policy":1.5}`))
-	require.NoError(t, ratio_setting.UpdateModelPriceByJSONString(`{"request-input-policy":0.01}`))
+	require.NoError(t, ratio_setting.UpdateModelRatioByJSONString(`{"legacy-input-policy":1.5,"legacy-rebate":-1.5}`))
+	require.NoError(t, ratio_setting.UpdateModelPriceByJSONString(`{"request-input-policy":0.01,"request-rebate":-0.01}`))
 	require.NoError(t, config.GlobalConfig.LoadFromDB(map[string]string{
 		"billing_setting.billing_mode":    `{"fixed-input-policy":"tiered_expr","image-input-policy":"tiered_expr"}`,
 		"billing_setting.billing_expr":    `{"fixed-input-policy":"tier(\"request\", fixed(0.01))","image-input-policy":"tier(\"image\", p * 3) * image_count"}`,
@@ -769,7 +769,9 @@ func TestInputPreConsumeMultiplierLegacyAndRequestPrices(t *testing.T) {
 		{"legacy-input-policy", 0.5, 100, 75},
 		{"legacy-input-policy", 2.5, 100, 375},
 		{"legacy-input-policy", 1, 0, 0},
+		{"legacy-rebate", 1, 100, 0},
 		{"request-input-policy", 2.5, 100, 5000},
+		{"request-rebate", 1, 100, 0},
 		{"fixed-input-policy", 2.5, 100, 5000},
 		{"image-input-policy", 2.5, 100, 375},
 	} {

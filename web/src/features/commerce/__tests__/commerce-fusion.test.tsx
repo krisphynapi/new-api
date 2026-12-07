@@ -17,6 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
 import { Commerce } from '../index'
@@ -41,8 +42,18 @@ const stats = {
     pending_amount: 10,
   },
   by_status: [],
-  by_provider: [{ provider: 'epay', count: 8, success_count: 6, success_amount: 60 }],
-  by_plan: [{ plan_id: 1, title: '月度套餐', count: 4, success_count: 3, success_amount: 30 }],
+  by_provider: [
+    { provider: 'epay', count: 8, success_count: 6, success_amount: 60 },
+  ],
+  by_plan: [
+    {
+      plan_id: 1,
+      title: '月度套餐',
+      count: 4,
+      success_count: 3,
+      success_amount: 30,
+    },
+  ],
   trend: [],
   redemption: {
     total: 10,
@@ -69,33 +80,46 @@ const stats = {
     trend: [],
   },
   by_type: [
-    { type: 'topup', total_orders: 4, success_orders: 3, success_amount: 20, pending_amount: 5 },
-    { type: 'subscription', total_orders: 6, success_orders: 5, success_amount: 60, pending_amount: 0 },
+    {
+      type: 'topup',
+      total_orders: 4,
+      success_orders: 3,
+      success_amount: 20,
+      pending_amount: 5,
+    },
+    {
+      type: 'subscription',
+      total_orders: 6,
+      success_orders: 5,
+      success_amount: 60,
+      pending_amount: 0,
+    },
   ],
   generated_at: 0,
 }
 
 vi.mock('../api', () => ({
   useCommerceStats: () => ({ data: stats }),
+  useCommerceProfit: () => ({ data: null }),
 }))
 
-// 融合页内部依赖较重（统计面板、订单流、套餐/兑换码表格），这里只验证分区结构
-vi.mock('../components/commerce-stats-panel', () => ({
-  CommerceStatsPanel: () => <div data-testid='stats-panel' />,
-}))
 vi.mock('../components/orders-tab', () => ({
   OrdersTab: () => <div data-testid='orders-tab' />,
 }))
 vi.mock('@/features/subscriptions/components/subscriptions-provider', () => ({
-  SubscriptionsProvider: (props: { children: React.ReactNode }) => props.children,
+  SubscriptionsProvider: (props: { children: React.ReactNode }) =>
+    props.children,
   useSubscriptions: () => ({ complianceConfirmed: true }),
 }))
 vi.mock('@/features/subscriptions/components/subscriptions-table', () => ({
   SubscriptionsTable: () => <div data-testid='plans-table' />,
 }))
-vi.mock('@/features/subscriptions/components/subscriptions-primary-buttons', () => ({
-  SubscriptionsPrimaryButtons: () => null,
-}))
+vi.mock(
+  '@/features/subscriptions/components/subscriptions-primary-buttons',
+  () => ({
+    SubscriptionsPrimaryButtons: () => null,
+  })
+)
 vi.mock('@/features/subscriptions/components/subscriptions-dialogs', () => ({
   SubscriptionsDialogs: () => null,
 }))
@@ -105,31 +129,39 @@ vi.mock('@/features/redemption-codes/components/redemptions-provider', () => ({
 vi.mock('@/features/redemption-codes/components/redemptions-table', () => ({
   RedemptionsTable: () => <div data-testid='redemptions-table' />,
 }))
-vi.mock('@/features/redemption-codes/components/redemptions-primary-buttons', () => ({
-  RedemptionsPrimaryButtons: () => null,
-}))
+vi.mock(
+  '@/features/redemption-codes/components/redemptions-primary-buttons',
+  () => ({
+    RedemptionsPrimaryButtons: () => null,
+  })
+)
 vi.mock('@/features/redemption-codes/components/redemptions-dialogs', () => ({
   RedemptionsDialogs: () => null,
 }))
 
 describe('Commerce fused page', () => {
-  it('renders metrics, the four revenue breakdowns and all management sections on one page', () => {
+  it('switches between revenue breakdowns and management tabs on one page', async () => {
+    const user = userEvent.setup()
     render(<Commerce />)
 
-    expect(screen.getByTestId('stats-panel')).toBeInTheDocument()
+    const breakdown = screen.getByRole('combobox')
+    expect(breakdown).toHaveTextContent('Revenue by business type')
+    await user.click(breakdown)
+    expect(
+      screen.getByRole('option', { name: 'Revenue by payment provider' })
+    ).toBeVisible()
+    expect(
+      screen.getByRole('option', { name: 'Redemption usage' })
+    ).toBeVisible()
+    await user.click(screen.getByRole('option', { name: 'Revenue by plan' }))
+    expect(screen.getByText('月度套餐')).toBeVisible()
 
-    // 四条收入构成线同屏（业务类型 / 支付渠道 / 套餐 / 兑换码）
-    expect(screen.getByText('Revenue by business type')).toBeInTheDocument()
-    expect(screen.getByText('Revenue by payment provider')).toBeInTheDocument()
-    expect(screen.getByText('Revenue by plan')).toBeInTheDocument()
-    expect(screen.getByText('Redemption usage')).toBeInTheDocument()
-
-    // 管理分区同页存在：订单流水（默认展开）+ 套餐 + 兑换码
-    expect(screen.getByText('Order stream')).toBeInTheDocument()
-    expect(screen.getByTestId('orders-tab')).toBeInTheDocument()
-    expect(screen.getByText('Subscription plans')).toBeInTheDocument()
-    // 「兑换码」既是收入构成的一行、也是管理分区标题，允许出现多次
-    expect(screen.getAllByText('Redemption codes').length).toBeGreaterThan(0)
+    expect(screen.getByTestId('orders-tab')).toBeVisible()
+    expect(screen.getByRole('tab', { name: 'Refund requests' })).toBeVisible()
+    await user.click(screen.getByRole('tab', { name: /subscription plans/i }))
+    expect(screen.getByTestId('plans-table')).toBeVisible()
+    await user.click(screen.getByRole('tab', { name: 'Redemption codes' }))
+    expect(screen.getByTestId('redemptions-table')).toBeVisible()
   })
 
   it('labels business types with readable names instead of raw keys', () => {
