@@ -54,9 +54,6 @@ func recentCacheHitRate(group, name string) (*float64, error) {
 	var hitTokens float64
 	var inputTokens float64
 	for _, log := range logs {
-		if !log.IsStream {
-			continue
-		}
 		if log.PromptTokens < cacheHitProbeTokenThreshold {
 			continue
 		}

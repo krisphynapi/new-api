@@ -16,12 +16,16 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 
 import { Sidebar, SidebarContent, SidebarRail } from '@/components/ui/sidebar'
+import { adminGetTicketUnread, getTicketUnread } from '@/features/tickets/api'
 import { useLayout } from '@/context/layout-provider'
 import { useSidebarView } from '@/hooks/use-sidebar-view'
 import { MOTION_TRANSITION, MOTION_VARIANTS } from '@/lib/motion'
+import { useAuthStore } from '@/stores/auth-store'
+import type { NavGroup as NavGroupData, NavItem } from '../types'
 
 import { NavGroup } from './nav-group'
 import { SidebarViewHeader } from './sidebar-view-header'
@@ -43,10 +47,52 @@ import { SidebarViewHeader } from './sidebar-view-header'
  * Adding a new nested view only requires registering a {@link SidebarView}
  * in the registry; this component requires no changes.
  */
+/** 把工单未读数写进侧边栏条目：/tickets 显示个人未读，/tickets/admin 显示待处理数。 */
+function withTicketBadges(
+  groups: NavGroupData[],
+  userCount: number,
+  adminCount: number
+): NavGroupData[] {
+  const badgeFor = (url?: string) => {
+    if (!url) return undefined
+    if (url.startsWith('/tickets/admin')) return adminCount > 0 ? String(adminCount) : undefined
+    if (url.startsWith('/tickets')) return userCount > 0 ? String(userCount) : undefined
+    return undefined
+  }
+  const mapItems = (items: NavItem[]): NavItem[] =>
+    items.map((item) => {
+      const badge = badgeFor('url' in item ? item.url : undefined) ?? item.badge
+      if ('items' in item && Array.isArray(item.items)) {
+        return { ...item, badge, items: mapItems(item.items) } as NavItem
+      }
+      return { ...item, badge } as NavItem
+    })
+  return groups.map((group) => ({ ...group, items: mapItems(group.items) }))
+}
+
 export function AppSidebar() {
   const { collapsible, variant } = useLayout()
   const { key, view, navGroups } = useSidebarView()
   const shouldReduce = useReducedMotion()
+  const role = useAuthStore((state) => state.auth.user?.role ?? 0)
+  const signedIn = role > 0
+  const userUnread = useQuery({
+    queryKey: ['ticket', 'unread'],
+    queryFn: getTicketUnread,
+    enabled: signedIn,
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+  })
+  const adminUnread = useQuery({
+    queryKey: ['ticket', 'admin', 'unread'],
+    queryFn: adminGetTicketUnread,
+    enabled: role >= 10,
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+  })
+  const decoratedGroups = signedIn
+    ? withTicketBadges(navGroups, userUnread.data ?? 0, role >= 10 ? (adminUnread.data ?? 0) : 0)
+    : navGroups
 
   return (
     <Sidebar collapsible={collapsible} variant={variant}>
@@ -64,7 +110,7 @@ export function AppSidebar() {
             transition={MOTION_TRANSITION.fast}
             className='flex flex-col'
           >
-            {navGroups.map((props) => (
+            {decoratedGroups.map((props) => (
               <NavGroup key={props.id || props.title} {...props} />
             ))}
           </motion.div>

@@ -243,7 +243,7 @@ func Draw(userId int) (*LuckyWheelDrawResult, error) {
 	})
 	if err != nil { return nil, err }
 
-	model.RecordLog(userId, model.LogTypeManage, fmt.Sprintf("幸运大转盘抽中「%s」", prize.Name))
+	model.RecordLog(userId, model.LogTypeManage, common.NewMessage(fmt.Sprintf("幸运大转盘抽中「%s」", prize.Name)))
 	availAfter, _ := model.CountAvailableChances(userId)
 	todayAfter, _ := model.CountDrawsToday(userId)
 	return &LuckyWheelDrawResult{PrizeId: prize.ID, PrizeName: prize.Name, PrizeType: ptype,

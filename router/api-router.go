@@ -47,11 +47,10 @@ func SetApiRouter(router *gin.Engine) {
 		apiRouter.GET("/vendor/icon/:name", controller.GetVendorIcon)
 		//apiRouter.GET("/midjourney", controller.GetMidjourney)
 		apiRouter.GET("/home_page_content", controller.GetHomePageContent)
-		apiRouter.GET("/pricing", middleware.HeaderNavModuleAuth("pricing"), controller.GetPricing)
+		apiRouter.GET("/pricing", middleware.DisableCache(), middleware.HeaderNavModuleAuth("pricing"), controller.GetPricing)
 		perfMetricsRoute := apiRouter.Group("/perf-metrics")
 		// 分组/模型监控数据必须实时：删改分组后立即生效，禁止浏览器/中间层缓存。
-		perfMetricsRoute.Use(middleware.DisableCache())
-		perfMetricsRoute.Use(middleware.HeaderNavModulePublicOrUserAuth("pricing"))
+		perfMetricsRoute.Use(middleware.DisableCache(), middleware.HeaderNavModulePublicOrUserAuth("pricing"))
 		{
 			perfMetricsRoute.GET("/summary", controller.GetPerfMetricsSummary)
 			perfMetricsRoute.GET("/cache-hit-rates", controller.GetCacheHitRates)
@@ -123,6 +122,7 @@ func SetApiRouter(router *gin.Engine) {
 		ticketRoute.Use(middleware.UserAuth())
 		{
 			ticketRoute.GET("", controller.GetUserTickets)
+			ticketRoute.GET("/unread", controller.GetTicketUnread)
 			ticketRoute.POST("/upload", middleware.CriticalRateLimit(), middleware.DisableCache(), controller.UploadTicketImage)
 			ticketRoute.POST("", middleware.CriticalRateLimit(), controller.CreateUserTicket)
 			ticketRoute.GET("/bot/ask", middleware.CriticalRateLimit(), controller.AskTicketBot)
@@ -134,6 +134,7 @@ func SetApiRouter(router *gin.Engine) {
 		ticketAdminRoute.Use(middleware.AdminAuth())
 		{
 			ticketAdminRoute.GET("/tickets", middleware.RequirePermission(authz.TicketRead), controller.AdminListTickets)
+			ticketAdminRoute.GET("/unread", middleware.RequirePermission(authz.TicketRead), controller.AdminGetTicketUnread)
 			ticketAdminRoute.GET("/tickets/:id", middleware.RequirePermission(authz.TicketRead), controller.AdminGetTicket)
 			ticketAdminRoute.POST("/tickets/:id/reply", middleware.CriticalRateLimit(), middleware.RequirePermission(authz.TicketWrite), controller.AdminReplyTicket)
 			ticketAdminRoute.PUT("/tickets/:id/status", middleware.CriticalRateLimit(), middleware.RequirePermission(authz.TicketWrite), controller.AdminUpdateTicketStatus)
@@ -530,6 +531,7 @@ func SetApiRouter(router *gin.Engine) {
 			subscriptionAdminRoute.GET("/referral-rebates", middleware.RequirePermission(authz.BillingOrderRead), controller.AdminListReferralRebates)
 			subscriptionAdminRoute.POST("/referral-rebates/:id/retry", middleware.RequirePermission(authz.BillingRebateRetry), controller.AdminRetryReferralRebate)
 			subscriptionAdminRoute.GET("/commerce-stats", middleware.RequirePermission(authz.BillingOrderRead), controller.AdminGetCommerceStats)
+			subscriptionAdminRoute.GET("/commerce-profit", middleware.RequirePermission(authz.BillingOrderRead), controller.AdminGetCommerceProfit)
 			subscriptionAdminRoute.GET("/plans", middleware.RequirePermission(authz.BillingPlanRead), controller.AdminListSubscriptionPlans)
 			subscriptionAdminRoute.POST("/plans", middleware.RequirePermission(authz.BillingPlanWrite), controller.AdminCreateSubscriptionPlan)
 			subscriptionAdminRoute.PUT("/plans/:id", middleware.RequirePermission(authz.BillingPlanWrite), controller.AdminUpdateSubscriptionPlan)
@@ -545,6 +547,66 @@ func SetApiRouter(router *gin.Engine) {
 			subscriptionAdminRoute.POST("/user_subscriptions/:id/quota", middleware.RequirePermission(authz.BillingSubscriptionQuota), controller.AdminAdjustUserSubscriptionQuota)
 			subscriptionAdminRoute.DELETE("/user_subscriptions/:id", middleware.RequirePermission(authz.BillingSubscriptionInvalidate), controller.AdminDeleteUserSubscription)
 		}
+
+		// Market（卡密市场）：用户拿站内额度买内容，付款即发货。
+		// 用户端只读自己的数据；管理端三档权限分开（read / write / content_read）。
+		marketRoute := apiRouter.Group("/market")
+		marketRoute.Use(middleware.UserAuth())
+		{
+			marketRoute.GET("/products", controller.ListMarketProducts)
+			marketRoute.GET("/products/:id", controller.GetMarketProduct)
+			marketRoute.POST("/orders", middleware.UserCriticalRateLimit("market_buy"), controller.CreateMarketOrder)
+			marketRoute.GET("/orders", controller.ListMyMarketOrders)
+			marketRoute.GET("/orders/:id", controller.GetMyMarketOrder)
+			marketRoute.GET("/download", middleware.DownloadRateLimit(), controller.DownloadMarketFile)
+			marketRoute.POST("/after-sales", middleware.UserCriticalRateLimit("market_after_sale"), controller.CreateMarketAfterSale)
+			marketRoute.GET("/after-sales", controller.ListMyMarketAfterSales)
+			// 自售：用户提交商品 → 管理员审核 → 通过后才上架；编辑会重新回到待审。
+			marketRoute.GET("/seller/deposit", controller.SellerDepositInfo)
+			marketRoute.POST("/seller/deposit", middleware.UserCriticalRateLimit("market_sell"), controller.SellerPayDeposit)
+			marketRoute.GET("/seller/products", controller.SellerListMarketProducts)
+			marketRoute.POST("/seller/products", middleware.UserCriticalRateLimit("market_sell"), controller.SellerCreateMarketProduct)
+			marketRoute.GET("/seller/products/:id", controller.SellerGetMarketProduct)
+			marketRoute.GET("/seller/products/:id/preview", controller.SellerPreviewMarketProduct)
+			marketRoute.PUT("/seller/products/:id", middleware.UserCriticalRateLimit("market_sell"), controller.SellerUpdateMarketProduct)
+			marketRoute.PATCH("/seller/products/:id/status", controller.SellerSetStatus)
+			marketRoute.DELETE("/seller/products/:id", controller.SellerDeleteMarketProduct)
+			marketRoute.POST("/seller/products/:id/stock", middleware.UserCriticalRateLimit("market_sell"), controller.SellerImportStock)
+			marketRoute.GET("/seller/products/:id/test-content", controller.SellerTestContent)
+			marketRoute.GET("/seller/stats", controller.SellerStats)
+		}
+		marketAdminRoute := apiRouter.Group("/market/admin")
+		marketAdminRoute.Use(middleware.AdminAuth())
+		{
+			marketAdminRoute.GET("/audits", middleware.RequirePermission(authz.MarketRead), controller.AdminListMarketAudits)
+			marketAdminRoute.GET("/deposit", middleware.RequirePermission(authz.MarketRead), controller.AdminMarketDepositInfo)
+			marketAdminRoute.PATCH("/deposit", middleware.RequirePermission(authz.MarketWrite), controller.AdminMarketDeposit)
+			marketAdminRoute.POST("/products/:id/audit", middleware.RequirePermission(authz.MarketWrite), controller.AdminAuditMarketProduct)
+			marketAdminRoute.GET("/products/:id/test-content", middleware.RequirePermission(authz.MarketContentRead), controller.AdminMarketTestContent)
+			marketAdminRoute.PATCH("/commission", middleware.RequirePermission(authz.MarketWrite), controller.AdminMarketCommission)
+			marketAdminRoute.GET("/products", middleware.RequirePermission(authz.MarketRead), controller.AdminListMarketProducts)
+			marketAdminRoute.GET("/products/:id", middleware.RequirePermission(authz.MarketRead), controller.AdminGetMarketProduct)
+			marketAdminRoute.GET("/products/:id/preview", middleware.RequirePermission(authz.MarketRead), controller.AdminPreviewMarketProduct)
+			marketAdminRoute.POST("/products", middleware.RequirePermission(authz.MarketWrite), controller.AdminCreateMarketProduct)
+			marketAdminRoute.PUT("/products/:id", middleware.RequirePermission(authz.MarketWrite), controller.AdminUpdateMarketProduct)
+			marketAdminRoute.PATCH("/products/:id/status", middleware.RequirePermission(authz.MarketWrite), controller.AdminMarketProductStatus)
+			marketAdminRoute.DELETE("/products/:id", middleware.RequirePermission(authz.MarketWrite), controller.AdminDeleteMarketProduct)
+			marketAdminRoute.POST("/products/:id/stock", middleware.RequirePermission(authz.MarketWrite), controller.AdminImportMarketStock)
+			marketAdminRoute.GET("/products/:id/stock", middleware.RequirePermission(authz.MarketRead), controller.AdminListMarketStock)
+			marketAdminRoute.DELETE("/stock/:id", middleware.RequirePermission(authz.MarketWrite), controller.AdminVoidMarketStock)
+			marketAdminRoute.GET("/orders", middleware.RequirePermission(authz.MarketRead), controller.AdminListMarketOrders)
+			marketAdminRoute.POST("/orders/:id/resend", middleware.RequirePermission(authz.MarketWrite), controller.AdminResendMarketOrder)
+			marketAdminRoute.POST("/orders/:id/refund", middleware.RequirePermission(authz.MarketWrite), controller.AdminRefundMarketOrder)
+			marketAdminRoute.GET("/orders/:id/content", middleware.RequirePermission(authz.MarketContentRead), controller.AdminRevealMarketOrderContent)
+			marketAdminRoute.GET("/stats", middleware.RequirePermission(authz.MarketRead), controller.AdminMarketStats)
+			marketAdminRoute.GET("/logs", middleware.RequirePermission(authz.MarketRead), controller.AdminListMarketLogs)
+			marketAdminRoute.GET("/after-sales", middleware.RequirePermission(authz.MarketRead), controller.AdminListMarketAfterSales)
+			marketAdminRoute.POST("/after-sales/:id/reply", middleware.RequirePermission(authz.MarketWrite), controller.AdminReplyMarketAfterSale)
+			marketAdminRoute.POST("/image", middleware.UploadRateLimit(), middleware.RequirePermission(authz.MarketWrite), controller.UploadMarketImage)
+			marketAdminRoute.POST("/file", middleware.UploadRateLimit(), middleware.RequirePermission(authz.MarketWrite), controller.UploadMarketFile)
+		}
+		// 商品图公开读，文件名是 32 位随机 hex，无穿越面。
+		apiRouter.GET("/market-image/:name", controller.GetMarketImage)
 
 		// Subscription payment callbacks (no auth)
 		apiRouter.POST("/subscription/epay/notify", anonymousRequestBodyLimit, controller.SubscriptionEpayNotify)
@@ -569,6 +631,7 @@ func SetApiRouter(router *gin.Engine) {
 			optionRoute.PUT("/groups", middleware.RequirePermission(authz.OptionWrite), middleware.RequirePermission(authz.OptionPricingWrite), controller.SaveGroupSettings)
 			optionRoute.PUT("/passkey/domains", middleware.RequirePermission(authz.OptionWrite), controller.UpdatePasskeyDomains)
 			optionRoute.GET("/model_pricing", middleware.RequirePermission(authz.OptionRead), controller.GetModelPricingConfig)
+			optionRoute.GET("/model_pricing/issues", middleware.RequirePermission(authz.OptionRead), controller.GetModelPricingIssues)
 			optionRoute.PATCH("/model_pricing", middleware.RequirePermission(authz.OptionPricingWrite), controller.UpdateModelPricingConfig)
 			optionRoute.POST("/model_pricing/convert", middleware.RequirePermission(authz.OptionPricingWrite), controller.PreviewModelPricingConversion)
 			optionRoute.POST("/model_pricing/preview", middleware.RequirePermission(authz.OptionPricingWrite), controller.PreviewModelPricing)
@@ -639,6 +702,15 @@ func SetApiRouter(router *gin.Engine) {
 			taskPluginRoute.DELETE("/:key/versions/:version", middleware.RequirePermission(authz.OpsWrite), controller.DeleteTaskPluginVersion)
 		}
 		handlePermissionRoute(apiRouter.Group("", middleware.AdminAuth()), http.MethodGet, "/task_plugin_options", authz.TaskPluginBind, controller.GetTaskPluginOptions)
+		// Channel editors read the instances to bind them; changing them is
+		// plugin management, as installing a plugin is.
+		handlePermissionRoute(apiRouter.Group("", middleware.AdminAuth()), http.MethodGet, "/request_plugin/instances", authz.TaskPluginBind, controller.GetRequestPluginInstances)
+		requestPluginRoute := apiRouter.Group("/request_plugin")
+		requestPluginRoute.Use(middleware.RootAuth())
+		{
+			requestPluginRoute.PUT("/instances", controller.UpdateRequestPluginInstances)
+			requestPluginRoute.POST("/dry_run", controller.DryRunRequestPlugins)
+		}
 		registerChannelRoutes(apiRouter)
 		registerAuthzRoutes(apiRouter)
 		tokenRoute := apiRouter.Group("/token")
@@ -689,6 +761,7 @@ func SetApiRouter(router *gin.Engine) {
 		logRoute.GET("/channel_affinity_usage_cache", middleware.AdminAuth(), middleware.RequirePermission(authz.LogRead), controller.GetChannelAffinityUsageCacheStats)
 		logRoute.GET("/search", middleware.AdminAuth(), middleware.RequirePermission(authz.LogRead), controller.SearchAllLogs)
 		logRoute.GET("/self", middleware.UserAuth(), controller.GetUserLogs)
+		logRoute.GET("/self/export", middleware.UserAuth(), controller.ExportUserLogs)
 		logRoute.GET("/self/search", middleware.UserAuth(), middleware.SearchRateLimit(), controller.SearchUserLogs)
 
 		systemTaskRoute := apiRouter.Group("/system-task")
@@ -708,11 +781,13 @@ func SetApiRouter(router *gin.Engine) {
 			systemInfoRoute.GET("/live", middleware.RequirePermission(authz.OpsRead), controller.GetSystemLiveMetrics)
 			systemInfoRoute.GET("/live/history", middleware.RequirePermission(authz.OpsRead), controller.GetSystemLiveMetricHistory)
 			systemInfoRoute.GET("/instances", middleware.RequirePermission(authz.OpsRead), controller.ListSystemInstances)
+			systemInfoRoute.GET("/sync", middleware.RequirePermission(authz.OpsRead), controller.GetNodeSync)
 			systemInfoRoute.DELETE("/stale-instances", middleware.RequirePermission(authz.OpsWrite), controller.DeleteStaleSystemInstances)
 			systemInfoRoute.DELETE("/instances/:node_name", middleware.RequirePermission(authz.OpsWrite), controller.DeleteStaleSystemInstance)
 		}
 
 		dataRoute := apiRouter.Group("/data")
+		dataRoute.GET("/perf-metrics/summary", middleware.DisableCache(), middleware.AdminAuth(), middleware.RequirePermission(authz.LogRead), controller.GetDashboardPerfMetricsSummary)
 		dataRoute.GET("/", middleware.AdminAuth(), middleware.RequirePermission(authz.LogRead), controller.GetAllQuotaDates)
 		dataRoute.GET("/users", middleware.AdminAuth(), middleware.RequirePermission(authz.LogRead), controller.GetQuotaDatesByUser)
 		dataRoute.GET("/self", middleware.UserAuth(), controller.GetUserQuotaDates)
@@ -796,6 +871,7 @@ func SetApiRouter(router *gin.Engine) {
 			modelsRoute.POST("/sync_upstream", middleware.RequirePermission(authz.ModelWrite), controller.SyncUpstreamModels)
 			modelsRoute.POST("/delete", middleware.RequirePermission(authz.ModelWrite), controller.BatchDeleteModelMeta)
 			modelsRoute.GET("/missing", middleware.RequirePermission(authz.ModelRead), controller.GetMissingModels)
+			modelsRoute.GET("/square_usage", middleware.RequirePermission(authz.ModelRead), controller.GetModelSquareUsage)
 			modelsRoute.GET("/group-models", middleware.RequirePermission(authz.ModelRead), controller.ListGroupModels)
 			modelsRoute.GET("/", middleware.RequirePermission(authz.ModelRead), controller.GetAllModelsMeta)
 			modelsRoute.GET("/search", middleware.RequirePermission(authz.ModelRead), controller.SearchModelsMeta)

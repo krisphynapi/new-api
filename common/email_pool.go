@@ -141,6 +141,7 @@ func sendViaSMTPAccount(a EmailAccountOption, subject, receiver, content string)
 	addr := fmt.Sprintf("%s:%d", server, port)
 	useSSL := a.SSL || (port == 465 && !a.StartTLS)
 
+	domain := domainFromEmail(from, server)
 	var client *smtp.Client
 	var err error
 	if useSSL {
@@ -153,29 +154,32 @@ func sendViaSMTPAccount(a EmailAccountOption, subject, receiver, content string)
 			_ = conn.Close()
 			return err
 		}
+		if e := client.Hello(domain); e != nil {
+			_ = client.Close()
+			return e
+		}
 	} else {
 		client, err = smtp.Dial(addr)
 		if err != nil {
 			return err
 		}
+		// 部分邮件服务商（如 QQ）会校验 EHLO/HELO 域名；同时 Go net/smtp 要求 Hello 必须在 Extension/StartTLS 之前。
+		if e := client.Hello(domain); e != nil {
+			_ = client.Close()
+			return e
+		}
+		if a.StartTLS {
+			if ok, _ := client.Extension("STARTTLS"); !ok {
+				_ = client.Close()
+				return fmt.Errorf("SMTP server does not support STARTTLS")
+			}
+			if e := client.StartTLS(tlsCfg); e != nil {
+				_ = client.Close()
+				return e
+			}
+		}
 	}
 	defer client.Close()
-
-	// 部分邮件服务商（如 QQ）会校验 EHLO/HELO 域名，Go 默认用 localhost 会被拒
-	// （典型报错 "wrong host name"）。用发件方域名作为 HELO 名。
-	domain := domainFromEmail(from, server)
-	if err = client.Hello(domain); err != nil {
-		return err
-	}
-	if !useSSL && a.StartTLS {
-		if ok, _ := client.Extension("STARTTLS"); !ok {
-			return fmt.Errorf("SMTP server does not support STARTTLS")
-		}
-		if err = client.StartTLS(tlsCfg); err != nil {
-			return err
-		}
-	}
-
 	if a.Account != "" && a.Token != "" {
 		// 优先 PLAIN（覆盖面最广，QQ/163 等国内邮箱均支持）；不支持时回退自动认证。
 		if ok, _ := client.Extension("AUTH"); ok && authSupportsPlain(client, "PLAIN") {

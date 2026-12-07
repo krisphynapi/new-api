@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import type { ColumnDef } from '@tanstack/react-table';
+import type { ColumnDef } from '@tanstack/react-table'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -60,7 +60,7 @@ export function useSubscriptionsColumns(): ColumnDef<PlanRecord>[] {
                   <PriorityPassBadge size='xs' />
                 )}
                 {plan.plan_type === 'metered_token' && (
-                  <Badge variant='secondary' size='xs'>
+                  <Badge variant='secondary' className='h-4 px-1.5 text-[10px]'>
                     {t('Metered token')}
                   </Badge>
                 )}
@@ -127,14 +127,14 @@ export function useSubscriptionsColumns(): ColumnDef<PlanRecord>[] {
         cell: ({ row }) =>
           row.original.plan.enabled ? (
             <StatusBadge
-              label={t('Enable')}
+              label={t('Enabled')}
               variant='success'
               copyable={false}
               className='-ml-1.5'
             />
           ) : (
             <StatusBadge
-              label={t('Disable')}
+              label={t('Disabled')}
               variant='neutral'
               copyable={false}
               className='-ml-1.5'

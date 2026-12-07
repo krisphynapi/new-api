@@ -28,6 +28,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/QuantumNous/new-api/common"
 	"gorm.io/gorm"
 )
 
@@ -170,7 +171,7 @@ func markInviteePreDeleted(invitee User) error {
 				return err
 			}
 			RecordLog(invitee.InviterId, LogTypeSystem,
-				"受邀者进入预注销名单，扣回当时赠送额度")
+				common.NewMessage("受邀者进入预注销名单，扣回当时赠送额度"))
 		}
 		// 若邀请者仍有 aff_quota，也同步扣回（邀请者所得快照）
 		if invitee.InviteeQuotaAtSignup > 0 {

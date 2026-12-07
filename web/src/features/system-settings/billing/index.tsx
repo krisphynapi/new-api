@@ -73,6 +73,9 @@ const defaultBillingSettings: BillingSettings = {
   'payment_setting.pay_order_name': '',
   'payment_setting.pay_order_name_subscription': '',
   'payment_setting.amount_discount': '',
+  'payment_setting.epay_sign_type': 'MD5',
+  'payment_setting.epay_merchant_private_key': '',
+  'payment_setting.epay_platform_public_key': '',
   'payment_setting.compliance_confirmed': false,
   'payment_setting.compliance_terms_version': '',
   'payment_setting.compliance_confirmed_at': 0,
@@ -111,6 +114,8 @@ const defaultBillingSettings: BillingSettings = {
   'checkin_setting.enabled': false,
   'checkin_setting.min_quota': 1000,
   'checkin_setting.max_quota': 10000,
+  'checkin_setting.qq_only': false,
+  'checkin_setting.qq_group_url': '',
 }
 
 export function BillingSettings() {

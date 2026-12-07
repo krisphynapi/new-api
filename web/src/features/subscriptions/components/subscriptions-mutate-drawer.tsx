@@ -71,6 +71,7 @@ import {
 } from '@/components/ui/sheet'
 import { Switch } from '@/components/ui/switch'
 import { getTopupInfo } from '@/features/wallet/api'
+import { getPaymentErrorTranslation } from '@/features/wallet/lib/payment'
 import { getCurrencyDisplay, getCurrencyLabel } from '@/lib/currency'
 import { handleServerError } from '@/lib/handle-server-error'
 import { cn } from '@/lib/utils'
@@ -94,7 +95,6 @@ import {
 import {
   GROUP_SCOPED_RULE_TYPES,
   MODEL_SCOPED_RULE_TYPES,
-  USAGE_RULE_TYPES,
   WINDOWED_RULE_TYPES,
   type EligibilityOperator,
   type EligibilityRangeType,
@@ -435,7 +435,9 @@ export function SubscriptionsMutateDrawer({
           `${t('Waffo Pancake product created')}: ${created.product_id}`
         )
       } else {
-        const reason = typeof res.data === 'string' ? res.data : undefined
+        const reason =
+          getPaymentErrorTranslation(res) ??
+          (typeof res.data === 'string' ? res.data : undefined)
         handleServerError(res.data, undefined, {
           title: reason
             ? `${t('Waffo Pancake product creation failed')}: ${reason}`

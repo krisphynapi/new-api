@@ -78,6 +78,8 @@ func EconomicGrantPermissions() []Permission {
 		BillingRebateRetry,
 		BillingSubscriptionBind,
 		BillingSubscriptionQuota,
+		MarketWrite,
+		MarketContentRead,
 		BillingSubscriptionInvalidate,
 		// 风控解封 / 加白名单、预删除恢复：能把被扣回的额度/账号拉回来
 		RiskUnbanAccounts,

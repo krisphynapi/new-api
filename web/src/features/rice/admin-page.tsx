@@ -1002,7 +1002,7 @@ export function RiceAdminPage() {
                 <Field
                   label={t('Require check-in to use Rice')}
                   hint={t(
-                    'Users must complete today\u2019s check-in before using Rice.'
+                    'Users must complete today’s check-in before using Rice.'
                   )}
                 >
                   <label className='inline-flex items-center gap-3 text-sm'>

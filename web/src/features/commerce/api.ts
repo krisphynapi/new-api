@@ -139,6 +139,68 @@ export function useCommerceStats(params: CommerceStatsParams) {
   })
 }
 
+/** 利润核算的一行：一个渠道或一个分组。 */
+export interface CommerceProfitRow {
+  key: string
+  label: string
+  channel_id?: number
+  group?: string
+  requests: number
+  tokens: number
+  /** 挂牌价：卖价 ÷ 分组倍率，即不含分组加价的模型标准价 */
+  base: number
+  /** 实际卖价：日志实际扣费额度（含缓存折扣） */
+  revenue: number
+  /** 上游成本：挂牌价 × 渠道上游成本倍率 */
+  cost: number
+  profit: number
+  margin: number
+  sell_ratio: number
+  cost_ratio: number
+}
+
+export interface CommerceProfitStats {
+  start: number
+  end: number
+  totals: CommerceProfitRow
+  by_channel: CommerceProfitRow[]
+  by_group: CommerceProfitRow[]
+  /** 渠道 × 分组交叉明细：同一渠道服务多个分组时利润分别计算 */
+  by_channel_group: CommerceProfitRow[]
+  /** 模型倍率未配置、按默认倍率计价的模型名 */
+  pricing_missing: string[]
+  quota_per_unit: number
+}
+
+export interface CommerceProfitParams {
+  /** unix 秒 */
+  start: number
+  end: number
+}
+
+export async function getCommerceProfit(
+  params: CommerceProfitParams
+): Promise<CommerceProfitStats | null> {
+  const res = await api.get<{ success: boolean; data?: CommerceProfitStats }>(
+    '/api/subscription/admin/commerce-profit',
+    {
+      params: {
+        start_timestamp: params.start,
+        end_timestamp: params.end,
+      },
+    }
+  )
+  return res.data?.data ?? null
+}
+
+export function useCommerceProfit(params: CommerceProfitParams) {
+  return useQuery({
+    queryKey: ['commerce-profit', params],
+    queryFn: () => getCommerceProfit(params),
+    staleTime: 30_000,
+  })
+}
+
 /** 订单流水合并视图的一行：订阅订单或钱包充值。 */
 export interface UnifiedOrderItem {
   kind: 'subscription' | 'topup'

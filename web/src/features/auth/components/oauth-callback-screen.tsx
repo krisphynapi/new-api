@@ -28,7 +28,8 @@ import {
 } from 'lucide-react'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { SiGithub, SiLinux, SiWechat } from 'react-icons/si'
+
+import { IconGithub, IconLinuxDo, IconWeChat } from '@/assets/brand-icons'
 
 import { AuthLayout } from '../auth-layout'
 
@@ -52,21 +53,21 @@ const providerDictionary: Record<string, ProviderMeta> = {
   github: {
     label: 'GitHub',
     Icon: (props: { className?: string }) => (
-      <SiGithub className={props.className} focusable='false' />
+      <IconGithub className={props.className} focusable='false' />
     ),
   },
   oidc: { label: 'OIDC', Icon: Shield },
   linuxdo: {
     label: 'LinuxDO',
     Icon: (props: { className?: string }) => (
-      <SiLinux className={props.className} focusable='false' />
+      <IconLinuxDo className={props.className} focusable='false' />
     ),
   },
   telegram: { label: 'Telegram', Icon: Send },
   wechat: {
     label: 'WeChat',
     Icon: (props: { className?: string }) => (
-      <SiWechat className={props.className} focusable='false' />
+      <IconWeChat className={props.className} focusable='false' />
     ),
   },
 }

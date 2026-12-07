@@ -45,6 +45,7 @@ export interface RefundRequest {
   ratio_basis_points: number
   deadline_days: number
   note: string
+  qrcode_url?: string
   status: RefundRequestStatus
   admin_note: string
   reviewed_by: number

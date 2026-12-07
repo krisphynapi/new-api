@@ -94,7 +94,7 @@ func QQBotBind(c *gin.Context) {
 		common.ApiErrorMsg(c, err.Error())
 		return
 	}
-	model.RecordLog(userId, model.LogTypeSystem, "QQ 机器人完成账号绑定")
+	model.RecordLog(userId, model.LogTypeSystem, common.NewMessage("QQ 机器人完成账号绑定"))
 	common.ApiSuccess(c, gin.H{"user_id": userId})
 }
 
@@ -183,7 +183,7 @@ func QQBotCheckin(c *gin.Context) {
 		})
 		return
 	}
-	model.RecordLog(userId, model.LogTypeSystem, "QQ 机器人代签到，获得额度 "+strconv.Itoa(ck.QuotaAwarded))
+	model.RecordLog(userId, model.LogTypeSystem, common.NewMessage("QQ 机器人代签到，获得额度 "+strconv.Itoa(ck.QuotaAwarded)))
 	u, _ := model.GetUserById(userId, false)
 	quota := 0
 	if u != nil {
@@ -369,7 +369,7 @@ func QQAdminSet(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
-	model.RecordLog(req.UserId, model.LogTypeSystem, "管理员修改 QQ 绑定为 "+req.QQId)
+	model.RecordLog(req.UserId, model.LogTypeSystem, common.NewMessage("管理员修改 QQ 绑定为 "+req.QQId))
 	common.ApiSuccess(c, gin.H{"ok": true})
 }
 
@@ -387,6 +387,6 @@ func QQAdminClear(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
-	model.RecordLog(req.UserId, model.LogTypeSystem, "管理员解除了 QQ 绑定")
+	model.RecordLog(req.UserId, model.LogTypeSystem, common.NewMessage("管理员解除了 QQ 绑定"))
 	common.ApiSuccess(c, gin.H{"ok": true})
 }

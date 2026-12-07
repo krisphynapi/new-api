@@ -167,6 +167,7 @@ func GetUserTicket(c *gin.Context) {
 		common.ApiErrorMsg(c, err.Error())
 		return
 	}
+	_ = model.ClearSupportTicketUnread(ticket.Id, false)
 	common.ApiSuccess(c, toTicketDetail(ticket, messages))
 }
 
@@ -221,6 +222,7 @@ func CreateUserTicket(c *gin.Context) {
 		common.ApiErrorMsg(c, err.Error())
 		return
 	}
+	_ = model.AddSupportTicketUnread(ticket.Id, 0, 1)
 
 	// 机器人可选地先回一条：失败不影响建单本身。
 	if req.AskBot {
@@ -297,6 +299,7 @@ func ReplyUserTicket(c *gin.Context) {
 		common.ApiErrorMsg(c, err.Error())
 		return
 	}
+	_ = model.AddSupportTicketUnread(id, 0, 1)
 	common.ApiSuccess(c, nil)
 }
 
@@ -393,7 +396,22 @@ func AdminGetTicket(c *gin.Context) {
 		common.ApiErrorMsg(c, err.Error())
 		return
 	}
+	_ = model.ClearSupportTicketUnread(ticket.Id, true)
 	common.ApiSuccess(c, toTicketDetail(ticket, messages))
+}
+
+// GetTicketUnread 当前用户工单的用户侧未读数（导航消息气泡）。
+func GetTicketUnread(c *gin.Context) {
+	identity, ok := requireBrowserSession(c)
+	if !ok {
+		return
+	}
+	common.ApiSuccess(c, gin.H{"count": model.SumUserTicketUnread(identity.UserID)})
+}
+
+// AdminGetTicketUnread 管理员侧工单未读数。
+func AdminGetTicketUnread(c *gin.Context) {
+	common.ApiSuccess(c, gin.H{"count": model.SumAdminTicketUnread()})
 }
 
 // AdminReplyTicket 管理端回复工单。
@@ -429,6 +447,8 @@ func AdminReplyTicket(c *gin.Context) {
 		common.ApiErrorMsg(c, err.Error())
 		return
 	}
+	_ = model.AddSupportTicketUnread(id, 1, 0)
+	_ = model.ClearSupportTicketUnread(id, true)
 	// 管理员回复后自动进入"处理中"，避免停留在"待处理"造成遗漏。
 	if ticket, err := model.GetSupportTicket(id); err == nil && ticket.Status == model.TicketStatusOpen {
 		model.UpdateSupportTicketStatus(id, model.TicketStatusProcessing)

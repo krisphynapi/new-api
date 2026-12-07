@@ -80,7 +80,7 @@ func TestCheckinWorksWithoutActivationCode(t *testing.T) {
 	c.Set("id", 7)
 	c.Request = httptest.NewRequest("POST", "/api/user/checkin", nil)
 	DoCheckin(c)
-	require.Contains(t, w.Body.String(), "签到功能未启用")
+	require.Contains(t, w.Body.String(), "Check-in feature is not enabled")
 	db := setupManageUserTestDB(t)
 	require.NoError(t, db.AutoMigrate(&model.Checkin{}, &model.Log{}))
 	user := model.User{Username: "checkin-without-code", Quota: 0}

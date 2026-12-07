@@ -78,7 +78,7 @@ func AdminSaveLuckyWheelConfig(c *gin.Context) {
 		luckyWheelErr(c, err)
 		return
 	}
-	model.RecordLog(c.GetInt("id"), model.LogTypeManage, "更新了幸运大转盘配置")
+	model.RecordLog(c.GetInt("id"), model.LogTypeManage, common.NewMessage("更新了幸运大转盘配置"))
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": cfg})
 }
 
@@ -113,7 +113,7 @@ func AdminGrantChances(c *gin.Context) {
 		return
 	}
 	model.RecordLog(c.GetInt("id"), model.LogTypeManage,
-		fmt.Sprintf("调整用户 #%d 抽奖券 %d 张", req.UserID, req.Delta))
+		common.NewMessage(fmt.Sprintf("调整用户 #%d 抽奖券 %d 张", req.UserID, req.Delta)))
 	c.JSON(http.StatusOK, gin.H{"success": true})
 }
 

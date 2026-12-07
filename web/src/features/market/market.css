@@ -1,0 +1,36 @@
+/* Market 页面动效：卡片入场 + 悬浮抬升。全部走 CSS，避免引入动画库。 */
+@keyframes marketCardEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes marketPulseSoft {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.market-card-enter {
+  animation: marketCardEnter 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.market-pulse-soft {
+  animation: marketPulseSoft 2.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .market-card-enter,
+  .market-pulse-soft {
+    animation: none;
+  }
+}

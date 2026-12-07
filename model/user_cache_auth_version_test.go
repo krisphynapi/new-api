@@ -2,6 +2,7 @@ package model
 
 import (
 	"errors"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -13,6 +14,28 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 )
+
+// Sharded Redis hashes only the text inside the first brace pair, so fence
+// and version keys tagged with the untagged cache key share its slot.
+// Miniredis does not enforce slots, so check the tags explicitly.
+func TestAuthCacheKeysShareClusterHashTag(t *testing.T) {
+	for _, tc := range []struct {
+		cacheKey string
+		related  []string
+	}{
+		{getUserCacheKey(5), []string{getUserAuthFenceKey(5), getUserAuthVersionKey(5)}},
+		{getTokenCacheKey("test-token"), []string{getTokenCacheFenceKey("test-token")}},
+	} {
+		assert.NotContains(t, tc.cacheKey, "{")
+		for _, key := range tc.related {
+			_, suffix, ok := strings.Cut(key, "{")
+			require.True(t, ok)
+			tag, _, ok := strings.Cut(suffix, "}")
+			require.True(t, ok)
+			assert.Equal(t, tc.cacheKey, tag)
+		}
+	}
+}
 
 func useUserCacheMiniRedis(t *testing.T) *miniredis.Miniredis {
 	t.Helper()
@@ -86,14 +109,14 @@ func TestPendingUserAuthFenceRejectsStaleCacheWrite(t *testing.T) {
 	assert.False(t, server.Exists(getUserCacheKey(userID)))
 }
 
-func TestUserAuthFieldUpdateRejectsVersionMismatch(t *testing.T) {
+func TestUserAuthCacheUpdateRejectsVersionMismatch(t *testing.T) {
 	useUserCacheMiniRedis(t)
 	const userID = 4202
 	require.NoError(t, writeUserCache(&UserBase{
 		Id: userID, Group: "current", Username: "cached", AuthVersion: 3,
 	}, true))
 
-	err := updateUserCacheFieldAtVersion(userID, "Group", "stale", 2)
+	err := writeUserCache(&UserBase{Id: userID, Group: "stale", AuthVersion: 2}, false)
 
 	assert.ErrorIs(t, err, ErrUserAuthCachePending)
 	group, err := common.RDB.HGet(t.Context(), getUserCacheKey(userID), "Group").Result()
@@ -220,4 +243,38 @@ func TestUserAuthVersionFenceAndCommittedFloorAreMonotonic(t *testing.T) {
 	committed, err = common.RDB.Get(t.Context(), getUserAuthVersionKey(userID)).Result()
 	require.NoError(t, err)
 	assert.Equal(t, "5", committed)
+}
+
+func TestUserCachePersistsAndVerifiesDeclarationTimestamps(t *testing.T) {
+	useUserCacheMiniRedis(t)
+
+	const userID = 4203
+	require.NoError(t, writeUserCache(&UserBase{
+		Id:                            userID,
+		Group:                         "default",
+		Username:                      "declared-user",
+		AuthVersion:                   1,
+		DeclarationAcceptedAt:         1700000100,
+		ReferralDeclarationAcceptedAt: 1700000200,
+	}, true))
+
+	cached, err := cacheGetUserBase(userID)
+	require.NoError(t, err)
+	assert.EqualValues(t, 1700000100, cached.DeclarationAcceptedAt)
+	assert.EqualValues(t, 1700000200, cached.ReferralDeclarationAcceptedAt)
+
+	for _, field := range []string{"DeclarationAcceptedAt", "ReferralDeclarationAcceptedAt"} {
+		require.NoError(t, common.RDB.HSet(t.Context(), getUserCacheKey(userID), field, 0).Err())
+		_, err = cacheGetUserBase(userID)
+		assert.ErrorContains(t, err, "integrity check failed")
+
+		require.NoError(t, writeUserCache(&UserBase{
+			Id:                            userID,
+			Group:                         "default",
+			Username:                      "declared-user",
+			AuthVersion:                   1,
+			DeclarationAcceptedAt:         1700000100,
+			ReferralDeclarationAcceptedAt: 1700000200,
+		}, true))
+	}
 }
