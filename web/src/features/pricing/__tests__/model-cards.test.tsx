@@ -246,17 +246,19 @@ describe('model cards', () => {
   })
 
   it.each([
-    { success_rate: 0, expected: '0.00%' },
-    { success_rate: 99.8, expected: '99.80%' },
-    { success_rate: Number.NaN, expected: '—' },
+    { success_rate: 0, request_count: 120, expected: '0.00%' },
+    { success_rate: 99.8, request_count: 120, expected: '99.80%' },
+    { success_rate: Number.NaN, request_count: 120, expected: '—' },
+    // 样本不足（渠道测活/零星试调）时不显示百分比，避免误判模型不可用。
+    { success_rate: 0, request_count: 3, expected: '—' },
   ])(
-    'shows $expected for the reported request success rate $success_rate',
-    ({ success_rate, expected }) => {
+    'shows $expected for the reported request success rate $success_rate with $request_count samples',
+    ({ success_rate, request_count, expected }) => {
       render(
         <ModelCard
           model={pricingModel()}
           onClick={vi.fn()}
-          perf={{ avg_latency_ms: 1200, avg_tps: 42, success_rate }}
+          perf={{ avg_latency_ms: 1200, avg_tps: 42, success_rate, request_count }}
         />
       )
       const metrics = screen.getByLabelText(

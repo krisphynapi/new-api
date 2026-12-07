@@ -33,8 +33,17 @@ export type ModelPerfBadgeData = {
   avg_latency_ms: number
   success_rate: number
   avg_tps: number
+  updated_at?: number
+  request_count?: number
   recent_success_series?: SuccessRatePoint[]
 }
+
+/**
+ * 样本量下限：低于这个数不显示成功率。
+ * 2～3 次渠道测活或零星试调就能把一张卡片刷成 0.00% 红条，
+ * 与实际可用性无关，宁可显示「—」。
+ */
+const MIN_SAMPLES = 10
 
 export interface ModelPerfBadgeProps extends React.HTMLAttributes<HTMLDivElement> {
   perf: ModelPerfBadgeData | undefined
@@ -46,13 +55,17 @@ export const ModelPerfBadge = memo(function ModelPerfBadge(
   props: ModelPerfBadgeProps
 ) {
   const { t } = useTranslation()
-  const latencyText = formatLatency(props.perf?.avg_latency_ms ?? 0)
-  const throughputText = formatThroughput(props.perf?.avg_tps ?? 0).replace(
-    ' t/s',
-    't/s'
-  )
+  const samples = props.perf?.request_count ?? 0
+  const enoughSamples = samples >= MIN_SAMPLES
+  const latencyText = enoughSamples
+    ? formatLatency(props.perf?.avg_latency_ms ?? 0)
+    : '—'
+  const throughputText = enoughSamples
+    ? formatThroughput(props.perf?.avg_tps ?? 0).replace(' t/s', 't/s')
+    : '—'
   const successRate = props.perf?.success_rate
   const hasSuccessRate =
+    enoughSamples &&
     successRate != null &&
     Number.isFinite(successRate) &&
     successRate >= 0 &&
@@ -61,7 +74,9 @@ export const ModelPerfBadge = memo(function ModelPerfBadge(
   // Hours without traffic stay gray. Slot 23 is the current, partial hour.
   const statusRates = useMemo(() => {
     const windowStart = props.perf?.window_start
-    if (windowStart == null) return STATUS_SLOTS.map(() => undefined)
+    if (windowStart == null || (props.perf?.request_count ?? 0) < MIN_SAMPLES) {
+      return STATUS_SLOTS.map(() => undefined)
+    }
     const ratesByHour = new Map<number, number>()
     for (const point of props.perf?.recent_success_series ?? []) {
       ratesByHour.set(point.ts, point.success_rate)

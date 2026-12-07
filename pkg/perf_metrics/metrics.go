@@ -35,6 +35,11 @@ func RecordRelayResult(ctx context.Context, info *relaycommon.RelayInfo, apiErr 
 	if info == nil {
 		return
 	}
+	// 渠道测活/模型测试不算真实业务流量：它们的失败是配置问题而不是模型可用性，
+	// 混进来会把从未对外服务的模型显示成 0% 红条。
+	if info.IsChannelTest {
+		return
+	}
 	outcome := ClassifyRelayOutcome(ctx, info, apiErr)
 	if outcome == OutcomeIgnored {
 		return
