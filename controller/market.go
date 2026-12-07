@@ -41,9 +41,10 @@ import (
 
 type marketProductView struct {
 	model.MarketProduct
-	Remain  int   `json:"remain"`
-	Sold    int64 `json:"sold"`
-	SoldOut bool  `json:"sold_out"`
+	Remain     int   `json:"remain"`
+	Sold       int64 `json:"sold"`
+	SoldOut    bool  `json:"sold_out"`
+	IsOfficial bool  `json:"is_official"`
 }
 
 func buildMarketProductView(p model.MarketProduct) marketProductView {
@@ -53,6 +54,7 @@ func buildMarketProductView(p model.MarketProduct) marketProductView {
 		Remain:        remain,
 		Sold:          model.MarketSoldCount(p.Id),
 		SoldOut:       remain <= 0,
+		IsOfficial:    p.SellerUserId == model.MarketOfficialSeller,
 	}
 }
 

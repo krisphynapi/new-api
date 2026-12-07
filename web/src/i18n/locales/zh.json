@@ -9673,6 +9673,18 @@
     "Submitted products are reviewed by admin before going on sale": "提交后需管理员审核，通过后自动上架",
     "Test card code is required for review": "提交审核必须填写测试卡密",
     "You have not submitted any product yet": "你还没有提交过商品",
-    "Commission": "抽成"
+    "Commission": "抽成",
+    "User listing": "用户自售",
+    "Basic info": "基本信息",
+    "Description & images": "描述与图片",
+    "Card codes & delivery": "卡密与发货",
+    "Advanced settings": "高级设置",
+    "Seller deposit required": "需先缴纳卖家保证金",
+    "One-time seller deposit (≈ ¥5), non-refundable": "一次性缴纳，约 ¥5，不退还",
+    "Pay deposit": "缴纳保证金",
+    "Seller deposit paid": "保证金已缴",
+    "Deposit paid": "保证金已缴",
+    "Pay the seller deposit first": "先缴保证金才能发布商品",
+    "One code per line. After saving, use Import stock on the product card.": "一行一条卡密；保存后到商品卡上点「导入卡密」批量添加。"
   }
 }

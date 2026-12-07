@@ -543,6 +543,8 @@ func SetApiRouter(router *gin.Engine) {
 			marketRoute.GET("/orders/:id", controller.GetMyMarketOrder)
 			marketRoute.GET("/download", middleware.DownloadRateLimit(), controller.DownloadMarketFile)
 			// 自售：用户提交商品 → 管理员审核 → 通过后才上架；编辑会重新回到待审。
+			marketRoute.GET("/seller/deposit", controller.SellerDepositInfo)
+			marketRoute.POST("/seller/deposit", middleware.UserCriticalRateLimit("market_sell"), controller.SellerPayDeposit)
 			marketRoute.GET("/seller/products", controller.SellerListMarketProducts)
 			marketRoute.POST("/seller/products", middleware.UserCriticalRateLimit("market_sell"), controller.SellerCreateMarketProduct)
 			marketRoute.GET("/seller/products/:id", controller.SellerGetMarketProduct)

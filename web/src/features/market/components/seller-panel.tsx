@@ -16,7 +16,17 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Eye, KeyRound, Loader2, PackagePlus, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import {
+  Eye,
+  KeyRound,
+  Loader2,
+  PackagePlus,
+  Pencil,
+  Plus,
+  RefreshCw,
+  ShieldCheck,
+  Trash2,
+} from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -38,6 +48,8 @@ import { cn } from '@/lib/utils'
 import {
   deleteSellerProduct,
   getSellerProductDetail,
+  paySellerDeposit,
+  useMarketSellerDeposit,
   getSellerTestContent,
   importSellerStock,
   setSellerProductStatus,
@@ -84,6 +96,10 @@ export function SellerPanel() {
   const invalidate = useInvalidateMarket()
   const products = useMarketSellerProducts(true)
   const stats = useMarketSellerStats(true)
+  const deposit = useMarketSellerDeposit(true)
+  const depositAmount = deposit.data?.amount ?? 0
+  const needsDeposit = depositAmount > 0 && !deposit.data?.paid
+  const [depositing, setDepositing] = useState(false)
 
   const [editorOpen, setEditorOpen] = useState(false)
   const [editing, setEditing] = useState<MarketAdminProduct | null>(null)
@@ -98,8 +114,25 @@ export function SellerPanel() {
   const stat = stats.data
 
   const openNew = () => {
+    if (needsDeposit) {
+      toast.error(t('Pay the seller deposit first'))
+      return
+    }
     setEditing(null)
     setEditorOpen(true)
+  }
+
+  const payDeposit = async () => {
+    setDepositing(true)
+    try {
+      await paySellerDeposit()
+      toast.success(t('Deposit paid'))
+      void invalidate()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t('Operation failed'))
+    } finally {
+      setDepositing(false)
+    }
   }
 
   const openEdit = async (id: number) => {
@@ -180,6 +213,30 @@ export function SellerPanel() {
 
   return (
     <div className='flex flex-col gap-3'>
+      {needsDeposit ? (
+        <div className='market-card-enter flex flex-wrap items-center gap-3 rounded-lg border border-amber-500/40 bg-amber-500/5 px-3 py-2.5'>
+          <ShieldCheck className='size-4 shrink-0 text-amber-600' />
+          <div className='flex min-w-0 flex-col gap-0.5'>
+            <span className='text-xs font-medium'>{t('Seller deposit required')}</span>
+            <span className='text-muted-foreground text-[11px]'>
+              {t('One-time seller deposit (≈ ¥5), non-refundable')}
+            </span>
+          </div>
+          <div className='ml-auto flex items-center gap-2'>
+            <span className='font-mono text-sm font-semibold'>{formatQuota(depositAmount)}</span>
+            <Button size='sm' className='gap-1.5' disabled={depositing} onClick={() => void payDeposit()}>
+              {depositing ? <Loader2 className='size-3.5 animate-spin' /> : null}
+              {t('Pay deposit')}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+      {!needsDeposit && deposit.data?.paid && deposit.data.paid_quota > 0 ? (
+        <div className='text-muted-foreground flex items-center gap-1.5 text-[11px]'>
+          <ShieldCheck className='size-3.5 text-emerald-600' />
+          {t('Seller deposit paid')} · {formatQuota(deposit.data.paid_quota)}
+        </div>
+      ) : null}
       <div className='grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6'>
         <MiniStat label={t('On shelf')} value={String(stat?.selling ?? 0)} />
         <MiniStat label={t('Pending review')} value={String(stat?.pending ?? 0)} />

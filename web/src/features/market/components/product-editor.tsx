@@ -291,9 +291,9 @@ export function ProductEditor(props: {
 
         <Tabs defaultValue='basic' className='flex min-h-0 flex-1 flex-col'>
           <TabsList className='w-full shrink-0'>
-            <TabsTrigger value='basic'>{t('Basic')}</TabsTrigger>
-            <TabsTrigger value='detail'>{t('Detail page')}</TabsTrigger>
-            <TabsTrigger value='deliver'>{t('Delivery')}</TabsTrigger>
+            <TabsTrigger value='basic'>{t('Basic info')}</TabsTrigger>
+            <TabsTrigger value='detail'>{t('Description & images')}</TabsTrigger>
+            <TabsTrigger value='deliver'>{t('Card codes & delivery')}</TabsTrigger>
           </TabsList>
 
           <div className='min-h-0 flex-1 overflow-y-auto px-0.5'>
@@ -328,53 +328,59 @@ export function ProductEditor(props: {
                     onChange={(e) => set('priceQuota', e.target.value.replace(/[^\d]/g, ''))}
                   />
                 </Field>
-                <Field label={t('Purchase limit')} hint={t('0 = unlimited per user')}>
-                  <Input
-                    value={form.purchaseLimit}
-                    inputMode='numeric'
-                    onChange={(e) => set('purchaseLimit', e.target.value.replace(/[^\d]/g, ''))}
-                  />
+                <Field label={t('Cover image')} wide>
+                  <CoverPicker value={form.coverUrl} onChange={(url) => set('coverUrl', url)} />
                 </Field>
-                <Field label={t('Sort order')}>
-                  <Input
-                    value={form.sortOrder}
-                    inputMode='numeric'
-                    onChange={(e) => set('sortOrder', e.target.value.replace(/[^\-\d]/g, ''))}
-                  />
-                </Field>
-                {props.sellerMode ? null : (
-                  <Field label={t('Status')}>
-                    <select
-                      className={selectClass}
-                      value={String(form.status)}
-                      onChange={(e) => set('status', Number(e.target.value))}
-                    >
-                      <option value='1'>{t('On shelf')}</option>
-                      <option value='0'>{t('Off shelf')}</option>
-                    </select>
-                  </Field>
-                )}
-                {props.sellerMode ? null : (
-                <Field
-                  label={t('Visible groups')}
-                  hint={t('Leave empty = all groups, comma separated')}
-                  wide
-                >
-                  <Input
-                    value={form.visibleGroups}
-                    onChange={(e) => set('visibleGroups', e.target.value)}
-                    placeholder='default,vip'
-                  />
-                </Field>
-                )}
               </div>
+              <details className='border-border/70 mt-1 rounded-md border px-3 py-2'>
+                <summary className='text-muted-foreground cursor-pointer text-xs font-medium'>
+                  {t('Advanced settings')}
+                </summary>
+                <div className='grid grid-cols-1 gap-3 pt-3 sm:grid-cols-2'>
+                  <Field label={t('Purchase limit')} hint={t('0 = unlimited per user')}>
+                    <Input
+                      value={form.purchaseLimit}
+                      inputMode='numeric'
+                      onChange={(e) => set('purchaseLimit', e.target.value.replace(/[^\d]/g, ''))}
+                    />
+                  </Field>
+                  <Field label={t('Sort order')}>
+                    <Input
+                      value={form.sortOrder}
+                      inputMode='numeric'
+                      onChange={(e) => set('sortOrder', e.target.value.replace(/[^\-\d]/g, ''))}
+                    />
+                  </Field>
+                  {props.sellerMode ? null : (
+                    <Field
+                      label={t('Visible groups')}
+                      hint={t('Leave empty = all groups, comma separated')}
+                    >
+                      <Input
+                        value={form.visibleGroups}
+                        onChange={(e) => set('visibleGroups', e.target.value)}
+                        placeholder='default,vip'
+                      />
+                    </Field>
+                  )}
+                  {props.sellerMode ? null : (
+                    <Field label={t('Status')}>
+                      <select
+                        className={selectClass}
+                        value={String(form.status)}
+                        onChange={(e) => set('status', Number(e.target.value))}
+                      >
+                        <option value='1'>{t('On shelf')}</option>
+                        <option value='0'>{t('Off shelf')}</option>
+                      </select>
+                    </Field>
+                  )}
+                </div>
+              </details>
             </TabsContent>
 
             <TabsContent value='detail' className='mt-0'>
               <div className='grid grid-cols-1 gap-4 py-2 sm:grid-cols-2'>
-                <Field label={t('Cover image')} wide>
-                  <CoverPicker value={form.coverUrl} onChange={(url) => set('coverUrl', url)} />
-                </Field>
                 <Field label={t('Gallery')} wide>
                   <GalleryEditor value={form.gallery} onChange={(v) => set('gallery', v)} />
                 </Field>
@@ -504,6 +510,11 @@ export function ProductEditor(props: {
 
             <TabsContent value='deliver' className='mt-0'>
               <div className='grid grid-cols-1 gap-3 py-2 sm:grid-cols-2'>
+                {isText && form.stockMode === 'pool' ? (
+                  <div className='bg-muted/40 text-muted-foreground rounded-md px-3 py-2 text-[11px] sm:col-span-2'>
+                    {t('One code per line. After saving, use Import stock on the product card.')}
+                  </div>
+                ) : null}
                 <Field label={t('Delivery type')} wide>
                   <select
                     className={selectClass}

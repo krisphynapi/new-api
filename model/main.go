@@ -426,6 +426,7 @@ func migrateDB() error {
 		&MarketOrder{},
 		&MarketOrderItem{},
 		&MarketAdminLog{},
+		&MarketSellerProfile{},
 		// access_v2：账号访问状态台账 + 决策审计（只新增两张表，不动既有表数据）。
 		&AccountAccessLedger{},
 		&AccountAccessAudit{},

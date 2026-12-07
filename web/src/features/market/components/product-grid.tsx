@@ -66,6 +66,15 @@ function ProductCard(props: { product: MarketProduct; onOpen: (id: number) => vo
             {t('Sold out')}
           </Badge>
         ) : null}
+        {p.is_official ? (
+          <Badge className='absolute right-2 bottom-2 border-transparent bg-sky-600/90 text-[10px] text-white'>
+            {t('Official')}
+          </Badge>
+        ) : (
+          <Badge variant='outline' className='bg-background/85 absolute right-2 bottom-2 text-[10px]'>
+            {t('User listing')}
+          </Badge>
+        )}
         {p.purchase_limit > 0 ? (
           <Badge variant='outline' className='bg-background/80 absolute top-2 left-2 text-[10px]'>
             {t('Limit {{n}} per user', { n: p.purchase_limit })}

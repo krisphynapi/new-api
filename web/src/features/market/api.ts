@@ -56,6 +56,8 @@ export interface MarketProduct {
   remain: number
   sold: number
   sold_out: boolean
+  /** 官方商品（root/管理员发布）为 true，用户自售为 false */
+  is_official: boolean
 }
 
 export interface MarketAdminProduct extends MarketProduct {
@@ -144,6 +146,14 @@ export interface MarketSellerStats {
   income: number
   commission: number
   commission_pct: number
+  deposit_paid: boolean
+  deposit_quota: number
+}
+
+export interface MarketSellerDeposit {
+  amount: number
+  paid: boolean
+  paid_quota: number
 }
 
 export interface MarketAuditItem {
@@ -466,6 +476,23 @@ export function useMarketSellerStats(enabled: boolean) {
   })
 }
 
+export function useMarketSellerDeposit(enabled: boolean) {
+  return useQuery({
+    queryKey: ['market-seller-deposit'],
+    queryFn: async () => {
+      const res = await api.get<Envelope<MarketSellerDeposit>>('/api/market/seller/deposit')
+      return unwrap(res)
+    },
+    enabled,
+    staleTime: 15_000,
+  })
+}
+
+export async function paySellerDeposit() {
+  const res = await api.post<Envelope<MarketSellerDeposit>>('/api/market/seller/deposit', {})
+  return unwrap(res)
+}
+
 export async function createSellerProduct(payload: MarketProductPayload) {
   const res = await api.post<Envelope<MarketAdminProduct>>('/api/market/seller/products', payload)
   return unwrap(res)
@@ -566,6 +593,7 @@ export function useInvalidateMarket() {
     client.invalidateQueries({ queryKey: ['market-seller-products'] })
     client.invalidateQueries({ queryKey: ['market-seller-stats'] })
     client.invalidateQueries({ queryKey: ['market-audits'] })
+    client.invalidateQueries({ queryKey: ['market-seller-deposit'] })
   }
 }
 

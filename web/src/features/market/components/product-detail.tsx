@@ -399,6 +399,15 @@ export function ProductDetailPage(props: { productId: number; onBack: () => void
 
           <div className='flex flex-col gap-2'>
             <div className='flex flex-wrap items-center gap-2'>
+              {product.is_official ? (
+                <Badge className='border-transparent bg-sky-600/90 text-[10px] text-white'>
+                  {t('Official')}
+                </Badge>
+              ) : (
+                <Badge variant='outline' className='text-[10px]'>
+                  {t('User listing')}
+                </Badge>
+              )}
               {product.category ? (
                 <Badge variant='secondary' className='text-[10px]'>
                   {product.category}

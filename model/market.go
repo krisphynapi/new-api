@@ -40,6 +40,7 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 const (
@@ -394,4 +395,97 @@ func MarketAuditStatusText(status int) string {
 	default:
 		return "unknown"
 	}
+}
+
+
+// ===== 卖家保证金 =====
+
+// MarketSellerDepositDefaultQuota 保证金默认额度：按站点 1 USD=7 折算，约合 ¥5。
+// 管理员可用 options 的 market_seller_deposit 覆盖（额度单位），填 0 表示免收。
+const MarketSellerDepositDefaultQuota int64 = 350000
+
+var ErrMarketDepositRequired = errors.New("发布商品前需先缴纳卖家保证金")
+
+// MarketSellerProfile 卖家入驻保证金台账；PayMarketSellerDeposit 幂等，一个账号只收一次。
+type MarketSellerProfile struct {
+	UserId        int   `json:"user_id" gorm:"primaryKey"`
+	DepositQuota  int64 `json:"deposit_quota" gorm:"not null;default:0"`
+	DepositPaidAt int64 `json:"deposit_paid_at" gorm:"not null;default:0"`
+	CreatedAt     int64 `json:"created_at"`
+	UpdatedAt     int64 `json:"updated_at"`
+}
+
+// MarketSellerDepositQuota 读保证金金额（额度单位）。
+func MarketSellerDepositQuota() int64 {
+	raw := strings.TrimSpace(common.OptionMap["market_seller_deposit"])
+	if raw == "" {
+		return MarketSellerDepositDefaultQuota
+	}
+	v, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || v < 0 {
+		return MarketSellerDepositDefaultQuota
+	}
+	if v > int64(common.MaxWalletQuota) {
+		return int64(common.MaxWalletQuota)
+	}
+	return v
+}
+
+// MarketSellerDepositPaid 返回已缴额度与是否已缴。
+func MarketSellerDepositPaid(userId int) (int64, bool) {
+	var profile MarketSellerProfile
+	if err := DB.Where("user_id = ?", userId).First(&profile).Error; err != nil {
+		return 0, false
+	}
+	return profile.DepositQuota, true
+}
+
+// PayMarketSellerDeposit 扣一次保证金：锁用户行后再查台账，保证同一账号并发也只扣一次。
+func PayMarketSellerDeposit(userId int) (int64, error) {
+	amount := MarketSellerDepositQuota()
+	paid := amount
+	deducted := false
+	err := DB.Transaction(func(tx *gorm.DB) error {
+		var u User
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "quota").First(&u, userId).Error; err != nil {
+			return err
+		}
+		var existing MarketSellerProfile
+		findErr := tx.Where("user_id = ?", userId).First(&existing).Error
+		if findErr == nil {
+			paid = existing.DepositQuota
+			return nil
+		}
+		if !errors.Is(findErr, gorm.ErrRecordNotFound) {
+			return findErr
+		}
+		if amount > 0 {
+			res := tx.Model(&User{}).Where("id = ? AND quota >= ?", userId, amount).
+				Update("quota", gorm.Expr("quota - ?", amount))
+			if res.Error != nil {
+				return res.Error
+			}
+			if res.RowsAffected != 1 {
+				return ErrMarketInsufficientQuota
+			}
+			deducted = true
+		}
+		now := common.GetTimestamp()
+		return tx.Create(&MarketSellerProfile{
+			UserId:        userId,
+			DepositQuota:  amount,
+			DepositPaidAt: now,
+			CreatedAt:     now,
+			UpdatedAt:     now,
+		}).Error
+	})
+	if err != nil {
+		return 0, err
+	}
+	if deducted {
+		if cacheErr := cacheDecrUserQuota(userId, paid); cacheErr != nil {
+			common.SysLog("failed to sync market deposit to quota cache: " + cacheErr.Error())
+		}
+	}
+	return paid, nil
 }

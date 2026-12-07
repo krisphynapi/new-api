@@ -54,6 +54,12 @@ func SellerCreateMarketProduct(c *gin.Context) {
 		common.ApiErrorMsg(c, "未登录")
 		return
 	}
+	if model.MarketSellerDepositQuota() > 0 {
+		if _, paid := model.MarketSellerDepositPaid(userId); !paid {
+			common.ApiError(c, model.ErrMarketDepositRequired)
+			return
+		}
+	}
 	var payload marketProductPayload
 	if err := c.ShouldBindJSON(&payload); err != nil {
 		common.ApiErrorMsg(c, "请求参数不合法")
@@ -376,6 +382,7 @@ func SellerStats(c *gin.Context) {
 		Where("seller_user_id = ? AND status = ?", userId, model.MarketOrderPaid).
 		Select("COALESCE(SUM(commission),0)").Scan(&commission)
 
+	_, depositPaid := model.MarketSellerDepositPaid(userId)
 	common.ApiSuccess(c, gin.H{
 		"selling":        selling,
 		"pending":        pending,
@@ -384,6 +391,8 @@ func SellerStats(c *gin.Context) {
 		"income":         income,
 		"commission":     commission,
 		"commission_pct": model.MarketCommissionPercent(),
+		"deposit_paid":   depositPaid,
+		"deposit_quota":  model.MarketSellerDepositQuota(),
 	})
 }
 
@@ -437,4 +446,32 @@ func SellerGetMarketProduct(c *gin.Context) {
 		return
 	}
 	common.ApiSuccess(c, buildMarketAdminView(*p))
+}
+
+
+// SellerDepositInfo GET /api/market/seller/deposit
+// 返回保证金金额与是否已缴，前端据此决定能否点"发布商品"。
+func SellerDepositInfo(c *gin.Context) {
+	userId := c.GetInt("id")
+	paidQuota, paid := model.MarketSellerDepositPaid(userId)
+	common.ApiSuccess(c, gin.H{
+		"amount":     model.MarketSellerDepositQuota(),
+		"paid":       paid,
+		"paid_quota": paidQuota,
+	})
+}
+
+// SellerPayDeposit POST /api/market/seller/deposit
+func SellerPayDeposit(c *gin.Context) {
+	userId := c.GetInt("id")
+	paidQuota, err := model.PayMarketSellerDeposit(userId)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, gin.H{
+		"paid":       true,
+		"paid_quota": paidQuota,
+		"amount":     model.MarketSellerDepositQuota(),
+	})
 }
