@@ -71,6 +71,7 @@ import {
   type MarketProduct,
 } from '../api'
 import { AuditPanel } from './audit-panel'
+import { AfterSaleAdminPanel } from './after-sale-admin-panel'
 import { ProductDetailPage } from './product-detail'
 import { ProductEditor } from './product-editor'
 import { SalesTrendChart } from './sales-chart'
@@ -226,7 +227,9 @@ export function AdminPanel() {
   const canReveal = hasPermission(user, 'market', 'content_read')
   const invalidate = useInvalidateMarket()
 
-  const [section, setSection] = useState<'products' | 'audits' | 'orders' | 'logs'>('products')
+  const [section, setSection] = useState<
+    'products' | 'audits' | 'orders' | 'after-sales' | 'logs'
+  >('products')
   const [editorOpen, setEditorOpen] = useState(false)
   const [editing, setEditing] = useState<MarketAdminProduct | null>(null)
   const [stockProduct, setStockProduct] = useState<MarketAdminProduct | null>(null)
@@ -385,6 +388,7 @@ export function AdminPanel() {
             ['products', t('Products')],
             ['audits', t('Review queue')],
             ['orders', t('Orders')],
+            ['after-sales', t('After-sales')],
             ['logs', t('Audit log')],
           ] as const
         ).map(([value, label]) => (
@@ -420,6 +424,7 @@ export function AdminPanel() {
       </div>
 
       {section === 'audits' ? <AuditPanel /> : null}
+      {section === 'after-sales' ? <AfterSaleAdminPanel /> : null}
 
       {section === 'products' ? (
         <div className='grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3'>
@@ -455,6 +460,14 @@ export function AdminPanel() {
                     {product.force_off === 1 ? (
                       <Badge variant='destructive' className='text-[10px]'>
                         {t('Offline by admin')}
+                      </Badge>
+                    ) : null}
+                    {product.pending_patch ? (
+                      <Badge
+                        variant='outline'
+                        className='border-amber-500/60 text-[10px] text-amber-600'
+                      >
+                        {t('Change pending review')}
                       </Badge>
                     ) : null}
                   </div>

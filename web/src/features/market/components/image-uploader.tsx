@@ -22,6 +22,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
+import { ImageCropDialog } from '@/components/ui/image-crop-dialog'
 import { cn } from '@/lib/utils'
 
 import { uploadMarketImage } from '../api'
@@ -38,13 +39,9 @@ export function ImageUploadButton(props: {
   const { t } = useTranslation()
   const inputRef = useRef<HTMLInputElement>(null)
   const [uploading, setUploading] = useState(false)
+  const [cropFile, setCropFile] = useState<File | null>(null)
 
-  const pick = async (file: File | undefined) => {
-    if (!file) return
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error(t('Image must be under 5MB'))
-      return
-    }
+  const upload = async (file: File) => {
     setUploading(true)
     try {
       const res = await uploadMarketImage(file)
@@ -56,6 +53,20 @@ export function ImageUploadButton(props: {
       setUploading(false)
       if (inputRef.current) inputRef.current.value = ''
     }
+  }
+
+  const pick = (file: File | undefined) => {
+    if (!file) return
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error(t('Image must be under 5MB'))
+      return
+    }
+    // GIF 裁成静态图会丢动画，直接原样上传；其余图片先进裁剪弹窗。
+    if (file.type === 'image/gif') {
+      void upload(file)
+      return
+    }
+    setCropFile(file)
   }
 
   return (
@@ -78,6 +89,20 @@ export function ImageUploadButton(props: {
         {uploading ? <Loader2 className='size-3.5 animate-spin' /> : <ImagePlus className='size-3.5' />}
         {props.label ?? t('Upload image')}
       </Button>
+      <ImageCropDialog
+        open={Boolean(cropFile)}
+        file={cropFile}
+        onCancel={() => {
+          setCropFile(null)
+          if (inputRef.current) inputRef.current.value = ''
+        }}
+        onCropped={(blob) => {
+          const base = cropFile?.name?.replace(/\.\w+$/, '') || 'crop'
+          const file = new File([blob], `${base}.jpg`, { type: 'image/jpeg' })
+          setCropFile(null)
+          void upload(file)
+        }}
+      />
     </>
   )
 }

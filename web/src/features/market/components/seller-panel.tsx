@@ -307,6 +307,14 @@ export function SellerPanel() {
                 )}
                 <div className='absolute top-1.5 left-1.5 flex flex-wrap gap-1'>
                   {auditBadge(row.audit_status, row.audit_note, t)}
+                  {row.pending_patch ? (
+                    <Badge
+                      variant='outline'
+                      className='border-amber-500/60 text-[10px] text-amber-600'
+                    >
+                      {t('Change pending review')}
+                    </Badge>
+                  ) : null}
                   {row.status === 1 ? (
                     <Badge variant='secondary' className='text-[10px]'>
                       {t('On shelf')}

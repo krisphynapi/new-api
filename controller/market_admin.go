@@ -99,6 +99,9 @@ type marketProductPayload struct {
 	Status        int    `json:"status"`
 	// TestContent 仅自售商品使用：审核时管理员核验的测试卡密，落库加密。
 	TestContent string `json:"test_content"`
+	// OfflineOnUpdate 卖家修改已上架商品时是否立即下架旧版。
+	// 默认 false：旧版保持上架，审核通过后按补丁覆盖。
+	OfflineOnUpdate bool `json:"offline_on_update"`
 }
 
 func validateMarketGallery(raw string) error {
@@ -743,14 +746,61 @@ func AdminListMarketLogs(c *gin.Context) {
 }
 // AdminListMarketAudits GET /api/market/admin/audits?status=0
 // 默认列待审；status=1 已通过，status=2 已驳回。
+// marketPatchColumns 是卖家修改申请允许写入的列白名单。
+// 库存、发货内容之外的发货表字段不在此列，审核时会被丢弃。
+var marketPatchColumns = map[string]string{
+	"name": "string", "subtitle": "string", "description": "string", "cover_url": "string",
+	"gallery": "string", "specs": "string", "faq": "string", "purchase_notes": "string",
+	"category": "string", "deliver_type": "string", "stock_mode": "string",
+	"visible_groups": "string", "success_tips": "string",
+	"content_cipher": "string", "content_nonce": "string",
+	"test_cipher": "string", "test_nonce": "string",
+	"price_quota": "int", "quota_per_code": "int", "purchase_limit": "int", "sort_order": "int",
+}
+
+// buildMarketPatchUpdates 把待审补丁 JSON 还原成只含白名单字段的 Updates map。
+func buildMarketPatchUpdates(raw string) (map[string]any, error) {
+	var patch map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(raw), &patch); err != nil {
+		return nil, err
+	}
+	out := make(map[string]any, len(patch))
+	for key, value := range patch {
+		kind, allowed := marketPatchColumns[key]
+		if !allowed {
+			continue
+		}
+		if kind == "int" {
+			var n int
+			if err := json.Unmarshal(value, &n); err != nil {
+				return nil, err
+			}
+			out[key] = n
+			continue
+		}
+		var str string
+		if err := json.Unmarshal(value, &str); err != nil {
+			return nil, err
+		}
+		out[key] = str
+	}
+	return out, nil
+}
+
 func AdminListMarketAudits(c *gin.Context) {
 	status := 0
 	if v, err := strconv.Atoi(c.DefaultQuery("status", "0")); err == nil {
 		status = v
 	}
 	var rows []model.MarketProduct
-	if err := model.DB.Where("seller_user_id > 0 AND audit_status = ?", status).
-		Order("id DESC").Limit(200).Find(&rows).Error; err != nil {
+	query := model.DB.Where("seller_user_id > 0")
+	if status == model.MarketAuditPending {
+		// 首次提交（audit_status=0）与「已上架商品的修改申请」（pending_patch 非空）都进审核队列。
+		query = query.Where("audit_status = ? OR pending_patch <> ''", status)
+	} else {
+		query = query.Where("audit_status = ?", status)
+	}
+	if err := query.Order("id DESC").Limit(200).Find(&rows).Error; err != nil {
 		common.ApiError(c, err)
 		return
 	}
@@ -775,6 +825,8 @@ func AdminListMarketAudits(c *gin.Context) {
 			"audit_status":   view.AuditStatus,
 			"audit_note":     view.AuditNote,
 			"seller_user_id": view.SellerUserId,
+			"pending_patch":  view.PendingPatch,
+			"pending_at":     view.PendingAt,
 			"created_at":     view.CreatedAt,
 			"updated_at":     view.UpdatedAt,
 		})
@@ -809,8 +861,32 @@ func AdminAuditMarketProduct(c *gin.Context) {
 		return
 	}
 	now := common.GetTimestamp()
+	hasPatch := strings.TrimSpace(p.PendingPatch) != ""
 	switch body.Action {
 	case "approve":
+		if hasPatch {
+			// 修改申请通过：只覆盖补丁里的字段，库存与卡密保持原样。
+			updates, err := buildMarketPatchUpdates(p.PendingPatch)
+			if err != nil {
+				common.ApiErrorMsg(c, "修改内容解析失败")
+				return
+			}
+			updates["pending_patch"] = ""
+			updates["pending_at"] = int64(0)
+			updates["audit_note"] = body.Note
+			updates["audited_by"] = actor
+			updates["audited_at"] = now
+			updates["updated_at"] = now
+			if p.Status != model.MarketStatusOn {
+				updates["status"] = model.MarketStatusOn
+			}
+			if err := model.DB.Model(&model.MarketProduct{}).Where("id = ?", id).Updates(updates).Error; err != nil {
+				common.ApiError(c, err)
+				return
+			}
+			model.WriteMarketAdminLog(actor, "product.audit.approve.patch", id, 0, p.Name)
+			break
+		}
 		if err := model.DB.Model(&model.MarketProduct{}).Where("id = ?", id).
 			Updates(map[string]any{
 				"audit_status": model.MarketAuditApproved,
@@ -829,6 +905,23 @@ func AdminAuditMarketProduct(c *gin.Context) {
 		if strings.TrimSpace(body.Note) == "" {
 			common.ApiErrorMsg(c, "驳回必须填写原因")
 			return
+		}
+		if hasPatch {
+			// 驳回修改申请：丢弃补丁，旧版保持原状（含上下架状态）。
+			if err := model.DB.Model(&model.MarketProduct{}).Where("id = ?", id).
+				Updates(map[string]any{
+					"pending_patch": "",
+					"pending_at":    int64(0),
+					"audit_note":    body.Note,
+					"audited_by":    actor,
+					"audited_at":    now,
+					"updated_at":    now,
+				}).Error; err != nil {
+				common.ApiError(c, err)
+				return
+			}
+			model.WriteMarketAdminLog(actor, "product.audit.reject.patch", id, 0, body.Note)
+			break
 		}
 		if err := model.DB.Model(&model.MarketProduct{}).Where("id = ?", id).
 			Updates(map[string]any{

@@ -22,6 +22,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   Dialog,
   DialogContent,
@@ -76,6 +77,8 @@ type FormState = {
   fileSize: number
   testContent: string
   stockText: string
+  /** 卖家修改已上架商品时，是否立即下架旧版（默认保留在架）。 */
+  offlineOnUpdate: boolean
 }
 
 const EMPTY: FormState = {
@@ -103,6 +106,7 @@ const EMPTY: FormState = {
   fileSize: 0,
   testContent: '',
   stockText: '',
+  offlineOnUpdate: false,
 }
 
 function parseArray<T>(raw: string, fallback: T[]): T[] {
@@ -266,6 +270,7 @@ export function ProductEditor(props: {
       file_size: isFile ? form.fileSize : 0,
       remain_stock: props.product ? props.product.remain_stock : 0,
       test_content: props.sellerMode ? form.testContent.trim() : '',
+      offline_on_update: props.sellerMode ? form.offlineOnUpdate : false,
     }
     setSaving(true)
     try {
@@ -660,6 +665,26 @@ export function ProductEditor(props: {
                   </Field>
                 ) : null}
 
+                {props.sellerMode && isEdit ? (
+                  <Field
+                    label={t('Update policy')}
+                    wide
+                    hint={t(
+                      'By default the current version stays on sale until the change is approved'
+                    )}
+                  >
+                    <label className='flex items-start gap-2 text-xs leading-relaxed'>
+                      <Checkbox
+                        checked={form.offlineOnUpdate}
+                        onCheckedChange={(v) => set('offlineOnUpdate', v === true)}
+                        className='mt-0.5'
+                      />
+                      <span>
+                        {t('Take the current version off shelf while the change is under review')}
+                      </span>
+                    </label>
+                  </Field>
+                ) : null}
                 {props.sellerMode ? (
                   <Field
                     label={t('Test card code')}

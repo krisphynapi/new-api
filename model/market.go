@@ -127,6 +127,10 @@ type MarketProduct struct {
 	AuditedAt    int64  `json:"audited_at"`
 	TestCipher   string `json:"-" gorm:"type:text"`
 	TestNonce    string `json:"-" gorm:"type:varchar(64)"`
+	// PendingPatch 保存已上架商品的修改申请（JSON，仅含改动字段）。
+	// 审核通过后按字段覆盖旧版；库存与已售卡密永远不进 patch，避免重复发货。
+	PendingPatch string `json:"pending_patch" gorm:"type:text"`
+	PendingAt    int64  `json:"pending_at" gorm:"bigint;not null;default:0"`
 	CreatedBy     int    `json:"created_by"`
 	CreatedAt     int64  `json:"created_at"`
 	UpdatedAt     int64  `json:"updated_at"`
@@ -176,6 +180,24 @@ type MarketOrderItem struct {
 	ContentNonce  string `json:"-" gorm:"type:varchar(64);not null"`
 	DeliveredAt   int64  `json:"delivered_at"`
 	Revoked       int    `json:"revoked" gorm:"default:0"`
+}
+
+// MarketAfterSale 是订单售后工单：买家对已支付订单发起，统一由站点管理员处理回复，
+// 不直接进入卖家侧，避免卖家既当被告又当裁判。
+type MarketAfterSale struct {
+	Id          int    `json:"id" gorm:"primaryKey"`
+	OrderId     int    `json:"order_id" gorm:"index;not null"`
+	UserId      int    `json:"user_id" gorm:"index;not null"`
+	ProductId   int    `json:"product_id" gorm:"index;default:0"`
+	ProductName string `json:"product_name" gorm:"type:varchar(120)"`
+	SellerUserId int   `json:"seller_user_id" gorm:"index;default:0"`
+	Reason      string `json:"reason" gorm:"type:text;not null"`
+	Reply       string `json:"reply" gorm:"type:text"`
+	// Status 0=待处理 1=已回复 2=已关闭
+	Status    int   `json:"status" gorm:"index;not null;default:0"`
+	RepliedBy int   `json:"replied_by" gorm:"default:0"`
+	CreatedAt int64 `json:"created_at" gorm:"bigint;not null;default:0"`
+	UpdatedAt int64 `json:"updated_at" gorm:"bigint;not null;default:0"`
 }
 
 type MarketAdminLog struct {

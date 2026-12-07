@@ -16,7 +16,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Copy, Download, PackageOpen } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
+import { Copy, Download, PackageOpen, ShieldQuestion } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -30,10 +31,19 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
 import { grass } from '../format'
 import { cn } from '@/lib/utils'
 
-import { useMyMarketOrderDetail, useMyMarketOrders, type MarketOrder } from '../api'
+import {
+  createMarketAfterSale,
+  listMyMarketAfterSales,
+  useMyMarketOrderDetail,
+  useMyMarketOrders,
+  type MarketAfterSale,
+  type MarketOrder,
+} from '../api'
 
 function orderStatusBadge(status: number, t: (key: string) => string) {
   if (status === 1) return <Badge className='text-[10px]'>{t('Paid')}</Badge>
@@ -47,6 +57,110 @@ function orderStatusBadge(status: number, t: (key: string) => string) {
     <Badge variant='secondary' className='text-[10px]'>
       {t('Closed')}
     </Badge>
+  )
+}
+
+function afterSaleStatusLabel(status: number, t: (key: string) => string) {
+  if (status === 1) return t('Replied')
+  if (status === 2) return t('Closed')
+  return t('Waiting for reply')
+}
+
+/** 订单详情里的售后区块：看已有进度 + 发起新售后（统一由站长处理）。 */
+function AfterSaleBlock(props: { orderId: number; orderStatus: number }) {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const [reason, setReason] = useState('')
+  const [saving, setSaving] = useState(false)
+  const query = useQuery({
+    queryKey: ['market', 'after-sales', 'mine'],
+    queryFn: listMyMarketAfterSales,
+  })
+  const mine = (query.data ?? []).filter((item) => item.order_id === props.orderId)
+  const latest: MarketAfterSale | undefined = mine[0]
+  const canCreate = props.orderStatus === 1
+
+  const submit = async () => {
+    if (!reason.trim()) {
+      toast.error(t('Please describe the problem'))
+      return
+    }
+    setSaving(true)
+    try {
+      await createMarketAfterSale(props.orderId, reason.trim())
+      toast.success(t('Submitted, the site admin will reply here'))
+      setOpen(false)
+      setReason('')
+      await query.refetch()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t('Operation failed'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className='rounded-md border border-dashed px-2.5 py-2 text-[11px]'>
+      <div className='flex items-start justify-between gap-2'>
+        <div className='min-w-0 flex-1'>
+          <div className='text-muted-foreground flex items-center gap-1'>
+            <ShieldQuestion className='size-3.5' />
+            {t('After-sales is handled by the site admin')}
+          </div>
+          {latest ? (
+            <div className='mt-1 flex flex-col gap-0.5'>
+              <span className='font-medium'>{afterSaleStatusLabel(latest.status, t)}</span>
+              <span className='text-muted-foreground break-all'>{latest.reason}</span>
+              {latest.reply ? (
+                <span className='break-all text-emerald-600'>{t('Reply')}: {latest.reply}</span>
+              ) : null}
+            </div>
+          ) : (
+            <div className='text-muted-foreground mt-1'>
+              {t('Code not working or product mismatch? Start an after-sales request.')}
+            </div>
+          )}
+        </div>
+        <Button
+          variant='outline'
+          size='sm'
+          className='h-7 shrink-0 text-[11px]'
+          disabled={!canCreate}
+          onClick={() => setOpen(true)}
+        >
+          {t('Start after-sales')}
+        </Button>
+      </div>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className='sm:max-w-md'>
+          <DialogHeader>
+            <DialogTitle className='text-base'>{t('Start after-sales')}</DialogTitle>
+            <DialogDescription className='text-xs'>
+              {t('Describe the problem; the site admin will reply on this order')}
+            </DialogDescription>
+          </DialogHeader>
+          <div className='flex flex-col gap-1.5'>
+            <Label className='text-xs'>{t('Reason')}</Label>
+            <Textarea
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              className='min-h-[90px] text-xs'
+              maxLength={500}
+              placeholder={t('For example: the code was already used / does not match the description')}
+            />
+            <span className='text-muted-foreground text-right text-[10px]'>{reason.length}/500</span>
+          </div>
+          <div className='flex justify-end gap-2'>
+            <Button variant='outline' size='sm' onClick={() => setOpen(false)}>
+              {t('Cancel')}
+            </Button>
+            <Button size='sm' disabled={saving} onClick={() => void submit()} className='gap-1.5'>
+              {saving ? t('Submitting...') : t('Submit')}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
   )
 }
 
@@ -137,6 +251,7 @@ function OrderDetailDialog(props: { orderId: number | null; onClose: () => void 
                 {t('Copy all')}
               </Button>
             ) : null}
+            <AfterSaleBlock orderId={detail.order.id} orderStatus={detail.order.status} />
           </div>
         ) : (
           <div className='text-muted-foreground py-6 text-center text-xs'>{t('Order not found')}</div>

@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 package controller
 
 import (
+	"encoding/json"
 	"strconv"
 	"strings"
 
@@ -156,7 +157,6 @@ func SellerUpdateMarketProduct(c *gin.Context) {
 		common.ApiError(c, model.ErrMarketNotYourProduct)
 		return
 	}
-	payload.Status = model.MarketStatusOff
 	payload.RemainStock = clampMarketInt(payload.RemainStock, 0, 100000)
 	if err := validateMarketProductPayload(&payload); err != nil {
 		common.ApiError(c, err)
@@ -167,56 +167,164 @@ func SellerUpdateMarketProduct(c *gin.Context) {
 		return
 	}
 
+	now := common.GetTimestamp()
+
+	// 从未通过审核的商品没有「旧版」可保留：沿用首次提交，直接覆盖并排队。
+	if p.AuditStatus != model.MarketAuditApproved {
+		updates := map[string]any{
+			"name":           payload.Name,
+			"subtitle":       payload.Subtitle,
+			"description":    payload.Description,
+			"cover_url":      payload.CoverUrl,
+			"gallery":        payload.Gallery,
+			"specs":          payload.Specs,
+			"faq":            payload.Faq,
+			"purchase_notes": payload.PurchaseNotes,
+			"category":       payload.Category,
+			"price_quota":    payload.PriceQuota,
+			"deliver_type":   payload.DeliverType,
+			"stock_mode":     payload.StockMode,
+			"quota_per_code": payload.QuotaPerCode,
+			"purchase_limit": payload.PurchaseLimit,
+			"visible_groups": payload.VisibleGroups,
+			"success_tips":   payload.SuccessTips,
+			"remain_stock":   payload.RemainStock,
+			"sort_order":     payload.SortOrder,
+			"status":         model.MarketStatusOff,
+			"audit_status":   model.MarketAuditPending,
+			"audit_note":     "",
+			"updated_at":     now,
+		}
+		if strings.TrimSpace(payload.TestContent) != "" {
+			cipherText, nonce, _, err := model.EncryptMarketContent(payload.TestContent)
+			if err != nil {
+				common.ApiError(c, err)
+				return
+			}
+			updates["test_cipher"] = cipherText
+			updates["test_nonce"] = nonce
+		}
+		if payload.DeliverType == model.MarketDeliverText && payload.StockMode == model.MarketStockCopyable &&
+			strings.TrimSpace(payload.Content) != "" {
+			cc, cn, _, err := model.EncryptMarketContent(payload.Content)
+			if err != nil {
+				common.ApiError(c, err)
+				return
+			}
+			updates["content_cipher"] = cc
+			updates["content_nonce"] = cn
+		}
+		if err := model.DB.Model(&model.MarketProduct{}).Where("id = ?", p.Id).Updates(updates).Error; err != nil {
+			common.ApiError(c, err)
+			return
+		}
+		model.WriteMarketAdminLog(userId, "seller.update", p.Id, 0, payload.Name)
+		updated, _ := model.GetMarketProduct(p.Id)
+		common.ApiSuccess(c, buildMarketAdminView(*updated))
+		return
+	}
+
+	// 已经上架过的商品：只把「真正改动的字段」存成待审补丁。
+	// 审核通过后按字段覆盖旧版；库存行、已售卡密、remain_stock 永远不进补丁，
+	// 所以不会出现「改一次商品把用过的卡密又放回去卖」的情况。
+	patch := marketPatchDiff(p, &payload)
+	if len(patch) == 0 {
+		common.ApiErrorMsg(c, "没有需要提交的修改")
+		return
+	}
+	patchBytes, err := json.Marshal(patch)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
 	updates := map[string]any{
-		"name":           payload.Name,
-		"subtitle":       payload.Subtitle,
-		"description":    payload.Description,
-		"cover_url":      payload.CoverUrl,
-		"gallery":        payload.Gallery,
-		"specs":          payload.Specs,
-		"faq":            payload.Faq,
-		"purchase_notes": payload.PurchaseNotes,
-		"category":       payload.Category,
-		"price_quota":    payload.PriceQuota,
-		"deliver_type":   payload.DeliverType,
-		"stock_mode":     payload.StockMode,
-		"quota_per_code": payload.QuotaPerCode,
-		"purchase_limit": payload.PurchaseLimit,
-		"visible_groups": payload.VisibleGroups,
-		"success_tips":   payload.SuccessTips,
-		"remain_stock":   payload.RemainStock,
-		"sort_order":     payload.SortOrder,
-		"status":         model.MarketStatusOff,
-		"audit_status":   model.MarketAuditPending,
-		"audit_note":     "",
-		"updated_at":     common.GetTimestamp(),
+		"pending_patch": string(patchBytes),
+		"pending_at":    now,
+		"audit_note":    "",
+		"updated_at":    now,
 	}
-	if strings.TrimSpace(payload.TestContent) != "" {
-		cipherText, nonce, _, err := model.EncryptMarketContent(payload.TestContent)
-		if err != nil {
-			common.ApiError(c, err)
-			return
-		}
-		updates["test_cipher"] = cipherText
-		updates["test_nonce"] = nonce
-	}
-	if payload.DeliverType == model.MarketDeliverText && payload.StockMode == model.MarketStockCopyable &&
-		strings.TrimSpace(payload.Content) != "" {
-		cc, cn, _, err := model.EncryptMarketContent(payload.Content)
-		if err != nil {
-			common.ApiError(c, err)
-			return
-		}
-		updates["content_cipher"] = cc
-		updates["content_nonce"] = cn
+	// 默认保留旧版在架，卖家勾选「立即下架旧版」时才会把 status 置 0。
+	if payload.OfflineOnUpdate {
+		updates["status"] = model.MarketStatusOff
 	}
 	if err := model.DB.Model(&model.MarketProduct{}).Where("id = ?", p.Id).Updates(updates).Error; err != nil {
 		common.ApiError(c, err)
 		return
 	}
-	model.WriteMarketAdminLog(userId, "seller.update", p.Id, 0, payload.Name)
+	model.WriteMarketAdminLog(userId, "seller.update.pending", p.Id, 0, payload.Name)
 	updated, _ := model.GetMarketProduct(p.Id)
 	common.ApiSuccess(c, buildMarketAdminView(*updated))
+}
+
+// marketPatchDiff 只返回与旧版不同的字段；键名直接对应的数据库列名，
+// 审核通过时按白名单原样写入，实现「改了啥覆盖啥」。
+func marketPatchDiff(p *model.MarketProduct, payload *marketProductPayload) map[string]any {
+	diff := map[string]any{}
+	if payload.Name != p.Name {
+		diff["name"] = payload.Name
+	}
+	if payload.Subtitle != p.Subtitle {
+		diff["subtitle"] = payload.Subtitle
+	}
+	if payload.Description != p.Description {
+		diff["description"] = payload.Description
+	}
+	if payload.CoverUrl != p.CoverUrl {
+		diff["cover_url"] = payload.CoverUrl
+	}
+	if payload.Gallery != p.Gallery {
+		diff["gallery"] = payload.Gallery
+	}
+	if payload.Specs != p.Specs {
+		diff["specs"] = payload.Specs
+	}
+	if payload.Faq != p.Faq {
+		diff["faq"] = payload.Faq
+	}
+	if payload.PurchaseNotes != p.PurchaseNotes {
+		diff["purchase_notes"] = payload.PurchaseNotes
+	}
+	if payload.Category != p.Category {
+		diff["category"] = payload.Category
+	}
+	if payload.PriceQuota != p.PriceQuota {
+		diff["price_quota"] = payload.PriceQuota
+	}
+	if payload.DeliverType != p.DeliverType {
+		diff["deliver_type"] = payload.DeliverType
+	}
+	if payload.StockMode != p.StockMode {
+		diff["stock_mode"] = payload.StockMode
+	}
+	if payload.QuotaPerCode != p.QuotaPerCode {
+		diff["quota_per_code"] = payload.QuotaPerCode
+	}
+	if payload.PurchaseLimit != p.PurchaseLimit {
+		diff["purchase_limit"] = payload.PurchaseLimit
+	}
+	if payload.VisibleGroups != p.VisibleGroups {
+		diff["visible_groups"] = payload.VisibleGroups
+	}
+	if payload.SuccessTips != p.SuccessTips {
+		diff["success_tips"] = payload.SuccessTips
+	}
+	if payload.SortOrder != p.SortOrder {
+		diff["sort_order"] = payload.SortOrder
+	}
+	if strings.TrimSpace(payload.TestContent) != "" {
+		if cc, cn, _, err := model.EncryptMarketContent(payload.TestContent); err == nil {
+			diff["test_cipher"] = cc
+			diff["test_nonce"] = cn
+		}
+	}
+	if payload.DeliverType == model.MarketDeliverText && payload.StockMode == model.MarketStockCopyable &&
+		strings.TrimSpace(payload.Content) != "" {
+		if cc, cn, _, err := model.EncryptMarketContent(payload.Content); err == nil {
+			diff["content_cipher"] = cc
+			diff["content_nonce"] = cn
+		}
+	}
+	return diff
 }
 
 // SellerListMarketProducts GET /api/market/seller/products
@@ -249,6 +357,8 @@ func SellerListMarketProducts(c *gin.Context) {
 			"created_at":    view.CreatedAt,
 			"updated_at":    view.UpdatedAt,
 			"purchase_limit": view.PurchaseLimit,
+			"pending_patch": view.PendingPatch,
+			"pending_at":    view.PendingAt,
 		})
 	}
 	common.ApiSuccess(c, gin.H{"items": items, "limit": marketSellerProductLimit})

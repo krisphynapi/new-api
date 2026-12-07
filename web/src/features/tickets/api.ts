@@ -117,6 +117,16 @@ export async function listTickets(
   return unwrap<TicketListResult>(res.data)
 }
 
+export async function getTicketUnread(): Promise<number> {
+  const res = await api.get<ApiEnvelope<{ count: number }>>('/api/ticket/unread')
+  return unwrap<{ count: number }>(res.data)?.count ?? 0
+}
+
+export async function adminGetTicketUnread(): Promise<number> {
+  const res = await api.get<ApiEnvelope<{ count: number }>>('/api/ticket/admin/unread')
+  return unwrap<{ count: number }>(res.data)?.count ?? 0
+}
+
 export async function getTicket(id: number): Promise<TicketDetail> {
   const res = await api.get<ApiEnvelope<TicketDetail>>(`/api/ticket/${id}`)
   return unwrap<TicketDetail>(res.data)

@@ -45,6 +45,42 @@ import {
   type MarketAuditItem,
 } from '../api'
 
+const PATCH_FIELD_NAMES: Record<string, string> = {
+  name: '名称',
+  subtitle: '副标题',
+  description: '描述',
+  cover_url: '封面',
+  gallery: '图集',
+  specs: '规格',
+  faq: '常见问题',
+  purchase_notes: '购买须知',
+  category: '分类',
+  price_quota: '价格',
+  deliver_type: '发货方式',
+  stock_mode: '库存模式',
+  quota_per_code: '每码额度',
+  purchase_limit: '限购',
+  visible_groups: '可见分组',
+  success_tips: '成功提示',
+  sort_order: '排序',
+  content_cipher: '共享内容',
+  content_nonce: '共享内容',
+  test_cipher: '测试卡密',
+  test_nonce: '测试卡密',
+}
+
+/** 把待审补丁 JSON 的字段名翻成中文，用于审核卡片上「改了哪些」。 */
+function marketPatchLabels(raw: string): string[] {
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>
+    const names = Object.keys(parsed)
+      .map((key) => PATCH_FIELD_NAMES[key] ?? key)
+    return Array.from(new Set(names))
+  } catch {
+    return []
+  }
+}
+
 type RejectTarget = MarketAuditItem | null
 
 export function AuditPanel() {
@@ -194,6 +230,12 @@ export function AuditPanel() {
                   </span>
                   <span>#{row.id}</span>
                 </div>
+                {row.pending_patch ? (
+                  <div className='text-[10px] text-amber-600'>
+                    {t('Change pending review')} ·{' '}
+                    {marketPatchLabels(row.pending_patch).join('、')}
+                  </div>
+                ) : null}
                 {row.audit_note ? (
                   <div className='text-[10px] text-red-500'>{row.audit_note}</div>
                 ) : null}

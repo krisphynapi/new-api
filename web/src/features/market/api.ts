@@ -58,6 +58,9 @@ export interface MarketProduct {
   sold_out: boolean
   /** 官方商品（root/管理员发布）为 true，用户自售为 false */
   is_official: boolean
+  /** 修改申请 JSON；非空代表有改动待审核，商品本体仍是旧版。 */
+  pending_patch?: string
+  pending_at?: number
   /** 1 = 管理员强制下架，卖家不能自行重新上架 */
   force_off: number
   seller_user_id: number
@@ -139,6 +142,9 @@ export interface MarketSellerProduct {
   audit_status: number
   audit_note: string
   purchase_limit: number
+  /** 修改申请 JSON；非空表示有改动待审核。 */
+  pending_patch?: string
+  pending_at?: number
   created_at: number
   updated_at: number
   force_off: number
@@ -180,6 +186,9 @@ export interface MarketAuditItem {
   audit_status: number
   audit_note: string
   seller_user_id: number
+  /** 修改申请 JSON：非空代表这条是「已上架商品的改动待审」，商品本体仍是在架旧版。 */
+  pending_patch?: string
+  pending_at?: number
   created_at: number
   updated_at: number
 }
@@ -559,6 +568,48 @@ export async function importSellerStock(id: number, text: string) {
     `/api/market/seller/products/${id}/stock`,
     { text }
   )
+  return unwrap(res)
+}
+
+export interface MarketAfterSale {
+  id: number
+  order_id: number
+  user_id: number
+  product_id: number
+  product_name: string
+  seller_user_id: number
+  reason: string
+  reply: string
+  status: number
+  replied_by: number
+  created_at: number
+  updated_at: number
+}
+
+export async function createMarketAfterSale(orderId: number, reason: string) {
+  const res = await api.post<Envelope<MarketAfterSale>>('/api/market/after-sales', {
+    order_id: orderId,
+    reason,
+  })
+  return unwrap(res)
+}
+
+export async function listMyMarketAfterSales(): Promise<MarketAfterSale[]> {
+  const res = await api.get<Envelope<{ items: MarketAfterSale[] }>>('/api/market/after-sales')
+  return unwrap(res).items ?? []
+}
+
+export async function listAdminMarketAfterSales(status = -1): Promise<MarketAfterSale[]> {
+  const res = await api.get<Envelope<{ items: MarketAfterSale[] }>>('/api/market/admin/after-sales', {
+    params: { status },
+  })
+  return unwrap(res).items ?? []
+}
+
+export async function replyMarketAfterSale(id: number, reply: string) {
+  const res = await api.post<Envelope<{ id: number }>>(`/api/market/admin/after-sales/${id}/reply`, {
+    reply,
+  })
   return unwrap(res)
 }
 

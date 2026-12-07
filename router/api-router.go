@@ -123,6 +123,7 @@ func SetApiRouter(router *gin.Engine) {
 		ticketRoute.Use(middleware.UserAuth())
 		{
 			ticketRoute.GET("", controller.GetUserTickets)
+			ticketRoute.GET("/unread", controller.GetTicketUnread)
 			ticketRoute.POST("/upload", middleware.CriticalRateLimit(), middleware.DisableCache(), controller.UploadTicketImage)
 			ticketRoute.POST("", middleware.CriticalRateLimit(), controller.CreateUserTicket)
 			ticketRoute.GET("/bot/ask", middleware.CriticalRateLimit(), controller.AskTicketBot)
@@ -134,6 +135,7 @@ func SetApiRouter(router *gin.Engine) {
 		ticketAdminRoute.Use(middleware.AdminAuth())
 		{
 			ticketAdminRoute.GET("/tickets", middleware.RequirePermission(authz.TicketRead), controller.AdminListTickets)
+			ticketAdminRoute.GET("/unread", middleware.RequirePermission(authz.TicketRead), controller.AdminGetTicketUnread)
 			ticketAdminRoute.GET("/tickets/:id", middleware.RequirePermission(authz.TicketRead), controller.AdminGetTicket)
 			ticketAdminRoute.POST("/tickets/:id/reply", middleware.CriticalRateLimit(), middleware.RequirePermission(authz.TicketWrite), controller.AdminReplyTicket)
 			ticketAdminRoute.PUT("/tickets/:id/status", middleware.CriticalRateLimit(), middleware.RequirePermission(authz.TicketWrite), controller.AdminUpdateTicketStatus)
@@ -543,6 +545,8 @@ func SetApiRouter(router *gin.Engine) {
 			marketRoute.GET("/orders", controller.ListMyMarketOrders)
 			marketRoute.GET("/orders/:id", controller.GetMyMarketOrder)
 			marketRoute.GET("/download", middleware.DownloadRateLimit(), controller.DownloadMarketFile)
+			marketRoute.POST("/after-sales", middleware.UserCriticalRateLimit("market_after_sale"), controller.CreateMarketAfterSale)
+			marketRoute.GET("/after-sales", controller.ListMyMarketAfterSales)
 			// 自售：用户提交商品 → 管理员审核 → 通过后才上架；编辑会重新回到待审。
 			marketRoute.GET("/seller/deposit", controller.SellerDepositInfo)
 			marketRoute.POST("/seller/deposit", middleware.UserCriticalRateLimit("market_sell"), controller.SellerPayDeposit)
@@ -582,6 +586,8 @@ func SetApiRouter(router *gin.Engine) {
 			marketAdminRoute.GET("/orders/:id/content", middleware.RequirePermission(authz.MarketContentRead), controller.AdminRevealMarketOrderContent)
 			marketAdminRoute.GET("/stats", middleware.RequirePermission(authz.MarketRead), controller.AdminMarketStats)
 			marketAdminRoute.GET("/logs", middleware.RequirePermission(authz.MarketRead), controller.AdminListMarketLogs)
+			marketAdminRoute.GET("/after-sales", middleware.RequirePermission(authz.MarketRead), controller.AdminListMarketAfterSales)
+			marketAdminRoute.POST("/after-sales/:id/reply", middleware.RequirePermission(authz.MarketWrite), controller.AdminReplyMarketAfterSale)
 			marketAdminRoute.POST("/image", middleware.UploadRateLimit(), middleware.RequirePermission(authz.MarketWrite), controller.UploadMarketImage)
 			marketAdminRoute.POST("/file", middleware.UploadRateLimit(), middleware.RequirePermission(authz.MarketWrite), controller.UploadMarketFile)
 		}
