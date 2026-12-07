@@ -565,6 +565,7 @@ func SetApiRouter(router *gin.Engine) {
 			marketAdminRoute.GET("/products/:id/test-content", middleware.RequirePermission(authz.MarketContentRead), controller.AdminMarketTestContent)
 			marketAdminRoute.PATCH("/commission", middleware.RequirePermission(authz.MarketWrite), controller.AdminMarketCommission)
 			marketAdminRoute.GET("/products", middleware.RequirePermission(authz.MarketRead), controller.AdminListMarketProducts)
+			marketAdminRoute.GET("/products/:id", middleware.RequirePermission(authz.MarketRead), controller.AdminGetMarketProduct)
 			marketAdminRoute.POST("/products", middleware.RequirePermission(authz.MarketWrite), controller.AdminCreateMarketProduct)
 			marketAdminRoute.PUT("/products/:id", middleware.RequirePermission(authz.MarketWrite), controller.AdminUpdateMarketProduct)
 			marketAdminRoute.PATCH("/products/:id/status", middleware.RequirePermission(authz.MarketWrite), controller.AdminMarketProductStatus)

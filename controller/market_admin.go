@@ -391,13 +391,26 @@ func AdminMarketProductStatus(c *gin.Context) {
 		common.ApiErrorMsg(c, "状态不合法")
 		return
 	}
-	if err := model.DB.Model(&model.MarketProduct{}).Where("id = ?", id).
-		Updates(map[string]any{"status": body.Status, "updated_at": common.GetTimestamp()}).Error; err != nil {
+	p, err := model.GetMarketProduct(id)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	updates := map[string]any{"status": body.Status, "updated_at": common.GetTimestamp()}
+	// 管理员对用户自售商品下架 = 强制下架，卖家不能再自己上架；重新上架则放行。
+	if p.SellerUserId != model.MarketOfficialSeller {
+		if body.Status == model.MarketStatusOff {
+			updates["force_off"] = 1
+		} else {
+			updates["force_off"] = 0
+		}
+	}
+	if err := model.DB.Model(&model.MarketProduct{}).Where("id = ?", id).Updates(updates).Error; err != nil {
 		common.ApiError(c, err)
 		return
 	}
 	model.WriteMarketAdminLog(actor, "product.status", id, 0, strconv.Itoa(body.Status))
-	common.ApiSuccess(c, gin.H{"id": id, "status": body.Status})
+	common.ApiSuccess(c, gin.H{"id": id, "status": body.Status, "force_off": updates["force_off"]})
 }
 
 // AdminDeleteMarketProduct DELETE /api/market/admin/products/:id
@@ -805,6 +818,7 @@ func AdminAuditMarketProduct(c *gin.Context) {
 				"audited_by":   actor,
 				"audited_at":   now,
 				"status":       model.MarketStatusOn,
+				"force_off":    0,
 				"updated_at":   now,
 			}).Error; err != nil {
 			common.ApiError(c, err)
@@ -911,4 +925,21 @@ func AdminMarketDeposit(c *gin.Context) {
 	}
 	model.WriteMarketAdminLog(actor, "deposit.update", 0, 0, strconv.FormatInt(body.Amount, 10))
 	common.ApiSuccess(c, gin.H{"amount": body.Amount})
+}
+
+
+// AdminGetMarketProduct GET /api/market/admin/products/:id
+// 审核/管理时看完整商品信息（含未脱敏的描述、规格、FAQ、图集）。
+func AdminGetMarketProduct(c *gin.Context) {
+	id, _ := strconv.Atoi(c.Param("id"))
+	if id <= 0 {
+		common.ApiErrorMsg(c, "商品不存在")
+		return
+	}
+	p, err := model.GetMarketProduct(id)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, buildMarketAdminView(*p))
 }

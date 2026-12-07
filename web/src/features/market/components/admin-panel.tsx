@@ -320,7 +320,7 @@ export function AdminPanel() {
                 }}
               >
                 <ShieldCheck className='size-3' />
-                {t('Seller deposit')} {formatQuota(depositSetting.data?.amount ?? 0)}
+                {t('Seller deposit')} {(depositSetting.data?.amount ?? 0).toLocaleString()}
               </button>
             </div>
           </div>
@@ -450,6 +450,11 @@ export function AdminPanel() {
                           {t('Off shelf')}
                         </Badge>
                       )}
+                      {product.force_off === 1 ? (
+                        <Badge variant='destructive' className='ml-1 text-[10px]'>
+                          {t('Offline by admin')}
+                        </Badge>
+                      ) : null}
                     </td>
                     <td className='px-2 py-1.5'>
                       <div className='flex items-center justify-end gap-0.5'>
@@ -766,6 +771,10 @@ export function AdminPanel() {
             onChange={(e) => setDepositValue(e.target.value.replace(/[^\d]/g, ''))}
             placeholder='350000'
           />
+          <div className='text-muted-foreground text-[11px]'>
+            {t('Current')}: {Number(depositValue || 0).toLocaleString()} · ≈{' '}
+            {formatQuota(Number(depositValue || 0))}
+          </div>
           <DialogFooter className='gap-2'>
             <Button variant='outline' onClick={() => setDepositOpen(false)}>
               {t('Cancel')}

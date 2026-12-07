@@ -149,6 +149,10 @@ export function SellerPanel() {
   }
 
   const toggle = async (row: MarketSellerProduct) => {
+    if (row.status !== 1 && row.force_off === 1) {
+      toast.error(t('Offline by admin. Contact admin to restore.'))
+      return
+    }
     try {
       await setSellerProductStatus(row.id, row.status === 1 ? 0 : 1)
       toast.success(t('Saved'))
@@ -289,11 +293,16 @@ export function SellerPanel() {
                     {t('No cover')}
                   </div>
                 )}
-                <div className='absolute top-1.5 left-1.5 flex gap-1'>
+                <div className='absolute top-1.5 left-1.5 flex flex-wrap gap-1'>
                   {auditBadge(row.audit_status, row.audit_note, t)}
                   {row.status === 1 ? (
                     <Badge variant='secondary' className='text-[10px]'>
                       {t('On shelf')}
+                    </Badge>
+                  ) : null}
+                  {row.force_off === 1 ? (
+                    <Badge variant='destructive' className='text-[10px]'>
+                      {t('Offline by admin')}
                     </Badge>
                   ) : null}
                 </div>
@@ -345,7 +354,7 @@ export function SellerPanel() {
                     variant='outline'
                     size='icon'
                     className='size-7'
-                    title={t('On shelf')}
+                    title={row.force_off === 1 && row.status !== 1 ? t('Offline by admin') : t('On shelf')}
                     onClick={() => void toggle(row)}
                     disabled={row.audit_status !== 1}
                   >

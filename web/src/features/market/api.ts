@@ -58,6 +58,11 @@ export interface MarketProduct {
   sold_out: boolean
   /** 官方商品（root/管理员发布）为 true，用户自售为 false */
   is_official: boolean
+  /** 1 = 管理员强制下架，卖家不能自行重新上架 */
+  force_off: number
+  seller_user_id: number
+  audit_status: number
+  audit_note?: string
 }
 
 export interface MarketAdminProduct extends MarketProduct {
@@ -136,6 +141,7 @@ export interface MarketSellerProduct {
   purchase_limit: number
   created_at: number
   updated_at: number
+  force_off: number
 }
 
 export interface MarketSellerStats {
@@ -479,6 +485,11 @@ export function useMarketSellerStats(enabled: boolean) {
 export interface MarketAdminDeposit {
   amount: number
   default_amount: number
+}
+
+export async function getAdminProductDetail(id: number) {
+  const res = await api.get<Envelope<MarketAdminProduct>>(`/api/market/admin/products/${id}`)
+  return unwrap(res)
 }
 
 export function useMarketAdminDeposit(enabled: boolean) {

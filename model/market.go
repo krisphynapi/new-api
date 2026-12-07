@@ -84,6 +84,7 @@ var (
 	ErrMarketPurchaseLimit     = errors.New("超过每人限购数量")
 	ErrMarketContentInvalid    = errors.New("内容无效")
 	ErrMarketAuditPending      = errors.New("商品待审核，暂不可售")
+	ErrMarketForceOff          = errors.New("商品已被管理员下架，请联系管理员恢复")
 	ErrMarketAuditRejected     = errors.New("商品审核未通过")
 	ErrMarketSellerLimit       = errors.New("自售商品数量已达上限")
 	ErrMarketNotYourProduct    = errors.New("只能操作自己的商品")
@@ -116,6 +117,8 @@ type MarketProduct struct {
 	FileSize      int64  `json:"file_size" gorm:"default:0"`
 	SortOrder     int    `json:"sort_order" gorm:"default:0"`
 	Status        int    `json:"status" gorm:"not null;default:0"`
+	// ForceOff=1 表示管理员强制下架：卖家不能自行重新上架，只能联系管理员放行。
+	ForceOff      int    `json:"force_off" gorm:"not null;default:0"`
 	// 自售：seller_user_id=0 表示官方商品；审核通过前 status 保持下架。
 	SellerUserId int    `json:"seller_user_id" gorm:"index;default:0"`
 	AuditStatus  int    `json:"audit_status" gorm:"index;not null;default:0"`
@@ -417,7 +420,16 @@ type MarketSellerProfile struct {
 
 // MarketSellerDepositQuota 读保证金金额（额度单位）。
 func MarketSellerDepositQuota() int64 {
-	raw := strings.TrimSpace(common.OptionMap["market_seller_deposit"])
+	// 以数据库为准，多实例（test/生产共库）改完立即一致；读不到再回退内存/default。
+	raw := ""
+	var opt Option
+	if err := DB.Where(commonKeyCol+" = ?", "market_seller_deposit").First(&opt).Error; err == nil {
+		raw = strings.TrimSpace(opt.Value)
+	} else {
+		common.OptionMapRWMutex.RLock()
+		raw = strings.TrimSpace(common.OptionMap["market_seller_deposit"])
+		common.OptionMapRWMutex.RUnlock()
+	}
 	if raw == "" {
 		return MarketSellerDepositDefaultQuota
 	}

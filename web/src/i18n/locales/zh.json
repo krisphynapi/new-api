@@ -9692,6 +9692,9 @@
     "{{n}} lines pending import": "待导入 {{n}} 行",
     "File must be under 4MB": "文件需小于 4MB",
     "Seller deposit": "卖家保证金",
-    "0 = free to publish; default 350,000 quota (≈ ¥5)": "0 = 免收；默认 35 万额度（约 ¥5）"
+    "0 = free to publish; default 350,000 quota (≈ ¥5)": "0 = 免收；默认 35 万额度（约 ¥5）",
+    "Full listing as the seller submitted it": "卖家提交的完整商品信息",
+    "Offline by admin": "管理员强制下架",
+    "Offline by admin. Contact admin to restore.": "商品已被管理员下架，请联系管理员恢复。"
   }
 }

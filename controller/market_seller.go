@@ -283,6 +283,10 @@ func SellerSetStatus(c *gin.Context) {
 		common.ApiErrorMsg(c, "商品未通过审核，不能上架")
 		return
 	}
+	if body.Status == model.MarketStatusOn && p.ForceOff != 0 {
+		common.ApiError(c, model.ErrMarketForceOff)
+		return
+	}
 	if err := model.DB.Model(&model.MarketProduct{}).Where("id = ?", id).
 		Updates(map[string]any{"status": body.Status, "updated_at": common.GetTimestamp()}).Error; err != nil {
 		common.ApiError(c, err)
