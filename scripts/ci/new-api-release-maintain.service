@@ -1,0 +1,10 @@
+[Unit]
+Description=Retire drained New API release slots
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/new-api-release
+StandardInput=data
+StandardInputText=maintain
+TimeoutStartSec=3min

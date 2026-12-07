@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+export PATH=/usr/bin:/bin
+export DOCKER_HOST=unix:///run/user/19080/new-api-ci-docker.sock
+export DOCKER_BUILDKIT=1
+
+exec 9>"$HOME/.new-api-build.lock"
+flock -n 9 || { echo 'An image build is already running.' >&2; exit 1; }
+
+# The first line identifies the revision. The remaining bytes are a Git archive.
+IFS= read -r -n 41 revision
+[[ "$revision" =~ ^[a-f0-9]{40}$ ]] || { echo 'Invalid Git revision.' >&2; exit 2; }
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+limit=$((96 * 1024 * 1024))
+timeout 90 head -c "$((limit + 1))" > "$work/context.tar"
+size=$(stat -c %s "$work/context.tar")
+((size > 0 && size <= limit)) || { echo 'Invalid build context size.' >&2; exit 2; }
+
+tag="new-api-ci-release:$revision"
+# Keep the first published build for the revision usable by a signed release.
+if ! docker image inspect "$tag" >/dev/null 2>&1; then
+    /usr/local/libexec/new-api-ci-headroom --wait
+    /usr/local/libexec/new-api-ci-headroom timeout --kill-after=15 35m \
+        docker build --platform linux/amd64 \
+        --build-arg BUILD_PARALLELISM=1 \
+        --label "org.opencontainers.image.revision=$revision" \
+        --tag "$tag" - < "$work/context.tar" >&2
+fi
+printf 'revision=%s\n' "$revision"
+docker image inspect -f 'image_id={{.Id}}' "$tag"

@@ -1,0 +1,159 @@
+name: New API CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      verify_image:
+        description: Build a rehearsal image from the CI branch after the checks pass
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: new-api-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: new-api-ci
+    timeout-minutes: 55
+    env:
+      GOWORK: 'off'
+      GOMAXPROCS: '2'
+      GOFLAGS: '-p=1'
+      GOMEMLIMIT: '1000MiB'
+
+    steps:
+      - name: Check the private Forgejo endpoint
+        run: |
+          case "$NEW_API_FORGEJO_URL" in
+            https://*) ;;
+            *) echo 'The CI runner must provide an HTTPS Forgejo URL.' >&2; exit 1 ;;
+          esac
+          if ! test -r "$GIT_SSL_CAINFO"; then
+            echo 'The CI runner must mount its Forgejo CA bundle.' >&2
+            exit 1
+          fi
+          printf 'NEW_API_FORGEJO_URL=%s\n' "$NEW_API_FORGEJO_URL" >> "$GITHUB_ENV"
+
+      - name: Check out the commit
+        uses: https://github.com/actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          github-server-url: ${{ env.NEW_API_FORGEJO_URL }}
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: https://github.com/actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Download Go dependencies
+        run: |
+          for attempt in 1 2 3; do
+            if bash scripts/ci/run-with-headroom --wait bash -ec \
+                'go mod download && (cd relaykit && go mod download)'; then
+              exit 0
+            fi
+            if [[ $attempt == 3 ]]; then
+              exit 1
+            fi
+            echo 'Retrying Go dependency downloads after the production host recovers.'
+          done
+
+      - name: Vet and build Go modules
+        run: |
+          mkdir -p web/dist
+          touch web/dist/index.html
+          bash scripts/ci/run-with-headroom --wait
+          bash scripts/ci/run-with-headroom bash -ec '
+            go vet ./...
+            go build ./...
+            (cd relaykit && go vet ./... && go build ./...)
+          '
+
+      - name: Test the root Go module
+        run: |
+          test_tmp=$(mktemp -d /dev/shm/new-api-tests.XXXXXX)
+          trap 'rm -rf -- "$test_tmp"' EXIT
+          export GOTMPDIR="${GOTMPDIR:-${TMPDIR:-/tmp}}"
+          export TMPDIR="$test_tmp"
+          bash scripts/ci/run-with-headroom --wait python3 scripts/ci/check-regressions.py go
+
+      - name: Test relaykit independently
+        working-directory: relaykit
+        run: bash ../scripts/ci/run-with-headroom --wait go test ./...
+
+  frontend:
+    runs-on: new-api-ci
+    timeout-minutes: 50
+    steps:
+      - name: Check out the commit
+        uses: https://github.com/actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          github-server-url: ${{ env.NEW_API_FORGEJO_URL }}
+          persist-credentials: false
+
+      - name: Set up Bun
+        uses: https://github.com/oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: '1.4.0'
+
+      - name: Install frontend dependencies
+        working-directory: web
+        run: |
+          for attempt in 1 2; do
+            if bash ../scripts/ci/run-with-headroom --wait \
+                bun install --frozen-lockfile --network-concurrency=2 --concurrent-scripts=1; then
+              exit 0
+            fi
+            if [[ $attempt == 2 ]]; then
+              exit 1
+            fi
+            echo 'Retrying dependency installation when the production host recovers.'
+          done
+
+      - name: Type-check the frontend
+        working-directory: web
+        env:
+          GOMAXPROCS: '2'
+          GOMEMLIMIT: '750MiB'
+        run: bash ../scripts/ci/run-with-headroom --wait python3 ../scripts/ci/check-regressions.py typescript
+
+      - name: Test the frontend
+        working-directory: web
+        env:
+          NODE_OPTIONS: '--max-old-space-size=768'
+        run: bash ../scripts/ci/run-with-headroom --wait python3 ../scripts/ci/check-regressions.py vitest
+
+  image:
+    needs: [backend, frontend]
+    if: >-
+      ${{ !cancelled() && needs.backend.result == 'success' && needs.frontend.result == 'success' && (
+        (github.ref == 'refs/heads/main' && github.event_name != 'pull_request') ||
+        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/production-ci' && github.event.inputs.verify_image == 'true')
+      ) }}
+    runs-on: new-api-ci
+    timeout-minutes: 50
+    steps:
+      - name: Check out the verified commit
+        uses: https://github.com/actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          github-server-url: ${{ env.NEW_API_FORGEJO_URL }}
+          persist-credentials: false
+
+      - name: Build and publish the immutable Docker image on the CI host
+        env:
+          NEW_API_CI_SSH_HOST: ${{ vars.NEW_API_CI_SSH_HOST }}
+          NEW_API_CI_SSH_KNOWN_HOSTS: ${{ vars.NEW_API_CI_SSH_KNOWN_HOSTS }}
+          NEW_API_CI_SSH_KEY: ${{ secrets.NEW_API_CI_SSH_KEY }}
+        run: |
+          set -o pipefail
+          { printf '%s\n' "$(git rev-parse HEAD)"; git archive HEAD; } |
+            bash scripts/ci/remote.sh build | tee -a "$GITHUB_STEP_SUMMARY"

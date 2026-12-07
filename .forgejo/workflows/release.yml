@@ -1,0 +1,42 @@
+name: New API production release
+
+on:
+  push:
+    tags: ['prod-*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: new-api-production
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: new-api-ci
+    timeout-minutes: 12
+    steps:
+      - name: Check out the workflow revision
+        uses: https://github.com/actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          github-server-url: ${{ env.NEW_API_FORGEJO_URL }}
+          ref: ${{ github.ref }}
+          persist-credentials: false
+
+      - name: Send tag approval to the production release gate
+        if: github.event_name == 'push'
+        env:
+          NEW_API_CI_SSH_HOST: ${{ vars.NEW_API_CI_SSH_HOST }}
+          NEW_API_CI_SSH_KNOWN_HOSTS: ${{ vars.NEW_API_CI_SSH_KNOWN_HOSTS }}
+          NEW_API_CI_SSH_KEY: ${{ secrets.NEW_API_CI_SSH_KEY }}
+        run: |
+          git cat-file tag "$GITHUB_REF" | bash scripts/ci/remote.sh release
+
+      - name: Verify restricted SSH and check production readiness
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          NEW_API_CI_SSH_HOST: ${{ vars.NEW_API_CI_SSH_HOST }}
+          NEW_API_CI_SSH_KNOWN_HOSTS: ${{ vars.NEW_API_CI_SSH_KNOWN_HOSTS }}
+          NEW_API_CI_SSH_KEY: ${{ secrets.NEW_API_CI_SSH_KEY }}
+        run: bash scripts/ci/remote.sh status

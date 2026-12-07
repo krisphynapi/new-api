@@ -158,16 +158,6 @@ func sendViaSMTPAccount(a EmailAccountOption, subject, receiver, content string)
 		if err != nil {
 			return err
 		}
-		if a.StartTLS {
-			if ok, _ := client.Extension("STARTTLS"); !ok {
-				_ = client.Close()
-				return fmt.Errorf("SMTP server does not support STARTTLS")
-			}
-			if e := client.StartTLS(tlsCfg); e != nil {
-				_ = client.Close()
-				return e
-			}
-		}
 	}
 	defer client.Close()
 
@@ -176,6 +166,14 @@ func sendViaSMTPAccount(a EmailAccountOption, subject, receiver, content string)
 	domain := domainFromEmail(from, server)
 	if err = client.Hello(domain); err != nil {
 		return err
+	}
+	if !useSSL && a.StartTLS {
+		if ok, _ := client.Extension("STARTTLS"); !ok {
+			return fmt.Errorf("SMTP server does not support STARTTLS")
+		}
+		if err = client.StartTLS(tlsCfg); err != nil {
+			return err
+		}
 	}
 
 	if a.Account != "" && a.Token != "" {

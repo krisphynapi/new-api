@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+host_ready() {
+    awk '$1 == "MemAvailable:" { ok = ($2 >= 3145728) } END { exit !ok }' /proc/meminfo &&
+        awk '$1 == "full" { ok = (substr($3, 7) + 0 < 2) } END { exit !ok }' /proc/pressure/memory &&
+        awk '$1 == "full" { ok = (substr($3, 7) + 0 < 5) } END { exit !ok }' /proc/pressure/io
+}
+
+if [[ ${1:-} == --wait ]]; then
+    for ((attempt = 0; attempt <= 24; attempt++)); do
+        if host_ready; then
+            break
+        fi
+        if ((attempt == 24)); then
+            echo 'The production host still lacks capacity after waiting 8 minutes.' >&2
+            exit 1
+        fi
+        if ((attempt == 0)); then
+            echo 'Waiting up to 8 minutes for memory and disk headroom.' >&2
+        fi
+        sleep 20
+    done
+    shift
+    if (($# == 0)); then
+        exit 0
+    fi
+fi
+
+if (($# == 0)); then
+    exit 2
+fi
+
+setsid -- "$@" <&0 &
+task=$!
+(
+    high_samples=0
+    while kill -0 "$task" 2>/dev/null; do
+        sleep 10
+        if awk '$1 == "full" && substr($2, 7) + 0 >= 5 { exit 1 }' /proc/pressure/memory &&
+            awk '$1 == "full" && substr($2, 7) + 0 >= 12 { exit 1 }' /proc/pressure/io; then
+            high_samples=0
+            continue
+        fi
+        high_samples=$((high_samples + 1))
+        if ((high_samples < 4)); then
+            continue
+        fi
+        # This guard runs inside a CI job. Its process group includes the
+        # compiler and dependency installer, but excludes the production app.
+        echo 'Pausing CI to give the production host time to recover.' >&2
+        awk '$1 == "full" { print FILENAME, $2, $3 }' /proc/pressure/{memory,io} >&2
+        kill -STOP -- "-$task" 2>/dev/null || exit 0
+        for ((attempt = 0; attempt < 24; attempt++)); do
+            sleep 5
+            if host_ready; then
+                break
+            fi
+        done
+        if ((attempt == 24)); then
+            echo 'Stopped CI because production pressure persisted while CI was paused.' >&2
+            kill -TERM -- "-$task" 2>/dev/null || exit 0
+            kill -CONT -- "-$task" 2>/dev/null || :
+            sleep 5
+            kill -KILL -- "-$task" 2>/dev/null || :
+            exit 0
+        fi
+        kill -CONT -- "-$task" 2>/dev/null || exit 0
+        echo 'Resumed CI after production pressure recovered.' >&2
+        high_samples=0
+    done
+) &
+watchdog=$!
+trap 'kill -TERM -- "-$task" "$watchdog" 2>/dev/null || :; kill -CONT -- "-$task" 2>/dev/null || :' EXIT
+wait "$task"
