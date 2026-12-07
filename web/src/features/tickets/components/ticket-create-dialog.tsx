@@ -58,6 +58,7 @@ import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 
+import { ImageCropDialog } from '@/components/ui/image-crop-dialog'
 import { uploadTicketImage, type TicketCategory } from '../api'
 import { TICKET_CATEGORY_LABELS } from '../constants'
 
@@ -129,10 +130,25 @@ export function TicketCreateDialog(props: TicketCreateDialogProps) {
   const { t } = useTranslation()
   const fileRef = useRef<HTMLInputElement>(null)
   const [uploading, setUploading] = useState(false)
+  const [cropFile, setCropFile] = useState<File | null>(null)
   const canSubmit =
     props.subject.trim().length > 0 && props.content.trim().length > 0
 
-  const handleFile = async (event: ChangeEvent<HTMLInputElement>) => {
+  const upload = async (file: File) => {
+    setUploading(true)
+    try {
+      const { url } = await uploadTicketImage(file)
+      props.onImagesChange([...props.images, url])
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : t('Failed to upload image')
+      )
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  const handleFile = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
     event.target.value = ''
     if (!file) return
@@ -148,17 +164,12 @@ export function TicketCreateDialog(props: TicketCreateDialogProps) {
       toast.error(t('You can attach at most 3 images'))
       return
     }
-    setUploading(true)
-    try {
-      const { url } = await uploadTicketImage(file)
-      props.onImagesChange([...props.images, url])
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : t('Failed to upload image')
-      )
-    } finally {
-      setUploading(false)
+    // GIF 裁成静态图会丢动画，直接原样上传；截图先裁掉无关区域再上传。
+    if (file.type === 'image/gif') {
+      void upload(file)
+      return
     }
+    setCropFile(file)
   }
 
   return (
@@ -342,6 +353,18 @@ export function TicketCreateDialog(props: TicketCreateDialogProps) {
           </Button>
         </DialogFooter>
       </DialogContent>
+      <ImageCropDialog
+        open={Boolean(cropFile)}
+        file={cropFile}
+        ratio='4:3'
+        onCancel={() => setCropFile(null)}
+        onCropped={(blob) => {
+          const base = cropFile?.name?.replace(/\.\w+$/, '') || 'ticket'
+          const file = new File([blob], `${base}.jpg`, { type: 'image/jpeg' })
+          setCropFile(null)
+          void upload(file)
+        }}
+      />
     </Dialog>
   )
 }
