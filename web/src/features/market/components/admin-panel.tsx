@@ -17,6 +17,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import {
+  ArrowDownToLine,
+  ArrowUpFromLine,
   Boxes,
   Eye,
   Loader2,
@@ -26,6 +28,7 @@ import {
   Search,
   ShieldCheck,
   Trash2,
+  TriangleAlert,
   Undo2,
 } from 'lucide-react'
 import { useState } from 'react'
@@ -50,6 +53,7 @@ import { useAuthStore } from '@/stores/auth-store'
 
 import {
   deleteMarketProduct,
+  getAdminPreviewProduct,
   refundMarketOrder,
   resendMarketOrder,
   revealMarketOrderContent,
@@ -64,8 +68,10 @@ import {
   useMarketStats,
   type MarketAdminProduct,
   type MarketOrder,
+  type MarketProduct,
 } from '../api'
 import { AuditPanel } from './audit-panel'
+import { ProductDetailPage } from './product-detail'
 import { ProductEditor } from './product-editor'
 import { SalesTrendChart } from './sales-chart'
 import { StockManagerDialog } from './stock-manager'
@@ -225,6 +231,10 @@ export function AdminPanel() {
   const [editing, setEditing] = useState<MarketAdminProduct | null>(null)
   const [stockProduct, setStockProduct] = useState<MarketAdminProduct | null>(null)
   const [stockOpen, setStockOpen] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState<MarketAdminProduct | null>(null)
+  const [deleteBusy, setDeleteBusy] = useState(false)
+  const [previewProduct, setPreviewProduct] = useState<MarketProduct | null>(null)
+  const [previewBusy, setPreviewBusy] = useState(false)
   const [orderAction, setOrderAction] = useState<OrderAction>(null)
   const [revealOrder, setRevealOrder] = useState<number | null>(null)
   const [commissionOpen, setCommissionOpen] = useState(false)
@@ -266,14 +276,29 @@ export function AdminPanel() {
     }
   }
 
-  const remove = async (product: MarketAdminProduct) => {
-    if (!window.confirm(`${t('Delete product')}：${product.name} ?`)) return
+  const confirmRemove = async () => {
+    if (!deleteTarget) return
+    setDeleteBusy(true)
     try {
-      await deleteMarketProduct(product.id)
+      await deleteMarketProduct(deleteTarget.id)
       toast.success(t('Deleted'))
+      setDeleteTarget(null)
       void invalidate()
     } catch (error) {
       toast.error(error instanceof Error ? error.message : t('Operation failed'))
+    } finally {
+      setDeleteBusy(false)
+    }
+  }
+
+  const openPreview = async (product: MarketAdminProduct) => {
+    setPreviewBusy(true)
+    try {
+      setPreviewProduct(await getAdminPreviewProduct(product.id))
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t('Operation failed'))
+    } finally {
+      setPreviewBusy(false)
     }
   }
 
@@ -397,118 +422,118 @@ export function AdminPanel() {
       {section === 'audits' ? <AuditPanel /> : null}
 
       {section === 'products' ? (
-        <div className='overflow-x-auto rounded-lg border'>
-          <table className='w-full text-xs'>
-            <thead className='bg-muted/50 text-muted-foreground'>
-              <tr>
-                <th className='px-2 py-2 text-left font-medium'>ID</th>
-                <th className='px-2 py-2 text-left font-medium'>{t('Name')}</th>
-                <th className='px-2 py-2 text-left font-medium'>{t('Type')}</th>
-                <th className='px-2 py-2 text-right font-medium'>{t('Price')}</th>
-                <th className='px-2 py-2 text-right font-medium'>{t('On hand')}</th>
-                <th className='px-2 py-2 text-right font-medium'>{t('Sold')}</th>
-                <th className='px-2 py-2 text-left font-medium'>{t('Status')}</th>
-                <th className='px-2 py-2 text-right font-medium'>{t('Actions')}</th>
-              </tr>
-            </thead>
-            <tbody className='divide-y'>
-              {productRows.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className='text-muted-foreground px-2 py-8 text-center'>
-                    {products.isLoading ? t('Loading...') : t('No products yet')}
-                  </td>
-                </tr>
-              ) : (
-                productRows.map((product) => (
-                  <tr key={product.id} className='hover:bg-muted/30'>
-                    <td className='text-muted-foreground px-2 py-1.5 font-mono'>{product.id}</td>
-                    <td className='max-w-[220px] px-2 py-1.5'>
-                      <div className='truncate font-medium'>{product.name}</div>
-                      <div className='text-muted-foreground truncate text-[10px]'>
-                        {product.category || '—'}
-                      </div>
-                    </td>
-                    <td className='px-2 py-1.5'>
-                      <span className='text-[10px]'>
-                        {product.deliver_type === 'file'
-                          ? t('File')
-                          : product.deliver_type === 'quota_redemption'
-                            ? t('Quota code')
-                            : product.stock_mode === 'copyable'
-                              ? t('Copyable')
-                              : t('Card code')}
-                      </span>
-                    </td>
-                    <td className='px-2 py-1.5 text-right font-mono'>{grass(product.price_quota)}</td>
-                    <td className='px-2 py-1.5 text-right font-mono'>{product.remain_stock}</td>
-                    <td className='px-2 py-1.5 text-right font-mono'>{product.sold}</td>
-                    <td className='px-2 py-1.5'>
-                      {product.status === 1 ? (
-                        <Badge className='text-[10px]'>{t('On shelf')}</Badge>
-                      ) : (
-                        <Badge variant='secondary' className='text-[10px]'>
-                          {t('Off shelf')}
-                        </Badge>
-                      )}
-                      {product.force_off === 1 ? (
-                        <Badge variant='destructive' className='ml-1 text-[10px]'>
-                          {t('Offline by admin')}
-                        </Badge>
-                      ) : null}
-                    </td>
-                    <td className='px-2 py-1.5'>
-                      <div className='flex items-center justify-end gap-0.5'>
-                        {canWrite ? (
-                          <>
-                            <Button
-                              variant='ghost'
-                              size='icon'
-                              className='size-6'
-                              onClick={() => {
-                                setEditing(product)
-                                setEditorOpen(true)
-                              }}
-                            >
-                              <Pencil className='size-3.5' />
-                            </Button>
-                            <Button
-                              variant='ghost'
-                              size='icon'
-                              className='size-6'
-                              onClick={() => {
-                                setStockProduct(product)
-                                setStockOpen(true)
-                              }}
-                            >
-                              <Boxes className='size-3.5' />
-                            </Button>
-                            <Button
-                              variant='ghost'
-                              size='icon'
-                              className='size-6'
-                              title={product.status === 1 ? t('Off shelf') : t('On shelf')}
-                              onClick={() => void toggleStatus(product)}
-                            >
-                              <RefreshCw className='size-3.5' />
-                            </Button>
-                            <Button
-                              variant='ghost'
-                              size='icon'
-                              className='size-6'
-                              title={t('Delete product')}
-                              onClick={() => void remove(product)}
-                            >
-                              <Trash2 className='size-3.5' />
-                            </Button>
-                          </>
-                        ) : null}
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+        <div className='grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3'>
+          {productRows.length === 0 ? (
+            <div className='text-muted-foreground col-span-full rounded-lg border border-dashed px-4 py-10 text-center text-xs'>
+              {products.isLoading ? t('Loading...') : t('No products yet')}
+            </div>
+          ) : (
+            productRows.map((product) => (
+              <div key={product.id} className='bg-card flex flex-col gap-2 rounded-lg border p-3'>
+                <div className='flex items-start justify-between gap-2'>
+                  <div className='min-w-0'>
+                    <div className='truncate text-sm font-medium'>{product.name}</div>
+                    <div className='text-muted-foreground truncate text-[10px]'>
+                      #{product.id} ·{' '}
+                      {product.deliver_type === 'file'
+                        ? t('File')
+                        : product.stock_mode === 'copyable'
+                          ? t('Copyable')
+                          : t('Card code')}
+                      {' · '}
+                      {product.category || '—'}
+                    </div>
+                  </div>
+                  <div className='flex shrink-0 flex-wrap justify-end gap-1'>
+                    {product.status === 1 ? (
+                      <Badge className='text-[10px]'>{t('On shelf')}</Badge>
+                    ) : (
+                      <Badge variant='secondary' className='text-[10px]'>
+                        {t('Off shelf')}
+                      </Badge>
+                    )}
+                    {product.force_off === 1 ? (
+                      <Badge variant='destructive' className='text-[10px]'>
+                        {t('Offline by admin')}
+                      </Badge>
+                    ) : null}
+                  </div>
+                </div>
+                <div className='text-muted-foreground flex items-center justify-between text-[11px]'>
+                  <span className='text-foreground font-mono'>{grass(product.price_quota)}</span>
+                  <span>
+                    {t('Remaining {{n}}', { n: product.remain })} · {t('Sold {{n}}', { n: product.sold })}
+                  </span>
+                </div>
+                <div className='grid grid-cols-5 gap-1'>
+                  <Button
+                    variant='outline'
+                    size='sm'
+                    className='h-8 gap-1 px-1 text-[11px]'
+                    disabled={!canWrite}
+                    onClick={() => {
+                      setEditing(product)
+                      setEditorOpen(true)
+                    }}
+                  >
+                    <Pencil className='size-3' />
+                    {t('Edit')}
+                  </Button>
+                  <Button
+                    variant='outline'
+                    size='sm'
+                    className='h-8 gap-1 px-1 text-[11px]'
+                    disabled={!canWrite}
+                    onClick={() => {
+                      setStockProduct(product)
+                      setStockOpen(true)
+                    }}
+                  >
+                    <Boxes className='size-3' />
+                    {t('Restock')}
+                  </Button>
+                  <Button
+                    variant='outline'
+                    size='sm'
+                    className='h-8 gap-1 px-1 text-[11px]'
+                    disabled={!canWrite}
+                    onClick={() => void toggleStatus(product)}
+                  >
+                    {product.status === 1 ? (
+                      <ArrowDownToLine className='size-3' />
+                    ) : (
+                      <ArrowUpFromLine className='size-3' />
+                    )}
+                    {product.status === 1 ? t('Off shelf') : t('On shelf')}
+                  </Button>
+                  <Button
+                    variant='outline'
+                    size='sm'
+                    className='h-8 gap-1 px-1 text-[11px]'
+                    disabled={previewBusy}
+                    onClick={() => void openPreview(product)}
+                  >
+                    {previewBusy ? (
+                      <Loader2 className='size-3 animate-spin' />
+                    ) : (
+                      <Eye className='size-3' />
+                    )}
+                    {t('Preview')}
+                  </Button>
+                  <Button
+                    variant='outline'
+                    size='sm'
+                    className='text-destructive hover:text-destructive h-8 gap-1 px-1 text-[11px]'
+                    disabled={!canWrite}
+                    onClick={() => setDeleteTarget(product)}
+                  >
+                    <Trash2 className='size-3' />
+                    {t('Delete')}
+                  </Button>
+                </div>
+              </div>
+            ))
+          )}
         </div>
       ) : null}
 
@@ -693,6 +718,72 @@ export function AdminPanel() {
           </table>
         </div>
       ) : null}
+
+      <Dialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(v) => {
+          if (!v && !deleteBusy) setDeleteTarget(null)
+        }}
+      >
+        <DialogContent className='sm:max-w-md'>
+          <DialogHeader>
+            <DialogTitle className='flex items-center gap-2 text-base'>
+              <TriangleAlert className='text-destructive size-4' />
+              {t('Delete product')}
+            </DialogTitle>
+            <DialogDescription className='text-xs'>{deleteTarget?.name}</DialogDescription>
+          </DialogHeader>
+          <div className='border-destructive/30 bg-destructive/5 text-foreground rounded-md border px-3 py-2 text-xs leading-relaxed'>
+            {t(
+              'Deleting removes the product and its remaining stock. Paid orders are not affected. This cannot be undone.'
+            )}
+          </div>
+          <DialogFooter className='gap-2'>
+            <Button
+              variant='outline'
+              onClick={() => setDeleteTarget(null)}
+              disabled={deleteBusy}
+            >
+              {t('Cancel')}
+            </Button>
+            <Button
+              variant='destructive'
+              className='gap-1.5'
+              onClick={() => void confirmRemove()}
+              disabled={deleteBusy}
+            >
+              {deleteBusy ? (
+                <Loader2 className='size-4 animate-spin' />
+              ) : (
+                <Trash2 className='size-4' />
+              )}
+              {t('Delete')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(previewProduct)}
+        onOpenChange={(v) => {
+          if (!v) setPreviewProduct(null)
+        }}
+      >
+        <DialogContent className='flex h-[90svh] max-h-[90svh] w-[calc(100vw-1rem)] max-w-3xl flex-col gap-0 overflow-hidden p-0'>
+          {previewProduct ? (
+            <>
+              <DialogTitle className='sr-only'>{previewProduct.name}</DialogTitle>
+              <div className='flex min-h-0 flex-1 flex-col pt-9'>
+                <ProductDetailPage
+                  productId={previewProduct.id}
+                  previewProduct={previewProduct}
+                  onBack={() => setPreviewProduct(null)}
+                />
+              </div>
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
 
       <ProductEditor
         open={editorOpen}

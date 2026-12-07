@@ -562,6 +562,11 @@ export async function importSellerStock(id: number, text: string) {
   return unwrap(res)
 }
 
+export async function getAdminPreviewProduct(id: number): Promise<MarketProduct> {
+  const res = await api.get<Envelope<MarketProduct>>(`/api/market/admin/products/${id}/preview`)
+  return unwrap(res)
+}
+
 export async function getSellerPreviewProduct(id: number): Promise<MarketProduct> {
   const res = await api.get<Envelope<MarketProduct>>(`/api/market/seller/products/${id}/preview`)
   return unwrap(res)

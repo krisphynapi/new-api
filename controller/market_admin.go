@@ -943,3 +943,21 @@ func AdminGetMarketProduct(c *gin.Context) {
 	}
 	common.ApiSuccess(c, buildMarketAdminView(*p))
 }
+
+// AdminPreviewMarketProduct GET /api/market/admin/products/:id/preview
+//
+// 管理员预览任意商品：不受上下架 / 审核状态限制，返回结构与买家详情一致
+//（发货内容脱敏），前端用它渲染「用户看到啥样」。
+func AdminPreviewMarketProduct(c *gin.Context) {
+	id, _ := strconv.Atoi(c.Param("id"))
+	if id <= 0 {
+		common.ApiErrorMsg(c, "商品不存在")
+		return
+	}
+	p, err := model.GetMarketProduct(id)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, buildMarketProductView(*p))
+}
