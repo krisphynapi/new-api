@@ -1,0 +1,393 @@
+/*
+Copyright (C) 2023-2026 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+For commercial licensing, please contact support@quantumnous.com
+*/
+import type { AxiosResponse } from 'axios'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+
+import { api } from '@/lib/api'
+
+type Envelope<T> = { success: boolean; message?: string; data?: T }
+
+function unwrap<T>(res: AxiosResponse<Envelope<T>>): T {
+  if (!res.data?.success) {
+    throw new Error(res.data?.message || 'request failed')
+  }
+  return res.data.data as T
+}
+
+export interface MarketProduct {
+  id: number
+  name: string
+  subtitle: string
+  description: string
+  cover_url: string
+  gallery: string
+  specs: string
+  faq: string
+  purchase_notes: string
+  category: string
+  price_quota: number
+  deliver_type: 'text' | 'quota_redemption' | 'file'
+  stock_mode: 'pool' | 'copyable'
+  quota_per_code: number
+  purchase_limit: number
+  visible_groups: string
+  success_tips: string
+  remain_stock: number
+  file_name: string
+  file_size: number
+  sort_order: number
+  status: number
+  remain: number
+  sold: number
+  sold_out: boolean
+}
+
+export interface MarketAdminProduct extends MarketProduct {
+  file_key: string
+}
+
+export interface MarketOrder {
+  id: number
+  trade_no: string
+  user_id: number
+  product_id: number
+  product_name: string
+  quantity: number
+  unit_price: number
+  total_price: number
+  status: number
+  remark: string
+  created_at: number
+  refunded_at: number
+}
+
+export interface MarketOrderItem {
+  id: number
+  content: string
+  revoked: boolean
+  download_url?: string
+}
+
+export interface MarketOrderDetail {
+  order: MarketOrder
+  items: MarketOrderItem[]
+  deliver_type: MarketProduct['deliver_type']
+  file_name: string
+}
+
+export interface MarketStockRow {
+  id: number
+  preview: string
+  status: number
+  order_id: number
+  sold_to: number
+  sold_at: number
+  created_at: number
+}
+
+export interface MarketStats {
+  today_orders: number
+  today_quota: number
+  total_orders: number
+  total_quota: number
+  stock_available: number
+  low_stock: Array<{ id: number; name: string; remain: number }>
+}
+
+export interface MarketAdminLog {
+  id: number
+  actor: number
+  action: string
+  product_id: number
+  order_id: number
+  detail: string
+  created_at: number
+}
+
+// ---------------------------------------------------------------------------
+// 用户端
+// ---------------------------------------------------------------------------
+
+export function useMarketProducts(params: { keyword?: string; category?: string }) {
+  return useQuery({
+    queryKey: ['market-products', params],
+    queryFn: async () => {
+      const res = await api.get<Envelope<{ items: MarketProduct[] }>>('/api/market/products', {
+        params,
+      })
+      return unwrap(res).items
+    },
+    staleTime: 15_000,
+  })
+}
+
+export function useMarketProduct(id: number) {
+  return useQuery({
+    queryKey: ['market-product', id],
+    queryFn: async () => {
+      const res = await api.get<Envelope<MarketProduct>>(`/api/market/products/${id}`)
+      return unwrap(res)
+    },
+    enabled: id > 0,
+    staleTime: 15_000,
+  })
+}
+
+export interface PurchaseResult {
+  order: MarketOrder
+  content: string[]
+}
+
+export async function purchaseMarketProduct(payload: {
+  product_id: number
+  quantity: number
+  idempotency_key: string
+}): Promise<PurchaseResult> {
+  const res = await api.post<Envelope<PurchaseResult>>('/api/market/orders', payload)
+  return unwrap(res)
+}
+
+export function useMyMarketOrders(page: number, status?: number) {
+  return useQuery({
+    queryKey: ['market-orders', page, status],
+    queryFn: async () => {
+      const res = await api.get<
+        Envelope<{ items: MarketOrder[]; total: number; page: number; page_size: number }>
+      >('/api/market/orders', { params: { page, page_size: 20, status } })
+      return unwrap(res)
+    },
+    staleTime: 10_000,
+  })
+}
+
+export function useMyMarketOrderDetail(id: number | null) {
+  return useQuery({
+    queryKey: ['market-order-detail', id],
+    queryFn: async () => {
+      const res = await api.get<Envelope<MarketOrderDetail>>(`/api/market/orders/${id}`)
+      return unwrap(res)
+    },
+    enabled: (id ?? 0) > 0,
+    staleTime: 0,
+  })
+}
+
+// ---------------------------------------------------------------------------
+// 管理端
+// ---------------------------------------------------------------------------
+
+export function useMarketAdminProducts(enabled: boolean) {
+  return useQuery({
+    queryKey: ['market-admin-products'],
+    queryFn: async () => {
+      const res = await api.get<Envelope<{ items: MarketAdminProduct[] }>>(
+        '/api/market/admin/products'
+      )
+      return unwrap(res).items
+    },
+    enabled,
+    staleTime: 10_000,
+  })
+}
+
+export function useMarketAdminOrders(params: {
+  page: number
+  status?: number
+  keyword?: string
+  enabled: boolean
+}) {
+  return useQuery({
+    queryKey: ['market-admin-orders', params],
+    queryFn: async () => {
+      const res = await api.get<
+        Envelope<{ items: MarketOrder[]; total: number; page: number; page_size: number }>
+      >('/api/market/admin/orders', {
+        params: {
+          page: params.page,
+          page_size: 20,
+          status: params.status,
+          keyword: params.keyword,
+        },
+      })
+      return unwrap(res)
+    },
+    enabled: params.enabled,
+    staleTime: 10_000,
+  })
+}
+
+export function useMarketStock(productId: number | null) {
+  return useQuery({
+    queryKey: ['market-stock', productId],
+    queryFn: async () => {
+      const res = await api.get<Envelope<{ items: MarketStockRow[] }>>(
+        `/api/market/admin/products/${productId}/stock`
+      )
+      return unwrap(res).items
+    },
+    enabled: (productId ?? 0) > 0,
+    staleTime: 5_000,
+  })
+}
+
+export function useMarketStats(enabled: boolean) {
+  return useQuery({
+    queryKey: ['market-stats'],
+    queryFn: async () => {
+      const res = await api.get<Envelope<MarketStats>>('/api/market/admin/stats')
+      return unwrap(res)
+    },
+    enabled,
+    staleTime: 15_000,
+  })
+}
+
+export function useMarketLogs(enabled: boolean) {
+  return useQuery({
+    queryKey: ['market-logs'],
+    queryFn: async () => {
+      const res = await api.get<Envelope<{ items: MarketAdminLog[] }>>('/api/market/admin/logs')
+      return unwrap(res).items
+    },
+    enabled,
+    staleTime: 15_000,
+  })
+}
+
+export interface MarketProductPayload {
+  name: string
+  subtitle: string
+  description: string
+  cover_url: string
+  gallery: string
+  specs: string
+  faq: string
+  purchase_notes: string
+  category: string
+  price_quota: number
+  deliver_type: string
+  stock_mode: string
+  quota_per_code: number
+  content: string
+  purchase_limit: number
+  visible_groups: string
+  success_tips: string
+  file_key: string
+  file_name: string
+  remain_stock: number
+  sort_order: number
+  status: number
+}
+
+export async function createMarketProduct(payload: MarketProductPayload) {
+  const res = await api.post<Envelope<MarketAdminProduct>>('/api/market/admin/products', payload)
+  return unwrap(res)
+}
+
+export async function updateMarketProduct(id: number, payload: MarketProductPayload) {
+  const res = await api.put<Envelope<MarketAdminProduct>>(
+    `/api/market/admin/products/${id}`,
+    payload
+  )
+  return unwrap(res)
+}
+
+export async function setMarketProductStatus(id: number, status: number) {
+  const res = await api.patch<Envelope<{ id: number; status: number }>>(
+    `/api/market/admin/products/${id}/status`,
+    { status }
+  )
+  return unwrap(res)
+}
+
+export async function deleteMarketProduct(id: number) {
+  const res = await api.delete<Envelope<{ id: number }>>(`/api/market/admin/products/${id}`)
+  return unwrap(res)
+}
+
+export async function importMarketStock(productId: number, text: string) {
+  const res = await api.post<Envelope<{ imported: number; duplicated: number; empty: number }>>(
+    `/api/market/admin/products/${productId}/stock`,
+    { text }
+  )
+  return unwrap(res)
+}
+
+export async function voidMarketStock(itemId: number) {
+  const res = await api.delete<Envelope<{ id: number }>>(`/api/market/admin/stock/${itemId}`)
+  return unwrap(res)
+}
+
+export async function resendMarketOrder(orderId: number, reason: string) {
+  const res = await api.post<Envelope<{ items: MarketOrderItem[] }>>(
+    `/api/market/admin/orders/${orderId}/resend`,
+    { reason }
+  )
+  return unwrap(res)
+}
+
+export async function refundMarketOrder(orderId: number, reason: string) {
+  const res = await api.post<Envelope<{ id: number }>>(
+    `/api/market/admin/orders/${orderId}/refund`,
+    { reason }
+  )
+  return unwrap(res)
+}
+
+export async function revealMarketOrderContent(orderId: number) {
+  const res = await api.get<Envelope<{ items: MarketOrderItem[] }>>(
+    `/api/market/admin/orders/${orderId}/content`
+  )
+  return unwrap(res)
+}
+
+export async function uploadMarketImage(file: File) {
+  const form = new FormData()
+  form.append('image', file)
+  const res = await api.post<Envelope<{ url: string; name: string }>>(
+    '/api/market/admin/image',
+    form
+  )
+  return unwrap(res)
+}
+
+export async function uploadMarketFile(file: File) {
+  const form = new FormData()
+  form.append('file', file)
+  const res = await api.post<Envelope<{ key: string; name: string; size: number; sha256: string }>>(
+    '/api/market/admin/file',
+    form
+  )
+  return unwrap(res)
+}
+
+export function useInvalidateMarket() {
+  const client = useQueryClient()
+  return () => {
+    client.invalidateQueries({ queryKey: ['market-products'] })
+    client.invalidateQueries({ queryKey: ['market-admin-products'] })
+    client.invalidateQueries({ queryKey: ['market-orders'] })
+    client.invalidateQueries({ queryKey: ['market-admin-orders'] })
+    client.invalidateQueries({ queryKey: ['market-stats'] })
+    client.invalidateQueries({ queryKey: ['market-logs'] })
+    client.invalidateQueries({ queryKey: ['market-stock'] })
+  }
+}
+
+export { unwrap as unwrapMarketEnvelope }

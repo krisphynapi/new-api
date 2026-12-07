@@ -1,0 +1,323 @@
+/*
+Copyright (C) 2023-2026 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+For commercial licensing, please contact support@quantumnous.com
+*/
+package model
+
+// Market（卡密市场）—— 站内发卡台。
+//
+// 设计要点：
+//   - 商品、库存、订单、发货明细、管理审计五张表，全部在主库 DB。
+//     原因只有一个：扣款要改 users.quota，必须和库存/订单在同一个事务里。
+//   - 卡密内容一律 AES-256-GCM 落库，密钥复用 accessTokenKey() 的持久化
+//     option（不用 common.CryptoSecret —— 未配置时它是每进程随机 UUID，
+//     重启后旧卡密全部解不开）。
+//   - 机密字段全部 json:"-"，序列化层拿不到；列表只给 preview（前4…后4）。
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"io"
+	"strings"
+
+	"github.com/QuantumNous/new-api/common"
+	"gorm.io/gorm"
+)
+
+const (
+	MarketStatusOff = 0
+	MarketStatusOn  = 1
+
+	MarketDeliverText  = "text"
+	MarketDeliverQuota = "quota_redemption"
+	MarketDeliverFile  = "file"
+
+	MarketStockPool     = "pool"
+	MarketStockCopyable = "copyable"
+
+	MarketItemAvailable = 0
+	MarketItemSold      = 1
+	MarketItemVoid      = 2
+
+	MarketOrderPaid     = 1
+	MarketOrderRefunded = 2
+	MarketOrderClosed   = 3
+
+	MarketContentPreviewKeep = 4
+)
+
+var (
+	ErrMarketProductNotFound   = errors.New("商品不存在")
+	ErrMarketProductOffShelf   = errors.New("商品已下架")
+	ErrMarketGroupDenied       = errors.New("当前分组不可购买该商品")
+	ErrMarketInsufficientQuota = errors.New("额度不足")
+	ErrMarketOutOfStock        = errors.New("库存不足")
+	ErrMarketInvalidQuantity   = errors.New("购买数量不合法")
+	ErrMarketInvalidPrice      = errors.New("商品价格未配置")
+	ErrMarketPurchaseLimit     = errors.New("超过每人限购数量")
+	ErrMarketContentInvalid    = errors.New("内容无效")
+)
+
+type MarketProduct struct {
+	Id            int    `json:"id" gorm:"primaryKey"`
+	Name          string `json:"name" gorm:"type:varchar(120);not null"`
+	Subtitle      string `json:"subtitle" gorm:"type:varchar(200)"`
+	Description   string `json:"description" gorm:"type:text"`
+	CoverUrl      string `json:"cover_url" gorm:"type:varchar(500)"`
+	Gallery       string `json:"gallery" gorm:"type:text"`
+	Specs         string `json:"specs" gorm:"type:text"`
+	Faq           string `json:"faq" gorm:"type:text"`
+	PurchaseNotes string `json:"purchase_notes" gorm:"type:text"`
+	Category      string `json:"category" gorm:"type:varchar(40);index"`
+	PriceQuota    int    `json:"price_quota" gorm:"not null;default:0"`
+	DeliverType   string `json:"deliver_type" gorm:"type:varchar(20);default:'text'"`
+	StockMode     string `json:"stock_mode" gorm:"type:varchar(16);default:'pool'"`
+	QuotaPerCode  int    `json:"quota_per_code" gorm:"default:0"`
+	ContentCipher string `json:"-" gorm:"type:text"`
+	ContentNonce  string `json:"-" gorm:"type:varchar(64)"`
+	RemainStock   int    `json:"remain_stock" gorm:"default:0"`
+	PurchaseLimit int    `json:"purchase_limit" gorm:"default:0"`
+	VisibleGroups string `json:"visible_groups" gorm:"type:varchar(200)"`
+	SuccessTips   string `json:"success_tips" gorm:"type:text"`
+	FileKey       string `json:"-" gorm:"type:varchar(80)"`
+	FileName      string `json:"file_name" gorm:"type:varchar(200)"`
+	FileSize      int64  `json:"file_size" gorm:"default:0"`
+	SortOrder     int    `json:"sort_order" gorm:"default:0"`
+	Status        int    `json:"status" gorm:"default:1"`
+	CreatedBy     int    `json:"created_by"`
+	CreatedAt     int64  `json:"created_at"`
+	UpdatedAt     int64  `json:"updated_at"`
+	DeletedAt     gorm.DeletedAt `json:"-"`
+}
+
+type MarketStockItem struct {
+	Id            int    `json:"id" gorm:"primaryKey"`
+	ProductId     int    `json:"product_id" gorm:"index:idx_market_pick,priority:1;uniqueIndex:uk_market_item_hash,priority:1"`
+	ContentCipher string `json:"-" gorm:"type:text;not null"`
+	ContentNonce  string `json:"-" gorm:"type:varchar(64);not null"`
+	ContentHash   string `json:"-" gorm:"type:char(64);not null;uniqueIndex:uk_market_item_hash,priority:2"`
+	Preview       string `json:"preview" gorm:"type:varchar(40)"`
+	Status        int    `json:"status" gorm:"index:idx_market_pick,priority:2;default:0"`
+	OrderId       int    `json:"order_id" gorm:"default:0"`
+	SoldTo        int    `json:"sold_to" gorm:"default:0"`
+	SoldAt        int64  `json:"sold_at" gorm:"default:0"`
+	CreatedAt     int64  `json:"created_at"`
+}
+
+type MarketOrder struct {
+	Id             int    `json:"id" gorm:"primaryKey"`
+	TradeNo        string `json:"trade_no" gorm:"type:varchar(40);uniqueIndex"`
+	UserId         int    `json:"user_id" gorm:"index:idx_market_user;uniqueIndex:uk_market_idem,priority:1"`
+	ProductId      int    `json:"product_id" gorm:"index"`
+	ProductName    string `json:"product_name" gorm:"type:varchar(120)"`
+	Quantity       int    `json:"quantity"`
+	UnitPrice      int    `json:"unit_price"`
+	TotalPrice     int    `json:"total_price"`
+	Status         int    `json:"status" gorm:"default:1"`
+	IdempotencyKey string `json:"-" gorm:"type:varchar(64);uniqueIndex:uk_market_idem,priority:2"`
+	Remark         string `json:"remark" gorm:"type:varchar(200)"`
+	CreatedAt      int64  `json:"created_at" gorm:"index"`
+	RefundedAt     int64  `json:"refunded_at" gorm:"default:0"`
+}
+
+type MarketOrderItem struct {
+	Id            int    `json:"id" gorm:"primaryKey"`
+	OrderId       int    `json:"order_id" gorm:"index"`
+	ProductId     int    `json:"product_id" gorm:"index"`
+	StockItemId   int    `json:"stock_item_id" gorm:"default:0"`
+	ContentCipher string `json:"-" gorm:"type:text;not null"`
+	ContentNonce  string `json:"-" gorm:"type:varchar(64);not null"`
+	DeliveredAt   int64  `json:"delivered_at"`
+	Revoked       int    `json:"revoked" gorm:"default:0"`
+}
+
+type MarketAdminLog struct {
+	Id        int    `json:"id" gorm:"primaryKey"`
+	Actor     int    `json:"actor" gorm:"index"`
+	Action    string `json:"action" gorm:"type:varchar(40);index"`
+	ProductId int    `json:"product_id" gorm:"default:0"`
+	OrderId   int    `json:"order_id" gorm:"default:0"`
+	Detail    string `json:"detail" gorm:"type:varchar(500)"`
+	CreatedAt int64  `json:"created_at" gorm:"index"`
+}
+
+// ---------------------------------------------------------------------------
+// 内容加密
+// ---------------------------------------------------------------------------
+
+// EncryptMarketContent 加密一段发货内容，返回密文、nonce 与明文哈希。
+// 哈希用于同商品内去重：导入时 duplicate 直接跳过，不重复占用库存行。
+func EncryptMarketContent(plain string) (cipherText, nonce, hash string, err error) {
+	plain = strings.TrimSpace(plain)
+	if plain == "" {
+		return "", "", "", ErrMarketContentInvalid
+	}
+	key, err := accessTokenKey()
+	if err != nil {
+		return "", "", "", err
+	}
+	aead, err := newAccessTokenGCM(key)
+	if err != nil {
+		return "", "", "", err
+	}
+	n := make([]byte, aead.NonceSize())
+	if _, err = io.ReadFull(rand.Reader, n); err != nil {
+		return "", "", "", err
+	}
+	sealed := aead.Seal(nil, n, []byte(plain), nil)
+	sum := sha256.Sum256([]byte(plain))
+	return base64.StdEncoding.EncodeToString(sealed),
+		base64.StdEncoding.EncodeToString(n),
+		hex.EncodeToString(sum[:]),
+		nil
+}
+
+// DecryptMarketContent 解密发货内容。
+func DecryptMarketContent(cipherText, nonce string) (string, error) {
+	key, err := accessTokenKey()
+	if err != nil {
+		return "", err
+	}
+	aead, err := newAccessTokenGCM(key)
+	if err != nil {
+		return "", err
+	}
+	sealed, err := base64.StdEncoding.DecodeString(cipherText)
+	if err != nil {
+		return "", ErrMarketContentInvalid
+	}
+	n, err := base64.StdEncoding.DecodeString(nonce)
+	if err != nil || len(n) != aead.NonceSize() {
+		return "", ErrMarketContentInvalid
+	}
+	plain, err := aead.Open(nil, n, sealed, nil)
+	if err != nil {
+		return "", ErrMarketContentInvalid
+	}
+	return string(plain), nil
+}
+
+// MarketContentPreview 生成「前4…后4」的脱敏预览，给管理员认货用。
+// 长度不足 8 位时只给前 2 位加省略号，绝不整段回显。
+func MarketContentPreview(plain string) string {
+	plain = strings.TrimSpace(plain)
+	r := []rune(plain)
+	if len(r) == 0 {
+		return ""
+	}
+	if len(r) <= MarketContentPreviewKeep*2 {
+		if len(r) <= 2 {
+			return "…"
+		}
+		return string(r[:2]) + "…"
+	}
+	return string(r[:MarketContentPreviewKeep]) + "…" + string(r[len(r)-MarketContentPreviewKeep:])
+}
+
+// ---------------------------------------------------------------------------
+// 查询
+// ---------------------------------------------------------------------------
+
+// GroupVisibleIn 判断商品对某个分组是否可见；VisibleGroups 为空 = 全部可见。
+func (p *MarketProduct) GroupVisibleIn(group string) bool {
+	raw := strings.TrimSpace(p.VisibleGroups)
+	if raw == "" {
+		return true
+	}
+	for _, g := range strings.Split(raw, ",") {
+		if strings.TrimSpace(g) == group {
+			return true
+		}
+	}
+	return false
+}
+
+// MarketRemainStock 返回商品的可售数量：
+// pool 模式数池里 available 的行；copyable/file/quota 模式读 remain_stock。
+func MarketRemainStock(p *MarketProduct) int {
+	if p.DeliverType == MarketDeliverQuota || p.StockMode == MarketStockCopyable {
+		return p.RemainStock
+	}
+	var count int64
+	DB.Model(&MarketStockItem{}).
+		Where("product_id = ? AND status = ?", p.Id, MarketItemAvailable).
+		Count(&count)
+	return int(count)
+}
+
+// MarketSoldCount 返回商品已售份数（含已退款，退款不退量，作废后仍计入销量）。
+func MarketSoldCount(productId int) int64 {
+	var sum int64
+	DB.Model(&MarketOrder{}).
+		Where("product_id = ? AND status <> ?", productId, MarketOrderClosed).
+		Select("COALESCE(SUM(quantity),0)").Scan(&sum)
+	return sum
+}
+
+// GetMarketProduct 取一个未删除的商品。
+func GetMarketProduct(id int) (*MarketProduct, error) {
+	var p MarketProduct
+	if err := DB.First(&p, id).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrMarketProductNotFound
+		}
+		return nil, err
+	}
+	return &p, nil
+}
+
+// ListMarketProducts 用户侧商品列表：只回上架、且当前分组可见的。
+func ListMarketProducts(group, keyword, category string) ([]MarketProduct, error) {
+	var list []MarketProduct
+	q := DB.Where("status = ?", MarketStatusOn).
+		Order("sort_order DESC, id DESC").
+		Limit(200)
+	if keyword != "" {
+		q = q.Where("name LIKE ?", "%"+keyword+"%")
+	}
+	if category != "" {
+		q = q.Where("category = ?", category)
+	}
+	if err := q.Find(&list).Error; err != nil {
+		return nil, err
+	}
+	out := make([]MarketProduct, 0, len(list))
+	for _, p := range list {
+		if p.GroupVisibleIn(group) {
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
+
+// WriteMarketAdminLog 记一条管理审计。Detail 里绝不写卡密明文。
+func WriteMarketAdminLog(actor int, action string, productId, orderId int, detail string) {
+	if len([]rune(detail)) > 480 {
+		detail = string([]rune(detail)[:480])
+	}
+	_ = DB.Create(&MarketAdminLog{
+		Actor:     actor,
+		Action:    action,
+		ProductId: productId,
+		OrderId:   orderId,
+		Detail:    detail,
+		CreatedAt: common.GetTimestamp(),
+	}).Error
+}

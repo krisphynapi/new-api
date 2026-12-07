@@ -51,6 +51,7 @@ import { Route as AuthenticatedInjectCenterIndexRouteImport } from './routes/_au
 import { Route as AuthenticatedKeysIndexRouteImport } from './routes/_authenticated/keys/index'
 import { Route as AuthenticatedLuckyWheelAdminIndexRouteImport } from './routes/_authenticated/lucky-wheel-admin/index'
 import { Route as AuthenticatedLuckyWheelIndexRouteImport } from './routes/_authenticated/lucky-wheel/index'
+import { Route as AuthenticatedMarketIndexRouteImport } from './routes/_authenticated/market/index'
 import { Route as AuthenticatedModelMonitorIndexRouteImport } from './routes/_authenticated/model-monitor/index'
 import { Route as AuthenticatedModelsIndexRouteImport } from './routes/_authenticated/models/index'
 import { Route as AuthenticatedModelsSectionRouteImport } from './routes/_authenticated/models/$section'
@@ -76,6 +77,7 @@ import { Route as AuthenticatedWalletIndexRouteImport } from './routes/_authenti
 import { Route as AuthenticatedWildMonkeyIndexRouteImport } from './routes/_authenticated/wild-monkey/index'
 import { Route as PricingModelIdIndexRouteImport } from './routes/pricing/$modelId/index'
 import { Route as AuthenticatedInjectCenterAdminIndexRouteImport } from './routes/_authenticated/inject-center/admin/index'
+import { Route as AuthenticatedMarketPIdRouteImport } from './routes/_authenticated/market/p/$id'
 import { Route as AuthenticatedSystemSettingsAuthIndexRouteImport } from './routes/_authenticated/system-settings/auth/index'
 import { Route as AuthenticatedSystemSettingsAuthSectionRouteImport } from './routes/_authenticated/system-settings/auth/$section'
 import { Route as AuthenticatedSystemSettingsBillingIndexRouteImport } from './routes/_authenticated/system-settings/billing/index'
@@ -319,6 +321,12 @@ const AuthenticatedLuckyWheelIndexRoute =
     path: '/lucky-wheel/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedMarketIndexRoute =
+  AuthenticatedMarketIndexRouteImport.update({
+    id: '/market/',
+    path: '/market/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedModelMonitorIndexRoute =
   AuthenticatedModelMonitorIndexRouteImport.update({
     id: '/model-monitor/',
@@ -464,6 +472,11 @@ const AuthenticatedInjectCenterAdminIndexRoute =
     path: '/inject-center/admin/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedMarketPIdRoute = AuthenticatedMarketPIdRouteImport.update({
+  id: '/market/p/$id',
+  path: '/market/p/$id',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedSystemSettingsAuthIndexRoute =
   AuthenticatedSystemSettingsAuthIndexRouteImport.update({
     id: '/auth/',
@@ -631,6 +644,7 @@ export interface FileRoutesByFullPath {
   '/keys/': typeof AuthenticatedKeysIndexRoute
   '/lucky-wheel-admin/': typeof AuthenticatedLuckyWheelAdminIndexRoute
   '/lucky-wheel/': typeof AuthenticatedLuckyWheelIndexRoute
+  '/market/': typeof AuthenticatedMarketIndexRoute
   '/model-monitor/': typeof AuthenticatedModelMonitorIndexRoute
   '/models/': typeof AuthenticatedModelsIndexRoute
   '/monitor-admin/': typeof AuthenticatedMonitorAdminIndexRoute
@@ -650,6 +664,7 @@ export interface FileRoutesByFullPath {
   '/wallet/': typeof AuthenticatedWalletIndexRoute
   '/wild-monkey/': typeof AuthenticatedWildMonkeyIndexRoute
   '/pricing/$modelId/': typeof PricingModelIdIndexRoute
+  '/market/p/$id': typeof AuthenticatedMarketPIdRoute
   '/system-settings/auth/$section': typeof AuthenticatedSystemSettingsAuthSectionRoute
   '/system-settings/billing/$section': typeof AuthenticatedSystemSettingsBillingSectionRoute
   '/system-settings/content/$section': typeof AuthenticatedSystemSettingsContentSectionRoute
@@ -717,6 +732,7 @@ export interface FileRoutesByTo {
   '/keys': typeof AuthenticatedKeysIndexRoute
   '/lucky-wheel-admin': typeof AuthenticatedLuckyWheelAdminIndexRoute
   '/lucky-wheel': typeof AuthenticatedLuckyWheelIndexRoute
+  '/market': typeof AuthenticatedMarketIndexRoute
   '/model-monitor': typeof AuthenticatedModelMonitorIndexRoute
   '/models': typeof AuthenticatedModelsIndexRoute
   '/monitor-admin': typeof AuthenticatedMonitorAdminIndexRoute
@@ -736,6 +752,7 @@ export interface FileRoutesByTo {
   '/wallet': typeof AuthenticatedWalletIndexRoute
   '/wild-monkey': typeof AuthenticatedWildMonkeyIndexRoute
   '/pricing/$modelId': typeof PricingModelIdIndexRoute
+  '/market/p/$id': typeof AuthenticatedMarketPIdRoute
   '/system-settings/auth/$section': typeof AuthenticatedSystemSettingsAuthSectionRoute
   '/system-settings/billing/$section': typeof AuthenticatedSystemSettingsBillingSectionRoute
   '/system-settings/content/$section': typeof AuthenticatedSystemSettingsContentSectionRoute
@@ -807,6 +824,7 @@ export interface FileRoutesById {
   '/_authenticated/keys/': typeof AuthenticatedKeysIndexRoute
   '/_authenticated/lucky-wheel-admin/': typeof AuthenticatedLuckyWheelAdminIndexRoute
   '/_authenticated/lucky-wheel/': typeof AuthenticatedLuckyWheelIndexRoute
+  '/_authenticated/market/': typeof AuthenticatedMarketIndexRoute
   '/_authenticated/model-monitor/': typeof AuthenticatedModelMonitorIndexRoute
   '/_authenticated/models/': typeof AuthenticatedModelsIndexRoute
   '/_authenticated/monitor-admin/': typeof AuthenticatedMonitorAdminIndexRoute
@@ -826,6 +844,7 @@ export interface FileRoutesById {
   '/_authenticated/wallet/': typeof AuthenticatedWalletIndexRoute
   '/_authenticated/wild-monkey/': typeof AuthenticatedWildMonkeyIndexRoute
   '/pricing/$modelId/': typeof PricingModelIdIndexRoute
+  '/_authenticated/market/p/$id': typeof AuthenticatedMarketPIdRoute
   '/_authenticated/system-settings/auth/$section': typeof AuthenticatedSystemSettingsAuthSectionRoute
   '/_authenticated/system-settings/billing/$section': typeof AuthenticatedSystemSettingsBillingSectionRoute
   '/_authenticated/system-settings/content/$section': typeof AuthenticatedSystemSettingsContentSectionRoute
@@ -896,6 +915,7 @@ export interface FileRouteTypes {
     | '/keys/'
     | '/lucky-wheel-admin/'
     | '/lucky-wheel/'
+    | '/market/'
     | '/model-monitor/'
     | '/models/'
     | '/monitor-admin/'
@@ -915,6 +935,7 @@ export interface FileRouteTypes {
     | '/wallet/'
     | '/wild-monkey/'
     | '/pricing/$modelId/'
+    | '/market/p/$id'
     | '/system-settings/auth/$section'
     | '/system-settings/billing/$section'
     | '/system-settings/content/$section'
@@ -982,6 +1003,7 @@ export interface FileRouteTypes {
     | '/keys'
     | '/lucky-wheel-admin'
     | '/lucky-wheel'
+    | '/market'
     | '/model-monitor'
     | '/models'
     | '/monitor-admin'
@@ -1001,6 +1023,7 @@ export interface FileRouteTypes {
     | '/wallet'
     | '/wild-monkey'
     | '/pricing/$modelId'
+    | '/market/p/$id'
     | '/system-settings/auth/$section'
     | '/system-settings/billing/$section'
     | '/system-settings/content/$section'
@@ -1071,6 +1094,7 @@ export interface FileRouteTypes {
     | '/_authenticated/keys/'
     | '/_authenticated/lucky-wheel-admin/'
     | '/_authenticated/lucky-wheel/'
+    | '/_authenticated/market/'
     | '/_authenticated/model-monitor/'
     | '/_authenticated/models/'
     | '/_authenticated/monitor-admin/'
@@ -1090,6 +1114,7 @@ export interface FileRouteTypes {
     | '/_authenticated/wallet/'
     | '/_authenticated/wild-monkey/'
     | '/pricing/$modelId/'
+    | '/_authenticated/market/p/$id'
     | '/_authenticated/system-settings/auth/$section'
     | '/_authenticated/system-settings/billing/$section'
     | '/_authenticated/system-settings/content/$section'
@@ -1430,6 +1455,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedLuckyWheelIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/market/': {
+      id: '/_authenticated/market/'
+      path: '/market'
+      fullPath: '/market/'
+      preLoaderRoute: typeof AuthenticatedMarketIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/model-monitor/': {
       id: '/_authenticated/model-monitor/'
       path: '/model-monitor'
@@ -1603,6 +1635,13 @@ declare module '@tanstack/react-router' {
       path: '/inject-center/admin'
       fullPath: '/inject-center/admin/'
       preLoaderRoute: typeof AuthenticatedInjectCenterAdminIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/market/p/$id': {
+      id: '/_authenticated/market/p/$id'
+      path: '/market/p/$id'
+      fullPath: '/market/p/$id'
+      preLoaderRoute: typeof AuthenticatedMarketPIdRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/system-settings/auth/': {
@@ -1866,6 +1905,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedKeysIndexRoute: typeof AuthenticatedKeysIndexRoute
   AuthenticatedLuckyWheelAdminIndexRoute: typeof AuthenticatedLuckyWheelAdminIndexRoute
   AuthenticatedLuckyWheelIndexRoute: typeof AuthenticatedLuckyWheelIndexRoute
+  AuthenticatedMarketIndexRoute: typeof AuthenticatedMarketIndexRoute
   AuthenticatedModelMonitorIndexRoute: typeof AuthenticatedModelMonitorIndexRoute
   AuthenticatedModelsIndexRoute: typeof AuthenticatedModelsIndexRoute
   AuthenticatedMonitorAdminIndexRoute: typeof AuthenticatedMonitorAdminIndexRoute
@@ -1883,6 +1923,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedUsersIndexRoute: typeof AuthenticatedUsersIndexRoute
   AuthenticatedWalletIndexRoute: typeof AuthenticatedWalletIndexRoute
   AuthenticatedWildMonkeyIndexRoute: typeof AuthenticatedWildMonkeyIndexRoute
+  AuthenticatedMarketPIdRoute: typeof AuthenticatedMarketPIdRoute
   AuthenticatedInjectCenterAdminIndexRoute: typeof AuthenticatedInjectCenterAdminIndexRoute
   AuthenticatedTicketsAdminIndexRoute: typeof AuthenticatedTicketsAdminIndexRoute
   AuthenticatedWildMonkeyAdminIndexRoute: typeof AuthenticatedWildMonkeyAdminIndexRoute
@@ -1914,6 +1955,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedLuckyWheelAdminIndexRoute:
     AuthenticatedLuckyWheelAdminIndexRoute,
   AuthenticatedLuckyWheelIndexRoute: AuthenticatedLuckyWheelIndexRoute,
+  AuthenticatedMarketIndexRoute: AuthenticatedMarketIndexRoute,
   AuthenticatedModelMonitorIndexRoute: AuthenticatedModelMonitorIndexRoute,
   AuthenticatedModelsIndexRoute: AuthenticatedModelsIndexRoute,
   AuthenticatedMonitorAdminIndexRoute: AuthenticatedMonitorAdminIndexRoute,
@@ -1931,6 +1973,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedUsersIndexRoute: AuthenticatedUsersIndexRoute,
   AuthenticatedWalletIndexRoute: AuthenticatedWalletIndexRoute,
   AuthenticatedWildMonkeyIndexRoute: AuthenticatedWildMonkeyIndexRoute,
+  AuthenticatedMarketPIdRoute: AuthenticatedMarketPIdRoute,
   AuthenticatedInjectCenterAdminIndexRoute:
     AuthenticatedInjectCenterAdminIndexRoute,
   AuthenticatedTicketsAdminIndexRoute: AuthenticatedTicketsAdminIndexRoute,

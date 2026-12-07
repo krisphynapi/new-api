@@ -530,7 +530,41 @@ func SetApiRouter(router *gin.Engine) {
 			subscriptionAdminRoute.GET("/referral-rebates", middleware.RequirePermission(authz.BillingOrderRead), controller.AdminListReferralRebates)
 			subscriptionAdminRoute.POST("/referral-rebates/:id/retry", middleware.RequirePermission(authz.BillingRebateRetry), controller.AdminRetryReferralRebate)
 			subscriptionAdminRoute.GET("/commerce-stats", middleware.RequirePermission(authz.BillingOrderRead), controller.AdminGetCommerceStats)
-			subscriptionAdminRoute.GET("/commerce-profit", middleware.RequirePermission(authz.BillingOrderRead), controller.AdminGetCommerceProfit)
+
+		// Market（卡密市场）：用户拿站内额度买内容，付款即发货。
+		// 用户端只读自己的数据；管理端三档权限分开（read / write / content_read）。
+		marketRoute := apiRouter.Group("/market")
+		marketRoute.Use(middleware.UserAuth())
+		{
+			marketRoute.GET("/products", controller.ListMarketProducts)
+			marketRoute.GET("/products/:id", controller.GetMarketProduct)
+			marketRoute.POST("/orders", middleware.UserCriticalRateLimit("market_buy"), controller.CreateMarketOrder)
+			marketRoute.GET("/orders", controller.ListMyMarketOrders)
+			marketRoute.GET("/orders/:id", controller.GetMyMarketOrder)
+			marketRoute.GET("/download", middleware.DownloadRateLimit(), controller.DownloadMarketFile)
+		}
+		marketAdminRoute := apiRouter.Group("/market/admin")
+		marketAdminRoute.Use(middleware.AdminAuth())
+		{
+			marketAdminRoute.GET("/products", middleware.RequirePermission(authz.MarketRead), controller.AdminListMarketProducts)
+			marketAdminRoute.POST("/products", middleware.RequirePermission(authz.MarketWrite), controller.AdminCreateMarketProduct)
+			marketAdminRoute.PUT("/products/:id", middleware.RequirePermission(authz.MarketWrite), controller.AdminUpdateMarketProduct)
+			marketAdminRoute.PATCH("/products/:id/status", middleware.RequirePermission(authz.MarketWrite), controller.AdminMarketProductStatus)
+			marketAdminRoute.DELETE("/products/:id", middleware.RequirePermission(authz.MarketWrite), controller.AdminDeleteMarketProduct)
+			marketAdminRoute.POST("/products/:id/stock", middleware.RequirePermission(authz.MarketWrite), controller.AdminImportMarketStock)
+			marketAdminRoute.GET("/products/:id/stock", middleware.RequirePermission(authz.MarketRead), controller.AdminListMarketStock)
+			marketAdminRoute.DELETE("/stock/:id", middleware.RequirePermission(authz.MarketWrite), controller.AdminVoidMarketStock)
+			marketAdminRoute.GET("/orders", middleware.RequirePermission(authz.MarketRead), controller.AdminListMarketOrders)
+			marketAdminRoute.POST("/orders/:id/resend", middleware.RequirePermission(authz.MarketWrite), controller.AdminResendMarketOrder)
+			marketAdminRoute.POST("/orders/:id/refund", middleware.RequirePermission(authz.MarketWrite), controller.AdminRefundMarketOrder)
+			marketAdminRoute.GET("/orders/:id/content", middleware.RequirePermission(authz.MarketContentRead), controller.AdminRevealMarketOrderContent)
+			marketAdminRoute.GET("/stats", middleware.RequirePermission(authz.MarketRead), controller.AdminMarketStats)
+			marketAdminRoute.GET("/logs", middleware.RequirePermission(authz.MarketRead), controller.AdminListMarketLogs)
+			marketAdminRoute.POST("/image", middleware.UploadRateLimit(), middleware.RequirePermission(authz.MarketWrite), controller.UploadMarketImage)
+			marketAdminRoute.POST("/file", middleware.UploadRateLimit(), middleware.RequirePermission(authz.MarketWrite), controller.UploadMarketFile)
+		}
+		// 商品图公开读，文件名是 32 位随机 hex，无穿越面。
+		apiRouter.GET("/market-image/:name", controller.GetMarketImage)
 			subscriptionAdminRoute.GET("/plans", middleware.RequirePermission(authz.BillingPlanRead), controller.AdminListSubscriptionPlans)
 			subscriptionAdminRoute.POST("/plans", middleware.RequirePermission(authz.BillingPlanWrite), controller.AdminCreateSubscriptionPlan)
 			subscriptionAdminRoute.PUT("/plans/:id", middleware.RequirePermission(authz.BillingPlanWrite), controller.AdminUpdateSubscriptionPlan)

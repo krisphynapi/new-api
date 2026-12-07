@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import {
   Receipt,
   ShoppingBag,
+  Store,
   Activity,
   AudioLines,
   Bell,
@@ -93,6 +94,7 @@ export const SIDEBAR_ICON_REGISTRY: Record<string, LucideIcon> = {
   'chart-column': ChartColumn,
   'chart-pie': ChartPie,
   'shopping-bag': ShoppingBag,
+  store: Store,
   receipt: Receipt,
   clapperboard: Clapperboard,
   clipboard: ClipboardList,
@@ -172,6 +174,7 @@ export const SIDEBAR_ICON_CHOICES: Array<{
   { name: 'creditcard', label: 'Billing' },
   { name: 'ticket', label: 'Redeem' },
   { name: 'shopping-bag', label: 'Commerce' },
+  { name: 'store', label: 'Market' },
   { name: 'megaphone', label: 'Ads' },
   { name: 'monitor', label: 'Monitor' },
   { name: 'monitor-cog', label: 'Monitor admin' },

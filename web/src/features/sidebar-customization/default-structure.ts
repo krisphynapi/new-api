@@ -70,6 +70,8 @@ export const DEFAULT_SIDEBAR_STRUCTURE: SidebarStructureSection[] = [
         ],
       },
       { id: 'keys', title: 'API Keys', url: '/keys', icon: 'key' },
+      // Market：站内卡密市场，所有登录用户可见。
+      { id: 'market', title: 'Market', url: '/market', icon: 'store' },
       // spec 340：注入中心（原名野生猴子）—— 用户自配上游、按流量计费，
       // 请求抵达上游前可被看清与改写。与 API 密钥同属「常规」分组。
       // id 保持不变：用户已保存的侧边栏结构按 id 索引。

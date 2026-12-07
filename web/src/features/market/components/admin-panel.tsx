@@ -1,0 +1,634 @@
+/*
+Copyright (C) 2023-2026 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+For commercial licensing, please contact support@quantumnous.com
+*/
+import {
+  Boxes,
+  Eye,
+  Loader2,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Search,
+  Trash2,
+  Undo2,
+} from 'lucide-react'
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
+
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
+import { hasPermission } from '@/lib/admin-permissions'
+import { formatQuota } from '@/lib/format'
+import { useAuthStore } from '@/stores/auth-store'
+
+import {
+  deleteMarketProduct,
+  refundMarketOrder,
+  resendMarketOrder,
+  revealMarketOrderContent,
+  setMarketProductStatus,
+  useInvalidateMarket,
+  useMarketAdminOrders,
+  useMarketAdminProducts,
+  useMarketLogs,
+  useMarketStats,
+  type MarketAdminProduct,
+  type MarketOrder,
+} from '../api'
+import { ProductEditor } from './product-editor'
+import { StockManagerDialog } from './stock-manager'
+
+function StatPill(props: { label: string; value: string; hint?: string }) {
+  return (
+    <div className='bg-muted/40 flex min-w-0 flex-col gap-0.5 rounded-lg border px-3 py-2'>
+      <span className='text-muted-foreground text-[10px]'>{props.label}</span>
+      <span className='truncate font-mono text-sm font-semibold'>{props.value}</span>
+      {props.hint ? <span className='text-muted-foreground text-[10px]'>{props.hint}</span> : null}
+    </div>
+  )
+}
+
+type OrderAction = { kind: 'refund' | 'resend'; order: MarketOrder } | null
+
+function OrderActionDialog(props: {
+  action: OrderAction
+  onClose: () => void
+  onDone: () => void
+}) {
+  const { t } = useTranslation()
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const submit = async () => {
+    if (!props.action) return
+    if (!reason.trim()) {
+      toast.error(t('Reason is required'))
+      return
+    }
+    setBusy(true)
+    try {
+      if (props.action.kind === 'refund') {
+        await refundMarketOrder(props.action.order.id, reason.trim())
+      } else {
+        await resendMarketOrder(props.action.order.id, reason.trim())
+      }
+      toast.success(t('Done'))
+      setReason('')
+      props.onDone()
+      props.onClose()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t('Operation failed'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Dialog open={Boolean(props.action)} onOpenChange={(v) => !v && props.onClose()}>
+      <DialogContent className='sm:max-w-md'>
+        <DialogHeader>
+          <DialogTitle className='text-base'>
+            {props.action?.kind === 'refund' ? t('Refund order') : t('Resend order')}
+          </DialogTitle>
+          <DialogDescription className='font-mono text-xs'>
+            {props.action?.order.trade_no}
+          </DialogDescription>
+        </DialogHeader>
+        <div className='flex flex-col gap-2'>
+          <span className='text-muted-foreground text-[11px]'>
+            {props.action?.kind === 'refund'
+              ? t('Quota goes back to the buyer and delivered content is revoked')
+              : t('Delivered content is revoked and reserved again')}
+          </span>
+          <Textarea
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            className='min-h-[72px] text-xs'
+            placeholder={t('Reason (required, written to audit log)')}
+          />
+        </div>
+        <DialogFooter className='gap-2'>
+          <Button variant='outline' onClick={props.onClose}>
+            {t('Cancel')}
+          </Button>
+          <Button onClick={() => void submit()} disabled={busy} className='gap-1.5'>
+            {busy ? <Loader2 className='size-4 animate-spin' /> : null}
+            {t('Confirm')}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function ContentDialog(props: { orderId: number | null; onClose: () => void }) {
+  const { t } = useTranslation()
+  const [busy, setBusy] = useState(false)
+  const [items, setItems] = useState<Array<{ id: number; content: string }>>([])
+  const [loaded, setLoaded] = useState(false)
+
+  const load = async (orderId: number) => {
+    setBusy(true)
+    try {
+      const res = await revealMarketOrderContent(orderId)
+      setItems(res.items)
+      setLoaded(true)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t('Reveal failed'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Dialog
+      open={(props.orderId ?? 0) > 0}
+      onOpenChange={(v) => {
+        if (!v) {
+          setItems([])
+          setLoaded(false)
+          props.onClose()
+        }
+      }}
+    >
+      <DialogContent className='sm:max-w-xl'>
+        <DialogHeader>
+          <DialogTitle className='text-base'>{t('Delivered content')}</DialogTitle>
+          <DialogDescription className='text-xs'>{t('Every reveal is audited')}</DialogDescription>
+        </DialogHeader>
+        {!loaded ? (
+          <Button
+            className='gap-1.5'
+            disabled={busy || !props.orderId}
+            onClick={() => props.orderId && void load(props.orderId)}
+          >
+            {busy ? <Loader2 className='size-4 animate-spin' /> : <Eye className='size-4' />}
+            {t('Reveal')}
+          </Button>
+        ) : (
+          <div className='flex max-h-[50vh] flex-col gap-2 overflow-y-auto'>
+            {items.map((item) => (
+              <div key={item.id} className='bg-muted/40 rounded-md border px-2.5 py-2'>
+                <span className='font-mono text-xs break-all whitespace-pre-wrap'>
+                  {item.content}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+export function AdminPanel() {
+  const { t } = useTranslation()
+  const user = useAuthStore((state) => state.auth.user)
+  const canWrite = hasPermission(user, 'market', 'write')
+  const canReveal = hasPermission(user, 'market', 'content_read')
+  const invalidate = useInvalidateMarket()
+
+  const [section, setSection] = useState<'products' | 'orders' | 'logs'>('products')
+  const [editorOpen, setEditorOpen] = useState(false)
+  const [editing, setEditing] = useState<MarketAdminProduct | null>(null)
+  const [stockProduct, setStockProduct] = useState<MarketAdminProduct | null>(null)
+  const [stockOpen, setStockOpen] = useState(false)
+  const [orderAction, setOrderAction] = useState<OrderAction>(null)
+  const [revealOrder, setRevealOrder] = useState<number | null>(null)
+
+  const stats = useMarketStats(true)
+  const products = useMarketAdminProducts(true)
+  const [keyword, setKeyword] = useState('')
+  const [status, setStatus] = useState(0)
+  const [page, setPage] = useState(1)
+  const orders = useMarketAdminOrders({ page, status, keyword, enabled: section === 'orders' })
+  const logs = useMarketLogs(section === 'logs')
+
+  const statsData = stats.data
+  const productRows = products.data ?? []
+  const orderRows = orders.data?.items ?? []
+  const orderTotal = orders.data?.total ?? 0
+  const pageSize = orders.data?.page_size ?? 20
+  const pageCount = Math.max(1, Math.ceil(orderTotal / pageSize))
+  const logRows = logs.data ?? []
+
+  const openNew = () => {
+    setEditing(null)
+    setEditorOpen(true)
+  }
+
+  const toggleStatus = async (product: MarketAdminProduct) => {
+    try {
+      await setMarketProductStatus(product.id, product.status === 1 ? 0 : 1)
+      toast.success(t('Saved'))
+      void invalidate()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t('Operation failed'))
+    }
+  }
+
+  const remove = async (product: MarketAdminProduct) => {
+    if (!window.confirm(`${t('Delete product')}：${product.name} ?`)) return
+    try {
+      await deleteMarketProduct(product.id)
+      toast.success(t('Deleted'))
+      void invalidate()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t('Operation failed'))
+    }
+  }
+
+  return (
+    <div className='flex flex-col gap-3'>
+      <div className='grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-6'>
+        <StatPill label={t('Today orders')} value={String(statsData?.today_orders ?? 0)} />
+        <StatPill label={t('Today revenue')} value={formatQuota(statsData?.today_quota ?? 0)} />
+        <StatPill label={t('Total orders')} value={String(statsData?.total_orders ?? 0)} />
+        <StatPill label={t('Total revenue')} value={formatQuota(statsData?.total_quota ?? 0)} />
+        <StatPill label={t('Stock available')} value={String(statsData?.stock_available ?? 0)} />
+        <StatPill
+          label={t('Low stock')}
+          value={String(statsData?.low_stock?.length ?? 0)}
+          hint={statsData?.low_stock?.[0]?.name}
+        />
+      </div>
+
+      <div className='flex flex-wrap items-center gap-2'>
+        {(
+          [
+            ['products', t('Products')],
+            ['orders', t('Orders')],
+            ['logs', t('Audit log')],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type='button'
+            onClick={() => setSection(value)}
+            className={
+              section === value
+                ? 'bg-primary text-primary-foreground border-primary rounded-full border px-3 py-1 text-xs'
+                : 'hover:bg-muted rounded-full border px-3 py-1 text-xs'
+            }
+          >
+            {label}
+          </button>
+        ))}
+        <div className='ml-auto flex items-center gap-2'>
+          <Button
+            variant='ghost'
+            size='icon'
+            className='size-7'
+            onClick={() => void invalidate()}
+          >
+            <RefreshCw className='size-3.5' />
+          </Button>
+          {canWrite && section === 'products' ? (
+            <Button size='sm' className='gap-1.5' onClick={openNew}>
+              <Plus className='size-3.5' />
+              {t('New product')}
+            </Button>
+          ) : null}
+        </div>
+      </div>
+
+      {section === 'products' ? (
+        <div className='overflow-x-auto rounded-lg border'>
+          <table className='w-full text-xs'>
+            <thead className='bg-muted/50 text-muted-foreground'>
+              <tr>
+                <th className='px-2 py-2 text-left font-medium'>ID</th>
+                <th className='px-2 py-2 text-left font-medium'>{t('Name')}</th>
+                <th className='px-2 py-2 text-left font-medium'>{t('Type')}</th>
+                <th className='px-2 py-2 text-right font-medium'>{t('Price')}</th>
+                <th className='px-2 py-2 text-right font-medium'>{t('On hand')}</th>
+                <th className='px-2 py-2 text-right font-medium'>{t('Sold')}</th>
+                <th className='px-2 py-2 text-left font-medium'>{t('Status')}</th>
+                <th className='px-2 py-2 text-right font-medium'>{t('Actions')}</th>
+              </tr>
+            </thead>
+            <tbody className='divide-y'>
+              {productRows.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className='text-muted-foreground px-2 py-8 text-center'>
+                    {products.isLoading ? t('Loading...') : t('No products yet')}
+                  </td>
+                </tr>
+              ) : (
+                productRows.map((product) => (
+                  <tr key={product.id} className='hover:bg-muted/30'>
+                    <td className='text-muted-foreground px-2 py-1.5 font-mono'>{product.id}</td>
+                    <td className='max-w-[220px] px-2 py-1.5'>
+                      <div className='truncate font-medium'>{product.name}</div>
+                      <div className='text-muted-foreground truncate text-[10px]'>
+                        {product.category || '—'}
+                      </div>
+                    </td>
+                    <td className='px-2 py-1.5'>
+                      <span className='text-[10px]'>
+                        {product.deliver_type === 'file'
+                          ? t('File')
+                          : product.deliver_type === 'quota_redemption'
+                            ? t('Quota code')
+                            : product.stock_mode === 'copyable'
+                              ? t('Copyable')
+                              : t('Card code')}
+                      </span>
+                    </td>
+                    <td className='px-2 py-1.5 text-right font-mono'>{formatQuota(product.price_quota)}</td>
+                    <td className='px-2 py-1.5 text-right font-mono'>{product.remain_stock}</td>
+                    <td className='px-2 py-1.5 text-right font-mono'>{product.sold}</td>
+                    <td className='px-2 py-1.5'>
+                      {product.status === 1 ? (
+                        <Badge className='text-[10px]'>{t('On shelf')}</Badge>
+                      ) : (
+                        <Badge variant='secondary' className='text-[10px]'>
+                          {t('Off shelf')}
+                        </Badge>
+                      )}
+                    </td>
+                    <td className='px-2 py-1.5'>
+                      <div className='flex items-center justify-end gap-0.5'>
+                        {canWrite ? (
+                          <>
+                            <Button
+                              variant='ghost'
+                              size='icon'
+                              className='size-6'
+                              onClick={() => {
+                                setEditing(product)
+                                setEditorOpen(true)
+                              }}
+                            >
+                              <Pencil className='size-3.5' />
+                            </Button>
+                            <Button
+                              variant='ghost'
+                              size='icon'
+                              className='size-6'
+                              onClick={() => {
+                                setStockProduct(product)
+                                setStockOpen(true)
+                              }}
+                            >
+                              <Boxes className='size-3.5' />
+                            </Button>
+                            <Button
+                              variant='ghost'
+                              size='icon'
+                              className='size-6'
+                              onClick={() => void toggleStatus(product)}
+                            >
+                              <RefreshCw className='size-3.5' />
+                            </Button>
+                            <Button
+                              variant='ghost'
+                              size='icon'
+                              className='size-6'
+                              onClick={() => void remove(product)}
+                            >
+                              <Trash2 className='size-3.5' />
+                            </Button>
+                          </>
+                        ) : null}
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+
+      {section === 'orders' ? (
+        <div className='flex flex-col gap-2'>
+          <div className='flex flex-wrap items-center gap-2'>
+            <div className='relative'>
+              <Search className='text-muted-foreground absolute top-1/2 left-2 size-3.5 -translate-y-1/2' />
+              <Input
+                value={keyword}
+                onChange={(e) => {
+                  setKeyword(e.target.value)
+                  setPage(1)
+                }}
+                placeholder={t('Trade no / product')}
+                className='h-7 w-52 pl-7 text-xs'
+              />
+            </div>
+            <select
+              className='border-input bg-background h-7 rounded-md border px-2 text-xs'
+              value={String(status)}
+              onChange={(e) => {
+                setStatus(Number(e.target.value))
+                setPage(1)
+              }}
+            >
+              <option value='0'>{t('All status')}</option>
+              <option value='1'>{t('Paid')}</option>
+              <option value='2'>{t('Refunded')}</option>
+              <option value='3'>{t('Closed')}</option>
+            </select>
+          </div>
+          <div className='overflow-x-auto rounded-lg border'>
+            <table className='w-full text-xs'>
+              <thead className='bg-muted/50 text-muted-foreground'>
+                <tr>
+                  <th className='px-2 py-2 text-left font-medium'>{t('Trade no')}</th>
+                  <th className='px-2 py-2 text-left font-medium'>{t('Product')}</th>
+                  <th className='px-2 py-2 text-right font-medium'>{t('Quantity')}</th>
+                  <th className='px-2 py-2 text-right font-medium'>{t('Total')}</th>
+                  <th className='px-2 py-2 text-left font-medium'>{t('Buyer')}</th>
+                  <th className='px-2 py-2 text-left font-medium'>{t('Status')}</th>
+                  <th className='px-2 py-2 text-left font-medium'>{t('Time')}</th>
+                  <th className='px-2 py-2 text-right font-medium'>{t('Actions')}</th>
+                </tr>
+              </thead>
+              <tbody className='divide-y'>
+                {orderRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className='text-muted-foreground px-2 py-8 text-center'>
+                      {orders.isLoading ? t('Loading...') : t('No orders yet')}
+                    </td>
+                  </tr>
+                ) : (
+                  orderRows.map((order) => (
+                    <tr key={order.id} className='hover:bg-muted/30'>
+                      <td className='px-2 py-1.5 font-mono text-[10px]'>{order.trade_no}</td>
+                      <td className='max-w-[180px] truncate px-2 py-1.5'>{order.product_name}</td>
+                      <td className='px-2 py-1.5 text-right font-mono'>{order.quantity}</td>
+                      <td className='px-2 py-1.5 text-right font-mono'>
+                        {formatQuota(order.total_price)}
+                      </td>
+                      <td className='px-2 py-1.5 font-mono'>{order.user_id}</td>
+                      <td className='px-2 py-1.5'>
+                        <span className='text-[10px]'>
+                          {order.status === 1
+                            ? t('Paid')
+                            : order.status === 2
+                              ? t('Refunded')
+                              : t('Closed')}
+                        </span>
+                      </td>
+                      <td className='text-muted-foreground px-2 py-1.5 text-[10px]'>
+                        {new Date(order.created_at * 1000).toLocaleString()}
+                      </td>
+                      <td className='px-2 py-1.5'>
+                        <div className='flex items-center justify-end gap-0.5'>
+                          {canReveal ? (
+                            <Button
+                              variant='ghost'
+                              size='icon'
+                              className='size-6'
+                              onClick={() => setRevealOrder(order.id)}
+                            >
+                              <Eye className='size-3.5' />
+                            </Button>
+                          ) : null}
+                          {canWrite && order.status === 1 ? (
+                            <>
+                              <Button
+                                variant='ghost'
+                                size='icon'
+                                className='size-6'
+                                onClick={() => setOrderAction({ kind: 'resend', order })}
+                              >
+                                <RefreshCw className='size-3.5' />
+                              </Button>
+                              <Button
+                                variant='ghost'
+                                size='icon'
+                                className='size-6'
+                                onClick={() => setOrderAction({ kind: 'refund', order })}
+                              >
+                                <Undo2 className='size-3.5' />
+                              </Button>
+                            </>
+                          ) : null}
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+          {pageCount > 1 ? (
+            <div className='flex items-center justify-center gap-2 text-xs'>
+              <Button
+                variant='outline'
+                size='sm'
+                disabled={page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+              >
+                {t('Previous')}
+              </Button>
+              <span className='text-muted-foreground font-mono'>
+                {page} / {pageCount}
+              </span>
+              <Button
+                variant='outline'
+                size='sm'
+                disabled={page >= pageCount}
+                onClick={() => setPage((p) => Math.min(pageCount, p + 1))}
+              >
+                {t('Next')}
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {section === 'logs' ? (
+        <div className='max-h-[60vh] overflow-y-auto rounded-lg border'>
+          <table className='w-full text-xs'>
+            <thead className='bg-muted/50 text-muted-foreground sticky top-0'>
+              <tr>
+                <th className='px-2 py-2 text-left font-medium'>ID</th>
+                <th className='px-2 py-2 text-left font-medium'>{t('Actor')}</th>
+                <th className='px-2 py-2 text-left font-medium'>{t('Action')}</th>
+                <th className='px-2 py-2 text-left font-medium'>{t('Target')}</th>
+                <th className='px-2 py-2 text-left font-medium'>{t('Detail')}</th>
+                <th className='px-2 py-2 text-left font-medium'>{t('Time')}</th>
+              </tr>
+            </thead>
+            <tbody className='divide-y'>
+              {logRows.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className='text-muted-foreground px-2 py-8 text-center'>
+                    {logs.isLoading ? t('Loading...') : t('No records')}
+                  </td>
+                </tr>
+              ) : (
+                logRows.map((log) => (
+                  <tr key={log.id}>
+                    <td className='text-muted-foreground px-2 py-1.5 font-mono'>{log.id}</td>
+                    <td className='px-2 py-1.5 font-mono'>{log.actor}</td>
+                    <td className='px-2 py-1.5 font-mono text-[10px]'>{log.action}</td>
+                    <td className='px-2 py-1.5 font-mono text-[10px]'>
+                      {log.product_id ? `P${log.product_id}` : '—'}
+                      {log.order_id ? ` / O${log.order_id}` : ''}
+                    </td>
+                    <td className='max-w-[280px] truncate px-2 py-1.5 font-mono text-[10px]'>
+                      {log.detail}
+                    </td>
+                    <td className='text-muted-foreground px-2 py-1.5 text-[10px]'>
+                      {new Date(log.created_at * 1000).toLocaleString()}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+
+      <ProductEditor
+        open={editorOpen}
+        product={editing}
+        onOpenChange={setEditorOpen}
+        onSaved={() => void invalidate()}
+      />
+      <StockManagerDialog
+        product={stockProduct}
+        open={stockOpen}
+        onOpenChange={(v) => {
+          setStockOpen(v)
+          if (!v) void invalidate()
+        }}
+      />
+      <OrderActionDialog
+        action={orderAction}
+        onClose={() => setOrderAction(null)}
+        onDone={() => void invalidate()}
+      />
+      <ContentDialog orderId={revealOrder} onClose={() => setRevealOrder(null)} />
+    </div>
+  )
+}
