@@ -35,6 +35,7 @@ setsid -- "$@" <&0 &
 task=$!
 (
     high_samples=0
+    recovery_attempts=48
     while kill -0 "$task" 2>/dev/null; do
         sleep 10
         if awk '$1 == "full" && substr($2, 7) + 0 >= 5 { exit 1 }' /proc/pressure/memory &&
@@ -51,13 +52,13 @@ task=$!
         echo 'Pausing CI to give the production host time to recover.' >&2
         awk '$1 == "full" { print FILENAME, $2, $3 }' /proc/pressure/{memory,io} >&2
         kill -STOP -- "-$task" 2>/dev/null || exit 0
-        for ((attempt = 0; attempt < 24; attempt++)); do
+        for ((attempt = 0; attempt < recovery_attempts; attempt++)); do
             sleep 5
             if host_ready; then
                 break
             fi
         done
-        if ((attempt == 24)); then
+        if ((attempt == recovery_attempts)); then
             echo 'Stopped CI because production pressure persisted while CI was paused.' >&2
             kill -TERM -- "-$task" 2>/dev/null || exit 0
             kill -CONT -- "-$task" 2>/dev/null || :
