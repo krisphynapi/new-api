@@ -85,11 +85,40 @@ type ModelSummary struct {
 	NoTraffic bool `json:"no_traffic,omitempty"`
 }
 
+// GroupModelSummary 是 (分组, 模型) 维度的窗口内切片。
+// 分组卡片必须用它渲染：模型级合计混着别的分组的流量，直接复用会把
+// 「管房」这种只跑了 9 次的分组显示成 1.2 万次（spec 181）。
+type GroupModelSummary struct {
+	ModelName    string  `json:"model_name"`
+	RequestCount int64   `json:"request_count"`
+	SuccessRate  float64 `json:"success_rate"`
+	AvgLatencyMs int64   `json:"avg_latency_ms"`
+	AvgTtftMs    int64   `json:"avg_ttft_ms"`
+	AvgTps       float64 `json:"avg_tps"`
+}
+
+// SummaryGroup 是分组口径的聚合结果：请求量、成功率、延迟、吞吐都只统计
+// 该分组内真实发生的调用，spark 也是分组自己的小时级成功率时序。
+type SummaryGroup struct {
+	Group        string              `json:"group"`
+	ModelCount   int                 `json:"model_count"`
+	RequestCount int64               `json:"request_count"`
+	SuccessRate  float64             `json:"success_rate"`
+	AvgLatencyMs int64               `json:"avg_latency_ms"`
+	AvgTtftMs    int64               `json:"avg_ttft_ms"`
+	AvgTps       float64             `json:"avg_tps"`
+	Spark        []SuccessRatePoint  `json:"spark,omitempty"`
+	Models       []GroupModelSummary `json:"models"`
+}
+
 type SummaryAllResult struct {
 	Summary     *Summary       `json:"summary"`
 	WindowStart int64          `json:"window_start"`
 	WindowEnd   int64          `json:"window_end"`
 	Models      []ModelSummary `json:"models"`
+	// Groups 分组口径汇总（spec 181）。模型监控的分组卡片与组内模型卡片
+	// 必须以它为唯一数据源，模型级 Models 只用于模型明细/排行榜。
+	Groups []SummaryGroup `json:"groups,omitempty"`
 	// RecentSuccessSeries contains up to 24 nonempty hours from the last 7 days,
 	// including requested models with no traffic in the summary window.
 	RecentSuccessSeries map[string][]SuccessRatePoint `json:"recent_success_series,omitempty"`

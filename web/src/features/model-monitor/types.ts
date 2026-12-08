@@ -53,6 +53,8 @@ export type MonitorRankRow = {
   model_name: string
   /** spec 178：该模型真实所属分组（来自 perf_metrics 实际调用）。 */
   groups: string[]
+  /** spec 181：从分组视图构造的成员行会带上所属分组，展开曲线按组取数。 */
+  group?: string
   type: 'chat' | 'image' | 'audio' | 'video' | 'other'
   avg_ttft_ms: number
   avg_latency_ms: number
@@ -66,6 +68,29 @@ export type MonitorRankRow = {
   /** 状态颜色分级 */
   level: 'excellent' | 'good' | 'warning' | 'critical' | 'unknown'
   spark?: Array<{ ts: number; success_rate: number }>
+}
+
+/** 后端 group_models：某个 (分组, 模型) 在窗口内的真实统计（spec 181）。 */
+export type MonitorGroupModel = {
+  model_name: string
+  request_count: number
+  success_rate: number
+  avg_latency_ms: number
+  avg_ttft_ms: number
+  avg_tps: number
+}
+
+/** 后端 groups：分组口径汇总，只含该分组真实发生的调用。 */
+export type MonitorGroupSummary = {
+  group: string
+  model_count: number
+  request_count: number
+  success_rate: number
+  avg_latency_ms: number
+  avg_ttft_ms: number
+  avg_tps: number
+  spark?: Array<{ ts: number; success_rate: number }>
+  models: MonitorGroupModel[]
 }
 
 export type ProbeStatus = 'ok' | 'degraded' | 'down' | 'unknown'
@@ -89,4 +114,6 @@ export type MonitorData = {
   fetched_at: number
   summary: MonitorSummary
   rows: MonitorRankRow[]
+  /** spec 181：分组口径汇总，分组卡片唯一数据源。 */
+  group_summaries?: MonitorGroupSummary[]
 }

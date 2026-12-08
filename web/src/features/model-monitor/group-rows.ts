@@ -18,6 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import {
   PROBE_MIN_SAMPLES,
+  type MonitorGroupSummary,
   type MonitorMetricKey,
   type MonitorRankRow,
   type ProbeStatus,
@@ -46,7 +47,9 @@ export type GroupSummary = {
 /** 没有分组归属的模型单独归入这一组，避免「无处安放」而丢失。 */
 export const UNGROUPED_KEY = '__ungrouped__'
 
-function levelOf(successRate: number, requestCount = 0): string {
+type Level = 'excellent' | 'good' | 'warning' | 'critical' | 'unknown'
+
+function levelOf(successRate: number, requestCount = 0): Level {
   if (requestCount <= 0 || requestCount < PROBE_MIN_SAMPLES) return 'unknown'
   if (!Number.isFinite(successRate)) return 'unknown'
   const pct = successRate <= 1 ? successRate * 100 : successRate
@@ -219,4 +222,126 @@ export function sortGroups(
     if (!Number.isFinite(right)) return -1
     return direction === 'asc' ? left - right : right - left
   })
+}
+
+/**
+ * spec 181：用后端下发的分组口径数据构造分组视图。
+ *
+ * 与 groupRows 的区别：成员行里的成功率/延迟/吞吐只统计该分组内的调用，
+ * 「分组 A 的真实 9 次」不会再被模型在其他分组（低价/高速/Rice）的
+ * 12,000 次调用污染。visibleModels 沿用当前搜索/类型/榜单条件的过滤结果。
+ */
+export function groupRowsScoped(
+  groups: MonitorGroupSummary[],
+  excludedGroups: string[] = [],
+  options: {
+    visibleModels?: Set<string>
+    typeOf?: (modelName: string) => MonitorRankRow['type']
+  } = {}
+): GroupSummary[] {
+  const excluded = new Set(
+    excludedGroups.map((group) => group.trim()).filter(Boolean)
+  )
+  const visible = options.visibleModels
+  const typeOf =
+    options.typeOf ?? (() => 'chat' as MonitorRankRow['type'])
+  const summaries: GroupSummary[] = []
+
+  for (const raw of groups) {
+    const group = (raw.group ?? '').trim()
+    if (!group || excluded.has(group)) continue
+    if (!Array.isArray(raw.models)) continue
+
+    const members = raw.models.filter((m) =>
+      visible ? visible.has(m.model_name) : true
+    )
+    if (members.length === 0) continue
+
+    const rows: MonitorRankRow[] = members
+      .map((m) => {
+        const requestCount = m.request_count ?? 0
+        const successRate = requestCount > 0 ? m.success_rate : Number.NaN
+        const level = levelOf(successRate, requestCount)
+        return {
+          rank: 0,
+          model_name: m.model_name,
+          groups: [group],
+          group,
+          type: typeOf(m.model_name),
+          avg_ttft_ms: m.avg_ttft_ms ?? 0,
+          avg_latency_ms: m.avg_latency_ms ?? 0,
+          success_rate: successRate,
+          avg_tps: m.avg_tps ?? 0,
+          request_count: requestCount,
+          overall_score: overallScoreOf(
+            successRate,
+            m.avg_latency_ms ?? 0,
+            m.avg_tps ?? 0
+          ),
+          probe: probeOf(level),
+          level,
+          spark: [],
+        }
+      })
+      .sort((a, b) =>
+        b.request_count === a.request_count
+          ? a.model_name.localeCompare(b.model_name)
+          : b.request_count - a.request_count
+      )
+
+    // 分组指标用组内成员的组内口径重新加权：搜索/类型/榜单条件过滤成员后，
+    // 分母必须跟着变，不能直接抄后端的整组汇总。
+    let weightedSuccess = 0
+    let weightedTtft = 0
+    let weightedLatency = 0
+    let weightedTps = 0
+    let ttftWeight = 0
+    let weightTotal = 0
+    let latencyWeight = 0
+    let tpsWeight = 0
+    let requestCount = 0
+    for (const row of rows) {
+      const weight = row.request_count > 0 ? row.request_count : 1
+      if (Number.isFinite(row.success_rate)) {
+        weightedSuccess += row.success_rate * weight
+        weightTotal += weight
+      }
+      if (row.avg_ttft_ms > 0) {
+        weightedTtft += row.avg_ttft_ms * weight
+        ttftWeight += weight
+      }
+      if (row.avg_latency_ms > 0) {
+        weightedLatency += row.avg_latency_ms * weight
+        latencyWeight += weight
+      }
+      if (row.avg_tps > 0) {
+        weightedTps += row.avg_tps * weight
+        tpsWeight += weight
+      }
+      requestCount += row.request_count
+    }
+
+    const avgSuccessRate =
+      weightTotal > 0 ? weightedSuccess / weightTotal : Number.NaN
+    const avgLatencyMs =
+      latencyWeight > 0 ? weightedLatency / latencyWeight : Number.NaN
+    const avgTps = tpsWeight > 0 ? weightedTps / tpsWeight : Number.NaN
+    const avgTtftMs = ttftWeight > 0 ? weightedTtft / ttftWeight : Number.NaN
+
+    summaries.push({
+      group,
+      rows,
+      modelCount: rows.length,
+      avgSuccessRate,
+      avgTtftMs,
+      avgLatencyMs,
+      avgTps,
+      requestCount,
+      probe: probeOf(levelOf(avgSuccessRate, requestCount)),
+      spark: Array.isArray(raw.spark) ? raw.spark : [],
+      overallScore: overallScoreOf(avgSuccessRate, avgLatencyMs, avgTps),
+    })
+  }
+
+  return summaries.sort((a, b) => a.group.localeCompare(b.group))
 }

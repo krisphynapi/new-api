@@ -77,6 +77,23 @@ func getPerfMetricsSummary(c *gin.Context, groups []string) {
 			}
 		}
 		result.Models = filtered
+		// 分组口径同步过滤：已下线/删除的模型不能继续挂在分组卡片上。
+		groups := make([]perfmetrics.SummaryGroup, 0, len(result.Groups))
+		for _, group := range result.Groups {
+			members := make([]perfmetrics.GroupModelSummary, 0, len(group.Models))
+			for _, member := range group.Models {
+				if _, ok := set[member.ModelName]; ok {
+					members = append(members, member)
+				}
+			}
+			if len(members) == 0 {
+				continue
+			}
+			group.Models = members
+			group.ModelCount = len(members)
+			groups = append(groups, group)
+		}
+		result.Groups = groups
 	}
 
 	// spec 178：补上每个模型真实所属的分组（依据 perf_metrics 里的实际调用量），

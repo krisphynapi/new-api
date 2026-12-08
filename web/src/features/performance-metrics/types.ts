@@ -55,6 +55,29 @@ export type PerformanceMetricsData = {
 
 export type SuccessRatePoint = { ts: number; success_rate: number }
 
+/** spec 181：分组口径的模型切片（只统计该分组内的调用）。 */
+export type PerfGroupModelSummary = {
+  model_name: string
+  request_count: number
+  success_rate: number
+  avg_latency_ms: number
+  avg_ttft_ms: number
+  avg_tps: number
+}
+
+/** spec 181：分组口径汇总。分组卡片不再复用模型级合计。 */
+export type PerfGroupSummary = {
+  group: string
+  model_count: number
+  request_count: number
+  success_rate: number
+  avg_latency_ms: number
+  avg_ttft_ms: number
+  avg_tps: number
+  spark?: SuccessRatePoint[]
+  models: PerfGroupModelSummary[]
+}
+
 export type PerfModelSummary = {
   model_name: string
   avg_ttft_ms?: number
@@ -75,5 +98,7 @@ export type PerfSummaryAllData = {
     window_end?: number
     models: PerfModelSummary[]
     recent_success_series?: Record<string, SuccessRatePoint[]>
+    /** spec 181：后端按 (分组, 模型) 归纳的分组口径数据。 */
+    groups?: PerfGroupSummary[]
   }
 }

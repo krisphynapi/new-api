@@ -88,6 +88,7 @@ import {
 } from './config'
 import {
   groupRows,
+  groupRowsScoped,
   sortGroups,
   UNGROUPED_KEY,
   type GroupSummary,
@@ -207,26 +208,50 @@ export function ModelMonitor() {
     [excludedGroupsQuery.data]
   )
 
-  // spec 178/180：按真实分组聚合，并跟随当前排行榜指标排序。
-  // 分组排序方向跟随排行榜配置，综合榜与成功率/吞吐为降序，延迟为升序。
+  // spec 178/180/181：分组卡片以「分组口径」数据为准。
+  // 后端 groups 里的请求量/成功率/延迟/吞吐只统计该分组真实发生的调用；
+  // 只有后端未下发 groups 时才退回按模型级合计聚合（旧行为）。
   const sortDir = config.rankConfigs[metric]?.sortDir ?? 'desc'
-  const groupSummaries = useMemo(
-    () =>
-      sortGroups(
-        groupRows(sortedRows, excludedGroups).map((group) => ({
-          ...group,
-          cacheHitRate: cacheRates.data?.groups[group.group],
-          rows: group.rows.map((row) => ({
-            ...row,
-            cacheHitRate:
-              cacheRates.data?.group_models[group.group]?.[row.model_name],
-          })),
-        })),
+  const groupSummaries = useMemo(() => {
+    const decorate = (group: GroupSummary): GroupSummary => ({
+      ...group,
+      cacheHitRate: cacheRates.data?.groups[group.group],
+      rows: group.rows.map((row) => ({
+        ...row,
+        cacheHitRate:
+          cacheRates.data?.group_models[group.group]?.[row.model_name],
+      })),
+    })
+
+    const scoped = data?.group_summaries ?? []
+    if (scoped.length > 0) {
+      const visible = new Set(sortedRows.map((row) => row.model_name))
+      const typeByName = new Map(
+        sortedRows.map((row) => [row.model_name, row.type] as const)
+      )
+      return sortGroups(
+        groupRowsScoped(scoped, excludedGroups, {
+          visibleModels: visible,
+          typeOf: (name) => typeByName.get(name) ?? 'chat',
+        }).map(decorate),
         metric,
         sortDir
-      ),
-    [sortedRows, excludedGroups, metric, sortDir, cacheRates.data]
-  )
+      )
+    }
+
+    return sortGroups(
+      groupRows(sortedRows, excludedGroups).map(decorate),
+      metric,
+      sortDir
+    )
+  }, [
+    data?.group_summaries,
+    sortedRows,
+    excludedGroups,
+    metric,
+    sortDir,
+    cacheRates.data,
+  ])
   const loading = query.isLoading
   const hasData = !!data && data.rows.length > 0
 
@@ -575,8 +600,15 @@ function ModelProbeCard(props: {
 
   // 展开后按需加载该模型的时序数据（首字延迟 + 吞吐曲线）
   const seriesQuery = useQuery({
-    queryKey: ['model-monitor', 'series', row.model_name, props.window, open],
-    queryFn: () => getModelSeries(row.model_name, props.window),
+    queryKey: [
+      'model-monitor',
+      'series',
+      row.group ?? '',
+      row.model_name,
+      props.window,
+      open,
+    ],
+    queryFn: () => getModelSeries(row.model_name, props.window, row.group),
     staleTime: 30_000,
     enabled: open,
     retry: false,

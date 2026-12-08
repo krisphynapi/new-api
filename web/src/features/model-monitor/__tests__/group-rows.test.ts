@@ -19,7 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import { describe, expect, test } from 'vitest'
 
 import { toneOf } from '../config'
-import { groupRows, sortGroups, UNGROUPED_KEY } from '../group-rows'
+import { groupRows, groupRowsScoped, sortGroups, UNGROUPED_KEY } from '../group-rows'
 import type { MonitorRankRow } from '../types'
 
 function row(
@@ -230,5 +230,71 @@ describe('toneOf scale normalization (spec 182)', () => {
   test('models without traffic use the neutral gray tone instead of red', () => {
     // 没人用 ≠ 调用失败：不能显示成红色告警态
     expect(toneOf(Number.NaN, cfg)).toBe('gray')
+  })
+})
+
+describe('groupRowsScoped', () => {
+  const scoped = [
+    {
+      group: 'Deepseek 管房',
+      model_count: 1,
+      request_count: 9,
+      success_rate: 100,
+      avg_latency_ms: 2000,
+      avg_ttft_ms: 800,
+      avg_tps: 10,
+      models: [
+        {
+          model_name: 'deepseek-v4.1-flash',
+          request_count: 9,
+          success_rate: 100,
+          avg_latency_ms: 2000,
+          avg_ttft_ms: 800,
+          avg_tps: 10,
+        },
+      ],
+    },
+    {
+      group: 'Deepseek 低价',
+      model_count: 1,
+      request_count: 12000,
+      success_rate: 96,
+      avg_latency_ms: 6000,
+      avg_ttft_ms: 500,
+      avg_tps: 130,
+      models: [
+        {
+          model_name: 'deepseek-v4.1-flash',
+          request_count: 12000,
+          success_rate: 96,
+          avg_latency_ms: 6000,
+          avg_ttft_ms: 500,
+          avg_tps: 130,
+        },
+      ],
+    },
+  ]
+
+  test('keeps each group on its own traffic instead of the model total', () => {
+    const groups = groupRowsScoped(scoped)
+    const byName = new Map(groups.map((g) => [g.group, g]))
+    expect(byName.get('Deepseek 管房')?.requestCount).toBe(9)
+    expect(byName.get('Deepseek 管房')?.rows).toHaveLength(1)
+    expect(byName.get('Deepseek 管房')?.avgSuccessRate).toBe(100)
+    expect(byName.get('Deepseek 低价')?.requestCount).toBe(12000)
+    expect(byName.get('Deepseek 低价')?.avgTps).toBe(130)
+  })
+
+  test('drops groups whose members are filtered out by search/type', () => {
+    expect(groupRowsScoped(scoped, [], { visibleModels: new Set() })).toHaveLength(0)
+    const onlyOne = groupRowsScoped(scoped, [], {
+      visibleModels: new Set(['deepseek-v4.1-flash']),
+    })
+    expect(onlyOne).toHaveLength(2)
+  })
+
+  test('honours excluded groups', () => {
+    const groups = groupRowsScoped(scoped, ['Deepseek 低价'])
+    expect(groups.map((g) => g.group)).toEqual(['Deepseek 管房'])
   })
 })

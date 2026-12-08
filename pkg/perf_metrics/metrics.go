@@ -338,6 +338,10 @@ func QuerySummaryAll(hours int, groups []string, recentModels ...string) (Summar
 	}
 
 	modelBuckets := map[string]map[int64]counters{}
+	// 分组口径：group → model → bucket。分组卡片只认这里的数据（spec 181）。
+	// 模型级 modelBuckets 会把同一模型在所有分组的流量合到一起，直接拿来
+	// 渲染分组会导致「真实 9 次的分组显示成 1.2 万次」。
+	groupModelBuckets := map[string]map[string]map[int64]counters{}
 	for _, row := range rows {
 		value := counters{
 			requestCount:   row.RequestCount,
@@ -349,6 +353,7 @@ func QuerySummaryAll(hours int, groups []string, recentModels ...string) (Summar
 			generationMs:   row.GenerationMs,
 		}
 		mergeModelBucket(modelBuckets, row.ModelName, row.BucketTs, value)
+		mergeGroupModelBucket(groupModelBuckets, row.Group, row.ModelName, row.BucketTs, value)
 	}
 
 	hotBuckets.Range(func(key, value any) bool {
@@ -372,6 +377,9 @@ func QuerySummaryAll(hours int, groups []string, recentModels ...string) (Summar
 			return true
 		}
 		mergeModelBucket(modelBuckets, k.model, k.bucketTs, snap)
+		if k.bucketTs >= startTs {
+			mergeGroupModelBucket(groupModelBuckets, k.group, k.model, k.bucketTs, snap)
+		}
 		return true
 	})
 
@@ -438,7 +446,8 @@ func QuerySummaryAll(hours int, groups []string, recentModels ...string) (Summar
 
 	return SummaryAllResult{
 		Summary: summarize(all), WindowStart: startTs, WindowEnd: endTs,
-		Models: models, RecentSuccessSeries: recentSeries,
+		Models: models, Groups: buildSummaryGroups(groupModelBuckets, startTs),
+		RecentSuccessSeries: recentSeries,
 	}, nil
 }
 
@@ -473,6 +482,112 @@ func mergeModelBucket(modelBuckets map[string]map[int64]counters, modelName stri
 	current.outputTokens += value.outputTokens
 	current.generationMs += value.generationMs
 	modelBuckets[modelName][bucketTs] = current
+}
+
+// mergeGroupModelBucket 保留分组维度，单独累加 (分组, 模型, 桶)。
+func mergeGroupModelBucket(
+	groupModelBuckets map[string]map[string]map[int64]counters,
+	group string,
+	modelName string,
+	bucketTs int64,
+	value counters,
+) {
+	if group == "" || value.requestCount == 0 {
+		return
+	}
+	if _, ok := groupModelBuckets[group]; !ok {
+		groupModelBuckets[group] = map[string]map[int64]counters{}
+	}
+	if _, ok := groupModelBuckets[group][modelName]; !ok {
+		groupModelBuckets[group][modelName] = map[int64]counters{}
+	}
+	current := groupModelBuckets[group][modelName][bucketTs]
+	addCounters(&current, value)
+	groupModelBuckets[group][modelName][bucketTs] = current
+}
+
+func addCounters(dst *counters, src counters) {
+	dst.requestCount += src.requestCount
+	dst.successCount += src.successCount
+	dst.totalLatencyMs += src.totalLatencyMs
+	dst.ttftSumMs += src.ttftSumMs
+	dst.ttftCount += src.ttftCount
+	dst.outputTokens += src.outputTokens
+	dst.generationMs += src.generationMs
+}
+
+func mergeBucketCounters(buckets map[int64]counters, bucketTs int64, value counters) {
+	if value.requestCount == 0 {
+		return
+	}
+	current := buckets[bucketTs]
+	addCounters(&current, value)
+	buckets[bucketTs] = current
+}
+
+// buildSummaryGroups 生成分组口径汇总（spec 181）。
+// 分组的总量/成功率/延迟/吞吐全部来自该分组自己的桶，不再复用模型级合计。
+func buildSummaryGroups(
+	groupModelBuckets map[string]map[string]map[int64]counters,
+	startTs int64,
+) []SummaryGroup {
+	groups := make([]SummaryGroup, 0, len(groupModelBuckets))
+	for group, models := range groupModelBuckets {
+		if group == "" {
+			continue
+		}
+		groupBuckets := map[int64]counters{}
+		members := make([]GroupModelSummary, 0, len(models))
+		var total counters
+		for modelName, buckets := range models {
+			var modelTotal counters
+			for ts, value := range buckets {
+				if ts < startTs {
+					continue
+				}
+				addCounters(&modelTotal, value)
+				mergeBucketCounters(groupBuckets, ts, value)
+			}
+			if modelTotal.requestCount == 0 {
+				continue
+			}
+			addCounters(&total, modelTotal)
+			members = append(members, GroupModelSummary{
+				ModelName:    modelName,
+				RequestCount: modelTotal.requestCount,
+				SuccessRate:  math.Round(successRate(modelTotal)*100) / 100,
+				AvgLatencyMs: avg(modelTotal.totalLatencyMs, modelTotal.requestCount),
+				AvgTtftMs:    avg(modelTotal.ttftSumMs, modelTotal.ttftCount),
+				AvgTps:       math.Round(avgTps(modelTotal)*100) / 100,
+			})
+		}
+		if total.requestCount == 0 {
+			continue
+		}
+		sort.Slice(members, func(i, j int) bool {
+			if members[i].RequestCount == members[j].RequestCount {
+				return members[i].ModelName < members[j].ModelName
+			}
+			return members[i].RequestCount > members[j].RequestCount
+		})
+		spark := recentSuccessSeries(groupBuckets)
+		if len(spark) > recentSuccessSampleLimit {
+			spark = spark[len(spark)-recentSuccessSampleLimit:]
+		}
+		groups = append(groups, SummaryGroup{
+			Group:        group,
+			ModelCount:   len(members),
+			RequestCount: total.requestCount,
+			SuccessRate:  math.Round(successRate(total)*100) / 100,
+			AvgLatencyMs: avg(total.totalLatencyMs, total.requestCount),
+			AvgTtftMs:    avg(total.ttftSumMs, total.ttftCount),
+			AvgTps:       math.Round(avgTps(total)*100) / 100,
+			Spark:        spark,
+			Models:       members,
+		})
+	}
+	sort.Slice(groups, func(i, j int) bool { return groups[i].Group < groups[j].Group })
+	return groups
 }
 
 func recentSuccessSeries(buckets map[int64]counters) []SuccessRatePoint {

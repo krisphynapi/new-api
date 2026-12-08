@@ -47,11 +47,12 @@ export type ModelSeries = {
 
 export async function getModelSeries(
   modelName: string,
-  window: MonitorTimeWindow
+  window: MonitorTimeWindow,
+  group?: string
 ): Promise<ModelSeries> {
   try {
     const payload = await requireServerSuccess(
-      await getPerfMetrics(modelName, window)
+      await getPerfMetrics(modelName, window, group)
     )
     const series = payload.data.series ?? []
     return {
@@ -144,6 +145,11 @@ export async function getModelMonitor(
       avg_tps: backendSummary?.avg_tps ?? avg(tpsVals),
     },
     rows,
+    // spec 181：分组卡片改用后端分组口径数据（只统计组内调用），
+    // 不再由前端把模型级合计摊进每个分组。
+    group_summaries: Array.isArray(payload.data.groups)
+      ? payload.data.groups
+      : [],
   }
 }
 

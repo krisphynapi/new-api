@@ -70,6 +70,23 @@ func summaryModels(t *testing.T, data map[string]any) map[string]map[string]any 
 	return result
 }
 
+func summaryGroups(t *testing.T, data map[string]any) map[string]map[string]any {
+	t.Helper()
+	raw, ok := data["groups"].([]any)
+	require.True(t, ok, "groups must be an array")
+	result := make(map[string]map[string]any, len(raw))
+	for _, item := range raw {
+		entry, ok := item.(map[string]any)
+		require.True(t, ok)
+		group, ok := entry["group"].(string)
+		require.True(t, ok)
+		_, exists := result[group]
+		require.False(t, exists, "duplicated group entry: %s", group)
+		result[group] = entry
+	}
+	return result
+}
+
 func TestPerfMetricsSummaryListsModelsWithoutTraffic(t *testing.T) {
 	setupPerfMetricsSummaryTest(t)
 
@@ -117,4 +134,38 @@ func TestPerfMetricsSummaryDoesNotDuplicateModelWithTraffic(t *testing.T) {
 		}
 	}
 	assert.Equal(t, 1, count, "traffic models must not be duplicated by the placeholder pass")
+}
+
+func TestPerfMetricsSummaryGroupsUseGroupScopedTraffic(t *testing.T) {
+	setupPerfMetricsSummaryTest(t)
+
+	require.NoError(t, model.DB.Create(&model.Ability{Group: "default", Model: "shared-model", ChannelId: 1, Enabled: true}).Error)
+	require.NoError(t, model.DB.Create(&model.Ability{Group: "vip", Model: "shared-model", ChannelId: 2, Enabled: true}).Error)
+
+	bucket := common.GetTimestamp() / 60 * 60
+	require.NoError(t, model.DB.Create(&model.PerfMetric{
+		ModelName: "shared-model", Group: "default", BucketTs: bucket,
+		RequestCount: 10, SuccessCount: 10, TotalLatencyMs: 2000,
+		OutputTokens: 400, GenerationMs: 4000,
+	}).Error)
+	require.NoError(t, model.DB.Create(&model.PerfMetric{
+		ModelName: "shared-model", Group: "vip", BucketTs: bucket,
+		RequestCount: 3, SuccessCount: 0, TotalLatencyMs: 9000,
+	}).Error)
+
+	groups := summaryGroups(t, callPerfMetricsSummary(t))
+
+	require.Contains(t, groups, "default")
+	require.Contains(t, groups, "vip")
+	assert.Equal(t, float64(10), groups["default"]["request_count"])
+	assert.Equal(t, float64(3), groups["vip"]["request_count"], "分组口径不能用模型级合计")
+	assert.Equal(t, float64(100), groups["default"]["success_rate"])
+	assert.Equal(t, float64(0), groups["vip"]["success_rate"])
+
+	members, ok := groups["vip"]["models"].([]any)
+	require.True(t, ok)
+	require.Len(t, members, 1)
+	member, ok := members[0].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, float64(3), member["request_count"], "组内模型行也只统计该分组的调用")
 }
