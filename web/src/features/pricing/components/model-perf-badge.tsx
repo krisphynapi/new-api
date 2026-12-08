@@ -43,7 +43,7 @@ export type ModelPerfBadgeData = {
  * 2～3 次渠道测活或零星试调就能把一张卡片刷成 0.00% 红条，
  * 与实际可用性无关，宁可显示「—」。
  */
-const MIN_SAMPLES = 10
+const MIN_SAMPLES = 5
 
 export interface ModelPerfBadgeProps extends React.HTMLAttributes<HTMLDivElement> {
   perf: ModelPerfBadgeData | undefined

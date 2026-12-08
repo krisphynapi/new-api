@@ -318,14 +318,16 @@ describe('model cards', () => {
   })
 
   it.each([
-    { success_rate: 0, request_count: 120, expected: '0.00%' },
-    { success_rate: 99.8, request_count: 120, expected: '99.80%' },
-    { success_rate: Number.NaN, request_count: 120, expected: '—' },
-    // 样本不足（渠道测活/零星试调）时不显示百分比，避免误判模型不可用。
-    { success_rate: 0, request_count: 3, expected: '—' },
+    { success_rate: 0, request_count: 120, expected: '0.00%', enough: true },
+    { success_rate: 99.8, request_count: 120, expected: '99.80%', enough: true },
+    { success_rate: Number.NaN, request_count: 120, expected: '—', enough: true },
+    // 门槛是 5 条：4 条仍然不够，5 条开始出数。
+    { success_rate: 0, request_count: 3, expected: '—', enough: false },
+    { success_rate: 80, request_count: 4, expected: '—', enough: false },
+    { success_rate: 80, request_count: 5, expected: '80.00%', enough: true },
   ])(
     'shows $expected for the reported request success rate $success_rate with $request_count samples',
-    ({ success_rate, request_count, expected }) => {
+    ({ success_rate, request_count, expected, enough }) => {
       render(
         <ModelCard
           model={pricingModel()}
@@ -338,8 +340,13 @@ describe('model cards', () => {
       )
       expect(within(metrics).getAllByText(expected)[0]).toBeVisible()
       expect(within(metrics).getByText('Status')).toBeVisible()
-      expect(within(metrics).getByText('1.20s')).toBeVisible()
-      expect(within(metrics).getByText('42.0t/s')).toBeVisible()
+      if (enough) {
+        expect(within(metrics).getByText('1.20s')).toBeVisible()
+        expect(within(metrics).getByText('42.0t/s')).toBeVisible()
+      } else {
+        expect(within(metrics).queryByText('1.20s')).not.toBeInTheDocument()
+        expect(within(metrics).queryByText('42.0t/s')).not.toBeInTheDocument()
+      }
     }
   )
 
