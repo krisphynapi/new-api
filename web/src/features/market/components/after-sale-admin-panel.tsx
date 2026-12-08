@@ -1,5 +1,5 @@
 /*
-Copyright (C) 2025 QuantumNous
+Copyright (C) 2023-2026 QuantumNous
 
 This program is free software: you can redistribute it and/or modify
 it under the terms of the GNU Affero General Public License as
@@ -17,37 +17,33 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Loader2, MessageSquareReply } from 'lucide-react'
+import { CheckCircle2, Loader2, MessageSquare } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 
-import { listAdminMarketAfterSales, replyMarketAfterSale, type MarketAfterSale } from '../api'
+import {
+  closeMarketAfterSale,
+  listAdminMarketAfterSales,
+  type MarketAfterSale,
+} from '../api'
+import { AfterSaleThreadDialog } from './after-sale-thread'
 
 function statusBadge(status: number, t: (key: string) => string) {
-  if (status === 1)
-    return (
-      <Badge variant='secondary' className='text-[10px]'>
-        {t('Replied')}
-      </Badge>
-    )
   if (status === 2)
     return (
       <Badge variant='outline' className='text-[10px]'>
         {t('Closed')}
+      </Badge>
+    )
+  if (status === 1)
+    return (
+      <Badge variant='secondary' className='text-[10px]'>
+        {t('Processing')}
       </Badge>
     )
   return (
@@ -60,18 +56,17 @@ function statusBadge(status: number, t: (key: string) => string) {
 const FILTERS = [
   [-1, 'All'],
   [0, 'Waiting for reply'],
-  [1, 'Replied'],
+  [1, 'Processing'],
   [2, 'Closed'],
 ] as const
 
-/** 管理端「售后」面板：所有售后都汇总到站长这里，回复后用户在订单详情里看到。 */
+/** 管理端「售后」面板：所有售后都在这里，点开就是三方会话。 */
 export function AfterSaleAdminPanel() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const [status, setStatus] = useState<number>(-1)
-  const [replyTarget, setReplyTarget] = useState<MarketAfterSale | null>(null)
-  const [reply, setReply] = useState('')
-  const [saving, setSaving] = useState(false)
+  const [threadID, setThreadID] = useState<number | null>(null)
+  const [closingID, setClosingID] = useState<number | null>(null)
 
   const query = useQuery({
     queryKey: ['market', 'admin', 'after-sales', status],
@@ -79,24 +74,17 @@ export function AfterSaleAdminPanel() {
   })
   const rows = query.data ?? []
 
-  const submit = async () => {
-    if (!replyTarget) return
-    if (!reply.trim()) {
-      toast.error(t('Reply content is required'))
-      return
-    }
-    setSaving(true)
+  const close = async (row: MarketAfterSale) => {
+    setClosingID(row.id)
     try {
-      await replyMarketAfterSale(replyTarget.id, reply.trim())
-      toast.success(t('Replied'))
-      setReplyTarget(null)
-      setReply('')
+      await closeMarketAfterSale(row.id)
+      toast.success(t('After-sales ticket closed'))
       await queryClient.invalidateQueries({ queryKey: ['market', 'admin', 'after-sales'] })
-      await queryClient.invalidateQueries({ queryKey: ['market', 'after-sales', 'mine'] })
+      await queryClient.invalidateQueries({ queryKey: ['market-inbox-summary'] })
     } catch (error) {
       toast.error(error instanceof Error ? error.message : t('Operation failed'))
     } finally {
-      setSaving(false)
+      setClosingID(null)
     }
   }
 
@@ -119,7 +107,7 @@ export function AfterSaleAdminPanel() {
           </button>
         ))}
         <span className='text-muted-foreground ml-auto text-[11px]'>
-          {t('After-sales requests are handled by the site admin, not the seller')}
+          {t('Buyer, seller and admin share one conversation; admin can always read it')}
         </span>
       </div>
 
@@ -138,33 +126,54 @@ export function AfterSaleAdminPanel() {
               <div className='flex flex-wrap items-center gap-2'>
                 <span className='truncate font-medium'>{row.product_name}</span>
                 {statusBadge(row.status, t)}
-                <span className='text-muted-foreground ml-auto font-mono text-[10px]'>
-                  #{row.id}
-                </span>
+                {row.admin_unread > 0 ? (
+                  <Badge variant='destructive' className='text-[10px]'>
+                    {t('Unread')} {row.admin_unread}
+                  </Badge>
+                ) : null}
+                <span className='text-muted-foreground ml-auto font-mono text-[10px]'>#{row.id}</span>
               </div>
               <div className='text-muted-foreground flex flex-wrap gap-x-3 font-mono text-[10px]'>
                 <span>{t('Order')} #{row.order_id}</span>
                 <span>{t('Buyer')} #{row.user_id}</span>
+                {row.seller_user_id > 0 ? (
+                  <span>{t('Seller')} #{row.seller_user_id}</span>
+                ) : (
+                  <span>{t('Official product')}</span>
+                )}
                 <span>{new Date(row.created_at * 1000).toLocaleString()}</span>
               </div>
               <div className='bg-muted/40 rounded-md border px-2 py-1.5 break-all'>{row.reason}</div>
               {row.reply ? (
                 <div className='rounded-md border border-emerald-500/40 px-2 py-1.5 break-all text-emerald-600'>
-                  {t('Reply')}: {row.reply}
+                  {t('Latest reply')}: {row.reply}
                 </div>
               ) : null}
-              <div className='mt-1 flex justify-end'>
+              <div className='mt-1 flex flex-wrap justify-end gap-1.5'>
+                {row.status !== 2 ? (
+                  <Button
+                    variant='ghost'
+                    size='sm'
+                    className='h-7 gap-1 text-[11px]'
+                    disabled={closingID === row.id}
+                    onClick={() => void close(row)}
+                  >
+                    {closingID === row.id ? (
+                      <Loader2 className='size-3 animate-spin' />
+                    ) : (
+                      <CheckCircle2 className='size-3' />
+                    )}
+                    {t('Close ticket')}
+                  </Button>
+                ) : null}
                 <Button
                   variant='outline'
                   size='sm'
                   className='h-7 gap-1 text-[11px]'
-                  onClick={() => {
-                    setReplyTarget(row)
-                    setReply(row.reply || '')
-                  }}
+                  onClick={() => setThreadID(row.id)}
                 >
-                  <MessageSquareReply className='size-3' />
-                  {row.reply ? t('Edit reply') : t('Reply')}
+                  <MessageSquare className='size-3' />
+                  {t('Open conversation')}
                 </Button>
               </div>
             </div>
@@ -172,42 +181,11 @@ export function AfterSaleAdminPanel() {
         </div>
       )}
 
-      <Dialog open={Boolean(replyTarget)} onOpenChange={(v) => !v && setReplyTarget(null)}>
-        <DialogContent className='sm:max-w-md'>
-          <DialogHeader>
-            <DialogTitle className='text-base'>
-              {replyTarget?.product_name} · {t('After-sales reply')}
-            </DialogTitle>
-            <DialogDescription className='text-xs'>
-              {t('The buyer sees this reply in the order detail')}
-            </DialogDescription>
-          </DialogHeader>
-          {replyTarget ? (
-            <div className='text-muted-foreground rounded-md border px-2 py-1.5 text-[11px] break-all'>
-              {replyTarget.reason}
-            </div>
-          ) : null}
-          <div className='flex flex-col gap-1.5'>
-            <Label className='text-xs'>{t('Reply')}</Label>
-            <Textarea
-              value={reply}
-              onChange={(e) => setReply(e.target.value)}
-              className='min-h-[100px] text-xs'
-              maxLength={500}
-              placeholder={t('Explain how it was resolved, or what the buyer should do next')}
-            />
-          </div>
-          <div className='flex justify-end gap-2'>
-            <Button variant='outline' size='sm' onClick={() => setReplyTarget(null)}>
-              {t('Cancel')}
-            </Button>
-            <Button size='sm' disabled={saving} className='gap-1.5' onClick={() => void submit()}>
-              {saving ? <Loader2 className='size-3 animate-spin' /> : null}
-              {t('Send reply')}
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <AfterSaleThreadDialog
+        afterSaleId={threadID}
+        onClose={() => setThreadID(null)}
+        onChanged={() => void queryClient.invalidateQueries({ queryKey: ['market', 'admin', 'after-sales'] })}
+      />
     </div>
   )
 }

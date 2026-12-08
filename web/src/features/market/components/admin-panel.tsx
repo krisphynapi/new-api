@@ -73,6 +73,7 @@ import {
 import { AuditPanel } from './audit-panel'
 import { AfterSaleAdminPanel } from './after-sale-admin-panel'
 import { ProductDetailPage } from './product-detail'
+import { RestockRequestsPanel } from './restock-requests-panel'
 import { ProductEditor } from './product-editor'
 import { SalesTrendChart } from './sales-chart'
 import { StockManagerDialog } from './stock-manager'
@@ -228,7 +229,7 @@ export function AdminPanel() {
   const invalidate = useInvalidateMarket()
 
   const [section, setSection] = useState<
-    'products' | 'audits' | 'orders' | 'after-sales' | 'logs'
+    'products' | 'audits' | 'orders' | 'after-sales' | 'restock' | 'logs'
   >('products')
   const [editorOpen, setEditorOpen] = useState(false)
   const [editing, setEditing] = useState<MarketAdminProduct | null>(null)
@@ -385,10 +386,11 @@ export function AdminPanel() {
       <div className='flex flex-wrap items-center gap-2'>
         {(
           [
-            ['products', t('Products')],
+            ['products', `${t('Products')} (${productRows.length})`],
             ['audits', t('Review queue')],
             ['orders', t('Orders')],
             ['after-sales', t('After-sales')],
+            ['restock', t('Restock requests')],
             ['logs', t('Audit log')],
           ] as const
         ).map(([value, label]) => (
@@ -425,6 +427,7 @@ export function AdminPanel() {
 
       {section === 'audits' ? <AuditPanel /> : null}
       {section === 'after-sales' ? <AfterSaleAdminPanel /> : null}
+      {section === 'restock' ? <RestockRequestsPanel mode='admin' /> : null}
 
       {section === 'products' ? (
         <div className='grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3'>

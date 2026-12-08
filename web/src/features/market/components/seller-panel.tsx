@@ -44,7 +44,9 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
+import { cn } from '@/lib/utils'
 import { grass } from '../format'
+import { useAuthStore } from '@/stores/auth-store'
 
 import {
   deleteSellerProduct,
@@ -57,12 +59,16 @@ import {
   useInvalidateMarket,
   useMarketSellerProducts,
   useMarketSellerStats,
+  useMarketInboxSummary,
+  useMarketProducts,
   type MarketAdminProduct,
   type MarketProduct,
   type MarketSellerProduct,
 } from '../api'
 import { ProductDetailPage } from './product-detail'
 import { ProductEditor } from './product-editor'
+import { RestockRequestsPanel } from './restock-requests-panel'
+import { SellerAfterSalePanel } from './seller-after-sale-panel'
 
 function auditBadge(status: number, note: string, t: (key: string) => string) {
   if (status === 0)
@@ -94,8 +100,12 @@ function MiniStat(props: { label: string; value: string; hint?: string }) {
   )
 }
 
-export function SellerPanel() {
+export function SellerPanel(props: { onOpenAdmin?: () => void } = {}) {
   const { t } = useTranslation()
+  const user = useAuthStore((state) => state.auth.user)
+  const isAdmin = (user?.role ?? 0) >= 10
+  const allProducts = useMarketProducts({})
+  const officialProducts = (allProducts.data ?? []).filter((product) => product.is_official)
   const invalidate = useInvalidateMarket()
   const products = useMarketSellerProducts(true)
   const stats = useMarketSellerStats(true)
@@ -112,6 +122,9 @@ export function SellerPanel() {
   const [stockBusy, setStockBusy] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<MarketSellerProduct | null>(null)
   const [deleteBusy, setDeleteBusy] = useState(false)
+  const inbox = useMarketInboxSummary(Boolean(user))
+  const sellerUnread = inbox.data?.seller ?? 0
+  const [section, setSection] = useState<'products' | 'after-sales' | 'restock'>('products')
   const [previewProduct, setPreviewProduct] = useState<MarketProduct | null>(null)
   const [previewBusy, setPreviewBusy] = useState(false)
 
@@ -229,6 +242,45 @@ export function SellerPanel() {
 
   return (
     <div className='flex flex-col gap-3'>
+      {isAdmin && officialProducts.length > 0 ? (
+        <div className='bg-card flex flex-col gap-2 rounded-lg border p-3'>
+          <div className='flex flex-wrap items-center gap-2'>
+            <span className='text-xs font-medium'>
+              {t('Official products')} ({officialProducts.length})
+            </span>
+            <Badge variant='outline' className='text-[10px]'>
+              {t('Read-only here · manage in Admin → Products')}
+            </Badge>
+            {props.onOpenAdmin ? (
+              <Button
+                variant='outline'
+                size='sm'
+                className='ml-auto h-7 text-[11px]'
+                onClick={props.onOpenAdmin}
+              >
+                {t('Go to Admin')}
+              </Button>
+            ) : null}
+          </div>
+          <div className='flex flex-wrap gap-1.5'>
+            {officialProducts.slice(0, 12).map((product) => (
+              <span
+                key={product.id}
+                className='bg-muted/50 max-w-full truncate rounded-full border px-2 py-0.5 text-[10px]'
+                title={product.name}
+              >
+                #{product.id} {product.name}
+              </span>
+            ))}
+            {officialProducts.length > 12 ? (
+              <span className='text-muted-foreground px-1 py-0.5 text-[10px]'>
+                +{officialProducts.length - 12}
+              </span>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
       {needsDeposit ? (
         <div className='market-card-enter flex flex-wrap items-center gap-3 rounded-lg border border-amber-500/40 bg-amber-500/5 px-3 py-2.5'>
           <ShieldCheck className='size-4 shrink-0 text-amber-600' />
@@ -266,6 +318,37 @@ export function SellerPanel() {
         />
       </div>
 
+      <div className='bg-muted/40 flex w-fit items-center gap-0.5 rounded-lg border p-0.5'>
+        {([
+          ['products', t('My products')],
+          ['after-sales', t('After-sales')],
+          ['restock', t('Restock requests')],
+        ] as const).map(([value, label]) => (
+          <button
+            key={value}
+            type='button'
+            onClick={() => setSection(value)}
+            className={cn(
+              'rounded-md px-3 py-1 text-xs transition-colors duration-150',
+              section === value
+                ? 'bg-background font-medium shadow-sm'
+                : 'text-muted-foreground hover:text-foreground'
+            )}
+          >
+            {label}
+            {' '}
+            {value !== 'products' && sellerUnread > 0 ? (
+              <span className='ml-1 inline-block size-1.5 rounded-full bg-red-500 align-middle' />
+            ) : null}
+          </button>
+        ))}
+      </div>
+
+      {section === 'after-sales' ? <SellerAfterSalePanel /> : null}
+      {section === 'restock' ? <RestockRequestsPanel mode='seller' /> : null}
+
+      {section === 'products' ? (
+      <>
       <div className='flex flex-wrap items-center gap-2'>
         <span className='text-muted-foreground text-[11px]'>
           {t('Submitted products are reviewed by admin before going on sale')}
@@ -427,6 +510,9 @@ export function SellerPanel() {
         onOpenChange={setEditorOpen}
         onSaved={() => void invalidate()}
       />
+
+      </>
+      ) : null}
 
       <Dialog open={Boolean(stockTarget)} onOpenChange={(v) => !v && setStockTarget(null)}>
         <DialogContent className='sm:max-w-md'>

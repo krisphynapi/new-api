@@ -28,6 +28,7 @@ import { useAuthStore } from '@/stores/auth-store'
 
 import './market.css'
 
+import { useMarketInboxSummary } from './api'
 import { AdminPanel } from './components/admin-panel'
 import { OrdersPanel } from './components/orders-panel'
 import { ProductGrid } from './components/product-grid'
@@ -40,6 +41,9 @@ export function MarketPage() {
   const navigate = useNavigate()
   const user = useAuthStore((state) => state.auth.user)
   const canAdmin = hasPermission(user, 'market', 'read')
+  const inbox = useMarketInboxSummary(Boolean(user))
+  const unread = inbox.data?.total ?? 0
+  const adminUnread = inbox.data?.admin ?? 0
   const [tab, setTab] = useState<MarketTab>('browse')
 
   return (
@@ -55,6 +59,11 @@ export function MarketPage() {
             <TabsTrigger value='browse' className='gap-1.5 px-3'>
               <Store className='size-4' />
               {t('Market')}
+              {unread > 0 ? (
+                <span className='ml-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 font-mono text-[9px] leading-none text-white'>
+                  {unread > 99 ? '99+' : unread}
+                </span>
+              ) : null}
             </TabsTrigger>
             <TabsTrigger value='orders' className='gap-1.5 px-3'>
               <ReceiptText className='size-4' />
@@ -68,6 +77,11 @@ export function MarketPage() {
               <TabsTrigger value='admin' className='gap-1.5 px-3'>
                 <Settings className='size-4' />
                 {t('Admin')}
+                {adminUnread > 0 ? (
+                  <span className='ml-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 font-mono text-[9px] leading-none text-white'>
+                    {adminUnread > 99 ? '99+' : adminUnread}
+                  </span>
+                ) : null}
               </TabsTrigger>
             ) : null}
           </TabsList>
@@ -79,7 +93,7 @@ export function MarketPage() {
             <OrdersPanel />
           </TabsContent>
           <TabsContent value='sell'>
-            <SellerPanel />
+            <SellerPanel onOpenAdmin={canAdmin ? () => setTab('admin') : undefined} />
           </TabsContent>
           {canAdmin ? (
             <TabsContent value='admin'>

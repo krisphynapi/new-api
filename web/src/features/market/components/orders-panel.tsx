@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useQuery } from '@tanstack/react-query'
-import { Copy, Download, PackageOpen, ShieldQuestion } from 'lucide-react'
+import { Copy, Download, MessageSquare, PackageOpen, ShieldQuestion } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -36,6 +36,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { grass } from '../format'
 import { cn } from '@/lib/utils'
 
+import { AfterSaleThreadDialog } from './after-sale-thread'
 import {
   createMarketAfterSale,
   listMyMarketAfterSales,
@@ -70,6 +71,7 @@ function afterSaleStatusLabel(status: number, t: (key: string) => string) {
 function AfterSaleBlock(props: { orderId: number; orderStatus: number }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
+  const [threadOpen, setThreadOpen] = useState(false)
   const [reason, setReason] = useState('')
   const [saving, setSaving] = useState(false)
   const query = useQuery({
@@ -109,11 +111,27 @@ function AfterSaleBlock(props: { orderId: number; orderStatus: number }) {
           </div>
           {latest ? (
             <div className='mt-1 flex flex-col gap-0.5'>
-              <span className='font-medium'>{afterSaleStatusLabel(latest.status, t)}</span>
+              <div className='flex items-center gap-2'>
+                <span className='font-medium'>{afterSaleStatusLabel(latest.status, t)}</span>
+                {latest.user_unread > 0 ? (
+                  <Badge variant='destructive' className='text-[9px]'>
+                    {t('Unread')} {latest.user_unread}
+                  </Badge>
+                ) : null}
+              </div>
               <span className='text-muted-foreground break-all'>{latest.reason}</span>
               {latest.reply ? (
-                <span className='break-all text-emerald-600'>{t('Reply')}: {latest.reply}</span>
+                <span className='break-all text-emerald-600'>{t('Latest reply')}: {latest.reply}</span>
               ) : null}
+              <Button
+                variant='link'
+                size='sm'
+                className='h-auto w-fit gap-1 p-0 text-[11px]'
+                onClick={() => setThreadOpen(true)}
+              >
+                <MessageSquare className='size-3' />
+                {t('Open conversation')}
+              </Button>
             </div>
           ) : (
             <div className='text-muted-foreground mt-1'>
@@ -131,6 +149,11 @@ function AfterSaleBlock(props: { orderId: number; orderStatus: number }) {
           {t('Start after-sales')}
         </Button>
       </div>
+      <AfterSaleThreadDialog
+        afterSaleId={threadOpen && latest ? latest.id : null}
+        onClose={() => setThreadOpen(false)}
+        onChanged={() => void query.refetch()}
+      />
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className='sm:max-w-md'>
           <DialogHeader>

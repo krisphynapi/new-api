@@ -16,7 +16,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { ArrowLeft, Check, Copy, Minus, Plus, Store } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
+import { ArrowLeft, Check, Copy, Minus, PackagePlus, Plus, Store } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -35,11 +36,17 @@ import {
 } from '@/components/ui/dialog'
 import { Markdown } from '@/components/ui/markdown'
 import { Separator } from '@/components/ui/separator'
+import { Textarea } from '@/components/ui/textarea'
 import { grass } from '../format'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
-import { purchaseMarketProduct, useMarketProduct, type MarketProduct } from '../api'
+import {
+  createMarketRestockRequest,
+  purchaseMarketProduct,
+  useMarketProduct,
+  type MarketProduct,
+} from '../api'
 
 type GalleryItem = { url: string; caption?: string }
 type SpecItem = { k: string; v: string }
@@ -358,6 +365,72 @@ function BuyDialog(props: {
   )
 }
 
+function RestockDialog(props: {
+  product: MarketProduct
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}) {
+  const { t } = useTranslation()
+  const queryClient = useQueryClient()
+  const [note, setNote] = useState('')
+  const [sending, setSending] = useState(false)
+
+  const submit = async () => {
+    if (!props.product.id) return
+    setSending(true)
+    try {
+      const res = await createMarketRestockRequest(props.product.id, note.trim())
+      if ('duplicate' in res && res.duplicate) {
+        toast.success(t('Restock request already submitted'))
+      } else {
+        toast.success(t('Restock request sent to the seller and admin'))
+      }
+      setNote('')
+      props.onOpenChange(false)
+      await queryClient.invalidateQueries({ queryKey: ['market-inbox-summary'] })
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t('Operation failed'))
+    } finally {
+      setSending(false)
+    }
+  }
+
+  return (
+    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
+      <DialogContent className='sm:max-w-md'>
+        <DialogHeader>
+          <DialogTitle className='flex items-center gap-2 text-base'>
+            <PackagePlus className='size-4' />
+            {t('Request restock')}
+          </DialogTitle>
+          <DialogDescription className='text-xs'>{props.product.name}</DialogDescription>
+        </DialogHeader>
+        <div className='flex flex-col gap-2'>
+          <p className='text-muted-foreground text-[11px]'>
+            {t('Seller and admin will be notified. You can submit this even when the product is sold out.')}
+          </p>
+          <Textarea
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+            className='min-h-[76px] text-xs'
+            maxLength={300}
+            placeholder={t('Optional: how many units you need, or when you need them')}
+          />
+          <span className='text-muted-foreground text-right text-[10px]'>{note.length}/300</span>
+        </div>
+        <DialogFooter className='gap-2'>
+          <Button variant='outline' onClick={() => props.onOpenChange(false)}>
+            {t('Cancel')}
+          </Button>
+          <Button disabled={sending} className='gap-1.5' onClick={() => void submit()}>
+            {sending ? t('Submitting...') : t('Send restock request')}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 export function ProductDetailPage(props: {
   productId: number
   onBack: () => void
@@ -369,6 +442,7 @@ export function ProductDetailPage(props: {
   const query = useMarketProduct(props.productId, !previewMode)
   const product = props.previewProduct ?? query.data
   const [buyOpen, setBuyOpen] = useState(false)
+  const [restockOpen, setRestockOpen] = useState(false)
 
   if (!previewMode && query.isLoading) {
     return (
@@ -521,6 +595,15 @@ export function ProductDetailPage(props: {
                   ? t('Sold out')
                   : t('Buy with balance')}
             </Button>
+            <Button
+              variant='outline'
+              className='w-full gap-1.5'
+              disabled={previewMode}
+              onClick={() => setRestockOpen(true)}
+            >
+              <PackagePlus className='size-3.5' />
+              {t('Request restock')}
+            </Button>
             {product.purchase_limit > 0 ? (
               <p className='text-muted-foreground text-[11px]'>
                 {t('Limit {{n}} per user', { n: product.purchase_limit })}
@@ -543,21 +626,34 @@ export function ProductDetailPage(props: {
               {t('Remaining {{n}}', { n: product.remain })}
             </span>
           </div>
-          <Button
-            className='min-w-32 flex-1'
-            disabled={product.sold_out || previewMode}
-            onClick={() => setBuyOpen(true)}
-          >
-            {previewMode
-              ? t('Preview mode · buying disabled')
-              : product.sold_out
-                ? t('Sold out')
-                : t('Buy now')}
-          </Button>
+          <div className='flex flex-1 gap-1.5'>
+            <Button
+              variant='outline'
+              size='sm'
+              className='shrink-0 gap-1 px-2 text-[11px]'
+              disabled={previewMode}
+              onClick={() => setRestockOpen(true)}
+            >
+              <PackagePlus className='size-3.5' />
+              {t('Restock')}
+            </Button>
+            <Button
+              className='min-w-0 flex-1'
+              disabled={product.sold_out || previewMode}
+              onClick={() => setBuyOpen(true)}
+            >
+              {previewMode
+                ? t('Preview mode · buying disabled')
+                : product.sold_out
+                  ? t('Sold out')
+                  : t('Buy now')}
+            </Button>
+          </div>
         </div>
       </div>
 
       <BuyDialog product={product} open={buyOpen} onOpenChange={setBuyOpen} />
+      <RestockDialog product={product} open={restockOpen} onOpenChange={setRestockOpen} />
     </div>
   )
 }

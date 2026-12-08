@@ -559,8 +559,17 @@ func SetApiRouter(router *gin.Engine) {
 			marketRoute.GET("/orders", controller.ListMyMarketOrders)
 			marketRoute.GET("/orders/:id", controller.GetMyMarketOrder)
 			marketRoute.GET("/download", middleware.DownloadRateLimit(), controller.DownloadMarketFile)
+			marketRoute.POST("/products/:id/restock-requests", middleware.UserCriticalRateLimit("market_restock"), controller.CreateMarketRestockRequest)
+			marketRoute.GET("/restock-requests", controller.ListMyMarketRestockRequests)
+			marketRoute.GET("/inbox-summary", controller.MarketInboxSummary)
 			marketRoute.POST("/after-sales", middleware.UserCriticalRateLimit("market_after_sale"), controller.CreateMarketAfterSale)
 			marketRoute.GET("/after-sales", controller.ListMyMarketAfterSales)
+			marketRoute.GET("/after-sales/:id", controller.GetMarketAfterSale)
+			marketRoute.POST("/after-sales/:id/messages", middleware.UserCriticalRateLimit("market_after_sale"), controller.PostMarketAfterSaleMessage)
+			// 卖家侧：自己的售后会话与补货请求。
+			marketRoute.GET("/seller/after-sales", controller.ListSellerMarketAfterSales)
+			marketRoute.GET("/seller/restock-requests", controller.SellerListMarketRestockRequests)
+			marketRoute.POST("/seller/restock-requests/:id/handle", controller.SellerHandleMarketRestockRequest)
 			// 自售：用户提交商品 → 管理员审核 → 通过后才上架；编辑会重新回到待审。
 			marketRoute.GET("/seller/deposit", controller.SellerDepositInfo)
 			marketRoute.POST("/seller/deposit", middleware.UserCriticalRateLimit("market_sell"), controller.SellerPayDeposit)
@@ -602,6 +611,9 @@ func SetApiRouter(router *gin.Engine) {
 			marketAdminRoute.GET("/logs", middleware.RequirePermission(authz.MarketRead), controller.AdminListMarketLogs)
 			marketAdminRoute.GET("/after-sales", middleware.RequirePermission(authz.MarketRead), controller.AdminListMarketAfterSales)
 			marketAdminRoute.POST("/after-sales/:id/reply", middleware.RequirePermission(authz.MarketWrite), controller.AdminReplyMarketAfterSale)
+			marketAdminRoute.POST("/after-sales/:id/close", middleware.RequirePermission(authz.MarketWrite), controller.AdminCloseMarketAfterSale)
+			marketAdminRoute.GET("/restock-requests", middleware.RequirePermission(authz.MarketRead), controller.AdminListMarketRestockRequests)
+			marketAdminRoute.POST("/restock-requests/:id/handle", middleware.RequirePermission(authz.MarketWrite), controller.AdminHandleMarketRestockRequest)
 			marketAdminRoute.POST("/image", middleware.UploadRateLimit(), middleware.RequirePermission(authz.MarketWrite), controller.UploadMarketImage)
 			marketAdminRoute.POST("/file", middleware.UploadRateLimit(), middleware.RequirePermission(authz.MarketWrite), controller.UploadMarketFile)
 		}

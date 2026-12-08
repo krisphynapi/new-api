@@ -582,8 +582,46 @@ export interface MarketAfterSale {
   reply: string
   status: number
   replied_by: number
+  user_unread: number
+  seller_unread: number
+  admin_unread: number
+  last_message_at: number
   created_at: number
   updated_at: number
+  messages?: MarketAfterSaleMessage[]
+}
+
+export interface MarketAfterSaleMessage {
+  id: number
+  after_sale_id: number
+  author_id: number
+  author_name: string
+  author_role: 'buyer' | 'seller' | 'admin' | 'system'
+  content: string
+  created_at: number
+}
+
+export interface MarketRestockRequest {
+  id: number
+  product_id: number
+  product_name: string
+  seller_user_id: number
+  user_id: number
+  note: string
+  status: number
+  handled_by: number
+  handled_at: number
+  created_at: number
+  updated_at: number
+}
+
+export interface MarketInboxSummary {
+  total: number
+  admin: number
+  admin_after_sales: number
+  admin_restock: number
+  seller: number
+  buyer: number
 }
 
 export async function createMarketAfterSale(orderId: number, reason: string) {
@@ -599,6 +637,26 @@ export async function listMyMarketAfterSales(): Promise<MarketAfterSale[]> {
   return unwrap(res).items ?? []
 }
 
+export async function listSellerMarketAfterSales(): Promise<MarketAfterSale[]> {
+  const res = await api.get<Envelope<{ items: MarketAfterSale[] }>>(
+    '/api/market/seller/after-sales'
+  )
+  return unwrap(res).items ?? []
+}
+
+export async function getMarketAfterSale(id: number): Promise<MarketAfterSale> {
+  const res = await api.get<Envelope<MarketAfterSale>>(`/api/market/after-sales/${id}`)
+  return unwrap(res)
+}
+
+export async function postMarketAfterSaleMessage(id: number, content: string) {
+  const res = await api.post<Envelope<{ message: MarketAfterSaleMessage }>>(
+    `/api/market/after-sales/${id}/messages`,
+    { content }
+  )
+  return unwrap(res)
+}
+
 export async function listAdminMarketAfterSales(status = -1): Promise<MarketAfterSale[]> {
   const res = await api.get<Envelope<{ items: MarketAfterSale[] }>>('/api/market/admin/after-sales', {
     params: { status },
@@ -611,6 +669,70 @@ export async function replyMarketAfterSale(id: number, reply: string) {
     reply,
   })
   return unwrap(res)
+}
+
+export async function closeMarketAfterSale(id: number) {
+  const res = await api.post<Envelope<{ id: number }>>(`/api/market/admin/after-sales/${id}/close`)
+  return unwrap(res)
+}
+
+export async function createMarketRestockRequest(productId: number, note: string) {
+  const res = await api.post<Envelope<MarketRestockRequest | { id: number; duplicate: boolean }>>(
+    `/api/market/products/${productId}/restock-requests`,
+    { note }
+  )
+  return unwrap(res)
+}
+
+export async function listMyMarketRestockRequests(): Promise<MarketRestockRequest[]> {
+  const res = await api.get<Envelope<{ items: MarketRestockRequest[] }>>(
+    '/api/market/restock-requests'
+  )
+  return unwrap(res).items ?? []
+}
+
+export async function listAdminMarketRestockRequests(
+  status = -1
+): Promise<MarketRestockRequest[]> {
+  const res = await api.get<Envelope<{ items: MarketRestockRequest[] }>>(
+    '/api/market/admin/restock-requests',
+    { params: { status } }
+  )
+  return unwrap(res).items ?? []
+}
+
+export async function handleAdminMarketRestockRequest(id: number) {
+  const res = await api.post<Envelope<{ id: number }>>(
+    `/api/market/admin/restock-requests/${id}/handle`
+  )
+  return unwrap(res)
+}
+
+export async function listSellerMarketRestockRequests(): Promise<MarketRestockRequest[]> {
+  const res = await api.get<Envelope<{ items: MarketRestockRequest[] }>>(
+    '/api/market/seller/restock-requests'
+  )
+  return unwrap(res).items ?? []
+}
+
+export async function handleSellerMarketRestockRequest(id: number) {
+  const res = await api.post<Envelope<{ id: number }>>(
+    `/api/market/seller/restock-requests/${id}/handle`
+  )
+  return unwrap(res)
+}
+
+export function useMarketInboxSummary(enabled = true) {
+  return useQuery({
+    queryKey: ['market-inbox-summary'],
+    queryFn: async () => {
+      const res = await api.get<Envelope<MarketInboxSummary>>('/api/market/inbox-summary')
+      return unwrap(res)
+    },
+    enabled,
+    staleTime: 15_000,
+    refetchInterval: 30_000,
+  })
 }
 
 export async function getAdminPreviewProduct(id: number): Promise<MarketProduct> {
@@ -691,6 +813,12 @@ export function useInvalidateMarket() {
     client.invalidateQueries({ queryKey: ['market-audits'] })
     client.invalidateQueries({ queryKey: ['market-seller-deposit'] })
     client.invalidateQueries({ queryKey: ['market-admin-deposit'] })
+    client.invalidateQueries({ queryKey: ['market-inbox-summary'] })
+    client.invalidateQueries({ queryKey: ['market-after-sales'] })
+    client.invalidateQueries({ queryKey: ['market-seller-after-sales'] })
+    client.invalidateQueries({ queryKey: ['market-restock-requests'] })
+    client.invalidateQueries({ queryKey: ['market-admin-restock-requests'] })
+    client.invalidateQueries({ queryKey: ['market-seller-restock-requests'] })
   }
 }
 

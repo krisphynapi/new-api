@@ -27,6 +27,7 @@ package controller
 import (
 	"encoding/json"
 	"errors"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -34,11 +35,54 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
+	"github.com/QuantumNous/new-api/setting/system_setting"
 
 	"github.com/gin-gonic/gin"
 )
 
 var marketImageURLRe = regexp.MustCompile(`^/api/market-image/[a-f0-9]{32}\.(png|jpg|gif)$`)
+
+// 存量封面早于 /api/market-image 上传接口，直接放在站点静态目录
+// /market-assets/ 下。后台只改价格时前端会把整份商品（含旧封面）回传，
+// 所以校验必须兼容这批同源静态图，不能只认新上传接口。
+var marketAssetPathRe = regexp.MustCompile(`^/market-assets/[A-Za-z0-9][A-Za-z0-9._-]{0,119}\.(png|jpg|jpeg|webp|gif)$`)
+
+// isAllowedMarketImageURL 只放行两种图源：
+//  1. 平台自己上传的 /api/market-image/<32hex>.(png|jpg|gif)
+//  2. 站点自有静态目录 /market-assets/<安全文件名>，允许相对路径或同源绝对 URL
+//
+// 绝对 URL 的 host 仅限当前站点 ServerAddress 与历史资产域名 1145.pro，
+// 防止把商品封面改成任意外部地址。
+func isAllowedMarketImageURL(raw string) bool {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return true
+	}
+	if marketImageURLRe.MatchString(raw) {
+		return true
+	}
+	if marketAssetPathRe.MatchString(raw) {
+		return true
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return false
+	}
+	if !marketAssetPathRe.MatchString(u.Path) || u.RawQuery != "" || u.Fragment != "" {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	allowedHosts := map[string]bool{
+		"1145.pro":     true,
+		"www.1145.pro": true,
+	}
+	if base, err := url.Parse(strings.TrimSpace(system_setting.ServerAddress)); err == nil {
+		if h := strings.ToLower(base.Hostname()); h != "" {
+			allowedHosts[h] = true
+		}
+	}
+	return allowedHosts[host]
+}
 
 type marketAdminProductView struct {
 	model.MarketProduct
@@ -116,7 +160,7 @@ func validateMarketGallery(raw string) error {
 		return errors.New("图集最多 9 张")
 	}
 	for _, it := range items {
-		if !marketImageURLRe.MatchString(it.Url) {
+		if !isAllowedMarketImageURL(it.Url) {
 			return errors.New("图集图片地址不合法")
 		}
 		if len([]rune(it.Caption)) > 60 {
@@ -212,7 +256,7 @@ func validateMarketProductPayload(p *marketProductPayload) error {
 	if p.DeliverType == model.MarketDeliverFile && !marketFileNameRe.MatchString(p.FileKey) {
 		return errors.New("请先上传发货文件")
 	}
-	if p.CoverUrl != "" && !marketImageURLRe.MatchString(p.CoverUrl) {
+	if p.CoverUrl != "" && !isAllowedMarketImageURL(p.CoverUrl) {
 		return errors.New("封面地址不合法")
 	}
 	if err := validateMarketGallery(p.Gallery); err != nil {
@@ -484,12 +528,12 @@ func AdminListMarketStock(c *gin.Context) {
 	items := make([]gin.H, 0, len(rows))
 	for _, r := range rows {
 		items = append(items, gin.H{
-			"id":       r.Id,
-			"preview":  r.Preview,
-			"status":   r.Status,
-			"order_id": r.OrderId,
-			"sold_to":  r.SoldTo,
-			"sold_at":  r.SoldAt,
+			"id":         r.Id,
+			"preview":    r.Preview,
+			"status":     r.Status,
+			"order_id":   r.OrderId,
+			"sold_to":    r.SoldTo,
+			"sold_at":    r.SoldAt,
 			"created_at": r.CreatedAt,
 		})
 	}
@@ -720,18 +764,18 @@ func AdminMarketStats(c *gin.Context) {
 	}
 
 	common.ApiSuccess(c, gin.H{
-		"today_orders":    todayOrders,
-		"today_quota":     todayQuota,
-		"total_orders":    totalOrders,
-		"total_quota":     totalQuota,
-		"stock_available": stockAvailable + copyableRemain,
-		"low_stock":       lowStock,
-		"pending_audits":  pendingAudits,
+		"today_orders":     todayOrders,
+		"today_quota":      todayQuota,
+		"total_orders":     totalOrders,
+		"total_quota":      totalQuota,
+		"stock_available":  stockAvailable + copyableRemain,
+		"low_stock":        lowStock,
+		"pending_audits":   pendingAudits,
 		"commission_total": commissionTotal,
-		"seller_payout":   sellerPayout,
-		"daily":           days,
-		"top_products":    topProducts,
-		"commission_pct":  model.MarketCommissionPercent(),
+		"seller_payout":    sellerPayout,
+		"daily":            days,
+		"top_products":     topProducts,
+		"commission_pct":   model.MarketCommissionPercent(),
 	})
 }
 
@@ -744,6 +788,7 @@ func AdminListMarketLogs(c *gin.Context) {
 	}
 	common.ApiSuccess(c, gin.H{"items": logs})
 }
+
 // AdminListMarketAudits GET /api/market/admin/audits?status=0
 // 默认列待审；status=1 已通过，status=2 已驳回。
 // marketPatchColumns 是卖家修改申请允许写入的列白名单。
@@ -992,7 +1037,6 @@ func AdminMarketCommission(c *gin.Context) {
 	common.ApiSuccess(c, gin.H{"percent": body.Percent})
 }
 
-
 // AdminMarketDepositInfo GET /api/market/admin/deposit
 func AdminMarketDepositInfo(c *gin.Context) {
 	common.ApiSuccess(c, gin.H{
@@ -1020,7 +1064,6 @@ func AdminMarketDeposit(c *gin.Context) {
 	common.ApiSuccess(c, gin.H{"amount": body.Amount})
 }
 
-
 // AdminGetMarketProduct GET /api/market/admin/products/:id
 // 审核/管理时看完整商品信息（含未脱敏的描述、规格、FAQ、图集）。
 func AdminGetMarketProduct(c *gin.Context) {
@@ -1040,7 +1083,7 @@ func AdminGetMarketProduct(c *gin.Context) {
 // AdminPreviewMarketProduct GET /api/market/admin/products/:id/preview
 //
 // 管理员预览任意商品：不受上下架 / 审核状态限制，返回结构与买家详情一致
-//（发货内容脱敏），前端用它渲染「用户看到啥样」。
+// （发货内容脱敏），前端用它渲染「用户看到啥样」。
 func AdminPreviewMarketProduct(c *gin.Context) {
 	id, _ := strconv.Atoi(c.Param("id"))
 	if id <= 0 {

@@ -71,6 +71,25 @@ const (
 	MarketOfficialSeller = 0
 
 	MarketContentPreviewKeep = 4
+
+	// 售后工单状态：0 待处理、1 处理中、2 已关闭。
+	MarketAfterSaleOpen       = 0
+	MarketAfterSaleProcessing = 1
+	MarketAfterSaleClosed     = 2
+
+	// 售后会话角色。
+	MarketAfterSaleRoleBuyer  = "buyer"
+	MarketAfterSaleRoleSeller = "seller"
+	MarketAfterSaleRoleAdmin  = "admin"
+	MarketAfterSaleRoleSystem = "system"
+
+	// 售后消息 / 补货备注长度上限。
+	MarketAfterSaleMessageMaxLen = 2000
+	MarketRestockNoteMaxLen      = 300
+
+	// 补货请求状态：0 待处理、1 已处理。
+	MarketRestockOpen    = 0
+	MarketRestockHandled = 1
 )
 
 var (
@@ -118,7 +137,7 @@ type MarketProduct struct {
 	SortOrder     int    `json:"sort_order" gorm:"default:0"`
 	Status        int    `json:"status" gorm:"not null;default:0"`
 	// ForceOff=1 表示管理员强制下架：卖家不能自行重新上架，只能联系管理员放行。
-	ForceOff      int    `json:"force_off" gorm:"not null;default:0"`
+	ForceOff int `json:"force_off" gorm:"not null;default:0"`
 	// 自售：seller_user_id=0 表示官方商品；审核通过前 status 保持下架。
 	SellerUserId int    `json:"seller_user_id" gorm:"index;default:0"`
 	AuditStatus  int    `json:"audit_status" gorm:"index;not null;default:0"`
@@ -129,12 +148,12 @@ type MarketProduct struct {
 	TestNonce    string `json:"-" gorm:"type:varchar(64)"`
 	// PendingPatch 保存已上架商品的修改申请（JSON，仅含改动字段）。
 	// 审核通过后按字段覆盖旧版；库存与已售卡密永远不进 patch，避免重复发货。
-	PendingPatch string `json:"pending_patch" gorm:"type:text"`
-	PendingAt    int64  `json:"pending_at" gorm:"bigint;not null;default:0"`
-	CreatedBy     int    `json:"created_by"`
-	CreatedAt     int64  `json:"created_at"`
-	UpdatedAt     int64  `json:"updated_at"`
-	DeletedAt     gorm.DeletedAt `json:"-"`
+	PendingPatch string         `json:"pending_patch" gorm:"type:text"`
+	PendingAt    int64          `json:"pending_at" gorm:"bigint;not null;default:0"`
+	CreatedBy    int            `json:"created_by"`
+	CreatedAt    int64          `json:"created_at"`
+	UpdatedAt    int64          `json:"updated_at"`
+	DeletedAt    gorm.DeletedAt `json:"-"`
 }
 
 type MarketStockItem struct {
@@ -164,11 +183,11 @@ type MarketOrder struct {
 	IdempotencyKey string `json:"-" gorm:"type:varchar(64);uniqueIndex:uk_market_idem,priority:2"`
 	Remark         string `json:"remark" gorm:"type:varchar(200)"`
 	// 自售结算：卖家实收额度、平台抽成；退款时按这两列从卖家追回。
-	SellerUserId int `json:"seller_user_id" gorm:"index;default:0"`
-	SellerIncome int `json:"seller_income" gorm:"default:0"`
-	Commission   int `json:"commission" gorm:"default:0"`
-	CreatedAt      int64  `json:"created_at" gorm:"index"`
-	RefundedAt     int64  `json:"refunded_at" gorm:"default:0"`
+	SellerUserId int   `json:"seller_user_id" gorm:"index;default:0"`
+	SellerIncome int   `json:"seller_income" gorm:"default:0"`
+	Commission   int   `json:"commission" gorm:"default:0"`
+	CreatedAt    int64 `json:"created_at" gorm:"index"`
+	RefundedAt   int64 `json:"refunded_at" gorm:"default:0"`
 }
 
 type MarketOrderItem struct {
@@ -182,20 +201,60 @@ type MarketOrderItem struct {
 	Revoked       int    `json:"revoked" gorm:"default:0"`
 }
 
-// MarketAfterSale 是订单售后工单：买家对已支付订单发起，统一由站点管理员处理回复，
-// 不直接进入卖家侧，避免卖家既当被告又当裁判。
+// MarketAfterSale 是订单售后工单：买家对已支付订单发起。
+//
+// 一条工单是一个三方会话：买家、卖家（官方商品为 0）、站点管理员都可以在
+// 同一条消息流里发言；管理员始终能看到全部工单。Reply 保留为最后一条
+// 管理员回复的兼容字段，完整对话在 MarketAfterSaleMessage 里。
 type MarketAfterSale struct {
+	Id           int    `json:"id" gorm:"primaryKey"`
+	OrderId      int    `json:"order_id" gorm:"index;not null"`
+	UserId       int    `json:"user_id" gorm:"index;not null"`
+	ProductId    int    `json:"product_id" gorm:"index;default:0"`
+	ProductName  string `json:"product_name" gorm:"type:varchar(120)"`
+	SellerUserId int    `json:"seller_user_id" gorm:"index;default:0"`
+	Reason       string `json:"reason" gorm:"type:text;not null"`
+	Reply        string `json:"reply" gorm:"type:text"`
+	// Status 0=待处理 1=处理中/已回复 2=已关闭
+	Status    int `json:"status" gorm:"index;not null;default:0"`
+	RepliedBy int `json:"replied_by" gorm:"default:0"`
+	// 未读计数按角色分开：买家、卖家、管理员各自清零，互不影响。
+	UserUnread    int   `json:"user_unread" gorm:"not null;default:0"`
+	SellerUnread  int   `json:"seller_unread" gorm:"not null;default:0"`
+	AdminUnread   int   `json:"admin_unread" gorm:"not null;default:0"`
+	LastMessageAt int64 `json:"last_message_at" gorm:"bigint;not null;default:0"`
+	CreatedAt     int64 `json:"created_at" gorm:"bigint;not null;default:0"`
+	UpdatedAt     int64 `json:"updated_at" gorm:"bigint;not null;default:0"`
+
+	// Messages 仅在读取详情时填充，不落库。
+	Messages []*MarketAfterSaleMessage `json:"messages,omitempty" gorm:"-"`
+}
+
+// MarketAfterSaleMessage 是售后会话里的一条消息。
+type MarketAfterSaleMessage struct {
 	Id          int    `json:"id" gorm:"primaryKey"`
-	OrderId     int    `json:"order_id" gorm:"index;not null"`
-	UserId      int    `json:"user_id" gorm:"index;not null"`
-	ProductId   int    `json:"product_id" gorm:"index;default:0"`
-	ProductName string `json:"product_name" gorm:"type:varchar(120)"`
-	SellerUserId int   `json:"seller_user_id" gorm:"index;default:0"`
-	Reason      string `json:"reason" gorm:"type:text;not null"`
-	Reply       string `json:"reply" gorm:"type:text"`
-	// Status 0=待处理 1=已回复 2=已关闭
+	AfterSaleId int    `json:"after_sale_id" gorm:"index;not null"`
+	AuthorId    int    `json:"author_id" gorm:"not null;default:0"`
+	AuthorName  string `json:"author_name" gorm:"type:varchar(64)"`
+	// AuthorRole: buyer / seller / admin / system
+	AuthorRole string `json:"author_role" gorm:"type:varchar(16);not null;default:'buyer'"`
+	Content    string `json:"content" gorm:"type:text;not null"`
+	CreatedAt  int64  `json:"created_at" gorm:"bigint;not null;default:0"`
+}
+
+// MarketRestockRequest 是商品详情页的「补货」请求。
+// 官方商品 seller_user_id=0，只通知管理员；用户商品同时通知卖家和管理员。
+type MarketRestockRequest struct {
+	Id           int    `json:"id" gorm:"primaryKey"`
+	ProductId    int    `json:"product_id" gorm:"index;not null"`
+	ProductName  string `json:"product_name" gorm:"type:varchar(120)"`
+	SellerUserId int    `json:"seller_user_id" gorm:"index;not null;default:0"`
+	UserId       int    `json:"user_id" gorm:"index;not null;default:0"`
+	Note         string `json:"note" gorm:"type:varchar(300)"`
+	// Status 0=待处理 1=已处理
 	Status    int   `json:"status" gorm:"index;not null;default:0"`
-	RepliedBy int   `json:"replied_by" gorm:"default:0"`
+	HandledBy int   `json:"handled_by" gorm:"not null;default:0"`
+	HandledAt int64 `json:"handled_at" gorm:"bigint;not null;default:0"`
 	CreatedAt int64 `json:"created_at" gorm:"bigint;not null;default:0"`
 	UpdatedAt int64 `json:"updated_at" gorm:"bigint;not null;default:0"`
 }
@@ -208,6 +267,72 @@ type MarketAdminLog struct {
 	OrderId   int    `json:"order_id" gorm:"default:0"`
 	Detail    string `json:"detail" gorm:"type:varchar(500)"`
 	CreatedAt int64  `json:"created_at" gorm:"index"`
+}
+
+// ---------------------------------------------------------------------------
+// 售后会话与补货通知
+// ---------------------------------------------------------------------------
+
+// AddMarketAfterSaleUnread 原子累加售后工单未读；delta 可为负，最低为 0。
+func AddMarketAfterSaleUnread(afterSaleID, userDelta, sellerDelta, adminDelta int) error {
+	updates := map[string]any{}
+	if userDelta != 0 {
+		updates["user_unread"] = gorm.Expr("CASE WHEN user_unread + ? < 0 THEN 0 ELSE user_unread + ? END", userDelta, userDelta)
+	}
+	if sellerDelta != 0 {
+		updates["seller_unread"] = gorm.Expr("CASE WHEN seller_unread + ? < 0 THEN 0 ELSE seller_unread + ? END", sellerDelta, sellerDelta)
+	}
+	if adminDelta != 0 {
+		updates["admin_unread"] = gorm.Expr("CASE WHEN admin_unread + ? < 0 THEN 0 ELSE admin_unread + ? END", adminDelta, adminDelta)
+	}
+	if len(updates) == 0 {
+		return nil
+	}
+	return DB.Model(&MarketAfterSale{}).Where("id = ?", afterSaleID).Updates(updates).Error
+}
+
+// ClearMarketAfterSaleUnread 清零当前角色看到的未读，role 取 buyer/seller/admin。
+func ClearMarketAfterSaleUnread(afterSaleID int, role string) error {
+	column := ""
+	switch role {
+	case MarketAfterSaleRoleBuyer:
+		column = "user_unread"
+	case MarketAfterSaleRoleSeller:
+		column = "seller_unread"
+	case MarketAfterSaleRoleAdmin:
+		column = "admin_unread"
+	default:
+		return nil
+	}
+	return DB.Model(&MarketAfterSale{}).Where("id = ?", afterSaleID).UpdateColumn(column, 0).Error
+}
+
+// SumMarketAfterSaleUnread 返回指定角色/对象的未读总数。
+func SumMarketAfterSaleUnread(role string, userId int) int64 {
+	var total int64
+	q := DB.Model(&MarketAfterSale{}).Where("status <> ?", MarketAfterSaleClosed)
+	switch role {
+	case MarketAfterSaleRoleBuyer:
+		q = q.Where("user_id = ?", userId)
+		q.Select("COALESCE(SUM(user_unread),0)").Scan(&total)
+	case MarketAfterSaleRoleSeller:
+		q = q.Where("seller_user_id = ?", userId)
+		q.Select("COALESCE(SUM(seller_unread),0)").Scan(&total)
+	case MarketAfterSaleRoleAdmin:
+		q.Select("COALESCE(SUM(admin_unread),0)").Scan(&total)
+	}
+	return total
+}
+
+// CountOpenMarketRestockRequests 统计待处理补货请求；sellerUserId<0 表示全站。
+func CountOpenMarketRestockRequests(sellerUserId int) int64 {
+	var total int64
+	q := DB.Model(&MarketRestockRequest{}).Where("status = ?", MarketRestockOpen)
+	if sellerUserId >= 0 {
+		q = q.Where("seller_user_id = ?", sellerUserId)
+	}
+	q.Count(&total)
+	return total
 }
 
 // ---------------------------------------------------------------------------
@@ -373,6 +498,7 @@ func WriteMarketAdminLog(actor int, action string, productId, orderId int, detai
 		CreatedAt: common.GetTimestamp(),
 	}).Error
 }
+
 // MarketCommissionPercent 返回平台抽成百分比（0-50），未配置时默认 10。
 // 值存在 options 表 key=market_commission_percent，管理员可在市场管理里调整。
 func MarketCommissionPercent() int {
@@ -421,7 +547,6 @@ func MarketAuditStatusText(status int) string {
 		return "unknown"
 	}
 }
-
 
 // ===== 卖家保证金 =====
 
@@ -523,7 +648,6 @@ func PayMarketSellerDeposit(userId int) (int64, error) {
 	}
 	return paid, nil
 }
-
 
 // SetMarketSellerDepositQuota 管理员调整保证金金额；OptionMap 同步由 UpdateOption 负责。
 func SetMarketSellerDepositQuota(amount int64) error {
