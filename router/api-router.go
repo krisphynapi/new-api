@@ -77,19 +77,6 @@ func SetApiRouter(router *gin.Engine) {
 			riceAdminRoute.GET("/model-limits", middleware.RequirePermission(authz.RiceRead), controller.RiceAdminListModelLimits)
 			riceAdminRoute.POST("/model-limits", middleware.CriticalRateLimit(), middleware.RequirePermission(authz.RiceConfigure), controller.RiceAdminSetModelLimit)
 		}
-		// 模型指纹检测（页面在 /fingerprint）：数据与公开记录免登录，采样与写记录要登录。
-		fingerprintRoute := apiRouter.Group("/fingerprint")
-		{
-			fingerprintRoute.GET("/data/*path", controller.FingerprintDataProxy)
-			fingerprintRoute.GET("/records", controller.ListFingerprintRecords)
-			fingerprintAuthRoute := fingerprintRoute.Group("")
-			fingerprintAuthRoute.Use(middleware.UserAuth())
-			{
-				fingerprintAuthRoute.GET("/catalog", controller.FingerprintCatalog)
-				fingerprintAuthRoute.POST("/sample", middleware.CriticalRateLimit(), controller.FingerprintSample)
-				fingerprintAuthRoute.POST("/records", middleware.CriticalRateLimit(), controller.CreateFingerprintRecord)
-			}
-		}
 		// 充值抽奖大转盘（spec recharge-lucky-wheel）
 		luckyWheelRoute := apiRouter.Group("/lucky-wheel")
 		luckyWheelRoute.Use(middleware.UserAuth())

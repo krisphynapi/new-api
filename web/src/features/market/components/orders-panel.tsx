@@ -17,7 +17,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useQuery } from '@tanstack/react-query'
-import { Copy, Eye, MessageSquare, PackageOpen, ShieldQuestion } from 'lucide-react'import { useState } from 'react'
+import { Copy, Eye, MessageSquare, PackageOpen, ShieldQuestion } from 'lucide-react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
