@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { FileUp, Loader2, Plus, Trash2 } from 'lucide-react'
+import { FileUp, Loader2, Plus, Trash2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -47,16 +47,18 @@ import {
   uploadMarketFile,
   type MarketAdminProduct,
 } from '../api'
-import { CoverPicker, GalleryEditor, type GalleryValueItem } from './image-uploader'
+import { cloverInput, quotaFromClover } from '../format'
+import { CoverPicker, GalleryEditor, ImageUploadButton, type GalleryValueItem } from './image-uploader'
 
 type Pair = { k: string; v: string }
 type FaqPair = { q: string; a: string }
+type DeliveryFile = { key: string; name: string; size: number }
 
 type FormState = {
   name: string
   subtitle: string
   category: string
-  priceQuota: string
+  priceClover: string
   deliverType: string
   stockMode: string
   quotaPerCode: string
@@ -75,6 +77,9 @@ type FormState = {
   fileKey: string
   fileName: string
   fileSize: number
+  remainStock: string
+  deliveryImages: string[]
+  deliveryFiles: DeliveryFile[]
   testContent: string
   stockText: string
   /** 卖家修改已上架商品时，是否立即下架旧版（默认保留在架）。 */
@@ -85,7 +90,7 @@ const EMPTY: FormState = {
   name: '',
   subtitle: '',
   category: '',
-  priceQuota: '0',
+  priceClover: '0',
   deliverType: 'text',
   stockMode: 'pool',
   quotaPerCode: '0',
@@ -104,9 +109,36 @@ const EMPTY: FormState = {
   fileKey: '',
   fileName: '',
   fileSize: 0,
+  remainStock: '0',
+  deliveryImages: [],
+  deliveryFiles: [],
   testContent: '',
   stockText: '',
   offlineOnUpdate: false,
+}
+
+function parseStringArray(raw?: string): string[] {
+  if (!raw) return []
+  try {
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+function parseFileArray(raw?: string): DeliveryFile[] {
+  if (!raw) return []
+  try {
+    const parsed = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter(
+      (x): x is DeliveryFile =>
+        x && typeof x.key === 'string' && typeof x.name === 'string' && typeof x.size === 'number'
+    )
+  } catch {
+    return []
+  }
 }
 
 function parseArray<T>(raw: string, fallback: T[]): T[] {
@@ -125,7 +157,7 @@ function fromProduct(product: MarketAdminProduct): FormState {
     name: product.name,
     subtitle: product.subtitle,
     category: product.category,
-    priceQuota: String(product.price_quota),
+    priceClover: cloverInput(product.price_quota),
     deliverType: product.deliver_type === 'quota_redemption' ? 'text' : product.deliver_type,
     stockMode: product.stock_mode,
     quotaPerCode: String(product.quota_per_code),
@@ -140,10 +172,13 @@ function fromProduct(product: MarketAdminProduct): FormState {
     description: product.description,
     purchaseNotes: product.purchase_notes,
     successTips: product.success_tips,
-    content: '',
+    content: product.deliver_type === 'bundle' ? product.delivery_text ?? '' : '',
     fileKey: product.file_key,
     fileName: product.file_name,
     fileSize: product.file_size,
+    remainStock: String(product.remain_stock),
+    deliveryImages: parseStringArray(product.delivery_images),
+    deliveryFiles: parseFileArray(product.delivery_files),
     stockText: '',
   }
 }
@@ -175,6 +210,8 @@ export function ProductEditor(props: {
   const [uploadingFile, setUploadingFile] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   const stockFileRef = useRef<HTMLInputElement>(null)
+  const deliveryFileRef = useRef<HTMLInputElement>(null)
+  const [uploadingDeliveryFile, setUploadingDeliveryFile] = useState(false)
 
   useEffect(() => {
     if (!props.open) return
@@ -187,6 +224,7 @@ export function ProductEditor(props: {
   const isEdit = Boolean(props.product)
   const isFile = form.deliverType === 'file'
   const isText = form.deliverType === 'text'
+  const isBundle = form.deliverType === 'bundle'
 
   const pickFile = async (file: File | undefined) => {
     if (!file) return
@@ -212,6 +250,34 @@ export function ProductEditor(props: {
     }
   }
 
+  const pickDeliveryFiles = async (files: FileList | null) => {
+    if (!files || files.length === 0) return
+    setUploadingDeliveryFile(true)
+    try {
+      const uploaded: DeliveryFile[] = []
+      for (const file of Array.from(files)) {
+        if (file.size > 200 * 1024 * 1024) {
+          toast.error(t('{{name}} is over 200MB', { name: file.name }))
+          continue
+        }
+        const res = await uploadMarketFile(file, Boolean(props.sellerMode))
+        uploaded.push({ key: res.key, name: res.name, size: res.size })
+      }
+      if (uploaded.length > 0) {
+        setForm((prev) => ({
+          ...prev,
+          deliveryFiles: [...prev.deliveryFiles, ...uploaded].slice(0, 5),
+        }))
+        toast.success(t('Uploaded'))
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t('Upload failed'))
+    } finally {
+      setUploadingDeliveryFile(false)
+      if (deliveryFileRef.current) deliveryFileRef.current.value = ''
+    }
+  }
+
   const pickStockFile = async (file: File | undefined) => {
     if (!file) return
     if (file.size > 4 * 1024 * 1024) {
@@ -233,8 +299,8 @@ export function ProductEditor(props: {
       toast.error(t('Product name is required'))
       return
     }
-    if (!/^\d+$/.test(form.priceQuota) || Number(form.priceQuota) <= 0) {
-      toast.error(t('Price must be a positive integer'))
+    if (!/^\d+(\.\d+)?$/.test(form.priceClover) || quotaFromClover(Number(form.priceClover)) <= 0) {
+      toast.error(t('Price must be greater than 0'))
       return
     }
     if (props.sellerMode && !isEdit && !form.testContent.trim()) {
@@ -245,13 +311,17 @@ export function ProductEditor(props: {
       toast.error(t('Please upload the delivery file'))
       return
     }
+    if (isBundle && !form.content.trim() && form.deliveryImages.length === 0 && form.deliveryFiles.length === 0) {
+      toast.error(t('Add text, an image, or a file to the delivery'))
+      return
+    }
     const payload = {
       name: form.name.trim(),
       subtitle: form.subtitle.trim(),
       category: form.category.trim(),
-      price_quota: Number(form.priceQuota),
+      price_quota: quotaFromClover(Number(form.priceClover)),
       deliver_type: form.deliverType,
-      stock_mode: isFile ? 'copyable' : form.stockMode,
+      stock_mode: isFile || isBundle ? 'copyable' : form.stockMode,
       quota_per_code: 0,
       purchase_limit: Number(form.purchaseLimit || 0),
       sort_order: Number(form.sortOrder || 0),
@@ -268,7 +338,13 @@ export function ProductEditor(props: {
       file_key: isFile ? form.fileKey : '',
       file_name: isFile ? form.fileName : '',
       file_size: isFile ? form.fileSize : 0,
-      remain_stock: props.product ? props.product.remain_stock : 0,
+      delivery_images: form.deliveryImages.length > 0 ? JSON.stringify(form.deliveryImages) : '',
+      delivery_files: form.deliveryFiles.length > 0 ? JSON.stringify(form.deliveryFiles) : '',
+      remain_stock: isFile || isBundle
+        ? Number(form.remainStock || 0)
+        : props.product
+          ? props.product.remain_stock
+          : 0,
       test_content: props.sellerMode ? form.testContent.trim() : '',
       offline_on_update: props.sellerMode ? form.offlineOnUpdate : false,
     }
@@ -359,15 +435,24 @@ export function ProductEditor(props: {
                     onChange={(e) => set('category', e.target.value)}
                   />
                 </Field>
-                <Field label={t('Price (quota)')} hint={t('Stored as site quota units')}>
+                <Field
+                  label={t('Price (🍀)')}
+                  hint={t('1 🍀 = 1 site credit. Enter a decimal, e.g. 0.05')}
+                >
                   <Input
-                    value={form.priceQuota}
-                    inputMode='numeric'
-                    onChange={(e) => set('priceQuota', e.target.value.replace(/[^\d]/g, ''))}
+                    value={form.priceClover}
+                    inputMode='decimal'
+                    onChange={(e) =>
+                      set('priceClover', e.target.value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1'))
+                    }
                   />
                 </Field>
                 <Field label={t('Cover image')} wide>
-                  <CoverPicker value={form.coverUrl} onChange={(url) => set('coverUrl', url)} />
+                  <CoverPicker
+                    value={form.coverUrl}
+                    onChange={(url) => set('coverUrl', url)}
+                    sellerMode={props.sellerMode}
+                  />
                 </Field>
               </div>
               <details className='border-border/70 mt-1 rounded-md border px-3 py-2'>
@@ -420,7 +505,7 @@ export function ProductEditor(props: {
             <TabsContent value='detail' className='mt-0'>
               <div className='grid grid-cols-1 gap-4 py-2 sm:grid-cols-2'>
                 <Field label={t('Gallery')} wide>
-                  <GalleryEditor value={form.gallery} onChange={(v) => set('gallery', v)} />
+                  <GalleryEditor value={form.gallery} onChange={(v) => set('gallery', v)} sellerMode={props.sellerMode} />
                 </Field>
                 <Field label={t('Description (Markdown)')} wide>
                   <Textarea
@@ -560,6 +645,7 @@ export function ProductEditor(props: {
                     onChange={(e) => set('deliverType', e.target.value)}
                   >
                     <option value='text'>{t('Text / card code')}</option>
+                    <option value='bundle'>{t('Text + images + files')}</option>
                     {props.sellerMode ? null : <option value='file'>{t('Private file download')}</option>}
                   </select>
                 </Field>
@@ -618,6 +704,114 @@ export function ProductEditor(props: {
                       </div>
                     </div>
                   </Field>
+                ) : null}
+
+                {isBundle ? (
+                  <>
+                    <Field
+                      label={t('Delivery text')}
+                      wide
+                      hint={t('Leave empty to keep the current delivery text')}
+                    >
+                      <Textarea
+                        value={form.content}
+                        className='min-h-[110px] text-xs'
+                        placeholder={t('Account, password, notes, or any instructions the buyer needs')}
+                        onChange={(e) => set('content', e.target.value)}
+                      />
+                    </Field>
+                    <Field label={t('Delivery images')} wide>
+                      <div className='flex flex-wrap gap-2'>
+                        {form.deliveryImages.map((url, index) => (
+                          <div
+                            key={`${url}-${index}`}
+                            className='bg-muted relative aspect-[4/3] w-28 overflow-hidden rounded-md border'
+                          >
+                            <img src={url} alt='' className='size-full object-cover' />
+                            <button
+                              type='button'
+                              className='bg-background/85 hover:bg-background absolute top-1 right-1 rounded p-0.5'
+                              onClick={() =>
+                                set(
+                                  'deliveryImages',
+                                  form.deliveryImages.filter((_, i) => i !== index)
+                                )
+                              }
+                            >
+                              <X className='size-3' />
+                            </button>
+                          </div>
+                        ))}
+                        {form.deliveryImages.length < 9 ? (
+                          <div className='flex w-28 items-center justify-center'>
+                            <ImageUploadButton
+                              onUploaded={(url) =>
+                                set('deliveryImages', [...form.deliveryImages, url])
+                              }
+                              label={t('Add image')}
+                              sellerMode={props.sellerMode}
+                            />
+                          </div>
+                        ) : null}
+                      </div>
+                      <span className='text-muted-foreground text-[10px]'>{t('Up to 9 images')}</span>
+                    </Field>
+                    <Field label={t('Delivery files')} wide hint={t('zip / pdf / 7z / txt, up to 5 files, 200MB each')}>
+                      <div className='flex flex-col gap-2'>
+                        {form.deliveryFiles.map((file, index) => (
+                          <div
+                            key={`${file.key}-${index}`}
+                            className='bg-muted/40 flex items-center gap-2 rounded-md border px-2 py-1.5'
+                          >
+                            <FileUp className='text-muted-foreground size-3.5 shrink-0' />
+                            <span className='min-w-0 flex-1 truncate text-xs'>{file.name}</span>
+                            <span className='text-muted-foreground shrink-0 font-mono text-[10px]'>
+                              {(file.size / 1024 / 1024).toFixed(2)} MB
+                            </span>
+                            <button
+                              type='button'
+                              className='hover:text-destructive shrink-0 rounded p-0.5'
+                              onClick={() =>
+                                set(
+                                  'deliveryFiles',
+                                  form.deliveryFiles.filter((_, i) => i !== index)
+                                )
+                              }
+                            >
+                              <X className='size-3.5' />
+                            </button>
+                          </div>
+                        ))}
+                        {form.deliveryFiles.length < 5 ? (
+                          <>
+                            <input
+                              ref={deliveryFileRef}
+                              type='file'
+                              multiple
+                              accept='.zip,.pdf,.7z,.txt'
+                              className='hidden'
+                              onChange={(e) => void pickDeliveryFiles(e.target.files)}
+                            />
+                            <Button
+                              type='button'
+                              variant='outline'
+                              size='sm'
+                              className='w-fit gap-1.5'
+                              disabled={uploadingDeliveryFile}
+                              onClick={() => deliveryFileRef.current?.click()}
+                            >
+                              {uploadingDeliveryFile ? (
+                                <Loader2 className='size-3.5 animate-spin' />
+                              ) : (
+                                <FileUp className='size-3.5' />
+                              )}
+                              {t('Upload files')}
+                            </Button>
+                          </>
+                        ) : null}
+                      </div>
+                    </Field>
+                  </>
                 ) : null}
 
                 {isFile ? (
@@ -699,8 +893,16 @@ export function ProductEditor(props: {
                     />
                   </Field>
                 ) : null}
-                <Field label={t('Stock on hand')} hint={t('Adjusted via stock manager')}>
-                  <Input value={props.product ? String(props.product.remain_stock) : '0'} disabled readOnly />
+                <Field
+                  label={t('Stock on hand')}
+                  hint={isBundle || isFile ? t('Number of copies available for sale') : t('Adjusted via stock manager')}
+                >
+                  <Input
+                    value={isBundle || isFile ? form.remainStock : props.product ? String(props.product.remain_stock) : '0'}
+                    disabled={!isBundle && !isFile}
+                    inputMode='numeric'
+                    onChange={(e) => set('remainStock', e.target.value.replace(/[^\d]/g, ''))}
+                  />
                 </Field>
               </div>
             </TabsContent>

@@ -17,8 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useQuery } from '@tanstack/react-query'
-import { Copy, Download, MessageSquare, PackageOpen, ShieldQuestion } from 'lucide-react'
-import { useState } from 'react'
+import { Copy, Eye, MessageSquare, PackageOpen, ShieldQuestion } from 'lucide-react'import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -34,6 +33,7 @@ import {
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { grass } from '../format'
+import { DeliveryContentView } from './delivery-content'
 import { cn } from '@/lib/utils'
 
 import { AfterSaleThreadDialog } from './after-sale-thread'
@@ -229,42 +229,9 @@ function OrderDetailDialog(props: { orderId: number | null; onClose: () => void 
               {detail.items.map((item) => (
                 <div
                   key={item.id}
-                  className={cn(
-                    'bg-muted/40 flex items-start justify-between gap-2 rounded-md border px-2.5 py-2',
-                    item.revoked && 'opacity-50'
-                  )}
+                  className={cn('rounded-md border p-2', item.revoked && 'opacity-50')}
                 >
-                  <span className='font-mono text-xs break-all whitespace-pre-wrap'>
-                    {item.revoked ? t('Revoked content') : item.content}
-                  </span>
-                  {item.download_url && !item.revoked ? (
-                    <Button
-                      type='button'
-                      variant='ghost'
-                      size='icon'
-                      className='size-6 shrink-0'
-                      onClick={() => window.open(item.download_url, '_blank', 'noopener')}
-                    >
-                      <Download className='size-3.5' />
-                    </Button>
-                  ) : (
-                    <Button
-                      type='button'
-                      variant='ghost'
-                      size='icon'
-                      className='size-6 shrink-0'
-                      onClick={async () => {
-                        try {
-                          await navigator.clipboard.writeText(item.content)
-                          toast.success(t('Copied'))
-                        } catch {
-                          toast.error(t('Copy failed'))
-                        }
-                      }}
-                    >
-                      <Copy className='size-3.5' />
-                    </Button>
-                  )}
+                  <DeliveryContentView item={item} />
                 </div>
               ))}
             </div>
@@ -315,11 +282,15 @@ export function OrdersPanel() {
     <div className='flex flex-col gap-3'>
       <div className='flex flex-col gap-2'>
         {orders.map((order: MarketOrder) => (
-          <button
+          <div
             key={order.id}
-            type='button'
+            role='button'
+            tabIndex={0}
             onClick={() => setOpenId(order.id)}
-            className='hover:bg-muted/40 flex items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors'
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === ' ') setOpenId(order.id)
+            }}
+            className='hover:bg-muted/40 flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors'
           >
             <div className='min-w-0 flex-1'>
               <div className='flex items-center gap-2'>
@@ -333,7 +304,19 @@ export function OrdersPanel() {
                 <span>{new Date(order.created_at * 1000).toLocaleString()}</span>
               </div>
             </div>
-          </button>
+            <Button
+              variant='outline'
+              size='sm'
+              className='h-7 shrink-0 gap-1 px-2 text-[11px]'
+              onClick={(event) => {
+                event.stopPropagation()
+                setOpenId(order.id)
+              }}
+            >
+              <Eye className='size-3.5' />
+              {t('View delivery')}
+            </Button>
+          </div>
         ))}
       </div>
 

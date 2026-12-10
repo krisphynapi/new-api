@@ -221,6 +221,105 @@ function ContentDialog(props: { orderId: number | null; onClose: () => void }) {
   )
 }
 
+
+function OrderStatusBadge(props: { status: number }) {
+  const { t } = useTranslation()
+  if (props.status === 1) {
+    return (
+      <Badge className='bg-emerald-500/10 text-[10px] font-normal text-emerald-600 hover:bg-emerald-500/10'>
+        {t('Paid')}
+      </Badge>
+    )
+  }
+  if (props.status === 2) {
+    return (
+      <Badge variant='secondary' className='text-[10px] font-normal'>
+        {t('Refunded')}
+      </Badge>
+    )
+  }
+  return (
+    <Badge variant='outline' className='text-[10px] font-normal'>
+      {t('Closed')}
+    </Badge>
+  )
+}
+
+/** 官方/卖家 + 测试单标记：商品名里带 test / 测试 的按测试单标黄。 */
+function OrderKindBadges(props: { order: MarketOrder }) {
+  const { t } = useTranslation()
+  const official = (props.order.seller_user_id ?? 0) <= 0
+  const test = /(^|[^a-z])test([^a-z]|$)|测试/i.test(props.order.product_name)
+  return (
+    <span className='inline-flex flex-wrap items-center gap-1'>
+      <Badge variant='outline' className='text-[10px] font-normal'>
+        {official ? t('Official product') : t('Seller')}
+      </Badge>
+      {test ? (
+        <Badge className='bg-amber-500/15 text-[10px] font-normal text-amber-600 hover:bg-amber-500/15'>
+          {t('Test order')}
+        </Badge>
+      ) : (
+        <Badge className='bg-emerald-500/15 text-[10px] font-normal text-emerald-600 hover:bg-emerald-500/15'>
+          {t('Live order')}
+        </Badge>
+      )}
+    </span>
+  )
+}
+
+function OrderActions(props: {
+  order: MarketOrder
+  canReveal: boolean
+  canWrite: boolean
+  onReveal: () => void
+  onResend: () => void
+  onRefund: () => void
+}) {
+  const { t } = useTranslation()
+  const paid = props.order.status === 1
+  return (
+    <div className='flex flex-wrap items-center gap-1'>
+      {props.canReveal ? (
+        <Button
+          variant='outline'
+          size='sm'
+          className='h-7 gap-1 px-2 text-[11px]'
+          title={t('View the code delivered for this order')}
+          onClick={props.onReveal}
+        >
+          <Eye className='size-3.5' />
+          {t('View code')}
+        </Button>
+      ) : null}
+      {props.canWrite && paid ? (
+        <>
+          <Button
+            variant='outline'
+            size='sm'
+            className='h-7 gap-1 px-2 text-[11px]'
+            title={t('Void the old code and deliver a new one')}
+            onClick={props.onResend}
+          >
+            <RefreshCw className='size-3.5' />
+            {t('Resend')}
+          </Button>
+          <Button
+            variant='outline'
+            size='sm'
+            className='text-destructive hover:text-destructive h-7 gap-1 px-2 text-[11px]'
+            title={t('Refund the buyer and revoke the delivered code')}
+            onClick={props.onRefund}
+          >
+            <Undo2 className='size-3.5' />
+            {t('Refund')}
+          </Button>
+        </>
+      ) : null}
+    </div>
+  )
+}
+
 export function AdminPanel() {
   const { t } = useTranslation()
   const user = useAuthStore((state) => state.auth.user)
@@ -564,8 +663,8 @@ export function AdminPanel() {
                   setKeyword(e.target.value)
                   setPage(1)
                 }}
-                placeholder={t('Trade no / product')}
-                className='h-7 w-52 pl-7 text-xs'
+                placeholder={t('Trade no / product / buyer')}
+                className='h-7 w-56 pl-7 text-xs'
               />
             </div>
             <select
@@ -581,90 +680,177 @@ export function AdminPanel() {
               <option value='2'>{t('Refunded')}</option>
               <option value='3'>{t('Closed')}</option>
             </select>
+            <span className='text-muted-foreground ml-auto text-[11px]'>
+              {t('Orders in total')} {orderTotal}
+            </span>
           </div>
-          <div className='overflow-x-auto rounded-lg border'>
+
+          <div className='hidden overflow-x-auto rounded-lg border lg:block'>
             <table className='w-full text-xs'>
               <thead className='bg-muted/50 text-muted-foreground'>
                 <tr>
                   <th className='px-2 py-2 text-left font-medium'>{t('Trade no')}</th>
                   <th className='px-2 py-2 text-left font-medium'>{t('Product')}</th>
-                  <th className='px-2 py-2 text-right font-medium'>{t('Quantity')}</th>
-                  <th className='px-2 py-2 text-right font-medium'>{t('Total')}</th>
                   <th className='px-2 py-2 text-left font-medium'>{t('Buyer')}</th>
+                  <th className='px-2 py-2 text-left font-medium'>{t('Seller')}</th>
+                  <th className='px-2 py-2 text-right font-medium'>{t('Amount')}</th>
+                  <th className='px-2 py-2 text-right font-medium'>{t('Commission')}</th>
+                  <th className='px-2 py-2 text-right font-medium'>{t('Seller income')}</th>
                   <th className='px-2 py-2 text-left font-medium'>{t('Status')}</th>
-                  <th className='px-2 py-2 text-left font-medium'>{t('Time')}</th>
                   <th className='px-2 py-2 text-right font-medium'>{t('Actions')}</th>
                 </tr>
               </thead>
               <tbody className='divide-y'>
                 {orderRows.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className='text-muted-foreground px-2 py-8 text-center'>
+                    <td colSpan={9} className='text-muted-foreground px-2 py-8 text-center'>
                       {orders.isLoading ? t('Loading...') : t('No orders yet')}
                     </td>
                   </tr>
                 ) : (
-                  orderRows.map((order) => (
-                    <tr key={order.id} className='hover:bg-muted/30'>
-                      <td className='px-2 py-1.5 font-mono text-[10px]'>{order.trade_no}</td>
-                      <td className='max-w-[180px] truncate px-2 py-1.5'>{order.product_name}</td>
-                      <td className='px-2 py-1.5 text-right font-mono'>{order.quantity}</td>
-                      <td className='px-2 py-1.5 text-right font-mono'>
-                        {grass(order.total_price)}
-                      </td>
-                      <td className='px-2 py-1.5 font-mono'>{order.user_id}</td>
-                      <td className='px-2 py-1.5'>
-                        <span className='text-[10px]'>
-                          {order.status === 1
-                            ? t('Paid')
-                            : order.status === 2
-                              ? t('Refunded')
-                              : t('Closed')}
-                        </span>
-                      </td>
-                      <td className='text-muted-foreground px-2 py-1.5 text-[10px]'>
-                        {new Date(order.created_at * 1000).toLocaleString()}
-                      </td>
-                      <td className='px-2 py-1.5'>
-                        <div className='flex items-center justify-end gap-0.5'>
-                          {canReveal ? (
-                            <Button
-                              variant='ghost'
-                              size='icon'
-                              className='size-6'
-                              onClick={() => setRevealOrder(order.id)}
-                            >
-                              <Eye className='size-3.5' />
-                            </Button>
+                  orderRows.map((order) => {
+                    const pct =
+                      order.total_price > 0
+                        ? Math.round(((order.commission ?? 0) / order.total_price) * 100)
+                        : 0
+                    return (
+                      <tr key={order.id} className='hover:bg-muted/30 align-top'>
+                        <td className='px-2 py-2 font-mono text-[10px]'>
+                          <div>{order.trade_no}</div>
+                          <div className='text-muted-foreground'>
+                            {new Date(order.created_at * 1000).toLocaleString()}
+                          </div>
+                        </td>
+                        <td className='px-2 py-2'>
+                          <div className='max-w-[220px] truncate'>{order.product_name}</div>
+                          <div className='mt-0.5 flex items-center gap-1'>
+                            <OrderKindBadges order={order} />
+                            <span className='text-muted-foreground text-[10px]'>×{order.quantity}</span>
+                          </div>
+                        </td>
+                        <td className='px-2 py-2'>
+                          <div className='max-w-[120px] truncate'>
+                            {order.buyer_name || `#${order.user_id}`}
+                          </div>
+                          <div className='text-muted-foreground font-mono text-[10px]'>
+                            #{order.user_id}
+                          </div>
+                        </td>
+                        <td className='px-2 py-2'>
+                          <div className='max-w-[120px] truncate'>
+                            {order.seller_user_id
+                              ? order.seller_name || `#${order.seller_user_id}`
+                              : t('Official product')}
+                          </div>
+                          {order.seller_user_id ? (
+                            <div className='text-muted-foreground font-mono text-[10px]'>
+                              #{order.seller_user_id}
+                            </div>
                           ) : null}
-                          {canWrite && order.status === 1 ? (
-                            <>
-                              <Button
-                                variant='ghost'
-                                size='icon'
-                                className='size-6'
-                                onClick={() => setOrderAction({ kind: 'resend', order })}
-                              >
-                                <RefreshCw className='size-3.5' />
-                              </Button>
-                              <Button
-                                variant='ghost'
-                                size='icon'
-                                className='size-6'
-                                onClick={() => setOrderAction({ kind: 'refund', order })}
-                              >
-                                <Undo2 className='size-3.5' />
-                              </Button>
-                            </>
-                          ) : null}
-                        </div>
-                      </td>
-                    </tr>
-                  ))
+                        </td>
+                        <td className='px-2 py-2 text-right'>
+                          <div className='font-mono'>{grass(order.total_price)}</div>
+                          <div className='text-muted-foreground font-mono text-[10px]'>
+                            {grass(order.unit_price)} × {order.quantity}
+                          </div>
+                        </td>
+                        <td className='px-2 py-2 text-right'>
+                          <div className='font-mono'>{grass(order.commission ?? 0)}</div>
+                          <div className='text-muted-foreground font-mono text-[10px]'>{pct}%</div>
+                        </td>
+                        <td className='px-2 py-2 text-right font-mono'>
+                          {grass(order.seller_income ?? 0)}
+                        </td>
+                        <td className='px-2 py-2'>
+                          <OrderStatusBadge status={order.status} />
+                        </td>
+                        <td className='px-2 py-2'>
+                          <div className='flex justify-end'>
+                            <OrderActions
+                              order={order}
+                              canReveal={canReveal}
+                              canWrite={canWrite}
+                              onReveal={() => setRevealOrder(order.id)}
+                              onResend={() => setOrderAction({ kind: 'resend', order })}
+                              onRefund={() => setOrderAction({ kind: 'refund', order })}
+                            />
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })
                 )}
               </tbody>
             </table>
           </div>
+
+          <div className='flex flex-col gap-2 lg:hidden'>
+            {orderRows.length === 0 ? (
+              <div className='text-muted-foreground rounded-lg border px-3 py-8 text-center text-xs'>
+                {orders.isLoading ? t('Loading...') : t('No orders yet')}
+              </div>
+            ) : (
+              orderRows.map((order) => {
+                const pct =
+                  order.total_price > 0
+                    ? Math.round(((order.commission ?? 0) / order.total_price) * 100)
+                    : 0
+                return (
+                  <div key={order.id} className='bg-card rounded-lg border p-3'>
+                    <div className='flex items-start justify-between gap-2'>
+                      <span className='font-mono text-[10px] break-all'>{order.trade_no}</span>
+                      <OrderStatusBadge status={order.status} />
+                    </div>
+                    <div className='mt-1.5 text-xs font-medium'>{order.product_name}</div>
+                    <div className='mt-1 flex flex-wrap items-center gap-1'>
+                      <OrderKindBadges order={order} />
+                      <span className='text-muted-foreground text-[10px]'>×{order.quantity}</span>
+                    </div>
+                    <div className='mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]'>
+                      <div className='truncate'>
+                        <span className='text-muted-foreground'>{t('Buyer')} </span>
+                        {order.buyer_name || `#${order.user_id}`}
+                      </div>
+                      <div className='truncate'>
+                        <span className='text-muted-foreground'>{t('Seller')} </span>
+                        {order.seller_user_id
+                          ? order.seller_name || `#${order.seller_user_id}`
+                          : t('Official product')}
+                      </div>
+                      <div>
+                        <span className='text-muted-foreground'>{t('Amount')} </span>
+                        <span className='font-mono'>{grass(order.total_price)}</span>
+                      </div>
+                      <div>
+                        <span className='text-muted-foreground'>{t('Commission')} </span>
+                        <span className='font-mono'>
+                          {grass(order.commission ?? 0)} ({pct}%)
+                        </span>
+                      </div>
+                      <div>
+                        <span className='text-muted-foreground'>{t('Seller income')} </span>
+                        <span className='font-mono'>{grass(order.seller_income ?? 0)}</span>
+                      </div>
+                      <div className='text-muted-foreground text-[10px]'>
+                        {new Date(order.created_at * 1000).toLocaleString()}
+                      </div>
+                    </div>
+                    <div className='mt-2'>
+                      <OrderActions
+                        order={order}
+                        canReveal={canReveal}
+                        canWrite={canWrite}
+                        onReveal={() => setRevealOrder(order.id)}
+                        onResend={() => setOrderAction({ kind: 'resend', order })}
+                        onRefund={() => setOrderAction({ kind: 'refund', order })}
+                      />
+                    </div>
+                  </div>
+                )
+              })
+            )}
+          </div>
+
           {pageCount > 1 ? (
             <div className='flex items-center justify-center gap-2 text-xs'>
               <Button
@@ -869,7 +1055,7 @@ export function AdminPanel() {
           <DialogHeader>
             <DialogTitle className='text-base'>{t('Seller deposit')}</DialogTitle>
             <DialogDescription className='text-xs'>
-              {t('Deposit is set in 草. Enter 0 to waive it.')}
+              {t('Deposit is set in 🍀. Enter 0 to waive it.')}
             </DialogDescription>
           </DialogHeader>
           <Input

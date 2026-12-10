@@ -139,6 +139,12 @@ const IMAGE_ACTIONS = ["text_to_image", "image_to_image"];
 // Official Seedream pricing boundary: every output image at or below 2.61
 // megapixels (1.5K and below) is priced separately from images above it.
 const IMAGE_TIER_MAX_PIXELS = 2610000;
+// Geometric midpoints between the documented 1K / 1.5K / 2K preset areas
+// (1,048,576 / 2,359,296 / 4,194,304). Midpoints keep a requested pixel size
+// and the returned data[].size in the same tier, so "1024x1536" and preset "1K"
+// never disagree during settlement.
+const IMAGE_TIER_1K_MAX_PIXELS = 1572864;
+const IMAGE_TIER_1_5K_MAX_PIXELS = 3145728;
 // Documented output ceiling: 15 images per group request, or one base image plus 16 layers.
 const MAX_IMAGE_OUTPUTS = 17;
 // Documented default of layer_decomposition_options.max_images.
@@ -172,6 +178,29 @@ const IMAGE_UNIT_LABEL = { en: "image", zh: "张", "zh-TW": "張", fr: "image", 
 // layers individually). Estimated at submit from the requested size and count;
 // settled from data[].size per successful image.
 const IMAGE_USAGE_SCHEMA = {
+  // Successful output images at or below IMAGE_TIER_1K_MAX_PIXELS.
+  images_1k: {
+    type: "number",
+    unit: "count",
+    unitLabel: IMAGE_UNIT_LABEL,
+    description: { en: "Image generation unit price (1K)", zh: "图片生成单价（1K）" },
+  },
+  // Successful output images between IMAGE_TIER_1K_MAX_PIXELS and IMAGE_TIER_1_5K_MAX_PIXELS.
+  images_1_5k: {
+    type: "number",
+    unit: "count",
+    unitLabel: IMAGE_UNIT_LABEL,
+    description: { en: "Image generation unit price (1.5K)", zh: "图片生成单价（1.5K）" },
+  },
+  // Successful output images above IMAGE_TIER_1_5K_MAX_PIXELS.
+  images_2k: {
+    type: "number",
+    unit: "count",
+    unitLabel: IMAGE_UNIT_LABEL,
+    description: { en: "Image generation unit price (2K and above)", zh: "图片生成单价（2K 及以上）" },
+  },
+  // Legacy two-tier keys, kept so expressions saved before the 1K split keep
+  // resolving against the schema.
   // Successful output images at or below IMAGE_TIER_MAX_PIXELS.
   images_up_to_1_5k: {
     type: "number",
@@ -214,9 +243,13 @@ function hasLowerImageTier(profile) {
 function seedreamUsageSchema(profile) {
   const schema = {};
   if (hasLowerImageTier(profile)) {
+    schema.images_1k = IMAGE_USAGE_SCHEMA.images_1k;
+    schema.images_1_5k = IMAGE_USAGE_SCHEMA.images_1_5k;
+    schema.images_2k = IMAGE_USAGE_SCHEMA.images_2k;
     schema.images_up_to_1_5k = IMAGE_USAGE_SCHEMA.images_up_to_1_5k;
     schema.images_above_1_5k = IMAGE_USAGE_SCHEMA.images_above_1_5k;
   } else {
+    schema.images_2k = { ...IMAGE_USAGE_SCHEMA.images_2k, description: { en: "Image generation unit price", zh: "图片生成单价" } };
     schema.images_above_1_5k = { ...IMAGE_USAGE_SCHEMA.images_above_1_5k, description: { en: "Image generation unit price", zh: "图片生成单价" } };
   }
   schema.input_images = IMAGE_USAGE_SCHEMA.input_images;
@@ -226,16 +259,35 @@ function seedreamUsageSchema(profile) {
 
 // Image facts always carry all four released keys, so expressions saved
 // before the per-model profiles keep their charge.
-function seedreamUsageFacts(lower, higher, inputImages, layered) {
-  return { images_up_to_1_5k: lower, images_above_1_5k: higher, input_images: inputImages, layer_decomposition: layered };
+function seedreamUsageFacts(low1k, mid15k, high2k, inputImages, layered) {
+  return {
+    images_1k: low1k,
+    images_1_5k: mid15k,
+    images_2k: high2k,
+    images_up_to_1_5k: low1k + mid15k,
+    images_above_1_5k: high2k,
+    input_images: inputImages,
+    layer_decomposition: layered,
+  };
+}
+
+// Tier for one output image from its pixel area; null (unknown size) reserves
+// the top tier so an unparsed upstream payload never under-charges.
+function imagePixelsTier(pixels) {
+  if (pixels === null || pixels === undefined) return "2k";
+  if (pixels <= IMAGE_TIER_1K_MAX_PIXELS) return "1k";
+  if (pixels <= IMAGE_TIER_1_5K_MAX_PIXELS) return "1_5k";
+  return "2k";
 }
 
 function seedreamUsageExamples(profile) {
-  const examples = [{ label: "2K · 1 张", facts: seedreamUsageFacts(0, 1, 0, false) }];
-  if (hasLowerImageTier(profile)) examples.push({ label: "1K · 1 张 · 2 张参考图", facts: seedreamUsageFacts(1, 0, 2, false) });
-  else examples.push({ label: "2K · 1 张 · 2 张参考图", facts: seedreamUsageFacts(0, 1, 2, false) });
-  if (profile.sequential) examples.push({ label: "2K · 4 张组图", facts: seedreamUsageFacts(0, 4, 0, false) });
-  if (profile.layers) examples.push({ label: "图层拆分 · 2K 底图 + 4 层 1.5K", facts: seedreamUsageFacts(4, 1, 1, true) });
+  const examples = [{ label: "2K · 1 张", facts: seedreamUsageFacts(0, 0, 1, 0, false) }];
+  if (hasLowerImageTier(profile)) {
+    examples.push({ label: "1K · 1 张 · 2 张参考图", facts: seedreamUsageFacts(1, 0, 0, 2, false) });
+    examples.push({ label: "1.5K · 1 张", facts: seedreamUsageFacts(0, 1, 0, 0, false) });
+  } else examples.push({ label: "2K · 1 张 · 2 张参考图", facts: seedreamUsageFacts(0, 0, 1, 2, false) });
+  if (profile.sequential) examples.push({ label: "2K · 4 张组图", facts: seedreamUsageFacts(0, 0, 4, 0, false) });
+  if (profile.layers) examples.push({ label: "图层拆分 · 2K 底图 + 4 层 1.5K", facts: seedreamUsageFacts(0, 4, 1, 1, true) });
   // Examples are complete vectors over the profile schema alone.
   const keys = Object.keys(seedreamUsageSchema(profile));
   return examples.map((example) => ({ label: example.label, facts: Object.fromEntries(keys.map((key) => [key, example.facts[key]])) }));
@@ -632,11 +684,17 @@ function convertImage(ctx) {
   let imageCount = 1;
   if (layered) imageCount = layerImages;
   else if (sequential === "auto") imageCount = Math.max(1, Math.min(maxImages, 15 - images.length)); // reference + generated images ≤ 15
-  const higherTier = size.pixels === null || size.pixels > IMAGE_TIER_MAX_PIXELS;
+  const tier = imagePixelsTier(size.pixels);
   return {
     body: body,
     action: images.length ? "image_to_image" : "text_to_image",
-    facts: seedreamUsageFacts(higherTier ? 0 : imageCount, higherTier ? imageCount : 0, images.length, layered),
+    facts: seedreamUsageFacts(
+      tier === "1k" ? imageCount : 0,
+      tier === "1_5k" ? imageCount : 0,
+      tier === "2k" ? imageCount : 0,
+      images.length,
+      layered,
+    ),
   };
 }
 
@@ -680,8 +738,9 @@ function imageUsage(body, profile) {
   const payloads = imagePayloads(body, profile);
   const facts = {};
   if (hasLowerImageTier(profile)) {
-    let lower = 0,
-      higher = 0,
+    let low1k = 0,
+      mid15k = 0,
+      high2k = 0,
       sized = true;
     for (const item of payloads) {
       const dims = imageSizePixels(item.size);
@@ -689,14 +748,20 @@ function imageUsage(body, profile) {
         sized = false;
         break;
       }
-      if (dims.pixels > IMAGE_TIER_MAX_PIXELS) higher += 1;
-      else lower += 1;
+      const tier = imagePixelsTier(dims.pixels);
+      if (tier === "1k") low1k += 1;
+      else if (tier === "1_5k") mid15k += 1;
+      else high2k += 1;
     }
     if (sized) {
-      facts.images_up_to_1_5k = lower;
-      facts.images_above_1_5k = higher;
+      facts.images_1k = low1k;
+      facts.images_1_5k = mid15k;
+      facts.images_2k = high2k;
+      facts.images_up_to_1_5k = low1k + mid15k;
+      facts.images_above_1_5k = high2k;
     }
   } else {
+    facts.images_2k = payloads.length;
     facts.images_above_1_5k = payloads.length;
   }
   if (Number.isInteger(usage.input_images) && usage.input_images >= 0 && usage.input_images <= MAX_REFERENCE_IMAGES) facts.input_images = usage.input_images;

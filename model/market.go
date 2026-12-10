@@ -33,6 +33,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
 	"strconv"
@@ -50,6 +51,8 @@ const (
 	MarketDeliverText  = "text"
 	MarketDeliverQuota = "quota_redemption"
 	MarketDeliverFile  = "file"
+	// MarketDeliverBundle 是富内容发货：文字 + 图片 + 文件。
+	MarketDeliverBundle = "bundle"
 
 	MarketStockPool     = "pool"
 	MarketStockCopyable = "copyable"
@@ -134,6 +137,10 @@ type MarketProduct struct {
 	FileKey       string `json:"-" gorm:"type:varchar(80)"`
 	FileName      string `json:"file_name" gorm:"type:varchar(200)"`
 	FileSize      int64  `json:"file_size" gorm:"default:0"`
+	// 富内容发货：图片 URL 列表与文件元数据列表（JSON）。
+	// 文件 key 只通过订单快照下发，商品公开接口不会序列化这两个字段。
+	DeliveryImages string `json:"-" gorm:"type:text"`
+	DeliveryFiles  string `json:"-" gorm:"type:text"`
 	SortOrder     int    `json:"sort_order" gorm:"default:0"`
 	Status        int    `json:"status" gorm:"not null;default:0"`
 	// ForceOff=1 表示管理员强制下架：卖家不能自行重新上架，只能联系管理员放行。
@@ -267,6 +274,74 @@ type MarketAdminLog struct {
 	OrderId   int    `json:"order_id" gorm:"default:0"`
 	Detail    string `json:"detail" gorm:"type:varchar(500)"`
 	CreatedAt int64  `json:"created_at" gorm:"index"`
+}
+
+// MarketDeliveryFile 是富内容发货里的一个附件。
+type MarketDeliveryFile struct {
+	Key  string `json:"key"`
+	Name string `json:"name"`
+	Size int64  `json:"size"`
+}
+
+// MarketDeliverySnapshot 是下单时固化到订单明细里的发货快照。
+// Version 必须为 1，避免把普通 JSON 卡密误判成富内容。
+type MarketDeliverySnapshot struct {
+	Version int                  `json:"v"`
+	Text    string               `json:"text,omitempty"`
+	Images  []string             `json:"images,omitempty"`
+	Files   []MarketDeliveryFile `json:"files,omitempty"`
+}
+
+// BuildMarketDeliverySnapshot 把商品当前的文字/图片/文件拼成可加密的快照 JSON。
+func BuildMarketDeliverySnapshot(p *MarketProduct) (string, error) {
+	snap := MarketDeliverySnapshot{Version: 1}
+	if p.DeliverType == MarketDeliverFile {
+		if p.FileKey != "" {
+			snap.Files = []MarketDeliveryFile{{Key: p.FileKey, Name: p.FileName, Size: p.FileSize}}
+		}
+		buf, err := json.Marshal(snap)
+		if err != nil {
+			return "", err
+		}
+		return string(buf), nil
+	}
+	if p.ContentCipher != "" {
+		text, err := DecryptMarketContent(p.ContentCipher, p.ContentNonce)
+		if err != nil {
+			return "", err
+		}
+		snap.Text = text
+	}
+	if strings.TrimSpace(p.DeliveryImages) != "" {
+		if err := json.Unmarshal([]byte(p.DeliveryImages), &snap.Images); err != nil {
+			return "", err
+		}
+	}
+	if strings.TrimSpace(p.DeliveryFiles) != "" {
+		if err := json.Unmarshal([]byte(p.DeliveryFiles), &snap.Files); err != nil {
+			return "", err
+		}
+	}
+	buf, err := json.Marshal(snap)
+	if err != nil {
+		return "", err
+	}
+	return string(buf), nil
+}
+
+// ParseMarketDeliverySnapshot 尝试解析发货快照；不是快照时返回 nil, false。
+func ParseMarketDeliverySnapshot(plain string) (*MarketDeliverySnapshot, bool) {
+	if !strings.HasPrefix(strings.TrimSpace(plain), "{") {
+		return nil, false
+	}
+	var snap MarketDeliverySnapshot
+	if err := json.Unmarshal([]byte(plain), &snap); err != nil || snap.Version != 1 {
+		return nil, false
+	}
+	if snap.Text == "" && len(snap.Images) == 0 && len(snap.Files) == 0 {
+		return nil, false
+	}
+	return &snap, true
 }
 
 // ---------------------------------------------------------------------------
@@ -626,6 +701,10 @@ func PayMarketSellerDeposit(userId int) (int64, error) {
 			}
 			if res.RowsAffected != 1 {
 				return ErrMarketInsufficientQuota
+			}
+			// 保证金同样先花限时额度
+			if err := ConsumeQuotaGrantsTx(tx, userId, int64(amount)); err != nil {
+				return err
 			}
 			deducted = true
 		}

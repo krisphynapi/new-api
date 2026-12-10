@@ -32,8 +32,8 @@ import (
 // marketSellerProductLimit 单个用户可自售的商品数量上限，防止刷屏与审核队列被打爆。
 const marketSellerProductLimit = 20
 
-// marketSellerListSeller 只允许自售商品使用 text / quota 两种发货形态。
-// 私有文件（file）只对官方开放，避免用户把自己的任意文件挂到站内下载通道。
+// marketSellerValidateDeliver 允许文字/卡密与富内容（bundle）。
+// 旧版单文件（file）仍只对官方开放；卖家发文件请用 bundle，由订单快照签发下载。
 func marketSellerValidateDeliver(payload *marketProductPayload) error {
 	if payload.DeliverType == model.MarketDeliverFile {
 		return model.ErrMarketContentInvalid
@@ -68,6 +68,9 @@ func SellerCreateMarketProduct(c *gin.Context) {
 	}
 	payload.Status = model.MarketStatusOff
 	payload.RemainStock = clampMarketInt(payload.RemainStock, 0, 100000)
+	if payload.DeliverType == model.MarketDeliverBundle {
+		payload.StockMode = model.MarketStockCopyable
+	}
 	if err := validateMarketProductPayload(&payload); err != nil {
 		common.ApiError(c, err)
 		return
@@ -108,6 +111,8 @@ func SellerCreateMarketProduct(c *gin.Context) {
 		VisibleGroups: payload.VisibleGroups,
 		SuccessTips:   payload.SuccessTips,
 		RemainStock:   payload.RemainStock,
+		DeliveryImages: payload.DeliveryImages,
+		DeliveryFiles:  payload.DeliveryFiles,
 		SortOrder:     payload.SortOrder,
 		Status:        model.MarketStatusOff,
 		SellerUserId:  userId,
@@ -118,13 +123,31 @@ func SellerCreateMarketProduct(c *gin.Context) {
 		CreatedAt:     common.GetTimestamp(),
 		UpdatedAt:     common.GetTimestamp(),
 	}
-	if payload.DeliverType == model.MarketDeliverText && payload.StockMode == model.MarketStockCopyable {
-		cc, cn, _, err := model.EncryptMarketContent(payload.Content)
-		if err != nil {
-			common.ApiError(c, err)
+	switch payload.DeliverType {
+	case model.MarketDeliverBundle:
+		if strings.TrimSpace(payload.Content) == "" &&
+			strings.TrimSpace(payload.DeliveryImages) == "" &&
+			strings.TrimSpace(payload.DeliveryFiles) == "" {
+			common.ApiErrorMsg(c, "发货内容至少填写文字、图片或文件中的一项")
 			return
 		}
-		p.ContentCipher, p.ContentNonce = cc, cn
+		if strings.TrimSpace(payload.Content) != "" {
+			cc, cn, _, err := model.EncryptMarketContent(payload.Content)
+			if err != nil {
+				common.ApiError(c, err)
+				return
+			}
+			p.ContentCipher, p.ContentNonce = cc, cn
+		}
+	case model.MarketDeliverText:
+		if payload.StockMode == model.MarketStockCopyable {
+			cc, cn, _, err := model.EncryptMarketContent(payload.Content)
+			if err != nil {
+				common.ApiError(c, err)
+				return
+			}
+			p.ContentCipher, p.ContentNonce = cc, cn
+		}
 	}
 	if err := model.DB.Create(&p).Error; err != nil {
 		common.ApiError(c, err)
@@ -158,6 +181,9 @@ func SellerUpdateMarketProduct(c *gin.Context) {
 		return
 	}
 	payload.RemainStock = clampMarketInt(payload.RemainStock, 0, 100000)
+	if payload.DeliverType == model.MarketDeliverBundle {
+		payload.StockMode = model.MarketStockCopyable
+	}
 	if err := validateMarketProductPayload(&payload); err != nil {
 		common.ApiError(c, err)
 		return
@@ -189,6 +215,8 @@ func SellerUpdateMarketProduct(c *gin.Context) {
 			"visible_groups": payload.VisibleGroups,
 			"success_tips":   payload.SuccessTips,
 			"remain_stock":   payload.RemainStock,
+			"delivery_images": payload.DeliveryImages,
+			"delivery_files":  payload.DeliveryFiles,
 			"sort_order":     payload.SortOrder,
 			"status":         model.MarketStatusOff,
 			"audit_status":   model.MarketAuditPending,
@@ -204,15 +232,34 @@ func SellerUpdateMarketProduct(c *gin.Context) {
 			updates["test_cipher"] = cipherText
 			updates["test_nonce"] = nonce
 		}
-		if payload.DeliverType == model.MarketDeliverText && payload.StockMode == model.MarketStockCopyable &&
-			strings.TrimSpace(payload.Content) != "" {
-			cc, cn, _, err := model.EncryptMarketContent(payload.Content)
-			if err != nil {
-				common.ApiError(c, err)
+		switch payload.DeliverType {
+		case model.MarketDeliverBundle:
+			updates["stock_mode"] = model.MarketStockCopyable
+			if strings.TrimSpace(payload.Content) == "" &&
+				strings.TrimSpace(payload.DeliveryImages) == "" &&
+				strings.TrimSpace(payload.DeliveryFiles) == "" && p.ContentCipher == "" {
+				common.ApiErrorMsg(c, "发货内容至少填写文字、图片或文件中的一项")
 				return
 			}
-			updates["content_cipher"] = cc
-			updates["content_nonce"] = cn
+			if strings.TrimSpace(payload.Content) != "" {
+				cc, cn, _, err := model.EncryptMarketContent(payload.Content)
+				if err != nil {
+					common.ApiError(c, err)
+					return
+				}
+				updates["content_cipher"] = cc
+				updates["content_nonce"] = cn
+			}
+		case model.MarketDeliverText:
+			if payload.StockMode == model.MarketStockCopyable && strings.TrimSpace(payload.Content) != "" {
+				cc, cn, _, err := model.EncryptMarketContent(payload.Content)
+				if err != nil {
+					common.ApiError(c, err)
+					return
+				}
+				updates["content_cipher"] = cc
+				updates["content_nonce"] = cn
+			}
 		}
 		if err := model.DB.Model(&model.MarketProduct{}).Where("id = ?", p.Id).Updates(updates).Error; err != nil {
 			common.ApiError(c, err)
@@ -275,6 +322,12 @@ func marketPatchDiff(p *model.MarketProduct, payload *marketProductPayload) map[
 	if payload.Gallery != p.Gallery {
 		diff["gallery"] = payload.Gallery
 	}
+	if payload.DeliveryImages != p.DeliveryImages {
+		diff["delivery_images"] = payload.DeliveryImages
+	}
+	if payload.DeliveryFiles != p.DeliveryFiles {
+		diff["delivery_files"] = payload.DeliveryFiles
+	}
 	if payload.Specs != p.Specs {
 		diff["specs"] = payload.Specs
 	}
@@ -311,10 +364,19 @@ func marketPatchDiff(p *model.MarketProduct, payload *marketProductPayload) map[
 	if payload.SortOrder != p.SortOrder {
 		diff["sort_order"] = payload.SortOrder
 	}
+	if payload.DeliverType == model.MarketDeliverBundle && payload.RemainStock != p.RemainStock {
+		diff["remain_stock"] = payload.RemainStock
+	}
 	if strings.TrimSpace(payload.TestContent) != "" {
 		if cc, cn, _, err := model.EncryptMarketContent(payload.TestContent); err == nil {
 			diff["test_cipher"] = cc
 			diff["test_nonce"] = cn
+		}
+	}
+	if payload.DeliverType == model.MarketDeliverBundle && strings.TrimSpace(payload.Content) != "" {
+		if cc, cn, _, err := model.EncryptMarketContent(payload.Content); err == nil {
+			diff["content_cipher"] = cc
+			diff["content_nonce"] = cn
 		}
 	}
 	if payload.DeliverType == model.MarketDeliverText && payload.StockMode == model.MarketStockCopyable &&
@@ -347,6 +409,11 @@ func SellerListMarketProducts(c *gin.Context) {
 			"category":      view.Category,
 			"price_quota":   view.PriceQuota,
 			"deliver_type":  view.DeliverType,
+			"delivery_images": view.DeliveryImages,
+			"delivery_files":  view.DeliveryFiles,
+			"delivery_text":   view.DeliveryText,
+			"file_name":     view.FileName,
+			"file_size":     view.FileSize,
 			"stock_mode":    view.StockMode,
 			"remain_stock":  view.RemainStock,
 			"remain":        view.Remain,

@@ -79,12 +79,12 @@ func TestQuotaGrantSummaryAndPermanentSplit(t *testing.T) {
 	grants, err := ListActiveQuotaGrants(1)
 	require.NoError(t, err)
 	require.Len(t, grants, 2)
-	// 最晚到期优先排序：expires_at 大的在前
-	assert.Equal(t, now+7200, grants[0].ExpiresAt)
+	// 最早到期优先排序：expires_at 小的在前，消费时先花快过期的券
+	assert.Equal(t, now+3600, grants[0].ExpiresAt)
 }
 
-// 用户消费后，批次剩余必须收敛到不超过余额，且按「最晚到期优先」扣减。
-func TestReconcileQuotaGrantsConsumesLatestExpiringFirst(t *testing.T) {
+// 用户消费后，批次剩余必须收敛到不超过余额，且按「最早到期优先」扣减。
+func TestReconcileQuotaGrantsConsumesEarliestExpiringFirst(t *testing.T) {
 	db := setupQuotaGrantTestDB(t)
 	seedQuotaUser(t, db, 2, 2000)
 	now := common.GetTimestamp()
@@ -102,9 +102,9 @@ func TestReconcileQuotaGrantsConsumesLatestExpiringFirst(t *testing.T) {
 	var latest, earliest QuotaGrant
 	require.NoError(t, db.Where("user_id = ? AND expires_at = ?", 2, now+7200).First(&latest).Error)
 	require.NoError(t, db.Where("user_id = ? AND expires_at = ?", 2, now+3600).First(&earliest).Error)
-	// 最晚到期的 500 先被扣光，剩余 800 从最早到期的批次扣
-	assert.Equal(t, int64(0), latest.Remaining)
-	assert.Equal(t, int64(200), earliest.Remaining)
+	// 最早到期的 1000 先被核销，剩余的 300 从最晚到期的批次扣
+	assert.Equal(t, int64(0), earliest.Remaining)
+	assert.Equal(t, int64(200), latest.Remaining)
 
 	var user User
 	require.NoError(t, db.First(&user, 2).Error)
@@ -177,4 +177,101 @@ func TestExpireDueQuotaGrantsSkipsPermanentGrants(t *testing.T) {
 	var user User
 	require.NoError(t, db.First(&user, 5).Error)
 	assert.Equal(t, 1000, user.Quota)
+}
+
+// 消费优先核销最早到期的签到额度：有效期内花掉的部分，到期不再重复扣。
+func TestConsumeQuotaGrantsPrefersEarliestExpiring(t *testing.T) {
+	db := setupQuotaGrantTestDB(t)
+	seedQuotaUser(t, db, 6, 2000)
+	now := common.GetTimestamp()
+
+	// 两批签到：先到期 1000，后到期 500
+	require.NoError(t, CreateQuotaGrant(db, 6, QuotaGrantSourceCheckin, 1000, now+3600))
+	require.NoError(t, CreateQuotaGrant(db, 6, QuotaGrantSourceCheckin, 500, now+7200))
+
+	// 用户在有效期内消费 800
+	require.NoError(t, db.Model(&User{}).Where("id = ?", 6).
+		Update("quota", gorm.Expr("quota - ?", 800)).Error)
+	ConsumeQuotaGrants(6, 800)
+
+	earliest, latest := loadTwoGrants(t, db, 6, now)
+	assert.Equal(t, int64(200), earliest.Remaining, "先花最早到期的那批")
+	assert.Equal(t, int64(500), latest.Remaining, "后到期的批次先不动")
+
+	// 先到期的批次到期：只扣它没花掉的 200，余额从 1200 → 1000
+	details, err := ExpireDueQuotaGrants(now+3600+1, 100)
+	require.NoError(t, err)
+	require.Len(t, details, 1)
+	assert.Equal(t, int64(200), details[0].Deducted, "已花掉的 800 不得二次扣")
+
+	var user User
+	require.NoError(t, db.First(&user, 6).Error)
+	assert.Equal(t, 1000, user.Quota)
+
+	// 后到期那批仍然完整保留
+	var after QuotaGrant
+	require.NoError(t, db.Where("user_id = ? AND expires_at = ?", 6, now+7200).First(&after).Error)
+	assert.Equal(t, QuotaGrantStatusActive, after.Status)
+	assert.Equal(t, int64(500), after.Remaining)
+}
+
+// 签到额度全部花光后，到期扣减为 0，不再动用户余额。
+func TestExpireSkipsFullyConsumedGrant(t *testing.T) {
+	db := setupQuotaGrantTestDB(t)
+	seedQuotaUser(t, db, 7, 5000)
+	now := common.GetTimestamp()
+
+	require.NoError(t, CreateQuotaGrant(db, 7, QuotaGrantSourceCheckin, 1000, now+3600))
+	require.NoError(t, db.Model(&User{}).Where("id = ?", 7).
+		Update("quota", gorm.Expr("quota - ?", 1000)).Error)
+	ConsumeQuotaGrants(7, 1000)
+
+	details, err := ExpireDueQuotaGrants(now+3600+1, 100)
+	require.NoError(t, err)
+	require.Len(t, details, 1)
+	assert.Equal(t, int64(0), details[0].Deducted, "签到额度已用完，到期不再扣")
+
+	var user User
+	require.NoError(t, db.First(&user, 7).Error)
+	assert.Equal(t, 4000, user.Quota)
+}
+
+// 消费超过签到总额时，只核销签到部分，超出部分落在长期额度上。
+func TestConsumeQuotaGrantsStopsWhenBatchesEmpty(t *testing.T) {
+	db := setupQuotaGrantTestDB(t)
+	seedQuotaUser(t, db, 8, 3000)
+	now := common.GetTimestamp()
+
+	require.NoError(t, CreateQuotaGrant(db, 8, QuotaGrantSourceCheckin, 1000, now+3600))
+	require.NoError(t, db.Model(&User{}).Where("id = ?", 8).
+		Update("quota", gorm.Expr("quota - ?", 2500)).Error)
+	ConsumeQuotaGrants(8, 2500)
+
+	grant, err := findGrant(t, db, 8)
+	require.NoError(t, err)
+	assert.Equal(t, int64(0), grant.Remaining)
+
+	details, err := ExpireDueQuotaGrants(now+3600+1, 100)
+	require.NoError(t, err)
+	require.Len(t, details, 1)
+	assert.Equal(t, int64(0), details[0].Deducted)
+
+	var user User
+	require.NoError(t, db.First(&user, 8).Error)
+	assert.Equal(t, 500, user.Quota)
+}
+
+func findGrant(t *testing.T, db *gorm.DB, userId int) (*QuotaGrant, error) {
+	t.Helper()
+	var grant QuotaGrant
+	err := db.Where("user_id = ?", userId).First(&grant).Error
+	return &grant, err
+}
+
+func loadTwoGrants(t *testing.T, db *gorm.DB, userId int, now int64) (*QuotaGrant, *QuotaGrant) {
+	t.Helper()
+	var earliest, latest QuotaGrant
+	require.NoError(t, db.Where("user_id = ? AND expires_at = ?", userId, now+3600).First(&earliest).Error)
+	require.NoError(t, db.Where("user_id = ? AND expires_at = ?", userId, now+7200).First(&latest).Error)
+	return &earliest, &latest
 }

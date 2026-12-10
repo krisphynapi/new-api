@@ -395,6 +395,9 @@ func SetApiRouter(router *gin.Engine) {
 				selfRoute.GET("/rice/stats", middleware.DisableCache(), controller.GetRiceMyStats)
 				selfRoute.GET("/rice/models", middleware.DisableCache(), controller.GetRiceModelUsage)
 				selfRoute.GET("/rice/global", middleware.DisableCache(), controller.GetRiceGlobalStats)
+				// Rice 任务中心：发布并售出 / 购买商品后可领取永久额度。
+				selfRoute.GET("/rice/tasks", middleware.DisableCache(), controller.GetRiceTasks)
+				selfRoute.POST("/rice/tasks/:key/claim", middleware.CriticalRateLimit(), controller.ClaimRiceTask)
 				selfRoute.POST("/sessions/revoke-others", middleware.DisableCache(), controller.RevokeOtherLoginSessions)
 				selfRoute.GET("/self/groups", controller.GetUserGroups)
 				// spec 239：优先通行证「省时」统计（数据看板金色卡片）。
@@ -561,6 +564,24 @@ func SetApiRouter(router *gin.Engine) {
 			subscriptionAdminRoute.DELETE("/user_subscriptions/:id", middleware.RequirePermission(authz.BillingSubscriptionInvalidate), controller.AdminDeleteUserSubscription)
 		}
 
+		// 模型指纹检测（页面在 /fingerprint）：检测器数据与公开记录免登录，
+		// 建任务 / 采样 / 写记录要登录。任务由服务端队列执行，前端只轮询。
+		fingerprintRoute := apiRouter.Group("/fingerprint")
+		{
+			fingerprintRoute.GET("/detector", controller.FingerprintDetector)
+			fingerprintRoute.GET("/bundle", controller.FingerprintBundle)
+			fingerprintRoute.GET("/records", controller.ListFingerprintRecords)
+			fingerprintRoute.GET("/jobs", controller.ListFingerprintJobs)
+			fingerprintRoute.GET("/jobs/:id", controller.GetFingerprintJob)
+			fingerprintAuthRoute := fingerprintRoute.Group("")
+			fingerprintAuthRoute.Use(middleware.UserAuth())
+			{
+				fingerprintAuthRoute.GET("/catalog", controller.FingerprintCatalog)
+				fingerprintAuthRoute.POST("/sample", middleware.CriticalRateLimit(), controller.FingerprintSample)
+				fingerprintAuthRoute.POST("/records", middleware.CriticalRateLimit(), controller.CreateFingerprintRecord)
+				fingerprintAuthRoute.POST("/jobs", middleware.CriticalRateLimit(), controller.CreateFingerprintJob)
+			}
+		}
 		// Market（卡密市场）：用户拿站内额度买内容，付款即发货。
 		// 用户端只读自己的数据；管理端三档权限分开（read / write / content_read）。
 		marketRoute := apiRouter.Group("/market")
@@ -596,6 +617,8 @@ func SetApiRouter(router *gin.Engine) {
 			marketRoute.POST("/seller/products/:id/stock", middleware.UserCriticalRateLimit("market_sell"), controller.SellerImportStock)
 			marketRoute.GET("/seller/products/:id/test-content", controller.SellerTestContent)
 			marketRoute.GET("/seller/stats", controller.SellerStats)
+			marketRoute.POST("/seller/image", middleware.UserCriticalRateLimit("market_sell"), middleware.UploadRateLimit(), controller.UploadMarketImage)
+			marketRoute.POST("/seller/file", middleware.UserCriticalRateLimit("market_sell"), middleware.UploadRateLimit(), controller.UploadMarketFile)
 		}
 		marketAdminRoute := apiRouter.Group("/market/admin")
 		marketAdminRoute.Use(middleware.AdminAuth())

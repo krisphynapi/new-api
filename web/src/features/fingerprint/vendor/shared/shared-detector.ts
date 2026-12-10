@@ -1,3 +1,9 @@
+// @ts-nocheck
+/**
+ * 原样移植自 Dubias（https://github.com/Ikaleio/dubias，MIT License）。
+ * 这里是评分算法本体，逐字节保留上游逻辑；只把 import 的 .js 后缀去掉。
+ * 改算法会让本站结论与官方页面不可比，改之前先核对上游 commit。
+ */
 import { countNumbers, hellingerFeature, orderedBlockFeature, parseNumbers, requestedNumbers } from './fingerprint-core'
 import { positionalDecision, type PositionalHead } from './positional'
 import type { Analysis, Bank, Output } from './types'

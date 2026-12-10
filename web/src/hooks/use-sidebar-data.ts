@@ -24,6 +24,7 @@ import {
   ClipboardList,
   ShoppingBag,
   FileText,
+  Fingerprint,
   FlaskConical,
   Gauge,
   HeartPulse,
@@ -347,6 +348,19 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
           icon: Settings,
           requiredPermission: { resource: 'option', action: 'read' },
           badge: badges.modelPricing,
+        },
+      ],
+    },
+    {
+      // 站内「模型指纹」：纯 API 对接指纹检测，服务端排队执行，记录公开、测试人匿名。
+      id: 'tools',
+      title: t('Tools'),
+      items: [
+        {
+          id: 'fingerprint',
+          title: t('Model Fingerprint'),
+          url: '/fingerprint',
+          icon: Fingerprint,
         },
       ],
     },

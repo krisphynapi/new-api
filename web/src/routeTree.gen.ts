@@ -42,6 +42,7 @@ import { Route as AuthenticatedCommerceIndexRouteImport } from './routes/_authen
 import { Route as AuthenticatedDashboardIndexRouteImport } from './routes/_authenticated/dashboard/index'
 import { Route as AuthenticatedDashboardSectionRouteImport } from './routes/_authenticated/dashboard/$section'
 import { Route as AuthenticatedErrorsErrorRouteImport } from './routes/_authenticated/errors/$error'
+import { Route as AuthenticatedFingerprintIndexRouteImport } from './routes/_authenticated/fingerprint/index'
 import { Route as AuthenticatedImageGeneratorIndexRouteImport } from './routes/_authenticated/image-generator/index'
 import { Route as AuthenticatedImageGeneratorAudioRouteImport } from './routes/_authenticated/image-generator/audio'
 import { Route as AuthenticatedImageGeneratorImageRouteImport } from './routes/_authenticated/image-generator/image'
@@ -268,6 +269,12 @@ const AuthenticatedErrorsErrorRoute =
   AuthenticatedErrorsErrorRouteImport.update({
     id: '/errors/$error',
     path: '/errors/$error',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedFingerprintIndexRoute =
+  AuthenticatedFingerprintIndexRouteImport.update({
+    id: '/fingerprint/',
+    path: '/fingerprint/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedImageGeneratorIndexRoute =
@@ -653,6 +660,7 @@ export interface FileRoutesByFullPath {
   '/channels/': typeof AuthenticatedChannelsIndexRoute
   '/commerce/': typeof AuthenticatedCommerceIndexRoute
   '/dashboard/': typeof AuthenticatedDashboardIndexRoute
+  '/fingerprint/': typeof AuthenticatedFingerprintIndexRoute
   '/image-generator/': typeof AuthenticatedImageGeneratorIndexRoute
   '/inject-center/': typeof AuthenticatedInjectCenterIndexRoute
   '/keys/': typeof AuthenticatedKeysIndexRoute
@@ -743,6 +751,7 @@ export interface FileRoutesByTo {
   '/channels': typeof AuthenticatedChannelsIndexRoute
   '/commerce': typeof AuthenticatedCommerceIndexRoute
   '/dashboard': typeof AuthenticatedDashboardIndexRoute
+  '/fingerprint': typeof AuthenticatedFingerprintIndexRoute
   '/image-generator': typeof AuthenticatedImageGeneratorIndexRoute
   '/inject-center': typeof AuthenticatedInjectCenterIndexRoute
   '/keys': typeof AuthenticatedKeysIndexRoute
@@ -837,6 +846,7 @@ export interface FileRoutesById {
   '/_authenticated/channels/': typeof AuthenticatedChannelsIndexRoute
   '/_authenticated/commerce/': typeof AuthenticatedCommerceIndexRoute
   '/_authenticated/dashboard/': typeof AuthenticatedDashboardIndexRoute
+  '/_authenticated/fingerprint/': typeof AuthenticatedFingerprintIndexRoute
   '/_authenticated/image-generator/': typeof AuthenticatedImageGeneratorIndexRoute
   '/_authenticated/inject-center/': typeof AuthenticatedInjectCenterIndexRoute
   '/_authenticated/keys/': typeof AuthenticatedKeysIndexRoute
@@ -930,6 +940,7 @@ export interface FileRouteTypes {
     | '/channels/'
     | '/commerce/'
     | '/dashboard/'
+    | '/fingerprint/'
     | '/image-generator/'
     | '/inject-center/'
     | '/keys/'
@@ -1020,6 +1031,7 @@ export interface FileRouteTypes {
     | '/channels'
     | '/commerce'
     | '/dashboard'
+    | '/fingerprint'
     | '/image-generator'
     | '/inject-center'
     | '/keys'
@@ -1113,6 +1125,7 @@ export interface FileRouteTypes {
     | '/_authenticated/channels/'
     | '/_authenticated/commerce/'
     | '/_authenticated/dashboard/'
+    | '/_authenticated/fingerprint/'
     | '/_authenticated/image-generator/'
     | '/_authenticated/inject-center/'
     | '/_authenticated/keys/'
@@ -1416,6 +1429,13 @@ declare module '@tanstack/react-router' {
       path: '/errors/$error'
       fullPath: '/errors/$error'
       preLoaderRoute: typeof AuthenticatedErrorsErrorRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/fingerprint/': {
+      id: '/_authenticated/fingerprint/'
+      path: '/fingerprint'
+      fullPath: '/fingerprint/'
+      preLoaderRoute: typeof AuthenticatedFingerprintIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/image-generator/': {
@@ -1940,6 +1960,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedChannelsIndexRoute: typeof AuthenticatedChannelsIndexRoute
   AuthenticatedCommerceIndexRoute: typeof AuthenticatedCommerceIndexRoute
   AuthenticatedDashboardIndexRoute: typeof AuthenticatedDashboardIndexRoute
+  AuthenticatedFingerprintIndexRoute: typeof AuthenticatedFingerprintIndexRoute
   AuthenticatedImageGeneratorIndexRoute: typeof AuthenticatedImageGeneratorIndexRoute
   AuthenticatedInjectCenterIndexRoute: typeof AuthenticatedInjectCenterIndexRoute
   AuthenticatedKeysIndexRoute: typeof AuthenticatedKeysIndexRoute
@@ -1991,6 +2012,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedChannelsIndexRoute: AuthenticatedChannelsIndexRoute,
   AuthenticatedCommerceIndexRoute: AuthenticatedCommerceIndexRoute,
   AuthenticatedDashboardIndexRoute: AuthenticatedDashboardIndexRoute,
+  AuthenticatedFingerprintIndexRoute: AuthenticatedFingerprintIndexRoute,
   AuthenticatedImageGeneratorIndexRoute: AuthenticatedImageGeneratorIndexRoute,
   AuthenticatedInjectCenterIndexRoute: AuthenticatedInjectCenterIndexRoute,
   AuthenticatedKeysIndexRoute: AuthenticatedKeysIndexRoute,

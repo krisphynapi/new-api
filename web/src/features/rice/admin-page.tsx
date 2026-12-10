@@ -366,6 +366,12 @@ export function RiceAdminPage() {
       permanent_delta: '',
       daily_used_delta: '',
     })
+    // 调整卡片在概览下方，列表里的按钮通常不在视口内；主动滚过去，避免看起来“点了没反应”。
+    window.setTimeout(() => {
+      document
+        .getElementById('rice-adjust-card')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }, 80)
   }
 
   const tabs: Array<{ key: AdminTab; label: string; icon: ReactNode }> = [
@@ -506,6 +512,110 @@ export function RiceAdminPage() {
                   tone='indigo'
                 />
               </div>
+
+              {editing ? (
+                <Card id='rice-adjust-card' className='border-primary/30 gap-0 overflow-hidden py-0 scroll-mt-24'>
+                  <div className='bg-primary/5 flex flex-wrap items-center gap-2 border-b px-3 py-2.5'>
+                    <Pencil className='text-primary size-4' />
+                    <div className='text-sm font-semibold'>
+                      {t('Adjust quota')} ·{' '}
+                      {editing.username || `#${editing.user_id}`}
+                    </div>
+                    <Button
+                      variant='ghost'
+                      size='sm'
+                      className='ms-auto'
+                      onClick={() => setEditing(null)}
+                    >
+                      <X className='size-4' />
+                    </Button>
+                  </div>
+                  <div className='grid gap-3 p-3 sm:grid-cols-3'>
+                    <label className='space-y-1 text-xs'>
+                      <span className='font-medium'>{t('Daily limit delta')}</span>
+                      <Input
+                        type='number'
+                        placeholder='0'
+                        value={adjust.daily_limit_delta}
+                        onChange={(e) =>
+                          setAdjust((v) => ({
+                            ...v,
+                            daily_limit_delta: e.target.value,
+                          }))
+                        }
+                      />
+                      <span className='text-muted-foreground block text-[10px]'>
+                        {t('Unit: tokens, positive adds / negative subtracts')}
+                      </span>
+                    </label>
+                    <label className='space-y-1 text-xs'>
+                      <span className='font-medium'>
+                        {t('Permanent quota delta')}
+                      </span>
+                      <Input
+                        type='number'
+                        placeholder='0'
+                        value={adjust.permanent_delta}
+                        onChange={(e) =>
+                          setAdjust((v) => ({
+                            ...v,
+                            permanent_delta: e.target.value,
+                          }))
+                        }
+                      />
+                      <span className='text-muted-foreground block text-[10px]'>
+                        {t('Unit: tokens, positive adds / negative subtracts')}
+                      </span>
+                    </label>
+                    <label className='space-y-1 text-xs'>
+                      <span className='font-medium'>{t('Daily used delta')}</span>
+                      <Input
+                        type='number'
+                        placeholder='0'
+                        value={adjust.daily_used_delta}
+                        onChange={(e) =>
+                          setAdjust((v) => ({
+                            ...v,
+                            daily_used_delta: e.target.value,
+                          }))
+                        }
+                      />
+                      <span className='text-muted-foreground block text-[10px]'>
+                        {t('Unit: tokens, positive adds / negative subtracts')}
+                      </span>
+                    </label>
+                  </div>
+                  <div className='bg-muted/30 flex flex-wrap items-center gap-2 border-t px-3 py-2.5'>
+                    <div className='text-muted-foreground text-[11px]'>
+                      {t('Current daily limit')}:{' '}
+                      {fmtTokens(editing.daily_limit_tokens)} ·{' '}
+                      {t('Today quota used')}:{' '}
+                      {fmtTokens(editing.daily_used_tokens)} ·{' '}
+                      {t('Permanent remaining')}:{' '}
+                      {fmtTokens(editing.permanent_tokens)}
+                    </div>
+                    <div className='ms-auto flex gap-2'>
+                      <Button
+                        variant='outline'
+                        size='sm'
+                        onClick={() => setEditing(null)}
+                      >
+                        {t('Cancel')}
+                      </Button>
+                      <Button
+                        size='sm'
+                        disabled={adjustMutation.isPending || adjustEmpty}
+                        onClick={() => adjustMutation.mutate()}
+                      >
+                        {adjustMutation.isPending ? (
+                          <Loader2 className='me-1 size-4 animate-spin' />
+                        ) : null}
+                        {t('Apply adjustment')}
+                      </Button>
+                    </div>
+                  </div>
+                </Card>
+              ) : null}
 
               <Card className='gap-0 overflow-hidden py-0'>
                 <div className='flex flex-col gap-2 border-b p-3 sm:flex-row sm:items-center'>
@@ -1119,102 +1229,6 @@ export function RiceAdminPage() {
         </div>
       </SectionPageLayout.Content>
 
-      <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
-        <DialogContent className='sm:max-w-md'>
-          <DialogHeader>
-            <DialogTitle>
-              {t('Adjust quota')} · {editing?.username || editing?.user_id}
-            </DialogTitle>
-          </DialogHeader>
-          <div className='space-y-3 text-sm'>
-            <div className='grid grid-cols-1 items-center gap-2 sm:grid-cols-[1fr_150px]'>
-              <span>
-                {t('Daily limit delta')}
-                <div className='text-muted-foreground text-xs'>
-                  {t('Unit: tokens, positive adds / negative subtracts')}
-                </div>
-              </span>
-              <Input
-                type='number'
-                placeholder='0'
-                value={adjust.daily_limit_delta}
-                onChange={(e) =>
-                  setAdjust((v) => ({
-                    ...v,
-                    daily_limit_delta: e.target.value,
-                  }))
-                }
-              />
-            </div>
-            <div className='grid grid-cols-1 items-center gap-2 sm:grid-cols-[1fr_150px]'>
-              <span>
-                {t('Permanent quota delta')}
-                <div className='text-muted-foreground text-xs'>
-                  {t('Unit: tokens, positive adds / negative subtracts')}
-                </div>
-              </span>
-              <Input
-                type='number'
-                placeholder='0'
-                value={adjust.permanent_delta}
-                onChange={(e) =>
-                  setAdjust((v) => ({
-                    ...v,
-                    permanent_delta: e.target.value,
-                  }))
-                }
-              />
-            </div>
-            <div className='grid grid-cols-1 items-center gap-2 sm:grid-cols-[1fr_150px]'>
-              <span>
-                {t('Daily used delta')}
-                <div className='text-muted-foreground text-xs'>
-                  {t('Unit: tokens, positive adds / negative subtracts')}
-                </div>
-              </span>
-              <Input
-                type='number'
-                placeholder='0'
-                value={adjust.daily_used_delta}
-                onChange={(e) =>
-                  setAdjust((v) => ({
-                    ...v,
-                    daily_used_delta: e.target.value,
-                  }))
-                }
-              />
-            </div>
-            <div className='bg-muted/40 text-muted-foreground rounded-lg border p-2 text-xs'>
-              {t('Current daily limit')}:{' '}
-              {fmtTokens(editing?.daily_limit_tokens ?? 0)} ·{' '}
-              {t('Today quota used')}:{' '}
-              {fmtTokens(editing?.daily_used_tokens ?? 0)} ·{' '}
-              {t('Permanent remaining')}:{' '}
-              {fmtTokens(editing?.permanent_tokens ?? 0)}
-            </div>
-            {!canConfigure && (
-              <div className='rounded-lg border border-amber-500/30 bg-amber-500/10 p-2 text-xs text-amber-700 dark:text-amber-400'>
-                {t(
-                  'This account lacks rice.configure permission, so the adjustment cannot be saved.'
-                )}
-              </div>
-            )}
-            <div className='flex justify-end gap-2'>
-              <Button variant='outline' onClick={() => setEditing(null)}>
-                {t('Cancel')}
-              </Button>
-              <Button
-                disabled={
-                  adjustMutation.isPending || adjustEmpty || !canConfigure
-                }
-                onClick={() => adjustMutation.mutate()}
-              >
-                {adjustMutationLabel(t, adjustMutation.isPending)}
-              </Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
     </SectionPageLayout>
   )
 }

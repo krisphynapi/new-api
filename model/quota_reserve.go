@@ -107,6 +107,10 @@ func cacheApplyTokenQuotaDelta(id int, key string, delta int64) (cacheQuotaResul
 func persistUserQuotaDelta(id int, delta int) error {
 	if common.BatchUpdateEnabled {
 		addNewRecord(BatchUpdateTypeUserQuota, id, delta)
+		if delta < 0 {
+			// 先花限时额度：扣减余额的同时按最早到期优先核销签到批次
+			ConsumeQuotaGrants(id, int64(-delta))
+		}
 		return nil
 	}
 	result := DB.Model(&User{}).Where("id = ?", id).Update("quota", gorm.Expr("quota + ?", delta))
@@ -115,6 +119,9 @@ func persistUserQuotaDelta(id int, delta int) error {
 	}
 	if result.RowsAffected != 1 {
 		return gorm.ErrRecordNotFound
+	}
+	if delta < 0 {
+		ConsumeQuotaGrants(id, int64(-delta))
 	}
 	return nil
 }
@@ -144,7 +151,14 @@ func reserveUserQuotaDB(id int, quota int) (bool, error) {
 	result := DB.Model(&User{}).
 		Where("id = ? AND quota >= ?", id, quota).
 		Update("quota", gorm.Expr("quota - ?", quota))
-	return result.RowsAffected == 1, result.Error
+	if result.Error != nil {
+		return false, result.Error
+	}
+	if result.RowsAffected != 1 {
+		return false, nil
+	}
+	ConsumeQuotaGrants(id, int64(quota))
+	return true, nil
 }
 
 func reserveTokenQuotaDB(id int, quota int) (bool, error) {

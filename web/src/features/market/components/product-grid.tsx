@@ -23,7 +23,7 @@ import { useTranslation } from 'react-i18next'
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { grass } from '../format'
+import { grass, marketText } from '../format'
 import { cn } from '@/lib/utils'
 
 import type { MarketProduct } from '../api'
@@ -90,8 +90,7 @@ function ProductCard(props: { product: MarketProduct; onOpen: (id: number) => vo
           </span>
         </div>
         {p.subtitle ? (
-          <span className='text-muted-foreground line-clamp-2 text-xs'>{p.subtitle}</span>
-        ) : null}
+          <span className='text-muted-foreground line-clamp-2 text-xs'>{marketText(p.subtitle)}</span>        ) : null}
         <div className='text-muted-foreground mt-0.5 flex items-center justify-between text-[10px] sm:text-[11px]'>
           <span>{t('Remaining {{n}}', { n: p.remain })}</span>
           <span>{t('Sold {{n}}', { n: p.sold })}</span>
@@ -169,8 +168,7 @@ export function ProductGrid(props: { onOpen: (id: number) => void }) {
           {t('No products yet')}
         </div>
       ) : (
-        <div className='grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3 xl:grid-cols-3'>
-          {products.map((p, index) => (
+        <div className='grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3 xl:grid-cols-3'>          {products.map((p, index) => (
             <div key={p.id} style={{ animationDelay: `${Math.min(index, 9) * 35}ms` }}>
               <ProductCard product={p} onOpen={props.onOpen} />
             </div>

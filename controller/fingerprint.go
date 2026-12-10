@@ -2,12 +2,12 @@ package controller
 
 // 模型指纹检测（Dubias 协议）。
 //
-// 页面本身是站内自建 UI，算法与参考库来自 lm.ikale.io 的公开静态数据：
+// 页面是站内自建 UI，算法与参考库来自 lm.ikale.io 的公开静态数据：
 //   - 检测器 shared_detector.bin、模型清单 bundle.json 由 /api/fingerprint/data/* 代理下发；
 //   - 采样由本文件按渠道直连上游（OpenAI 兼容 / Anthropic / Gemini），不写消费日志、不扣用户额度；
 //   - 评分在前端用官方 shared 算法完成，结论只回写一条公开记录。
 //
-// 为什么不把官方页面嵌进来：站点风格要统一，且记录要按本站的分组/模型口径沉淀。
+// 不嵌官方页面：站点风格要统一，且记录要按本站的「分组 + 模型」口径沉淀。
 
 import (
 	"bytes"
@@ -18,18 +18,21 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
 
 	"github.com/gin-gonic/gin"
+	"github.com/klauspost/compress/zstd"
 )
 
 const (
 	fingerprintDataOrigin    = "https://lm.ikale.io/data"
 	fingerprintSampleTimeout = 95 * time.Second
 	fingerprintMaxPrompt     = 8000
+	fingerprintMaxChannels   = 2
 )
 
 type fingerprintSampleRequest struct {
@@ -37,14 +40,12 @@ type fingerprintSampleRequest struct {
 	Model    string `json:"model"`
 	Prompt   string `json:"prompt"`
 	Expected int    `json:"expected_count"`
-	Format   string `json:"format"`
 }
 
 type fingerprintSampleResult struct {
 	Text      string `json:"text"`
 	Model     string `json:"model"`
 	ChannelId int    `json:"channel_id"`
-	Error     string `json:"error,omitempty"`
 }
 
 type fingerprintCatalogGroup struct {
@@ -71,9 +72,25 @@ func FingerprintCatalog(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
+	// 只列调用者自己能用到的分组：普通用户按 users.group（逗号分隔）过滤，
+	// 管理员（role >= 10）才看到全站分组，免得用户选到无权使用的分组白跑一趟。
+	allowed := map[string]bool{}
+	role := c.GetInt("role")
+	userGroup := c.GetString("group")
+	if role < 10 {
+		for _, item := range strings.Split(userGroup, ",") {
+			item = strings.TrimSpace(item)
+			if item != "" {
+				allowed[item] = true
+			}
+		}
+	}
 	groups := make([]fingerprintCatalogGroup, 0, len(groupModels))
 	for group, models := range groupModels {
 		if group == "" || len(models) == 0 {
+			continue
+		}
+		if role < 10 && !allowed[group] {
 			continue
 		}
 		sort.Strings(models)
@@ -118,12 +135,10 @@ func FingerprintSample(c *gin.Context) {
 	}
 
 	var lastErr string
-	attempts := 0
-	for _, channel := range channels {
-		if attempts >= 2 {
+	for index, channel := range channels {
+		if index >= fingerprintMaxChannels {
 			break
 		}
-		attempts++
 		text, upstreamModel, err := requestFingerprintSample(channel, req.Model, req.Prompt)
 		if err != nil {
 			lastErr = err.Error()
@@ -182,10 +197,9 @@ func mappedFingerprintModel(channel *model.Channel, modelName string) string {
 	return modelName
 }
 
-func joinFingerprintPath(base, suffix string) string {
+func fingerprintEndpoint(base, suffix string) string {
 	switch {
-	case strings.HasSuffix(base, "/chat/completions"), strings.HasSuffix(base, "/messages"),
-		strings.HasSuffix(base, ":generateContent"):
+	case strings.HasSuffix(base, "/chat/completions"), strings.HasSuffix(base, "/messages"):
 		return base
 	case strings.HasSuffix(base, "/v1"), strings.HasSuffix(base, "/v1beta"):
 		return base + suffix
@@ -195,7 +209,7 @@ func joinFingerprintPath(base, suffix string) string {
 }
 
 func requestOpenAIFingerprint(client *http.Client, base, apiKey, modelName, prompt string) (string, string, error) {
-	endpoint := joinFingerprintPath(base, "/chat/completions")
+	endpoint := fingerprintEndpoint(base, "/chat/completions")
 	payload := map[string]any{
 		"model":      modelName,
 		"messages":   []map[string]any{{"role": "user", "content": prompt}},
@@ -252,7 +266,7 @@ func requestOpenAIFingerprint(client *http.Client, base, apiKey, modelName, prom
 }
 
 func requestAnthropicFingerprint(client *http.Client, base, apiKey, modelName, prompt string) (string, string, error) {
-	endpoint := joinFingerprintPath(base, "/messages")
+	endpoint := fingerprintEndpoint(base, "/messages")
 	payload := map[string]any{
 		"model":      modelName,
 		"max_tokens": 8192,
@@ -414,10 +428,10 @@ func extractUpstreamMessage(raw []byte) string {
 	return string(raw)
 }
 
-// sanitizeFingerprintError 截断并去掉上游返回里可能夹带的密钥片段，避免原样回显给页面。
+// sanitizeFingerprintError 截断上游报错并抹掉可能的密钥片段，避免原样回显到页面。
 func sanitizeFingerprintError(message string) string {
 	message = strings.TrimSpace(message)
-	if length := len(message); length > 300 {
+	if len(message) > 300 {
 		message = message[:300]
 	}
 	for _, marker := range []string{"sk-", "Bearer "} {
@@ -463,7 +477,7 @@ func CreateFingerprintRecord(c *gin.Context) {
 		PredictionName: strings.TrimSpace(req.PredictionName),
 		Probability:    req.Probability,
 		UsedOutputs:    req.UsedOutputs,
-		Candidates:     model.MarshalCandidates(req.Candidates),
+		Candidates:     model.MarshalFingerprintCandidates(req.Candidates),
 		CreatedAt:      time.Now().Unix(),
 		UserId:         c.GetInt("id"),
 		Username:       c.GetString("username"),
@@ -492,49 +506,111 @@ func ListFingerprintRecords(c *gin.Context) {
 	common.ApiSuccess(c, gin.H{"records": records, "total": total})
 }
 
-// FingerprintDataProxy 代理 lm.ikale.io 的公开检测器数据，解决跨域与国内直连问题。
-// manifest / bundle 短缓存；chunks 交给浏览器长缓存。
-func FingerprintDataProxy(c *gin.Context) {
-	path := c.Param("path")
-	if path == "" || path == "/" {
-		c.Status(http.StatusNotFound)
-		return
+// 检测器数据代理。
+//
+// 上游把这些文件切成 zstd 分块（整包约 5 MB），浏览器直接拉会同时踩跨域和国内直连两个坑。
+// 这里在服务端合并 + 解压，前端拿到的就是原始 shared_detector.bin，不再需要任何解压库。
+// 缓存 6 小时：上游换库时 manifest 的哈希会变，最迟半天内自动跟上。
+
+type fingerprintDetectorCache struct {
+	mu       sync.Mutex
+	binary   []byte
+	bundle   []byte
+	expireAt time.Time
+}
+
+var fingerprintDetector = &fingerprintDetectorCache{}
+
+func (cache *fingerprintDetectorCache) fresh() bool {
+	return cache.binary != nil && cache.bundle != nil && time.Now().Before(cache.expireAt)
+}
+
+func (cache *fingerprintDetectorCache) load() ([]byte, []byte, error) {
+	client := &http.Client{Timeout: 90 * time.Second}
+	manifestBody, err := fetchFingerprintFile(client, "/manifest.json")
+	if err != nil {
+		return nil, nil, err
 	}
-	if path != "/manifest.json" && path != "/bundle.json" &&
-		!(strings.HasPrefix(path, "/chunks/") && !strings.Contains(path[len("/chunks/"):], "/")) {
-		c.Status(http.StatusNotFound)
-		return
+	var manifest map[string]struct {
+		Parts []string `json:"parts"`
+	}
+	if err := common.Unmarshal(manifestBody, &manifest); err != nil {
+		return nil, nil, fmt.Errorf("detector manifest is not JSON")
+	}
+	entry, ok := manifest["shared_detector.bin"]
+	if !ok || len(entry.Parts) == 0 {
+		return nil, nil, fmt.Errorf("detector manifest has no shared_detector.bin")
 	}
 
-	request, err := http.NewRequest(http.MethodGet, fingerprintDataOrigin+path, nil)
-	if err != nil {
-		common.ApiErrorMsg(c, "cannot build upstream data request")
-		return
+	var packed []byte
+	for _, part := range entry.Parts {
+		body, err := fetchFingerprintFile(client, "/chunks/"+url.PathEscape(part))
+		if err != nil {
+			return nil, nil, err
+		}
+		packed = append(packed, body...)
 	}
-	client := &http.Client{Timeout: 40 * time.Second}
-	response, err := client.Do(request)
+	reader, err := zstd.NewReader(nil)
 	if err != nil {
-		common.ApiErrorMsg(c, "cannot fetch detector data")
-		return
+		return nil, nil, err
+	}
+	defer reader.Close()
+	binary, err := reader.DecodeAll(packed, nil)
+	if err != nil {
+		return nil, nil, fmt.Errorf("detector chunk is not valid zstd")
+	}
+	bundle, err := fetchFingerprintFile(client, "/bundle.json")
+	if err != nil {
+		return nil, nil, err
+	}
+	return binary, bundle, nil
+}
+
+func fetchFingerprintFile(client *http.Client, path string) ([]byte, error) {
+	response, err := client.Get(fingerprintDataOrigin + path)
+	if err != nil {
+		return nil, err
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		c.Status(http.StatusBadGateway)
+		return nil, fmt.Errorf("detector data HTTP %d", response.StatusCode)
+	}
+	return io.ReadAll(io.LimitReader(response.Body, 16<<20))
+}
+
+// FingerprintDetector 返回解压后的检测器二进制。
+func FingerprintDetector(c *gin.Context) {
+	cache := fingerprintDetector
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	if !cache.fresh() {
+		binary, bundle, err := cache.load()
+		if err != nil {
+			common.ApiErrorMsg(c, "detector data unavailable: "+err.Error())
+			return
+		}
+		cache.binary, cache.bundle, cache.expireAt = binary, bundle, time.Now().Add(6*time.Hour)
+	}
+	c.Header("Cache-Control", "public, max-age=3600")
+	c.Data(http.StatusOK, "application/octet-stream", cache.binary)
+}
+
+// FingerprintBundle 返回模型清单（显示名、家族、参考回答条数）。
+func FingerprintBundle(c *gin.Context) {
+	cache := fingerprintDetector
+	cache.mu.Lock()
+	if !cache.fresh() {
+		binary, bundle, err := cache.load()
+		if err == nil {
+			cache.binary, cache.bundle, cache.expireAt = binary, bundle, time.Now().Add(6*time.Hour)
+		}
+	}
+	bundle := cache.bundle
+	cache.mu.Unlock()
+	if bundle == nil {
+		common.ApiErrorMsg(c, "detector bundle unavailable")
 		return
 	}
-	body, err := io.ReadAll(io.LimitReader(response.Body, 32<<20))
-	if err != nil {
-		c.Status(http.StatusBadGateway)
-		return
-	}
-	contentType := response.Header.Get("Content-Type")
-	if contentType == "" {
-		contentType = "application/octet-stream"
-	}
-	if strings.Contains(path, "/chunks/") {
-		c.Header("Cache-Control", "public, max-age=31536000, immutable")
-	} else {
-		c.Header("Cache-Control", "public, max-age=300")
-	}
-	c.Data(http.StatusOK, contentType, body)
+	c.Header("Cache-Control", "public, max-age=3600")
+	c.Data(http.StatusOK, "application/json", bundle)
 }

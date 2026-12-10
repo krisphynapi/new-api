@@ -1,35 +1,17 @@
 import { api } from '@/lib/api'
 import { requireServerSuccess } from '@/lib/server-error-message'
 
-/** 分组 → 该分组当前可用模型（来自 abilities 表，只读）。 */
+/** 分组 → 该分组当前可用模型（读 abilities 表，不含渠道与密钥）。 */
 export type FingerprintCatalogGroup = {
   group: string
   models: string[]
 }
 
-export type FingerprintCatalog = {
-  groups: FingerprintCatalogGroup[]
-}
-
-export type FingerprintSample = {
-  text: string
-  model: string
-  channel_id: number
-}
-
-export type FingerprintRecordRow = {
-  id: number
-  group: string
-  model: string
-  model_display: string
-  decision: 'scored' | 'partial' | 'unscorable' | 'not_model'
-  prediction: string
-  prediction_name: string
-  probability: number
-  used_outputs: number
-  candidates: string
-  created_at: number
-}
+export type FingerprintDecision =
+  | 'scored'
+  | 'partial'
+  | 'unscorable'
+  | 'not_model'
 
 export type FingerprintCandidate = {
   model: string
@@ -40,41 +22,138 @@ export type FingerprintCandidate = {
   probability: number | null
 }
 
-export async function getFingerprintCatalog(): Promise<FingerprintCatalog> {
-  const res = await api.get('/api/fingerprint/catalog', {
-    skipErrorHandler: true,
-  })
-  return (requireServerSuccess(res.data) as { data: FingerprintCatalog }).data
+export type FingerprintDiagnostic = {
+  index: number
+  parsed_numbers: number
+  minimum_numbers: number
+  accepted: boolean
+  raw_out_of_range_count: number
 }
 
-export async function sampleFingerprint(payload: {
-  group: string
-  model: string
+export type FingerprintAnalysis = {
+  decision: FingerprintDecision
+  prediction: string
+  prediction_name: string
+  family_prediction_name: string
+  probability: number | null
+  used_outputs: number
+  results: FingerprintCandidate[]
+  diagnostics: FingerprintDiagnostic[]
+  evidence: { label: string; reason: string; method: string }
+  sequence: {
+    autocorrelation: number
+    small_step_share: number
+    model_like: boolean
+  } | null
+}
+
+export type FingerprintUsage = {
+  prompt_tokens: number
+  completion_tokens: number
+  total_tokens: number
+}
+
+export type FingerprintSampleState = {
+  index: number
   prompt: string
   expected_count: number
-}): Promise<FingerprintSample> {
-  const res = await api.post('/api/fingerprint/sample', payload, {
-    timeout: 120000,
-    skipErrorHandler: true,
-  })
-  return (requireServerSuccess(res.data) as { data: FingerprintSample }).data
+  status: 'pending' | 'running' | 'done' | 'failed'
+  text?: string
+  model?: string
+  channel_id?: number
+  parsed_numbers: number
+  error?: string
+  usage?: FingerprintUsage | null
 }
 
-export async function saveFingerprintRecord(payload: {
+export type FingerprintJob = {
+  id: number
   group: string
   model: string
   model_display: string
-  decision: string
+  status: 'queued' | 'running' | 'done' | 'failed'
+  stage: 'queued' | 'sampling' | 'scoring' | 'finished'
+  progress: number
+  record_id: number
+  error: string
+  created_at: number
+  started_at: number
+  finished_at: number
+}
+
+export type FingerprintJobDetail = {
+  job: FingerprintJob
+  samples: FingerprintSampleState[]
+  analysis: FingerprintAnalysis | null
+  usage_total?: FingerprintUsage | null
+}
+
+export type FingerprintJobSummary = FingerprintJob & {
+  decision: FingerprintDecision | ''
   prediction: string
   prediction_name: string
   probability: number
   used_outputs: number
-  candidates: FingerprintCandidate[]
-}): Promise<{ id: number }> {
-  const res = await api.post('/api/fingerprint/records', payload, {
+}
+
+export type FingerprintRecordRow = {
+  id: number
+  group: string
+  model: string
+  model_display: string
+  decision: FingerprintDecision
+  prediction: string
+  prediction_name: string
+  probability: number
+  used_outputs: number
+  candidates: string
+  created_at: number
+}
+
+export type FingerprintChallenge = {
+  id: string
+  prompt: string
+  expected_count: number
+}
+
+export async function getFingerprintCatalog(): Promise<FingerprintCatalogGroup[]> {
+  const res = await api.get('/api/fingerprint/catalog', { skipErrorHandler: true })
+  return (requireServerSuccess(res.data) as { data: { groups: FingerprintCatalogGroup[] } })
+    .data.groups
+}
+
+/** 建任务：只提交分组、模型与三条挑战，采样和评分都在服务端队列里跑。 */
+export async function createFingerprintJob(payload: {
+  group: string
+  model: string
+  model_display?: string
+  challenges: FingerprintChallenge[]
+}): Promise<FingerprintJob> {
+  const res = await api.post('/api/fingerprint/jobs', payload, {
+    timeout: 30_000,
     skipErrorHandler: true,
   })
-  return (requireServerSuccess(res.data) as { data: { id: number } }).data
+  return (requireServerSuccess(res.data) as { data: { job: FingerprintJob } }).data.job
+}
+
+export async function getFingerprintJob(id: number): Promise<FingerprintJobDetail> {
+  const res = await api.get(`/api/fingerprint/jobs/${id}`, { skipErrorHandler: true })
+  return (requireServerSuccess(res.data) as { data: FingerprintJobDetail }).data
+}
+
+export async function listFingerprintJobs(params: {
+  limit?: number
+  offset?: number
+  group?: string
+  model?: string
+}): Promise<{ jobs: FingerprintJobSummary[]; total: number }> {
+  const res = await api.get('/api/fingerprint/jobs', {
+    params,
+    skipErrorHandler: true,
+  })
+  return (requireServerSuccess(res.data) as {
+    data: { jobs: FingerprintJobSummary[]; total: number }
+  }).data
 }
 
 export async function listFingerprintRecords(params: {

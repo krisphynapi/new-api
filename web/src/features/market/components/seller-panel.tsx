@@ -19,17 +19,22 @@ For commercial licensing, please contact support@quantumnous.com
 import {
   ArrowDownToLine,
   ArrowUpFromLine,
+  Clock3,
   Eye,
   Loader2,
   PackagePlus,
+  Percent,
   Pencil,
   Plus,
   RefreshCw,
   ShieldCheck,
+  ShoppingBag,
+  Store,
   Trash2,
   TriangleAlert,
+  Wallet,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -57,6 +62,7 @@ import {
   importSellerStock,
   setSellerProductStatus,
   useInvalidateMarket,
+  useMarketProducts,
   useMarketSellerProducts,
   useMarketSellerStats,
   useMarketInboxSummary,
@@ -90,12 +96,29 @@ function auditBadge(status: number, note: string, t: (key: string) => string) {
   )
 }
 
-function MiniStat(props: { label: string; value: string; hint?: string }) {
+function MiniStat(props: {
+  label: string
+  value: string
+  hint?: string
+  icon?: ReactNode
+  tone?: string
+}) {
   return (
-    <div className='bg-muted/40 hover:border-primary/40 flex min-w-0 flex-col gap-0.5 rounded-lg border px-3 py-2 transition-colors duration-200'>
-      <span className='text-muted-foreground text-[10px]'>{props.label}</span>
-      <span className='truncate font-mono text-sm font-semibold'>{props.value}</span>
-      {props.hint ? <span className='text-muted-foreground text-[10px]'>{props.hint}</span> : null}
+    <div className='bg-card hover:border-primary/40 flex min-w-0 items-center gap-2.5 rounded-xl border px-3 py-2.5 shadow-xs transition-colors duration-200'>
+      {props.icon ? (
+        <span
+          className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${props.tone ?? 'bg-primary/10 text-primary'}`}
+        >
+          {props.icon}
+        </span>
+      ) : null}
+      <div className='flex min-w-0 flex-col gap-0.5'>
+        <span className='text-muted-foreground text-[10px]'>{props.label}</span>
+        <span className='truncate font-mono text-sm font-semibold'>{props.value}</span>
+        {props.hint ? (
+          <span className='text-muted-foreground truncate text-[10px]'>{props.hint}</span>
+        ) : null}
+      </div>
     </div>
   )
 }
@@ -108,6 +131,7 @@ export function SellerPanel(props: { onOpenAdmin?: () => void } = {}) {
   const officialProducts = (allProducts.data ?? []).filter((product) => product.is_official)
   const invalidate = useInvalidateMarket()
   const products = useMarketSellerProducts(true)
+  const officialQuery = useMarketProducts({})
   const stats = useMarketSellerStats(true)
   const deposit = useMarketSellerDeposit(true)
   const depositAmount = deposit.data?.amount ?? 0
@@ -129,6 +153,7 @@ export function SellerPanel(props: { onOpenAdmin?: () => void } = {}) {
   const [previewBusy, setPreviewBusy] = useState(false)
 
   const rows = products.data?.items ?? []
+  const officialRows = (officialQuery.data ?? []).filter((p) => p.is_official)
   const limit = products.data?.limit ?? 20
   const stat = stats.data
 
@@ -306,15 +331,42 @@ export function SellerPanel(props: { onOpenAdmin?: () => void } = {}) {
         </div>
       ) : null}
       <div className='grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6'>
-        <MiniStat label={t('On shelf')} value={String(stat?.selling ?? 0)} />
-        <MiniStat label={t('Pending review')} value={String(stat?.pending ?? 0)} />
-        <MiniStat label={t('Rejected')} value={String(stat?.rejected ?? 0)} />
-        <MiniStat label={t('Paid orders')} value={String(stat?.paid_orders ?? 0)} />
-        <MiniStat label={t('My income')} value={grass(stat?.income ?? 0)} />
+        <MiniStat
+          label={t('On shelf')}
+          value={String(stat?.selling ?? 0)}
+          icon={<Store className='size-4' />}
+          tone='bg-sky-500/10 text-sky-600'
+        />
+        <MiniStat
+          label={t('Pending review')}
+          value={String(stat?.pending ?? 0)}
+          icon={<Clock3 className='size-4' />}
+          tone='bg-amber-500/10 text-amber-600'
+        />
+        <MiniStat
+          label={t('Rejected')}
+          value={String(stat?.rejected ?? 0)}
+          icon={<TriangleAlert className='size-4' />}
+          tone='bg-rose-500/10 text-rose-600'
+        />
+        <MiniStat
+          label={t('Paid orders')}
+          value={String(stat?.paid_orders ?? 0)}
+          icon={<ShoppingBag className='size-4' />}
+          tone='bg-violet-500/10 text-violet-600'
+        />
+        <MiniStat
+          label={t('My income')}
+          value={grass(stat?.income ?? 0)}
+          icon={<Wallet className='size-4' />}
+          tone='bg-emerald-500/10 text-emerald-600'
+        />
         <MiniStat
           label={t('Commission')}
           value={`${stat?.commission_pct ?? 0}%`}
           hint={grass(stat?.commission ?? 0)}
+          icon={<Percent className='size-4' />}
+          tone='bg-slate-500/10 text-slate-600'
         />
       </div>
 
@@ -421,7 +473,7 @@ export function SellerPanel(props: { onOpenAdmin?: () => void } = {}) {
                 {row.audit_status === 2 && row.audit_note ? (
                   <div className='text-[10px] text-red-500'>{row.audit_note}</div>
                 ) : null}
-                <div className='mt-1 grid grid-cols-5 gap-1'>
+                <div className='mt-1 grid grid-cols-2 gap-1 sm:grid-cols-3 xl:grid-cols-5'>
                   <Button
                     variant='outline'
                     size='sm'
@@ -502,6 +554,61 @@ export function SellerPanel(props: { onOpenAdmin?: () => void } = {}) {
           ))}
         </div>
       )}
+
+      {officialRows.length > 0 ? (
+        <div className='flex flex-col gap-2'>
+          <div className='flex flex-wrap items-center gap-2'>
+            <span className='bg-primary/10 text-primary flex size-7 items-center justify-center rounded-lg'>
+              <Store className='size-3.5' />
+            </span>
+            <div className='text-sm font-semibold'>
+              {t('Official products (platform managed)')}
+            </div>
+            <Badge variant='secondary' className='text-[10px] font-normal'>
+              {officialRows.length}
+            </Badge>
+            <span className='text-muted-foreground ml-auto text-[11px]'>
+              {t('These products belong to the platform; manage them in Admin')}
+            </span>
+            {onOpenAdmin ? (
+              <Button variant='outline' size='sm' className='h-7 gap-1 px-2 text-[11px]' onClick={onOpenAdmin}>
+                {t('Go to admin')}
+              </Button>
+            ) : null}
+          </div>
+          <div className='grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3'>
+            {officialRows.map((row) => (
+              <div key={row.id} className='bg-card flex gap-2 overflow-hidden rounded-lg border p-2'>
+                <div className='bg-muted relative aspect-square w-16 shrink-0 overflow-hidden rounded-md'>
+                  {row.cover_url ? (
+                    <img src={row.cover_url} alt='' className='size-full object-cover' />
+                  ) : null}
+                </div>
+                <div className='min-w-0 flex-1'>
+                  <div className='truncate text-xs font-medium'>{row.name}</div>
+                  <div className='text-muted-foreground mt-0.5 flex items-center gap-1.5 text-[10px]'>
+                    <span className='font-mono'>{grass(row.price_quota)}</span>
+                    <span>·</span>
+                    <span>
+                      {t('Remaining {{n}}', { n: row.remain })} · {t('Sold {{n}}', { n: row.sold })}
+                    </span>
+                  </div>
+                  <div className='mt-1 flex items-center gap-1'>
+                    <Badge variant='outline' className='text-[10px]'>
+                      {t('Official')}
+                    </Badge>
+                    {row.status === 1 ? (
+                      <Badge variant='secondary' className='text-[10px]'>
+                        {t('On shelf')}
+                      </Badge>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
 
       <ProductEditor
         open={editorOpen}

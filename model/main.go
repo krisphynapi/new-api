@@ -429,13 +429,14 @@ func migrateDB() error {
 		&MarketSellerProfile{},
 		// Market 售后：买家发起，管理员统一处理回复。
 		&MarketAfterSale{},
-		&MarketAfterSaleMessage{},
-		&MarketRestockRequest{},
+		// Rice 任务奖励领取记录（每个任务每人一次）。
+		&RiceTaskClaim{},
 		// access_v2：账号访问状态台账 + 决策审计（只新增两张表，不动既有表数据）。
 		&AccountAccessLedger{},
 		&AccountAccessAudit{},
-		// 模型指纹检测：公开结果台账（测试人只入库不对外）。
+		// 模型指纹检测：公开结果台账 + 服务端任务队列（测试人只入库不对外）。
 		&FingerprintRecord{},
+		&FingerprintJob{},
 	)
 	if err != nil {
 		return err

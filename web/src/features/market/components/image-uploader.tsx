@@ -35,6 +35,7 @@ export function ImageUploadButton(props: {
   label?: string
   className?: string
   disabled?: boolean
+  sellerMode?: boolean
 }) {
   const { t } = useTranslation()
   const inputRef = useRef<HTMLInputElement>(null)
@@ -44,7 +45,7 @@ export function ImageUploadButton(props: {
   const upload = async (file: File) => {
     setUploading(true)
     try {
-      const res = await uploadMarketImage(file)
+      const res = await uploadMarketImage(file, Boolean(props.sellerMode))
       props.onUploaded(res.url)
       toast.success(t('Uploaded'))
     } catch (error) {
@@ -111,6 +112,7 @@ export function ImageUploadButton(props: {
 export function CoverPicker(props: {
   value: string
   onChange: (url: string) => void
+  sellerMode?: boolean
 }) {
   const { t } = useTranslation()
   return (
@@ -133,7 +135,7 @@ export function CoverPicker(props: {
           </div>
         )}
       </div>
-      <ImageUploadButton onUploaded={props.onChange} />
+      <ImageUploadButton onUploaded={props.onChange} sellerMode={props.sellerMode} />
     </div>
   )
 }
@@ -142,6 +144,7 @@ export function CoverPicker(props: {
 export function GalleryEditor(props: {
   value: GalleryValueItem[]
   onChange: (value: GalleryValueItem[]) => void
+  sellerMode?: boolean
 }) {
   const { t } = useTranslation()
   const move = (index: number, delta: number) => {
@@ -193,6 +196,7 @@ export function GalleryEditor(props: {
             <ImageUploadButton
               onUploaded={(url) => props.onChange([...props.value, { url, caption: '' }])}
               label={t('Add image')}
+              sellerMode={props.sellerMode}
             />
           </div>
         ) : null}

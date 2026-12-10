@@ -1,15 +1,13 @@
 package model
 
-import (
-	"github.com/QuantumNous/new-api/common"
-)
+import "github.com/QuantumNous/new-api/common"
 
 // FingerprintRecord 是一次模型指纹检测的公开结果。
 //
-// 设计取舍：
-//   - group / model / 结论对外公开，用于站内「谁家的哪个分组哪个模型长什么样」；
-//   - user_id / username 只入库不返回，测试人对页面永远不可见；
-//   - candidates 存前若干名的 JSON 快照，避免每次列表都重算，也防止参考库更新后旧记录变脸。
+// 字段取舍：
+//   - group / model / 结论对外公开，用来沉淀「哪个分组下哪个模型长什么样」；
+//   - user_id / username 只入库，接口永远不返回，页面上测试人一律不可见；
+//   - candidates 存前若干名的 JSON 快照，参考库更新后旧记录不会跟着变脸。
 type FingerprintRecord struct {
 	Id             int     `json:"id" gorm:"primaryKey"`
 	Group          string  `json:"group" gorm:"type:varchar(64);index"`
@@ -37,7 +35,7 @@ func CreateFingerprintRecord(record *FingerprintRecord) error {
 	return DB.Create(record).Error
 }
 
-// ListFingerprintRecords 返回公开列表。调用方不要读 UserId / Username。
+// ListFingerprintRecords 返回公开列表。调用方只读公开字段，不读 UserId / Username。
 func ListFingerprintRecords(limit, offset int, group, modelName string) ([]FingerprintRecord, int64, error) {
 	if limit <= 0 || limit > 100 {
 		limit = 30
@@ -47,7 +45,8 @@ func ListFingerprintRecords(limit, offset int, group, modelName string) ([]Finge
 	}
 	query := DB.Model(&FingerprintRecord{})
 	if group != "" {
-		query = query.Where("group = ?", group)
+		// group 是 SQL 保留字：PG 要双引号、MySQL 要反引号，走仓库统一的 commonGroupCol。
+		query = query.Where(commonGroupCol+" = ?", group)
 	}
 	if modelName != "" {
 		query = query.Where("model = ?", modelName)
@@ -63,8 +62,8 @@ func ListFingerprintRecords(limit, offset int, group, modelName string) ([]Finge
 	return records, total, nil
 }
 
-// MarshalCandidates 把候选快照压成 JSON 文本；序列化失败时退化为空数组，不阻断写库。
-func MarshalCandidates(candidates any) string {
+// MarshalFingerprintCandidates 序列化候选快照；失败时退化为空数组，不阻断写库。
+func MarshalFingerprintCandidates(candidates any) string {
 	raw, err := common.Marshal(candidates)
 	if err != nil {
 		return "[]"

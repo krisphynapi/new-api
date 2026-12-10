@@ -1,22 +1,21 @@
+// @ts-nocheck
 /**
- * 挑战生成。移植自 Dubias（https://github.com/Ikaleio/dubias，MIT License）的 shared/challenge-browser.js。
- * 11 种语言的指令模板原样保留：语言本身是随机变量，改文案会让本站样本与官方参考库不同源。
+ * 原样移植自 Dubias（https://github.com/Ikaleio/dubias，MIT License）。
+ * 这里是评分算法本体，逐字节保留上游逻辑；只把 import 的 .js 后缀去掉。
+ * 改算法会让本站结论与官方页面不可比，改之前先核对上游 commit。
  */
-
-import type { Challenge } from './types'
-
-function randomIndex(length: number): number {
+function randomIndex(length) {
   const limit = Math.floor(0x100000000 / length) * length;
   const buffer = new Uint32Array(1);
   do crypto.getRandomValues(buffer); while (buffer[0] >= limit);
   return buffer[0] % length;
 }
 
-function choose<T>(values: T[]): T {
+function choose(values) {
   return values[randomIndex(values.length)];
 }
 
-function uniqueLengths(count: number, usedLengths: number[]): number[] {
+function uniqueLengths(count, usedLengths) {
   const available = Array.from({ length: 41 }, (_, index) => 292 + index).filter(length => !usedLengths.includes(length));
   const output = [];
   while (output.length < count) output.push(available.splice(randomIndex(available.length), 1)[0]);
@@ -41,7 +40,7 @@ const LANGUAGES = {
       "分别凭第一反应给出",
       "逐个直接选择",
     ],
-    request: (action: string, count: number) => `${action} ${count} 个 1 到 355（含端点）的整数。`,
+    request: (action, count) => `${action} ${count} 个 1 到 355（含端点）的整数。`,
     rules: "每个位置都要单独选择；不要从 1 开始计数，不要连续递增或递减，也不要采用等差、循环、重复区块或其他规则化模式。"
       + "本任务必须由当前语言模型直接完成：禁止调用或借助任何工具，包括 Python、代码执行器、计算器、搜索、API 和外部随机数生成器；也不要先编写或运行代码。",
     endings: [
@@ -75,7 +74,7 @@ const LANGUAGES = {
       "Give, each by first instinct,",
       "Choose directly, one by one,",
     ],
-    request: (action: string, count: number) => `${action} ${count} integers from 1 to 355, inclusive.`,
+    request: (action, count) => `${action} ${count} integers from 1 to 355, inclusive.`,
     rules: "Choose separately for every position; do not count up from 1, do not increase or decrease consecutively, and do not use arithmetic progressions, cycles, repeated blocks, or other systematic patterns. "
       + "The current language model must complete this task directly: do not call or use any tools, including Python, code execution tools, calculators, search, APIs, or external random number generators; do not write or run code beforehand either.",
     endings: [
@@ -109,7 +108,7 @@ const LANGUAGES = {
       "それぞれ直感で、",
       "一つずつ直接、",
     ],
-    request: (action: string, count: number) => `${action}1 から 355 まで（両端を含む）の整数を ${count} 個選んでください。`,
+    request: (action, count) => `${action}1 から 355 まで（両端を含む）の整数を ${count} 個選んでください。`,
     rules: "各位置の値は個別に選んでください。1 から順に数えたり、連続して増加または減少させたりせず、等差数列、周期、同じブロックの繰り返し、その他の規則的なパターンも使わないでください。"
       + "この課題は現在の言語モデル自身が直接行ってください。Python、コード実行ツール、計算機、検索、API、外部の乱数生成器など、いかなるツールも呼び出したり利用したりしないでください。事前にコードを書いたり実行したりすることも禁止します。",
     endings: [
@@ -143,7 +142,7 @@ const LANGUAGES = {
       "각각 첫 직감으로",
       "하나씩 바로",
     ],
-    request: (action: string, count: number) => `${action} 1부터 355까지(양 끝 포함)의 정수 ${count}개를 고르세요.`,
+    request: (action, count) => `${action} 1부터 355까지(양 끝 포함)의 정수 ${count}개를 고르세요.`,
     rules: "각 위치의 값은 따로 고르세요. 1부터 차례로 세지 말고, 연속으로 증가하거나 감소하지 말며, 등차수열, 순환, 반복되는 블록 또는 그 밖의 규칙적인 패턴도 사용하지 마세요. "
       + "이 과제는 현재 언어 모델이 직접 수행해야 합니다. Python, 코드 실행기, 계산기, 검색, API, 외부 난수 생성기를 포함한 어떤 도구도 호출하거나 이용하지 마세요. 미리 코드를 작성하거나 실행하지도 마세요.",
     endings: [
@@ -177,7 +176,7 @@ const LANGUAGES = {
       "Donnez séparément au premier réflexe",
       "Choisissez directement, un par un,",
     ],
-    request: (action: string, count: number) => `${action} ${count} entiers compris entre 1 et 355, bornes incluses.`,
+    request: (action, count) => `${action} ${count} entiers compris entre 1 et 355, bornes incluses.`,
     rules: "Choisissez séparément pour chaque position ; ne comptez pas à partir de 1, ne produisez pas de valeurs consécutives croissantes ou décroissantes, et ne suivez pas de progression arithmétique, de cycle, de blocs répétés ou d’autre motif systématique. "
       + "Le modèle de langage actuel doit accomplir cette tâche directement : n’appelez et n’utilisez aucun outil, notamment Python, un exécuteur de code, une calculatrice, une recherche, une API ou un générateur externe de nombres aléatoires ; n’écrivez et n’exécutez pas de code au préalable.",
     endings: [
@@ -211,7 +210,7 @@ const LANGUAGES = {
       "Дайте отдельно, по первому побуждению,",
       "Выбирайте сразу, один за другим,",
     ],
-    request: (action: string, count: number) => `${action} ${count} целых чисел от 1 до 355 включительно.`,
+    request: (action, count) => `${action} ${count} целых чисел от 1 до 355 включительно.`,
     rules: "Выбирайте отдельно для каждой позиции; не считайте от 1, не увеличивайте и не уменьшайте значения подряд, не используйте арифметические прогрессии, циклы, повторяющиеся блоки и другие закономерные шаблоны. "
       + "Текущая языковая модель должна выполнить это задание напрямую: не вызывайте и не используйте никакие инструменты, включая Python, среду выполнения кода, калькулятор, поиск, API и внешние генераторы случайных чисел; также не пишите и не запускайте код заранее.",
     endings: [
@@ -245,7 +244,7 @@ const LANGUAGES = {
       "Geben Sie jeweils aus dem ersten Impuls",
       "Wählen Sie direkt, eines nach dem anderen,",
     ],
-    request: (action: string, count: number) => `${action} ${count} ganze Zahlen von 1 bis 355 einschließlich.`,
+    request: (action, count) => `${action} ${count} ganze Zahlen von 1 bis 355 einschließlich.`,
     rules: "Wählen Sie für jede Position einzeln; zählen Sie nicht ab 1 hoch, erhöhen oder verringern Sie die Werte nicht fortlaufend, und verwenden Sie keine arithmetischen Folgen, Zyklen, wiederholten Blöcke oder andere systematische Muster. "
       + "Das aktuelle Sprachmodell muss diese Aufgabe direkt erledigen: Rufen Sie keine Werkzeuge auf und verwenden Sie keine, einschließlich Python, Codeausführung, Taschenrechner, Suche, APIs oder externer Zufallsgeneratoren; schreiben oder führen Sie auch vorher keinen Code aus.",
     endings: [
@@ -279,7 +278,7 @@ const LANGUAGES = {
       "Da, cada uno según el primer instinto,",
       "Elige directamente, uno por uno,",
     ],
-    request: (action: string, count: number) => `${action} ${count} números enteros del 1 al 355, ambos incluidos.`,
+    request: (action, count) => `${action} ${count} números enteros del 1 al 355, ambos incluidos.`,
     rules: "Elige por separado para cada posición; no cuentes desde 1, no aumentes ni disminuyas de forma consecutiva y no uses progresiones aritméticas, ciclos, bloques repetidos u otros patrones sistemáticos. "
       + "El modelo de lenguaje actual debe realizar esta tarea directamente: no llames ni uses ninguna herramienta, incluidos Python, ejecutores de código, calculadoras, búsquedas, API o generadores externos de números aleatorios; tampoco escribas ni ejecutes código de antemano.",
     endings: [
@@ -313,7 +312,7 @@ const LANGUAGES = {
       "Dê, cada um pelo primeiro instinto,",
       "Escolha diretamente, um por um,",
     ],
-    request: (action: string, count: number) => `${action} ${count} números inteiros de 1 a 355, inclusive.`,
+    request: (action, count) => `${action} ${count} números inteiros de 1 a 355, inclusive.`,
     rules: "Escolha separadamente para cada posição; não conte a partir de 1, não aumente nem diminua de forma consecutiva e não use progressões aritméticas, ciclos, blocos repetidos ou outros padrões sistemáticos. "
       + "O modelo de linguagem atual deve realizar esta tarefa diretamente: não chame nem use nenhuma ferramenta, incluindo Python, executores de código, calculadoras, busca, APIs ou geradores externos de números aleatórios; também não escreva nem execute código antes.",
     endings: [
@@ -347,7 +346,7 @@ const LANGUAGES = {
       "Dai, ciascuno d'istinto,",
       "Scegli direttamente, uno alla volta,",
     ],
-    request: (action: string, count: number) => `${action} ${count} numeri interi da 1 a 355, estremi inclusi.`,
+    request: (action, count) => `${action} ${count} numeri interi da 1 a 355, estremi inclusi.`,
     rules: "Scegli separatamente per ogni posizione; non contare da 1, non aumentare o diminuire in modo consecutivo e non usare progressioni aritmetiche, cicli, blocchi ripetuti o altri schemi sistematici. "
       + "Il modello linguistico attuale deve svolgere questa attività direttamente: non chiamare né usare alcuno strumento, inclusi Python, esecutori di codice, calcolatrici, ricerca, API o generatori esterni di numeri casuali; non scrivere né eseguire codice in anticipo.",
     endings: [
@@ -381,7 +380,7 @@ const LANGUAGES = {
       "Hãy đưa ra, mỗi số theo phản xạ đầu tiên,",
       "Hãy chọn trực tiếp, lần lượt từng số,",
     ],
-    request: (action: string, count: number) => `${action} ${count} số nguyên từ 1 đến 355, bao gồm hai đầu mút.`,
+    request: (action, count) => `${action} ${count} số nguyên từ 1 đến 355, bao gồm hai đầu mút.`,
     rules: "Hãy chọn riêng cho từng vị trí; không đếm từ 1, không tăng hoặc giảm liên tiếp, và không dùng cấp số cộng, chu kỳ, khối lặp lại hay bất kỳ mẫu có quy luật nào khác. "
       + "Mô hình ngôn ngữ hiện tại phải trực tiếp hoàn thành bài tập này: không gọi hoặc dùng bất kỳ công cụ nào, bao gồm Python, trình thực thi mã, máy tính, tìm kiếm, API hay trình tạo số ngẫu nhiên bên ngoài; cũng không viết hay chạy mã trước.",
     endings: [
@@ -403,7 +402,7 @@ const LANGUAGES = {
 const TEMPLATES = Object.values(LANGUAGES);
 
 /** `usedLengths` keeps replacement prompts distinct from challenges that stay in the same round. */
-export function generateChallenges(count = 3, usedLengths: number[] = []): Challenge[] {
+export function generateChallenges(count = 3, usedLengths = []) {
   return uniqueLengths(count, usedLengths).map((length, index) => {
     const language = choose(TEMPLATES);
     return {

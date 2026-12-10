@@ -1568,7 +1568,9 @@ func decreaseUserQuota(id int, quota int) (err error) {
 	if err != nil {
 		return err
 	}
-	return err
+	// 先花限时额度：扣减余额成功后，按最早到期优先核销签到批次
+	ConsumeQuotaGrants(id, int64(quota))
+	return nil
 }
 
 func DeltaUpdateUserQuota(id int, delta int) (err error) {

@@ -37,8 +37,8 @@ import {
 import { Markdown } from '@/components/ui/markdown'
 import { Separator } from '@/components/ui/separator'
 import { Textarea } from '@/components/ui/textarea'
-import { grass } from '../format'
-import { cn } from '@/lib/utils'
+import { grass, marketText } from '../format'
+import { DeliveryContentView } from './delivery-content'import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
 import {
@@ -180,7 +180,7 @@ function BuyDialog(props: {
   const balance = user?.quota ?? 0
   const [quantity, setQuantity] = useState(1)
   const [agree, setAgree] = useState(product.purchase_notes ? false : true)
-  const [result, setResult] = useState<{ tradeNo: string; content: string[] } | null>(null)
+  const [result, setResult] = useState<{ tradeNo: string; content: string[]; items: import('./api').MarketOrderItem[] } | null>(null)
   const [paying, setPaying] = useState(false)
   const idemRef = useRef<string>(crypto.randomUUID())
 
@@ -205,7 +205,7 @@ function BuyDialog(props: {
         quantity,
         idempotency_key: idemRef.current,
       })
-      setResult({ tradeNo: res.order.trade_no, content: res.content })
+      setResult({ tradeNo: res.order.trade_no, content: res.content, items: res.items ?? [] })
       idemRef.current = crypto.randomUUID()
     } catch (error) {
       toast.error(error instanceof Error ? error.message : t('Purchase failed'))
@@ -244,34 +244,42 @@ function BuyDialog(props: {
             </DialogHeader>
             {product.success_tips ? (
               <div className='text-muted-foreground rounded-md border border-dashed px-3 py-2 text-xs whitespace-pre-wrap'>
-                {product.success_tips}
+                {marketText(product.success_tips)}
               </div>
             ) : null}
             <div className='flex max-h-[45vh] flex-col gap-2 overflow-y-auto'>
-              {result.content.map((line, i) => (
-                <div
-                  key={i}
-                  className='bg-muted/40 flex items-start justify-between gap-2 rounded-md border px-2.5 py-2'
-                >
-                  <span className='font-mono text-xs break-all whitespace-pre-wrap'>{line}</span>
-                  <Button
-                    type='button'
-                    variant='ghost'
-                    size='icon'
-                    className='size-6 shrink-0'
-                    onClick={async () => {
-                      try {
-                        await navigator.clipboard.writeText(line)
-                        toast.success(t('Copied'))
-                      } catch {
-                        toast.error(t('Copy failed'))
-                      }
-                    }}
+              {result.items.length > 0 ? (
+                result.items.map((item) => (
+                  <div key={item.id} className='rounded-md border p-2'>
+                    <DeliveryContentView item={item} compact />
+                  </div>
+                ))
+              ) : (
+                result.content.map((line, i) => (
+                  <div
+                    key={i}
+                    className='bg-muted/40 flex items-start justify-between gap-2 rounded-md border px-2.5 py-2'
                   >
-                    <Copy className='size-3.5' />
-                  </Button>
-                </div>
-              ))}
+                    <span className='font-mono text-xs break-all whitespace-pre-wrap'>{line}</span>
+                    <Button
+                      type='button'
+                      variant='ghost'
+                      size='icon'
+                      className='size-6 shrink-0'
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(line)
+                          toast.success(t('Copied'))
+                        } catch {
+                          toast.error(t('Copy failed'))
+                        }
+                      }}
+                    >
+                      <Copy className='size-3.5' />
+                    </Button>
+                  </div>
+                ))
+              )}
             </div>
             <DialogFooter>
               <Button variant='outline' className='gap-1.5' onClick={copyAll}>
@@ -346,7 +354,7 @@ function BuyDialog(props: {
                     onCheckedChange={(v) => setAgree(v === true)}
                     className='mt-0.5'
                   />
-                  <span className='whitespace-pre-wrap'>{product.purchase_notes}</span>
+                  <span className='whitespace-pre-wrap'>{marketText(product.purchase_notes)}</span>
                 </label>
               ) : null}
             </div>
@@ -505,7 +513,7 @@ export function ProductDetailPage(props: {
             </div>
             <h1 className='text-lg font-semibold'>{product.name}</h1>
             {product.subtitle ? (
-              <p className='text-muted-foreground text-xs'>{product.subtitle}</p>
+              <p className='text-muted-foreground text-xs'>{marketText(product.subtitle)}</p>
             ) : null}
           </div>
 
@@ -520,7 +528,7 @@ export function ProductDetailPage(props: {
             <h2 className='text-sm font-semibold'>{t('Product description')}</h2>
             {product.description ? (
               <div className='overflow-hidden rounded-lg border px-3 py-2'>
-                <Markdown>{product.description}</Markdown>
+                <Markdown>{marketText(product.description)}</Markdown>
               </div>
             ) : (
               <p className='text-muted-foreground rounded-lg border border-dashed px-3 py-3 text-xs'>
@@ -533,7 +541,7 @@ export function ProductDetailPage(props: {
             <h2 className='text-sm font-semibold'>{t('Purchase notes')}</h2>
             {product.purchase_notes ? (
               <div className='rounded-lg border px-3 py-2 text-xs leading-relaxed whitespace-pre-wrap'>
-                {product.purchase_notes}
+                {marketText(product.purchase_notes)}
               </div>
             ) : (
               <p className='text-muted-foreground rounded-lg border border-dashed px-3 py-3 text-xs'>
@@ -611,6 +619,9 @@ export function ProductDetailPage(props: {
             ) : null}
             {product.deliver_type === 'file' ? (
               <p className='text-muted-foreground text-[11px]'>{t('Digital file delivery')}</p>
+            ) : null}
+            {product.deliver_type === 'bundle' ? (
+              <p className='text-muted-foreground text-[11px]'>{t('Text + images + files delivery')}</p>
             ) : null}
           </Card>
         </div>

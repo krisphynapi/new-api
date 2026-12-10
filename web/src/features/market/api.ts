@@ -42,7 +42,7 @@ export interface MarketProduct {
   purchase_notes: string
   category: string
   price_quota: number
-  deliver_type: 'text' | 'quota_redemption' | 'file'
+  deliver_type: 'text' | 'quota_redemption' | 'file' | 'bundle'
   stock_mode: 'pool' | 'copyable'
   quota_per_code: number
   purchase_limit: number
@@ -51,6 +51,8 @@ export interface MarketProduct {
   remain_stock: number
   file_name: string
   file_size: number
+  delivery_images?: string
+  delivery_files?: string
   sort_order: number
   status: number
   remain: number
@@ -70,12 +72,15 @@ export interface MarketProduct {
 
 export interface MarketAdminProduct extends MarketProduct {
   file_key: string
+  delivery_text?: string
 }
 
 export interface MarketOrder {
   id: number
   trade_no: string
   user_id: number
+  /** 管理端列表会带上买家用户名，买家端为空。 */
+  buyer_name?: string
   product_id: number
   product_name: string
   quantity: number
@@ -83,13 +88,26 @@ export interface MarketOrder {
   total_price: number
   status: number
   remark: string
+  /** 0 = 官方商品；>0 = 卖家。 */
+  seller_user_id?: number
+  seller_name?: string
+  seller_income?: number
+  commission?: number
   created_at: number
   refunded_at: number
+}
+
+export interface MarketOrderFile {
+  name: string
+  size: number
+  download_url: string
 }
 
 export interface MarketOrderItem {
   id: number
   content: string
+  images?: string[]
+  files?: MarketOrderFile[]
   revoked: boolean
   download_url?: string
 }
@@ -142,6 +160,11 @@ export interface MarketSellerProduct {
   audit_status: number
   audit_note: string
   purchase_limit: number
+  delivery_images?: string
+  delivery_files?: string
+  delivery_text?: string
+  file_name?: string
+  file_size?: number
   /** 修改申请 JSON；非空表示有改动待审核。 */
   pending_patch?: string
   pending_at?: number
@@ -235,6 +258,7 @@ export function useMarketProduct(id: number, enabled = true) {
 export interface PurchaseResult {
   order: MarketOrder
   content: string[]
+  items: MarketOrderItem[]
 }
 
 export async function purchaseMarketProduct(payload: {
@@ -373,6 +397,8 @@ export interface MarketProductPayload {
   success_tips: string
   file_key: string
   file_name: string
+  delivery_images?: string
+  delivery_files?: string
   remain_stock: number
   test_content?: string
   sort_order: number
@@ -441,21 +467,21 @@ export async function revealMarketOrderContent(orderId: number) {
   return unwrap(res)
 }
 
-export async function uploadMarketImage(file: File) {
+export async function uploadMarketImage(file: File, sellerMode = false) {
   const form = new FormData()
   form.append('image', file)
   const res = await api.post<Envelope<{ url: string; name: string }>>(
-    '/api/market/admin/image',
+    sellerMode ? '/api/market/seller/image' : '/api/market/admin/image',
     form
   )
   return unwrap(res)
 }
 
-export async function uploadMarketFile(file: File) {
+export async function uploadMarketFile(file: File, sellerMode = false) {
   const form = new FormData()
   form.append('file', file)
   const res = await api.post<Envelope<{ key: string; name: string; size: number; sha256: string }>>(
-    '/api/market/admin/file',
+    sellerMode ? '/api/market/seller/file' : '/api/market/admin/file',
     form
   )
   return unwrap(res)

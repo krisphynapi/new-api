@@ -1,7 +1,7 @@
 /**
  * 检测相关的公共类型。
- * 移植自 Dubias（https://github.com/Ikaleio/dubias，MIT License）的 shared/types.ts，
- * 去掉 CLI/采样参数相关类型，只保留评分与结果展示需要的部分。
+ * 摘自 Dubias（https://github.com/Ikaleio/dubias，MIT License）的 shared/types.ts，
+ * 去掉 CLI 采样参数与协议配置相关类型，只保留评分与结果展示需要的部分。
  */
 
 export interface Challenge {
@@ -18,6 +18,7 @@ export interface BankModel {
   response_count: number
   valid_number_count?: number
   counts?: number[]
+  frequency_references?: number[][]
   sources?: Record<string, number>
   conditions?: Record<string, number>
   nearest_models?: { model: string; distance: number }[]
@@ -32,6 +33,8 @@ export interface Bank {
   models: BankModel[]
   sources?: Record<string, number>
   reference_sha256?: string
+  robust?: unknown
+  calibration?: Record<string, unknown>
   [key: string]: unknown
 }
 

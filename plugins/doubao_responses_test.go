@@ -113,10 +113,10 @@ func submitDoubaoImage(t *testing.T, plugin *jsplugin.LoadedPlugin, action strin
 func TestDoubaoImageSubmission(t *testing.T) {
 	registry, plugin := newDoubaoPlugin(t)
 	reference := "https://cdn.example/reference.png"
-	// Every model reports the four facts released with the shared image schema,
-	// including those its own profile omits, so expressions saved before the
-	// per-model profiles keep their charge.
-	noImages := map[string]any{"images_up_to_1_5k": float64(0), "images_above_1_5k": float64(0), "input_images": float64(0), "layer_decomposition": false}
+	// Every model reports the seven facts released with the shared image schema,
+	// including the tiers its own profile omits, so expressions saved before the
+	// per-model profiles and before the 1K split keep their charge.
+	noImages := map[string]any{"images_1k": float64(0), "images_1_5k": float64(0), "images_2k": float64(0), "images_up_to_1_5k": float64(0), "images_above_1_5k": float64(0), "input_images": float64(0), "layer_decomposition": false}
 	facts := func(overrides map[string]any) map[string]any {
 		merged := map[string]any{}
 		maps.Copy(merged, noImages)
@@ -133,58 +133,58 @@ func TestDoubaoImageSubmission(t *testing.T) {
 	}{
 		{"text to image with a preset size", "doubao-seedream-4-0-250828",
 			map[string]any{"prompt": "a cat", "size": "2K", "watermark": false, "response_format": "url", "stream": false, "seed": 42, "guidance_scale": 2.5},
-			"text_to_image", nil, facts(map[string]any{"images_above_1_5k": float64(1)})},
+			"text_to_image", nil, facts(map[string]any{"images_2k": float64(1), "images_above_1_5k": float64(1)})},
 		{"1K reserves the lower pricing tier", "doubao-seedream-4-0-250828",
 			map[string]any{"prompt": "a cat", "size": "1K", "optimize_prompt_options": nil},
-			"text_to_image", nil, facts(map[string]any{"images_up_to_1_5k": float64(1)})},
+			"text_to_image", nil, facts(map[string]any{"images_1k": float64(1), "images_up_to_1_5k": float64(1)})},
 		{"lowercase presets are normalized", "doubao-seedream-4-0-250828",
 			map[string]any{"prompt": "a cat", "size": "2k"},
-			"text_to_image", map[string]any{"size": "2K"}, facts(map[string]any{"images_above_1_5k": float64(1)})},
+			"text_to_image", map[string]any{"size": "2K"}, facts(map[string]any{"images_2k": float64(1), "images_above_1_5k": float64(1)})},
 		{"pixel sizes are normalized to WxH", "doubao-seedream-4-5-251128",
 			map[string]any{"prompt": "a banner", "size": "3750 * 1250"},
-			"text_to_image", map[string]any{"size": "3750x1250"}, facts(map[string]any{"images_above_1_5k": float64(1)})},
+			"text_to_image", map[string]any{"size": "3750x1250"}, facts(map[string]any{"images_2k": float64(1), "images_above_1_5k": float64(1)})},
 		{"the 2.61 megapixel boundary belongs to the lower tier", "doubao-seedream-5-0-pro-260628",
 			map[string]any{"prompt": "a poster", "size": "1500X1740"},
-			"text_to_image", map[string]any{"size": "1500x1740"}, facts(map[string]any{"images_up_to_1_5k": float64(1)})},
+			"text_to_image", map[string]any{"size": "1500x1740"}, facts(map[string]any{"images_1_5k": float64(1), "images_up_to_1_5k": float64(1)})},
 		{"5.0 pro 1.5K with fast prompt optimization", "doubao-seedream-5-0-pro-260628",
 			map[string]any{"prompt": "a poster", "size": "1.5K", "optimize_prompt_options": map[string]any{"mode": "fast"}, "output_format": "png"},
-			"text_to_image", nil, facts(map[string]any{"images_up_to_1_5k": float64(1)})},
+			"text_to_image", nil, facts(map[string]any{"images_1_5k": float64(1), "images_up_to_1_5k": float64(1)})},
 		{"group generation estimates max_images and reference images", "doubao-seedream-5-0-lite-260128",
 			map[string]any{"prompt": "a brand kit", "image": reference, "size": "2K", "sequential_image_generation": "auto", "sequential_image_generation_options": map[string]any{"max_images": 4}, "output_format": "png", "tools": []any{map[string]any{"type": "web_search"}}},
-			"image_to_image", nil, facts(map[string]any{"images_above_1_5k": float64(4), "input_images": float64(1)})},
+			"image_to_image", nil, facts(map[string]any{"images_2k": float64(4), "images_above_1_5k": float64(4), "input_images": float64(1)})},
 		{"group generation is capped by reference images", "doubao-seedream-4-5-251128",
 			map[string]any{"prompt": "four seasons", "image": []any{reference, "https://cdn.example/second.png"}, "sequential_image_generation": "auto"},
-			"image_to_image", nil, facts(map[string]any{"images_above_1_5k": float64(13), "input_images": float64(2)})},
+			"image_to_image", nil, facts(map[string]any{"images_2k": float64(13), "images_above_1_5k": float64(13), "input_images": float64(2)})},
 		{"base64 references count as input images", "doubao-seedream-5-0-pro-260628",
 			map[string]any{"prompt": "a cat", "image": []any{reference, "data:image/png;base64,iVBORw0KGgo="}, "size": "1K"},
-			"image_to_image", nil, facts(map[string]any{"images_up_to_1_5k": float64(1), "input_images": float64(2)})},
+			"image_to_image", nil, facts(map[string]any{"images_1k": float64(1), "images_up_to_1_5k": float64(1), "input_images": float64(2)})},
 		{"transparent background on 5.0 pro", "doubao-seedream-5-0-pro-260628",
 			map[string]any{"prompt": "cut out the cat", "image": reference, "background": "transparent", "output_format": "png", "size": "1K"},
-			"image_to_image", nil, facts(map[string]any{"images_up_to_1_5k": float64(1), "input_images": float64(1)})},
+			"image_to_image", nil, facts(map[string]any{"images_1k": float64(1), "images_up_to_1_5k": float64(1), "input_images": float64(1)})},
 		{"background is forwarded to other models for upstream to decide", "doubao-seedream-5-0-lite-260128",
 			map[string]any{"prompt": "cut out the cat", "background": "transparent", "size": "2K"},
-			"text_to_image", nil, facts(map[string]any{"images_above_1_5k": float64(1)})},
+			"text_to_image", nil, facts(map[string]any{"images_2k": float64(1), "images_above_1_5k": float64(1)})},
 		{"layer decomposition with auto size reserves every output at the higher tier", "doubao-seedream-5-0-pro-260628",
 			map[string]any{"image": reference, "layer_decomposition": true, "size": "auto"},
-			"image_to_image", nil, facts(map[string]any{"images_above_1_5k": float64(17), "input_images": float64(1), "layer_decomposition": true})},
+			"image_to_image", nil, facts(map[string]any{"images_2k": float64(17), "images_above_1_5k": float64(17), "input_images": float64(1), "layer_decomposition": true})},
 		{"layer decomposition at 1K reserves the lower tier", "doubao-seedream-5-0-pro-260628",
 			map[string]any{"image": reference, "layer_decomposition": true, "size": "1k"},
-			"image_to_image", map[string]any{"size": "1K"}, facts(map[string]any{"images_up_to_1_5k": float64(17), "input_images": float64(1), "layer_decomposition": true})},
+			"image_to_image", map[string]any{"size": "1K"}, facts(map[string]any{"images_1k": float64(17), "images_up_to_1_5k": float64(17), "input_images": float64(1), "layer_decomposition": true})},
 		{"5.0 flash layer decomposition at 1.5K", "doubao-seedream-5-0-flash-260915",
 			map[string]any{"image": reference, "layer_decomposition": true, "size": "1.5K", "output_format": "png"},
-			"image_to_image", nil, facts(map[string]any{"images_up_to_1_5k": float64(17), "input_images": float64(1), "layer_decomposition": true})},
+			"image_to_image", nil, facts(map[string]any{"images_1_5k": float64(17), "images_up_to_1_5k": float64(17), "input_images": float64(1), "layer_decomposition": true})},
 		{"5.5 generates a transparent image from text", "doubao-seedream-5-5-261028",
 			map[string]any{"prompt": "a glass cat", "background": "transparent", "size": "1K"},
-			"text_to_image", nil, facts(map[string]any{"images_up_to_1_5k": float64(1)})},
+			"text_to_image", nil, facts(map[string]any{"images_1k": float64(1), "images_up_to_1_5k": float64(1)})},
 		{"5.5 layer decomposition reserves the default max_images", "doubao-seedream-5-5-261028",
 			map[string]any{"image": reference, "layer_decomposition": true},
-			"image_to_image", nil, facts(map[string]any{"images_above_1_5k": float64(30), "input_images": float64(1), "layer_decomposition": true})},
+			"image_to_image", nil, facts(map[string]any{"images_2k": float64(30), "images_above_1_5k": float64(30), "input_images": float64(1), "layer_decomposition": true})},
 		{"5.5 layer decomposition reserves the requested max_images", "doubao-seedream-5-5-261028",
 			map[string]any{"image": reference, "layer_decomposition": true, "size": "1K", "layer_decomposition_options": map[string]any{"max_images": 100}},
-			"image_to_image", nil, facts(map[string]any{"images_up_to_1_5k": float64(100), "input_images": float64(1), "layer_decomposition": true})},
+			"image_to_image", nil, facts(map[string]any{"images_1k": float64(100), "images_up_to_1_5k": float64(100), "input_images": float64(1), "layer_decomposition": true})},
 		{"endpoint ids use the permissive profile", "ep-20260918-seedream",
 			map[string]any{"prompt": "a cat", "size": "4K", "sequential_image_generation": "auto"},
-			"text_to_image", nil, facts(map[string]any{"images_above_1_5k": float64(15)})},
+			"text_to_image", nil, facts(map[string]any{"images_2k": float64(15), "images_above_1_5k": float64(15)})},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			request := map[string]any{"model": tc.model}
@@ -239,15 +239,15 @@ func TestDoubaoImageSubmission(t *testing.T) {
 			require.NoError(t, err, tc.name)
 			facts := alibabaObject(t, value)
 			assert.NotContains(t, facts, "image_count", tc.name)
-			assert.Equal(t, tc.want, facts["images_up_to_1_5k"].(float64)+facts["images_above_1_5k"].(float64), tc.name)
+			assert.Equal(t, tc.want, facts["images_1k"].(float64)+facts["images_1_5k"].(float64)+facts["images_2k"].(float64), tc.name)
 		}
 	})
 
 	// Each model's pricing lists only the tiers it can output and layer
 	// decomposition only where it is supported.
 	t.Run("image models serve Responses and OpenAI Images host protocols", func(t *testing.T) {
-		layered := []string{"images_up_to_1_5k", "images_above_1_5k", "input_images", "layer_decomposition"}
-		oneTier := []string{"images_above_1_5k", "input_images"}
+		layered := []string{"images_1k", "images_1_5k", "images_2k", "images_up_to_1_5k", "images_above_1_5k", "input_images", "layer_decomposition"}
+		oneTier := []string{"images_2k", "images_above_1_5k", "input_images"}
 		for name, usageKeys := range map[string][]string{
 			"doubao-seedream-5-5-261028":       layered,
 			"doubao-seedream-5-0-pro-260628":   layered,
@@ -255,7 +255,7 @@ func TestDoubaoImageSubmission(t *testing.T) {
 			"doubao-seedream-5-0-lite-260128":  oneTier,
 			"doubao-seedream-5-0-260128":       oneTier,
 			"doubao-seedream-4-5-251128":       oneTier,
-			"doubao-seedream-4-0-250828":       {"images_up_to_1_5k", "images_above_1_5k", "input_images"},
+			"doubao-seedream-4-0-250828":       {"images_1k", "images_1_5k", "images_2k", "images_up_to_1_5k", "images_above_1_5k", "input_images"},
 		} {
 			_, found := registry.Generation().LookupEndpoint(http.MethodPost, "/v1/responses", name)
 			assert.True(t, found, name)
@@ -563,19 +563,19 @@ func TestDoubaoImageValidation(t *testing.T) {
 func TestDoubaoImageCapabilitiesAreArksToCheck(t *testing.T) {
 	registry, plugin := newDoubaoPlugin(t)
 	const pro, flash = "doubao-seedream-5-0-pro-260628", "doubao-seedream-5-0-flash-260915"
-	facts := func(lower, higher float64) map[string]any {
-		return map[string]any{"images_up_to_1_5k": lower, "images_above_1_5k": higher, "input_images": float64(0), "layer_decomposition": false}
+	facts := func(low1k, mid15k, high2k float64) map[string]any {
+		return map[string]any{"images_1k": low1k, "images_1_5k": mid15k, "images_2k": high2k, "images_up_to_1_5k": low1k + mid15k, "images_above_1_5k": high2k, "input_images": float64(0), "layer_decomposition": false}
 	}
 	for _, tc := range []struct {
 		name      string
 		body      map[string]any
 		wantFacts map[string]any
 	}{
-		{"a stream from 5.0 pro", map[string]any{"model": pro, "prompt": "a cat", "stream": true}, facts(0, 1)},
-		{"a group from 5.0 pro", map[string]any{"model": pro, "prompt": "a cat", "sequential_image_generation": "auto"}, facts(0, 15)},
-		{"group generation disabled on 5.0 pro", map[string]any{"model": pro, "prompt": "a cat", "sequential_image_generation": "disabled"}, facts(0, 1)},
+		{"a stream from 5.0 pro", map[string]any{"model": pro, "prompt": "a cat", "stream": true}, facts(0, 0, 1)},
+		{"a group from 5.0 pro", map[string]any{"model": pro, "prompt": "a cat", "sequential_image_generation": "auto"}, facts(0, 0, 15)},
+		{"group generation disabled on 5.0 pro", map[string]any{"model": pro, "prompt": "a cat", "sequential_image_generation": "disabled"}, facts(0, 0, 1)},
 		{"a group from 5.0 flash", map[string]any{"model": flash, "prompt": "a cat", "size": "1K", "sequential_image_generation": "auto",
-			"sequential_image_generation_options": map[string]any{"max_images": 4}}, facts(4, 0)},
+			"sequential_image_generation_options": map[string]any{"max_images": 4}}, facts(4, 0, 0)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			request, err := decodeDoubaoImage(t, registry, plugin, tc.body)
@@ -590,7 +590,7 @@ func TestDoubaoImageCapabilitiesAreArksToCheck(t *testing.T) {
 	require.NoError(t, err)
 	body, gotFacts, _ := submitDoubaoImage(t, plugin, "text_to_image", request["requestBody"].(map[string]any))
 	assert.Equal(t, "auto", body["sequential_image_generation"])
-	assert.Equal(t, facts(0, 15), gotFacts)
+	assert.Equal(t, facts(0, 0, 15), gotFacts)
 }
 
 // Fixtures mirror real Ark responses captured on 2026-09-18 (signed URLs replaced).
@@ -656,7 +656,7 @@ func TestDoubaoImageResults(t *testing.T) {
 		assert.Equal(t, "SUCCESS", immediate.Status)
 		assert.Equal(t, "100%", immediate.Progress)
 		assert.Equal(t, first, immediate.Url)
-		assert.Equal(t, map[string]any{"images_above_1_5k": float64(2)}, immediate.UsageFacts)
+		assert.Equal(t, map[string]any{"images_2k": float64(2), "images_above_1_5k": float64(2)}, immediate.UsageFacts)
 
 		value, err := plugin.Engine.CallPath(t.Context(), "native", []string{"imageCreated"}, map[string]any{}, map[string]any{"task_id": "task_public", "status": "SUCCESS", "data": groupBody})
 		require.NoError(t, err)
@@ -685,7 +685,7 @@ func TestDoubaoImageResults(t *testing.T) {
 		}
 		value, err := plugin.Engine.Call(t.Context(), "extractUsageOnComplete", proQuery, map[string]any{"status": "SUCCESS"}, tieredBody)
 		require.NoError(t, err)
-		assert.Equal(t, map[string]any{"images_up_to_1_5k": float64(4), "images_above_1_5k": float64(1), "input_images": float64(1)}, alibabaObject(t, value), "task expressions keep the tiered facts")
+		assert.Equal(t, map[string]any{"images_1k": float64(4), "images_1_5k": float64(0), "images_2k": float64(1), "images_up_to_1_5k": float64(4), "images_above_1_5k": float64(1), "input_images": float64(1)}, alibabaObject(t, value), "task expressions keep the tiered facts")
 		for _, tc := range []struct {
 			name string
 			body map[string]any
@@ -708,13 +708,13 @@ func TestDoubaoImageResults(t *testing.T) {
 		request := map[string]any{"model": pro, "image": "https://cdn.example/photo.png", "layer_decomposition": true, "size": "auto"}
 		immediate := parseResponse(t, pro, request, layerBody)
 		assert.Equal(t, "SUCCESS", immediate.Status)
-		assert.Equal(t, map[string]any{"images_up_to_1_5k": float64(1), "images_above_1_5k": float64(2), "input_images": float64(1)}, immediate.UsageFacts)
+		assert.Equal(t, map[string]any{"images_1k": float64(1), "images_1_5k": float64(0), "images_2k": float64(2), "images_up_to_1_5k": float64(1), "images_above_1_5k": float64(2), "input_images": float64(1)}, immediate.UsageFacts)
 	})
 
 	t.Run("reference images settle from usage.input_images", func(t *testing.T) {
 		request := map[string]any{"model": pro, "prompt": "a cat", "image": []any{"https://cdn.example/a.png", "https://cdn.example/b.png", "https://cdn.example/c.png"}, "size": "1K"}
 		immediate := parseResponse(t, pro, request, referenceBody)
-		assert.Equal(t, map[string]any{"images_up_to_1_5k": float64(1), "images_above_1_5k": float64(0), "input_images": float64(2)}, immediate.UsageFacts)
+		assert.Equal(t, map[string]any{"images_1k": float64(1), "images_1_5k": float64(0), "images_2k": float64(0), "images_up_to_1_5k": float64(1), "images_above_1_5k": float64(0), "input_images": float64(2)}, immediate.UsageFacts)
 	})
 
 	t.Run("invalid completion counts retain the reservation", func(t *testing.T) {
@@ -731,7 +731,7 @@ func TestDoubaoImageResults(t *testing.T) {
 			payload := map[string]any{"data": []any{map[string]any{"url": first, "size": "1424x800"}}, "usage": map[string]any{"generated_images": 1, "input_images": count}}
 			value, err := plugin.Engine.Call(t.Context(), "extractUsageOnComplete", proQuery, map[string]any{"status": "SUCCESS"}, payload)
 			require.NoError(t, err)
-			assert.Equal(t, map[string]any{"images_up_to_1_5k": float64(1), "images_above_1_5k": float64(0)}, alibabaObject(t, value), "input_images %v", count)
+			assert.Equal(t, map[string]any{"images_1k": float64(1), "images_1_5k": float64(0), "images_2k": float64(0), "images_up_to_1_5k": float64(1), "images_above_1_5k": float64(0)}, alibabaObject(t, value), "input_images %v", count)
 		}
 	})
 
@@ -743,14 +743,14 @@ func TestDoubaoImageResults(t *testing.T) {
 		// A single-tier model needs no size to know the tier.
 		value, err = plugin.Engine.Call(t.Context(), "extractUsageOnComplete", queryContext, map[string]any{"status": "SUCCESS"}, payload)
 		require.NoError(t, err)
-		assert.Equal(t, map[string]any{"images_above_1_5k": float64(2), "input_images": float64(1)}, alibabaObject(t, value))
+		assert.Equal(t, map[string]any{"images_2k": float64(2), "images_above_1_5k": float64(2), "input_images": float64(1)}, alibabaObject(t, value))
 	})
 
 	t.Run("missing usage settles from image payload sizes", func(t *testing.T) {
 		payload := map[string]any{"data": []any{map[string]any{"url": first, "size": "2848x1600"}, map[string]any{"url": second, "size": "1024x1024"}, map[string]any{"error": map[string]any{"code": "x"}}}}
 		value, err := plugin.Engine.Call(t.Context(), "extractUsageOnComplete", proQuery, map[string]any{"status": "SUCCESS"}, payload)
 		require.NoError(t, err)
-		assert.Equal(t, map[string]any{"images_up_to_1_5k": float64(1), "images_above_1_5k": float64(1)}, alibabaObject(t, value))
+		assert.Equal(t, map[string]any{"images_1k": float64(1), "images_1_5k": float64(0), "images_2k": float64(1), "images_up_to_1_5k": float64(1), "images_above_1_5k": float64(1)}, alibabaObject(t, value))
 	})
 
 	t.Run("failed and empty results do not complete a task", func(t *testing.T) {
@@ -851,7 +851,7 @@ func TestDoubaoImageResponsesDecode(t *testing.T) {
 	assert.Equal(t, doubaoBaseURL+"/api/v3/images/generations", url)
 	assert.Equal(t, []any{"https://cdn.example/ref.png"}, body["image"])
 	assert.NotContains(t, body, "background")
-	assert.Equal(t, map[string]any{"images_up_to_1_5k": float64(0), "images_above_1_5k": float64(3), "input_images": float64(1), "layer_decomposition": false}, facts)
+	assert.Equal(t, map[string]any{"images_1k": float64(0), "images_1_5k": float64(0), "images_2k": float64(3), "images_up_to_1_5k": float64(0), "images_above_1_5k": float64(3), "input_images": float64(1), "layer_decomposition": false}, facts)
 
 	t.Run("function-only tools and background never reach a model without tool support", func(t *testing.T) {
 		resolved, err := decode(t, map[string]any{"model": "doubao-seedream-4-0-250828", "input": "a cat", "background": true, "tools": []any{map[string]any{"type": "function", "name": "lookup"}}})
@@ -885,8 +885,8 @@ func TestDoubaoOpenAIImageProtocol(t *testing.T) {
 	registry, plugin := newDoubaoPlugin(t)
 	const pro, lite, v40 = "doubao-seedream-5-0-pro-260628", "doubao-seedream-5-0-lite-260128", "doubao-seedream-4-0-250828"
 	reference := "https://cdn.example/reference.png"
-	facts := func(lower, higher, inputs float64, layered bool) map[string]any {
-		return map[string]any{"images_up_to_1_5k": lower, "images_above_1_5k": higher, "input_images": inputs, "layer_decomposition": layered}
+	facts := func(low1k, mid15k, high2k, inputs float64, layered bool) map[string]any {
+		return map[string]any{"images_1k": low1k, "images_1_5k": mid15k, "images_2k": high2k, "images_up_to_1_5k": low1k + mid15k, "images_above_1_5k": high2k, "input_images": inputs, "layer_decomposition": layered}
 	}
 	for _, tc := range []struct {
 		name      string
@@ -898,16 +898,16 @@ func TestDoubaoOpenAIImageProtocol(t *testing.T) {
 	}{
 		{"text to image", v40, "generate",
 			map[string]any{"prompt": "a cat", "size": "2K", "seed": 42, "watermark": false},
-			map[string]any{"n": 1, "response_format": "b64_json", "quality": "high", "user": "u1"}, facts(0, 1, 0, false)},
+			map[string]any{"n": 1, "response_format": "b64_json", "quality": "high", "user": "u1"}, facts(0, 0, 1, 0, false)},
 		{"1K reserves the lower tier", pro, "generate",
 			map[string]any{"prompt": "a cat", "size": "1K", "output_format": "png"},
-			map[string]any{"response_format": "url", "style": "vivid", "stream": false}, facts(1, 0, 0, false)},
+			map[string]any{"response_format": "url", "style": "vivid", "stream": false}, facts(1, 0, 0, 0, false)},
 		{"group generation with a reference image", lite, "edit",
 			map[string]any{"prompt": "a brand kit", "image": reference, "size": "2K", "sequential_image_generation": "auto", "sequential_image_generation_options": map[string]any{"max_images": 4}, "tools": []any{map[string]any{"type": "web_search"}}},
-			map[string]any{"n": nil}, facts(0, 4, 1, false)},
+			map[string]any{"n": nil}, facts(0, 0, 4, 1, false)},
 		{"layer decomposition", pro, "edit",
 			map[string]any{"image": []any{reference}, "layer_decomposition": true, "size": "auto"},
-			nil, facts(0, 17, 1, true)},
+			nil, facts(0, 0, 17, 1, true)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			nativeBody := map[string]any{"model": tc.model}
@@ -959,7 +959,7 @@ func TestDoubaoOpenAIImageProtocol(t *testing.T) {
 		assert.Equal(t, images, alibabaObject(t, value)["body"].(map[string]any)["image"], "placeholders reach the upstream body for the host to inline")
 		value, err = plugin.Engine.Call(t.Context(), "extractUsage", driver)
 		require.NoError(t, err)
-		assert.Equal(t, facts(0, 2, 3, false), alibabaObject(t, value))
+		assert.Equal(t, facts(0, 0, 2, 3, false), alibabaObject(t, value))
 		driver["usagePurpose"] = "billing_ratios"
 		value, err = plugin.Engine.Call(t.Context(), "extractUsage", driver)
 		require.NoError(t, err)
@@ -1052,7 +1052,7 @@ func TestDoubaoImageEndpointMappingKeepsDeclaredModel(t *testing.T) {
 			assert.Equal(t, endpoint, body["model"])
 			facts, err := adaptor.ExtractUsageFactsValidated(c, info)
 			require.NoError(t, err)
-			assert.Equal(t, map[string]any{"images_up_to_1_5k": float64(0), "images_above_1_5k": float64(1), "input_images": float64(0), "layer_decomposition": false}, alibabaObject(t, facts))
+			assert.Equal(t, map[string]any{"images_1k": float64(0), "images_1_5k": float64(0), "images_2k": float64(1), "images_up_to_1_5k": float64(0), "images_above_1_5k": float64(1), "input_images": float64(0), "layer_decomposition": false}, alibabaObject(t, facts))
 		})
 	}
 }
@@ -1204,7 +1204,7 @@ func TestDoubaoNativeOfficialBodies(t *testing.T) {
 		require.Nil(t, taskErr)
 		require.NotNil(t, parsed.Immediate)
 		assert.Equal(t, "SUCCESS", parsed.Immediate.Status)
-		assert.Equal(t, map[string]any{"images_above_1_5k": float64(2)}, parsed.Immediate.UsageFacts, "5.0 lite bills one tier, for the two delivered images")
+		assert.Equal(t, map[string]any{"images_2k": float64(2), "images_above_1_5k": float64(2)}, parsed.Immediate.UsageFacts, "5.0 lite bills one tier, for the two delivered images")
 		assert.NotContains(t, string(parsed.TaskData), "aGVsbG8=", "the streamed Base64 payloads are not kept")
 	})
 

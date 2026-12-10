@@ -161,24 +161,28 @@ func CreateMarketOrder(c *gin.Context) {
 		return
 	}
 
-	order, items, err := model.CreateMarketOrder(userId, req.ProductId, req.Quantity, req.IdempotencyKey)
+	order, _, err := model.CreateMarketOrder(userId, req.ProductId, req.Quantity, req.IdempotencyKey)
 	if err != nil {
 		common.ApiError(c, err)
 		return
 	}
 
-	content := make([]string, 0, len(items))
-	for _, it := range items {
-		plain, decErr := model.DecryptMarketContent(it.ContentCipher, it.ContentNonce)
-		if decErr != nil {
-			plain = "[内容解密失败，请把订单号发给管理员]"
+	delivered, revealErr := model.RevealMarketOrderItems(order.Id)
+	if revealErr != nil {
+		delivered = nil
+	}
+	views := buildMarketOrderItemViews(order.Id, userId, delivered)
+	content := make([]string, 0, len(views))
+	for _, it := range views {
+		if it.Content != "" {
+			content = append(content, it.Content)
 		}
-		content = append(content, plain)
 	}
 
 	common.ApiSuccess(c, gin.H{
 		"order":   order,
 		"content": content,
+		"items":   views,
 	})
 }
 
@@ -230,16 +234,7 @@ func GetMyMarketOrder(c *gin.Context) {
 		return
 	}
 
-	type itemView struct {
-		Id          int    `json:"id"`
-		Content     string `json:"content"`
-		Revoked     bool   `json:"revoked"`
-		DownloadUrl string `json:"download_url,omitempty"`
-	}
-	out := make([]itemView, 0, len(items))
-	for _, it := range items {
-		out = append(out, itemView{Id: it.Id, Content: it.Content, Revoked: it.Revoked})
-	}
+	out := buildMarketOrderItemViews(order.Id, userId, items)
 
 	product, _ := model.GetMarketProduct(order.ProductId)
 	deliverType := model.MarketDeliverText
@@ -247,15 +242,6 @@ func GetMyMarketOrder(c *gin.Context) {
 	if product != nil {
 		deliverType = product.DeliverType
 		fileName = product.FileName
-		if deliverType == model.MarketDeliverFile {
-			for i := range out {
-				sig, exp := model.SignMarketDownload(order.Id, out[i].Id, userId, 10*time.Minute)
-				out[i].DownloadUrl = fmt.Sprintf(
-					"/api/market/download?order=%d&item=%d&user=%d&exp=%d&sig=%s",
-					order.Id, out[i].Id, userId, exp, sig,
-				)
-			}
-		}
 	}
 
 	c.Header("Cache-Control", "no-store")
@@ -267,6 +253,47 @@ func GetMyMarketOrder(c *gin.Context) {
 		"deliver_type": deliverType,
 		"file_name":    fileName,
 	})
+}
+
+type marketOrderItemView struct {
+	Id          int              `json:"id"`
+	Content     string           `json:"content"`
+	Images      []string         `json:"images,omitempty"`
+	Files       []marketFileView `json:"files,omitempty"`
+	Revoked     bool             `json:"revoked"`
+	DownloadUrl string           `json:"download_url,omitempty"`
+}
+
+type marketFileView struct {
+	Name        string `json:"name"`
+	Size        int64  `json:"size"`
+	DownloadUrl string `json:"download_url"`
+}
+
+func buildMarketOrderItemViews(orderId, userId int, items []model.MarketDeliveredItem) []marketOrderItemView {
+	out := make([]marketOrderItemView, 0, len(items))
+	for _, it := range items {
+		view := marketOrderItemView{
+			Id:      it.Id,
+			Content: it.Content,
+			Images:  it.Images,
+			Revoked: it.Revoked,
+		}
+		for idx, f := range it.Files {
+			sig, exp := model.SignMarketDownload(orderId, it.Id, userId, 10*time.Minute)
+			url := fmt.Sprintf(
+				"/api/market/download?order=%d&item=%d&user=%d&exp=%d&sig=%s&file=%d",
+				orderId, it.Id, userId, exp, sig, idx,
+			)
+			view.Files = append(view.Files, marketFileView{Name: f.Name, Size: f.Size, DownloadUrl: url})
+		}
+		if view.Revoked {
+			view.Images = nil
+			view.Files = nil
+		}
+		out = append(out, view)
+	}
+	return out
 }
 
 // DownloadMarketFile GET /api/market/download?order=&item=&user=&exp=&sig=
@@ -299,7 +326,44 @@ func DownloadMarketFile(c *gin.Context) {
 		return
 	}
 	product, err := model.GetMarketProduct(order.ProductId)
-	if err != nil || product.DeliverType != model.MarketDeliverFile || product.FileKey == "" {
+	if err != nil {
+		c.Status(http.StatusNotFound)
+		return
+	}
+	// 富内容/多文件：文件 key 来自订单明细里的加密快照，不接受客户端传 key。
+	if fileIndexRaw := c.Query("file"); fileIndexRaw != "" {
+		fileIndex, convErr := strconv.Atoi(fileIndexRaw)
+		if convErr != nil || fileIndex < 0 {
+			c.Status(http.StatusNotFound)
+			return
+		}
+		plain, decErr := model.DecryptMarketContent(item.ContentCipher, item.ContentNonce)
+		if decErr != nil {
+			c.Status(http.StatusNotFound)
+			return
+		}
+		snap, ok := model.ParseMarketDeliverySnapshot(plain)
+		if !ok || fileIndex >= len(snap.Files) {
+			c.Status(http.StatusNotFound)
+			return
+		}
+		file := snap.Files[fileIndex]
+		if !marketFileNameRe.MatchString(file.Key) {
+			c.Status(http.StatusNotFound)
+			return
+		}
+		name := file.Name
+		if name == "" {
+			name = file.Key
+		}
+		c.Header("Cache-Control", "no-store")
+		c.Header("X-Content-Type-Options", "nosniff")
+		c.Header("Referrer-Policy", "no-referrer")
+		c.FileAttachment(marketFilePath(file.Key), name)
+		return
+	}
+	// 兼容旧版单文件商品：文件挂在商品上而不是订单快照里。
+	if product.DeliverType != model.MarketDeliverFile || product.FileKey == "" {
 		c.Status(http.StatusNotFound)
 		return
 	}

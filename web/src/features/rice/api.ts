@@ -155,3 +155,25 @@ export async function saveRiceModelLimit(body: {
   const res = await api.post('/api/rice/admin/model-limits', body)
   requireServerSuccess(res.data)
 }
+
+export type RiceTask = {
+  key: string
+  reward_tokens: number
+  completed: boolean
+  claimed: boolean
+  claimed_at: number
+}
+
+export async function getRiceTasks(): Promise<RiceTask[]> {
+  const res = await api.get('/api/user/rice/tasks')
+  return requireServerSuccess(res.data).data.items ?? []
+}
+
+export async function claimRiceTask(key: string): Promise<{
+  key: string
+  reward_tokens: number
+  permanent_tokens: number
+}> {
+  const res = await api.post(`/api/user/rice/tasks/${key}/claim`)
+  return requireServerSuccess(res.data).data
+}

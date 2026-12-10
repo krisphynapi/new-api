@@ -128,6 +128,10 @@ func CreateMarketOrder(userId, productId, quantity int, idemKey string) (*Market
 		if res.RowsAffected != 1 {
 			return ErrMarketInsufficientQuota
 		}
+		// ⑥.0 先花签到额度：同事务核销限时批次，到期就不会再重复扣这部分
+		if err := ConsumeQuotaGrantsTx(tx, userId, int64(total)); err != nil {
+			return err
+		}
 
 		// ⑥.1 卖家结算：与扣款同事务，避免「钱扣了卖家没收到」
 		if p.SellerUserId > 0 && income > 0 {
@@ -257,6 +261,33 @@ func reserveMarketStock(tx *gorm.DB, p *MarketProduct, qty int) ([]MarketOrderIt
 		}
 		return out, nil
 
+	case p.DeliverType == MarketDeliverBundle:
+		res := tx.Model(&MarketProduct{}).
+			Where("id = ? AND remain_stock >= ?", p.Id, qty).
+			Update("remain_stock", gorm.Expr("remain_stock - ?", qty))
+		if res.Error != nil {
+			return nil, res.Error
+		}
+		if res.RowsAffected != 1 {
+			return nil, ErrMarketOutOfStock
+		}
+		snapshot, err := BuildMarketDeliverySnapshot(p)
+		if err != nil {
+			return nil, ErrMarketContentInvalid
+		}
+		cipherText, nonce, _, err := EncryptMarketContent(snapshot)
+		if err != nil {
+			return nil, err
+		}
+		for i := 0; i < qty; i++ {
+			out = append(out, MarketOrderItem{
+				ProductId:     p.Id,
+				ContentCipher: cipherText,
+				ContentNonce:  nonce,
+			})
+		}
+		return out, nil
+
 	case p.StockMode == MarketStockCopyable || p.DeliverType == MarketDeliverFile:
 		res := tx.Model(&MarketProduct{}).
 			Where("id = ? AND remain_stock >= ?", p.Id, qty).
@@ -267,15 +298,27 @@ func reserveMarketStock(tx *gorm.DB, p *MarketProduct, qty int) ([]MarketOrderIt
 		if res.RowsAffected != 1 {
 			return nil, ErrMarketOutOfStock
 		}
-		// copyable 直接复用商品上的密文；file 复用加密后的 fileKey
+		// copyable 直接复用商品上的密文；file 必须把当前文件固化成快照，
+		// 这样卖家后续换文件也不会改变已售订单的交付内容。
+		cipherText, nonce := p.ContentCipher, p.ContentNonce
+		if p.DeliverType == MarketDeliverFile || cipherText == "" {
+			snapshot, err := BuildMarketDeliverySnapshot(p)
+			if err != nil {
+				return nil, ErrMarketContentInvalid
+			}
+			cipherText, nonce, _, err = EncryptMarketContent(snapshot)
+			if err != nil {
+				return nil, err
+			}
+		}
 		for i := 0; i < qty; i++ {
 			out = append(out, MarketOrderItem{
 				ProductId:     p.Id,
-				ContentCipher: p.ContentCipher,
-				ContentNonce:  p.ContentNonce,
+				ContentCipher: cipherText,
+				ContentNonce:  nonce,
 			})
 		}
-		if p.ContentCipher == "" {
+		if cipherText == "" {
 			return nil, ErrMarketContentInvalid
 		}
 		return out, nil
@@ -324,20 +367,40 @@ func RevealMarketOrderItems(orderId int) ([]MarketDeliveredItem, error) {
 		if err != nil {
 			plain = "[内容解密失败，请联系管理员补发]"
 		}
-		out = append(out, MarketDeliveredItem{
+		item := MarketDeliveredItem{
 			Id:      r.Id,
 			Content: plain,
 			Revoked: r.Revoked == 1,
-		})
+		}
+		if snap, ok := ParseMarketDeliverySnapshot(plain); ok {
+			item.Content = snap.Text
+			item.Images = snap.Images
+			for _, f := range snap.Files {
+				item.Files = append(item.Files, MarketDeliveredFile{
+					Key: f.Key, Name: f.Name, Size: f.Size,
+				})
+			}
+		}
+		out = append(out, item)
 	}
 	return out, nil
 }
 
 // MarketDeliveredItem 是给前端的发货内容视图，不含密文与哈希。
 type MarketDeliveredItem struct {
-	Id      int    `json:"id"`
-	Content string `json:"content"`
-	Revoked bool   `json:"revoked"`
+	Id      int                 `json:"id"`
+	Content string              `json:"content"`
+	Images  []string            `json:"images,omitempty"`
+	Files   []MarketDeliveredFile `json:"files,omitempty"`
+	Revoked bool                `json:"revoked"`
+}
+
+// MarketDeliveredFile 是给买家的附件视图，不暴露存储 key。
+type MarketDeliveredFile struct {
+	Key         string `json:"-"`
+	Name        string `json:"name"`
+	Size        int64  `json:"size"`
+	DownloadUrl string `json:"download_url,omitempty"`
 }
 
 // RefundMarketOrder 管理员整单退款：回补额度、订单转退款态、明细撤销、池行作废。
@@ -427,7 +490,28 @@ func ResendMarketOrder(actor, orderId int, reason string) ([]MarketDeliveredItem
 		switch {
 		case p.DeliverType == MarketDeliverQuota:
 			return fmt.Errorf("额度兑换码订单不支持补发，请走退款")
-		case p.StockMode == MarketStockCopyable || p.DeliverType == MarketDeliverFile:
+		case p.DeliverType == MarketDeliverBundle || p.DeliverType == MarketDeliverFile:
+			snapshot, err := BuildMarketDeliverySnapshot(&p)
+			if err != nil {
+				return err
+			}
+			cipherText, nonce, _, err := EncryptMarketContent(snapshot)
+			if err != nil {
+				return err
+			}
+			item := MarketOrderItem{
+				OrderId:       orderId,
+				ProductId:     p.Id,
+				ContentCipher: cipherText,
+				ContentNonce:  nonce,
+				DeliveredAt:   now,
+			}
+			if err := tx.Create(&item).Error; err != nil {
+				return err
+			}
+			created = append(created, MarketDeliveredItem{Id: item.Id, Content: snapshot})
+			return nil
+		case p.StockMode == MarketStockCopyable:
 			plain, err := DecryptMarketContent(p.ContentCipher, p.ContentNonce)
 			if err != nil {
 				return err

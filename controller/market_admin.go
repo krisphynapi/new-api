@@ -28,6 +28,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
+	"path"
 	"regexp"
 	"strconv"
 	"strings"
@@ -86,7 +87,10 @@ func isAllowedMarketImageURL(raw string) bool {
 
 type marketAdminProductView struct {
 	model.MarketProduct
-	FileKey string `json:"file_key"`
+	FileKey       string `json:"file_key"`
+	DeliveryImages string `json:"delivery_images"`
+	DeliveryFiles  string `json:"delivery_files"`
+	DeliveryText   string `json:"delivery_text,omitempty"`
 	Remain  int    `json:"remain"`
 	Sold    int64  `json:"sold"`
 	SoldOut bool   `json:"sold_out"`
@@ -94,13 +98,52 @@ type marketAdminProductView struct {
 
 func buildMarketAdminView(p model.MarketProduct) marketAdminProductView {
 	remain := model.MarketRemainStock(&p)
-	return marketAdminProductView{
+	view := marketAdminProductView{
 		MarketProduct: p,
 		FileKey:       p.FileKey,
+		DeliveryImages: p.DeliveryImages,
+		DeliveryFiles:  p.DeliveryFiles,
 		Remain:        remain,
 		Sold:          model.MarketSoldCount(p.Id),
 		SoldOut:       remain <= 0,
 	}
+	if p.DeliverType == model.MarketDeliverBundle && p.ContentCipher != "" {
+		if text, err := model.DecryptMarketContent(p.ContentCipher, p.ContentNonce); err == nil {
+			view.DeliveryText = text
+		}
+	}
+	return view
+}
+
+func marketImageExtAllowed(rawPath string) bool {
+	switch strings.ToLower(path.Ext(rawPath)) {
+	case ".png", ".jpg", ".jpeg", ".gif", ".webp":
+		return true
+	}
+	return false
+}
+
+// marketImageURLAllowed 允许站内上传图，也允许站长维护的外部封面/图集。
+// 只做展示 URL 校验，不做服务端抓取，因此不存在 SSRF。
+func marketImageURLAllowed(raw string) bool {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return true
+	}
+	if marketImageURLRe.MatchString(raw) {
+		return true
+	}
+	if strings.HasPrefix(raw, "/market-assets/") {
+		return marketImageExtAllowed(raw)
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return false
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return false
+	}
+	return marketImageExtAllowed(u.Path)
 }
 
 type marketGalleryItem struct {
@@ -136,9 +179,11 @@ type marketProductPayload struct {
 	PurchaseLimit int    `json:"purchase_limit"`
 	VisibleGroups string `json:"visible_groups"`
 	SuccessTips   string `json:"success_tips"`
-	FileKey       string `json:"file_key"`
-	FileName      string `json:"file_name"`
-	RemainStock   int    `json:"remain_stock"`
+	FileKey        string `json:"file_key"`
+	FileName       string `json:"file_name"`
+	DeliveryImages string `json:"delivery_images"`
+	DeliveryFiles  string `json:"delivery_files"`
+	RemainStock    int    `json:"remain_stock"`
 	SortOrder     int    `json:"sort_order"`
 	Status        int    `json:"status"`
 	// TestContent 仅自售商品使用：审核时管理员核验的测试卡密，落库加密。
@@ -165,6 +210,50 @@ func validateMarketGallery(raw string) error {
 		}
 		if len([]rune(it.Caption)) > 60 {
 			return errors.New("图注最长 60 字")
+		}
+	}
+	return nil
+}
+
+func validateMarketDeliveryImages(raw string) error {
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	var items []string
+	if err := json.Unmarshal([]byte(raw), &items); err != nil {
+		return errors.New("发货图片格式不合法")
+	}
+	if len(items) > 9 {
+		return errors.New("发货图片最多 9 张")
+	}
+	for _, item := range items {
+		if !marketImageURLAllowed(item) {
+			return errors.New("发货图片地址不合法")
+		}
+	}
+	return nil
+}
+
+func validateMarketDeliveryFiles(raw string) error {
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	var items []model.MarketDeliveryFile
+	if err := json.Unmarshal([]byte(raw), &items); err != nil {
+		return errors.New("发货文件格式不合法")
+	}
+	if len(items) > 5 {
+		return errors.New("发货文件最多 5 个")
+	}
+	for _, item := range items {
+		if !marketFileNameRe.MatchString(item.Key) {
+			return errors.New("发货文件地址不合法")
+		}
+		if len([]rune(item.Name)) > 200 {
+			return errors.New("文件名过长")
+		}
+		if item.Size < 0 || item.Size > marketFileMaxBytes {
+			return errors.New("发货文件大小不合法")
 		}
 	}
 	return nil
@@ -226,7 +315,7 @@ func validateMarketProductPayload(p *marketProductPayload) error {
 		return errors.New("价格必须大于 0")
 	}
 	switch p.DeliverType {
-	case model.MarketDeliverText, model.MarketDeliverQuota, model.MarketDeliverFile:
+	case model.MarketDeliverText, model.MarketDeliverQuota, model.MarketDeliverFile, model.MarketDeliverBundle:
 	default:
 		return errors.New("发货类型不合法")
 	}
@@ -256,9 +345,14 @@ func validateMarketProductPayload(p *marketProductPayload) error {
 	if p.DeliverType == model.MarketDeliverFile && !marketFileNameRe.MatchString(p.FileKey) {
 		return errors.New("请先上传发货文件")
 	}
-	if p.CoverUrl != "" && !isAllowedMarketImageURL(p.CoverUrl) {
-		return errors.New("封面地址不合法")
+	if err := validateMarketDeliveryImages(p.DeliveryImages); err != nil {
+		return err
 	}
+	if err := validateMarketDeliveryFiles(p.DeliveryFiles); err != nil {
+		return err
+	}
+	if p.CoverUrl != "" && !isAllowedMarketImageURL(p.CoverUrl) {
+		return errors.New("封面地址不合法，请重新上传图片")	}
 	if err := validateMarketGallery(p.Gallery); err != nil {
 		return err
 	}
@@ -332,6 +426,8 @@ func AdminCreateMarketProduct(c *gin.Context) {
 		SuccessTips:   payload.SuccessTips,
 		FileKey:       payload.FileKey,
 		FileName:      payload.FileName,
+		DeliveryImages: payload.DeliveryImages,
+		DeliveryFiles:  payload.DeliveryFiles,
 		SortOrder:     payload.SortOrder,
 		Status:        model.MarketStatusOn,
 		SellerUserId:  model.MarketOfficialSeller,
@@ -340,13 +436,48 @@ func AdminCreateMarketProduct(c *gin.Context) {
 		CreatedAt:     common.GetTimestamp(),
 		UpdatedAt:     common.GetTimestamp(),
 	}
-	if payload.StockMode == model.MarketStockCopyable && strings.TrimSpace(payload.Content) != "" {
-		cipherText, nonce, _, err := model.EncryptMarketContent(payload.Content)
+	switch p.DeliverType {
+	case model.MarketDeliverBundle:
+		p.StockMode = model.MarketStockCopyable
+		if strings.TrimSpace(payload.Content) == "" &&
+			strings.TrimSpace(payload.DeliveryImages) == "" &&
+			strings.TrimSpace(payload.DeliveryFiles) == "" {
+			common.ApiErrorMsg(c, "发货内容至少填写文字、图片或文件中的一项")
+			return
+		}
+		if strings.TrimSpace(payload.Content) != "" {
+			cipherText, nonce, _, err := model.EncryptMarketContent(payload.Content)
+			if err != nil {
+				common.ApiError(c, err)
+				return
+			}
+			p.ContentCipher, p.ContentNonce = cipherText, nonce
+		}
+	case model.MarketDeliverFile:
+		files, _ := json.Marshal([]model.MarketDeliveryFile{{
+			Key: payload.FileKey, Name: payload.FileName,
+		}})
+		p.DeliveryFiles = string(files)
+		snapshot, err := model.BuildMarketDeliverySnapshot(&p)
+		if err != nil {
+			common.ApiError(c, err)
+			return
+		}
+		cipherText, nonce, _, err := model.EncryptMarketContent(snapshot)
 		if err != nil {
 			common.ApiError(c, err)
 			return
 		}
 		p.ContentCipher, p.ContentNonce = cipherText, nonce
+	default:
+		if payload.StockMode == model.MarketStockCopyable && strings.TrimSpace(payload.Content) != "" {
+			cipherText, nonce, _, err := model.EncryptMarketContent(payload.Content)
+			if err != nil {
+				common.ApiError(c, err)
+				return
+			}
+			p.ContentCipher, p.ContentNonce = cipherText, nonce
+		}
 	}
 	if err := model.DB.Create(&p).Error; err != nil {
 		common.ApiError(c, err)
@@ -396,23 +527,68 @@ func AdminUpdateMarketProduct(c *gin.Context) {
 		"purchase_limit": payload.PurchaseLimit,
 		"visible_groups": payload.VisibleGroups,
 		"success_tips":   payload.SuccessTips,
-		"file_key":       payload.FileKey,
-		"file_name":      payload.FileName,
-		"sort_order":     payload.SortOrder,
-		"status":         payload.Status,
-		"updated_at":     common.GetTimestamp(),
+		"file_key":        payload.FileKey,
+		"file_name":       payload.FileName,
+		"delivery_images": payload.DeliveryImages,
+		"delivery_files":  payload.DeliveryFiles,
+		"sort_order":      payload.SortOrder,
+		"status":          payload.Status,
+		"updated_at":      common.GetTimestamp(),
+	}
+	if payload.DeliverType == model.MarketDeliverBundle {
+		updates["stock_mode"] = model.MarketStockCopyable
+		updates["remain_stock"] = payload.RemainStock
 	}
 	if payload.DeliverType == model.MarketDeliverFile || payload.StockMode == model.MarketStockCopyable {
 		updates["remain_stock"] = payload.RemainStock
 	}
-	if payload.StockMode == model.MarketStockCopyable && strings.TrimSpace(payload.Content) != "" {
-		cipherText, nonce, _, err := model.EncryptMarketContent(payload.Content)
+	switch payload.DeliverType {
+	case model.MarketDeliverBundle:
+		if strings.TrimSpace(payload.Content) == "" &&
+			strings.TrimSpace(payload.DeliveryImages) == "" &&
+			strings.TrimSpace(payload.DeliveryFiles) == "" && p.ContentCipher == "" {
+			common.ApiErrorMsg(c, "发货内容至少填写文字、图片或文件中的一项")
+			return
+		}
+		if strings.TrimSpace(payload.Content) != "" {
+			cipherText, nonce, _, err := model.EncryptMarketContent(payload.Content)
+			if err != nil {
+				common.ApiError(c, err)
+				return
+			}
+			updates["content_cipher"] = cipherText
+			updates["content_nonce"] = nonce
+		}
+	case model.MarketDeliverFile:
+		files, _ := json.Marshal([]model.MarketDeliveryFile{{
+			Key: payload.FileKey, Name: payload.FileName,
+		}})
+		updates["delivery_files"] = string(files)
+		sp := *p
+		sp.FileKey, sp.FileName = payload.FileKey, payload.FileName
+		sp.DeliveryFiles = string(files)
+		snapshot, err := model.BuildMarketDeliverySnapshot(&sp)
+		if err != nil {
+			common.ApiError(c, err)
+			return
+		}
+		cipherText, nonce, _, err := model.EncryptMarketContent(snapshot)
 		if err != nil {
 			common.ApiError(c, err)
 			return
 		}
 		updates["content_cipher"] = cipherText
 		updates["content_nonce"] = nonce
+	default:
+		if payload.StockMode == model.MarketStockCopyable && strings.TrimSpace(payload.Content) != "" {
+			cipherText, nonce, _, err := model.EncryptMarketContent(payload.Content)
+			if err != nil {
+				common.ApiError(c, err)
+				return
+			}
+			updates["content_cipher"] = cipherText
+			updates["content_nonce"] = nonce
+		}
 	}
 	if err := model.DB.Model(&model.MarketProduct{}).Where("id = ?", p.Id).Updates(updates).Error; err != nil {
 		common.ApiError(c, err)
@@ -566,7 +742,52 @@ func AdminVoidMarketStock(c *gin.Context) {
 	common.ApiSuccess(c, gin.H{"id": id})
 }
 
+
+// marketAdminOrderView 在订单行上补买家/卖家用户名，管理端不必再靠 id 认人。
+type marketAdminOrderView struct {
+	model.MarketOrder
+	BuyerName  string `json:"buyer_name"`
+	SellerName string `json:"seller_name"`
+}
+
+// marketUsernames 批量取用户名，避免订单列表逐行查询。
+func marketUsernames(ids []int) map[int]string {
+	uniq := make([]int, 0, len(ids))
+	seen := make(map[int]bool, len(ids))
+	for _, id := range ids {
+		if id > 0 && !seen[id] {
+			seen[id] = true
+			uniq = append(uniq, id)
+		}
+	}
+	out := make(map[int]string, len(uniq))
+	if len(uniq) == 0 {
+		return out
+	}
+	type userRow struct {
+		Id       int
+		Username string
+	}
+	var rows []userRow
+	_ = model.DB.Table("users").Select("id, username").Where("id IN ?", uniq).Scan(&rows).Error
+	for _, r := range rows {
+		out[r.Id] = r.Username
+	}
+	return out
+}
+
+func marketOrderDisplayName(names map[int]string, id int) string {
+	if id <= 0 {
+		return ""
+	}
+	if name := strings.TrimSpace(names[id]); name != "" {
+		return name
+	}
+	return "#" + strconv.Itoa(id)
+}
+
 // AdminListMarketOrders GET /api/market/admin/orders
+// keyword 同时匹配交易号、商品名、买家用户名、卖家用户名。
 func AdminListMarketOrders(c *gin.Context) {
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	if page < 1 {
@@ -587,7 +808,15 @@ func AdminListMarketOrders(c *gin.Context) {
 		q = q.Where("user_id = ?", v)
 	}
 	if keyword := strings.TrimSpace(c.Query("keyword")); keyword != "" && len([]rune(keyword)) <= 40 {
-		q = q.Where("trade_no LIKE ? OR product_name LIKE ?", "%"+keyword+"%", "%"+keyword+"%")
+		like := "%" + keyword + "%"
+		var matched []int
+		_ = model.DB.Table("users").Where("username LIKE ?", like).Limit(50).Pluck("id", &matched).Error
+		if len(matched) > 0 {
+			q = q.Where("(trade_no LIKE ? OR product_name LIKE ? OR user_id IN ? OR seller_user_id IN ?)",
+				like, like, matched, matched)
+		} else {
+			q = q.Where("(trade_no LIKE ? OR product_name LIKE ?)", like, like)
+		}
 	}
 	var total int64
 	q.Count(&total)
@@ -596,7 +825,20 @@ func AdminListMarketOrders(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
-	common.ApiSuccess(c, gin.H{"items": orders, "total": total, "page": page, "page_size": pageSize})
+	ids := make([]int, 0, len(orders)*2)
+	for _, o := range orders {
+		ids = append(ids, o.UserId, o.SellerUserId)
+	}
+	names := marketUsernames(ids)
+	items := make([]marketAdminOrderView, 0, len(orders))
+	for _, o := range orders {
+		items = append(items, marketAdminOrderView{
+			MarketOrder: o,
+			BuyerName:   marketOrderDisplayName(names, o.UserId),
+			SellerName:  marketOrderDisplayName(names, o.SellerUserId),
+		})
+	}
+	common.ApiSuccess(c, gin.H{"items": items, "total": total, "page": page, "page_size": pageSize})
 }
 
 // AdminResendMarketOrder POST /api/market/admin/orders/:id/resend
@@ -798,9 +1040,11 @@ var marketPatchColumns = map[string]string{
 	"gallery": "string", "specs": "string", "faq": "string", "purchase_notes": "string",
 	"category": "string", "deliver_type": "string", "stock_mode": "string",
 	"visible_groups": "string", "success_tips": "string",
+	"delivery_images": "string", "delivery_files": "string",
 	"content_cipher": "string", "content_nonce": "string",
 	"test_cipher": "string", "test_nonce": "string",
 	"price_quota": "int", "quota_per_code": "int", "purchase_limit": "int", "sort_order": "int",
+	"remain_stock": "int",
 }
 
 // buildMarketPatchUpdates 把待审补丁 JSON 还原成只含白名单字段的 Updates map。
@@ -861,9 +1105,12 @@ func AdminListMarketAudits(c *gin.Context) {
 			"gallery":        view.Gallery,
 			"category":       view.Category,
 			"price_quota":    view.PriceQuota,
-			"deliver_type":   view.DeliverType,
-			"stock_mode":     view.StockMode,
-			"quota_per_code": view.QuotaPerCode,
+			"deliver_type":    view.DeliverType,
+			"stock_mode":      view.StockMode,
+			"delivery_images": view.DeliveryImages,
+			"delivery_files":  view.DeliveryFiles,
+			"delivery_text":   view.DeliveryText,
+			"quota_per_code":  view.QuotaPerCode,
 			"remain_stock":   view.RemainStock,
 			"remain":         view.Remain,
 			"status":         view.Status,
