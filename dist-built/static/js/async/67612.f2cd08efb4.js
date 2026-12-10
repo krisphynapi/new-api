@@ -1,0 +1,1 @@
+"use strict";(self.rspackChunknewapi_web=self.rspackChunknewapi_web||[]).push([[67612],{88535(a,e,s){s.r(e);var i=s(72361),n=s(12680);s.d(e,{},{component:()=>(0,i.jsx)(n.$,{initialTab:"audio"})})}}]);

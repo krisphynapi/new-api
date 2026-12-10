@@ -996,4 +996,9 @@ export const STATIC_I18N_KEYS = [
   'Channel priorities changed. Refresh and try again.',
   'Invalid channel priority move',
   'Channel priority is outside the sortable range',
+  // 模型指纹检测：结论枚举由接口返回，键名在运行期拼接。
+  'fingerprint_decision_scored',
+  'fingerprint_decision_partial',
+  'fingerprint_decision_unscorable',
+  'fingerprint_decision_not_model',
 ] as const

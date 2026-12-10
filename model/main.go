@@ -434,6 +434,8 @@ func migrateDB() error {
 		// access_v2：账号访问状态台账 + 决策审计（只新增两张表，不动既有表数据）。
 		&AccountAccessLedger{},
 		&AccountAccessAudit{},
+		// 模型指纹检测：公开结果台账（测试人只入库不对外）。
+		&FingerprintRecord{},
 	)
 	if err != nil {
 		return err

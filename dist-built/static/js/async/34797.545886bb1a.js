@@ -1,0 +1,1 @@
+"use strict";(self.rspackChunknewapi_web=self.rspackChunknewapi_web||[]).push([[34797],{24316(e,s,a){a.r(s);var i=a(72361),n=a(12680);a.d(s,{},{component:()=>(0,i.jsx)(n.$,{initialTab:"video"})})}}]);
