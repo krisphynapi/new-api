@@ -14,8 +14,8 @@
 
 | 环境 | 容器 | 二进制 sha256 前缀 | 说明 |
 |---|---|---|---|
-| 生产 | `new-api-slot-3038`（`/data/new-api/new-api`） | `0da34f914afd189a` | 融合版；上一版备份 `/data/new-api-deploy-backups/merged-20261210/new-api.prev-9fd780c8` |
-| 测试 | `new-api-test-mode`（`/data/new-api-test-bin/new-api`） | `2ade903eec29b931` | 连生产库 `newapi_paid`；含指纹页 dubias 式结果面板（色图/logo/排名/彩带）；上一版备份 `/data/new-api-test-bin/new-api.prev-0da34f91` |
+| 生产 | `new-api-slot-3038`（`/data/new-api/new-api`） | `e632e4ffb8d53542` | 含 Rice 跨天宽限 + Gemini 动态计费（year 函数）；上一版备份 `/data/new-api-deploy-backups/new-api.prev-706d358f` |
+| 测试 | `new-api-test-mode`（`/data/new-api-test-bin/new-api`） | `e632e4ffb8d53542` | 连生产库 `newapi_paid`，与生产同版本；上一版备份同目录 |
 
 前端产物：`dist-built/`（73MB，由本仓库 `web/dist` rsync 生成），测试/生产共用同一构建。
 
