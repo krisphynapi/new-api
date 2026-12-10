@@ -139,6 +139,7 @@ func runProgram(prog *vm.Program, requestRules []RequestRuleTrace, usedVars map[
 		"minute":  func(tz string) int { return timeInZone(tz).Minute() },
 		"weekday": func(tz string) int { return int(timeInZone(tz).Weekday()) },
 		"month":   func(tz string) int { return int(timeInZone(tz).Month()) },
+		"year":    func(tz string) int { return timeInZone(tz).Year() },
 		"day":     func(tz string) int { return timeInZone(tz).Day() },
 		"max":     math.Max,
 		"min":     math.Min,
