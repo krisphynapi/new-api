@@ -70,14 +70,16 @@ func newRiceBillingSession(c *gin.Context, relayInfo *relaycommon.RelayInfo, pre
 	}
 	// 先签到后使用：只对 Rice 请求生效，不影响钱包/订阅流量。
 	if operation_setting.IsRiceCheckinRequired() {
-		checked, err := model.HasCheckedInToday(relayInfo.UserId)
+		// 跨天宽限：上海时间 0-10 点之间，昨日签到仍然放行，跨天任务不断流；
+		// 10 点起必须完成当日签到。额度用尽照常拒绝。
+		checked, err := model.HasRiceCheckinPass(relayInfo.UserId)
 		if err != nil {
 			return nil, types.NewError(err, types.ErrorCodeQueryDataError, types.ErrOptionWithSkipRetry())
 		}
 		if !checked {
-			msg := "请先完成今日签到，才能使用大白饭额度"
+			msg := "请先完成今日签到，才能使用大白饭额度（每天 0-10 点为跨天宽限时段：昨日已签到可继续使用，请在 10 点前完成当日签到）"
 			if operation_setting.IsCheckinQQOnly() {
-				msg = "请先在 QQ 群发送 /签到（需先在「安全与访问 → 账号绑定」绑定 QQ），才能使用大白饭额度"
+				msg = "请先在 QQ 群发送 /签到（需先在「安全与访问 → 账号绑定」绑定 QQ），才能使用大白饭额度（每天 0-10 点为跨天宽限时段：昨日已签到可继续使用）"
 			}
 			return nil, types.NewErrorWithStatusCode(
 				fmt.Errorf("%s", msg),

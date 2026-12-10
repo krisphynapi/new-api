@@ -38,6 +38,31 @@ func GetUserCheckinRecords(userId int, startDate, endDate string) ([]Checkin, er
 	return records, err
 }
 
+// RiceGraceEndHour 大米饭签到宽限截止时刻（上海时间）。每天 0 点到该时刻之间，
+// 前一天的签到仍然允许使用 Rice 额度，跨天任务不会被切断；过了该时刻必须当日签到。
+const RiceGraceEndHour = 10
+
+// HasRiceCheckinPass 判断用户当前能否使用 Rice 额度（含跨天宽限）：
+// 当日已签到直接放行；若处于凌晨宽限窗口（上海时间 0 点至 10 点），
+// 昨日已签到同样放行。额度是否充足仍由 Rice 余额检查负责。
+func HasRiceCheckinPass(userId int) (bool, error) {
+	loc, err := time.LoadLocation("Asia/Shanghai")
+	if err != nil {
+		loc = time.Local
+	}
+	now := time.Now().In(loc)
+	today := now.Format("2006-01-02")
+	if now.Hour() >= RiceGraceEndHour {
+		return HasCheckedInToday(userId)
+	}
+	yesterday := now.AddDate(0, 0, -1).Format("2006-01-02")
+	var count int64
+	err = DB.Model(&Checkin{}).
+		Where("user_id = ? AND checkin_date IN ?", userId, []string{today, yesterday}).
+		Count(&count).Error
+	return count > 0, err
+}
+
 // HasCheckedInToday 检查用户今天是否已签到
 func HasCheckedInToday(userId int) (bool, error) {
 	today := time.Now().Format("2006-01-02")

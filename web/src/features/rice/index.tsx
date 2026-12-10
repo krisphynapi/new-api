@@ -18,27 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import {
-  AlertTriangle,
-  CalendarClock,
-  CheckCircle2,
-  Clock,
-  Coins,
-  Gift,
-  Globe,
-  Info,
-  Loader2,
-  RefreshCw,
-  Settings2,
-  ShieldCheck,
-  ShoppingBag,
-  Sparkles,
-  Store,
-  Trophy,
-  User,
-  Users,
-  Wheat,
-} from 'lucide-react'
+import { AlertTriangle, CalendarClock, CheckCircle2, Clock, Coins, Gift, Globe, Info, Loader2, MoonStar, RefreshCw, Settings2, ShieldCheck, ShoppingBag, Sparkles, Store, Trophy, User, Users, Wheat } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -291,6 +271,13 @@ export function Rice() {
                               'Rice requires a check-in today. Complete it in Profile → Daily Check-in.'
                             )}
                     </div>
+                    {!my?.checked_in_today && (
+                      <div className='ps-6 text-[11px] opacity-80'>
+                        {t(
+                          'Night grace: between 00:00 and 10:00 Shanghai time, tasks keep running with yesterday\'s check-in as long as quota remains. Just finish today\'s check-in before 10:00.',
+                        )}
+                      </div>
+                    )}
                     {!my?.checked_in_today && (
                       <div className='flex flex-wrap items-center gap-x-3 gap-y-1 ps-6'>
                         {checkinQQOnly ? (
@@ -561,6 +548,12 @@ export function Rice() {
                 <RulePoint
                   icon={<CalendarClock className='size-4' />}
                   text={t('Daily quota resets at 00:00 Shanghai time')}
+                />
+                <RulePoint
+                  icon={<MoonStar className='size-4' />}
+                  text={t(
+                    'Overnight tasks are safe: from 00:00 to 10:00 Shanghai time yesterday\'s check-in still works, just check in before 10:00; tasks stop once the daily quota runs out',
+                  )}
                 />
                 <RulePoint
                   icon={<Coins className='size-4' />}
