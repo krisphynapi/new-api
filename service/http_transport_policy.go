@@ -21,10 +21,17 @@ type HTTPTransportPolicy struct {
 
 var httpTransportPolicyWarnings sync.Map
 
+func defaultHTTP2ConnectionShards() int {
+	if common.RelayHTTP2ConnectionShards <= 0 {
+		return 1
+	}
+	return min(common.RelayHTTP2ConnectionShards, dto.MaxHTTP2ConnectionShards)
+}
+
 func defaultHTTPTransportPolicy() HTTPTransportPolicy {
 	return HTTPTransportPolicy{
 		Protocol: dto.HTTPProtocolAuto,
-		Shards:   1,
+		Shards:   defaultHTTP2ConnectionShards(),
 	}
 }
 
@@ -48,10 +55,10 @@ func NormalizeHTTPTransportPolicy(settings dto.ChannelSettings) HTTPTransportPol
 	shards := settings.HTTP2ConnectionShards
 	switch {
 	case shards == 0:
-		policy.Shards = 1
+		// Keep default from defaultHTTPTransportPolicy().
 	case shards < 1:
 		warnHTTPTransportPolicyOnce("http2_connection_shards", fmt.Sprintf("%d", shards))
-		policy.Shards = 1
+		policy.Shards = defaultHTTP2ConnectionShards()
 	case shards > dto.MaxHTTP2ConnectionShards:
 		warnHTTPTransportPolicyOnce("http2_connection_shards", fmt.Sprintf("%d", shards))
 		policy.Shards = dto.MaxHTTP2ConnectionShards

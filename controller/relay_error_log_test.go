@@ -97,3 +97,60 @@ func TestProcessChannelErrorUsesSnapshotWithoutLeakingChannelMetadata(t *testing
 		assert.NotContains(t, userOther, key)
 	}
 }
+
+func TestErrorLogFilterMergesErrorAndAnomalyAndDefaultsEnabled(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	previousDB, previousLogDB := model.DB, model.LOG_DB
+	previousMainDatabaseType := common.MainDatabaseType()
+	previousLogDatabaseType := common.LogDatabaseType()
+	previousErrorLogEnabled := constant.ErrorLogEnabled
+	previousShards := common.RelayHTTP2ConnectionShards
+	previousLogDir := *common.LogDir
+
+	database, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	sqlDB, err := database.DB()
+	require.NoError(t, err)
+	sqlDB.SetMaxOpenConns(1)
+	require.NoError(t, database.AutoMigrate(&model.User{}, &model.Log{}))
+	model.DB, model.LOG_DB = database, database
+	common.SetDatabaseTypes(common.DatabaseTypeSQLite, common.DatabaseTypeSQLite)
+	*common.LogDir = t.TempDir()
+	t.Cleanup(func() {
+		model.DB, model.LOG_DB = previousDB, previousLogDB
+		common.SetDatabaseTypes(previousMainDatabaseType, previousLogDatabaseType)
+		constant.ErrorLogEnabled = previousErrorLogEnabled
+		common.RelayHTTP2ConnectionShards = previousShards
+		*common.LogDir = previousLogDir
+		require.NoError(t, sqlDB.Close())
+	})
+
+	t.Setenv("ERROR_LOG_ENABLED", "")
+	common.InitEnv()
+	assert.True(t, constant.ErrorLogEnabled, "ERROR_LOG_ENABLED must default to true")
+	assert.Equal(t, 4, common.RelayHTTP2ConnectionShards)
+
+	t.Setenv("ERROR_LOG_ENABLED", "false")
+	common.InitEnv()
+	assert.False(t, constant.ErrorLogEnabled, "explicit ERROR_LOG_ENABLED=false must disable error logs")
+
+	require.NoError(t, database.Create(&model.User{Id: 7, Username: "log-owner", Group: "default"}).Error)
+	require.NoError(t, database.Create(&[]model.Log{
+		{UserId: 7, Username: "log-owner", Type: model.LogTypeError, Content: "err-5", CreatedAt: 100},
+		{UserId: 7, Username: "log-owner", Type: model.LogTypeAnomaly, Content: "anomaly-8", CreatedAt: 200},
+		{UserId: 7, Username: "log-owner", Type: model.LogTypeConsume, Content: "consume-2", CreatedAt: 300},
+	}).Error)
+
+	for _, filterType := range []int{model.LogTypeError, model.LogTypeAnomaly} {
+		userLogs, total, err := model.GetUserLogs(7, model.LogFilter{Type: filterType}, 0, 10)
+		require.NoError(t, err)
+		assert.Equal(t, int64(2), total)
+		require.Len(t, userLogs, 2)
+		assert.ElementsMatch(t, []string{"err-5", "anomaly-8"}, []string{userLogs[0].Content, userLogs[1].Content})
+
+		allLogs, allTotal, err := model.GetAllLogs(model.LogFilter{Type: filterType}, 0, 10)
+		require.NoError(t, err)
+		assert.Equal(t, int64(2), allTotal)
+		require.Len(t, allLogs, 2)
+	}
+}

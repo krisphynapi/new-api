@@ -13,6 +13,7 @@ import (
 	"github.com/QuantumNous/new-api/pkg/cachex"
 	"github.com/samber/hot"
 	"github.com/shopspring/decimal"
+	"golang.org/x/sync/singleflight"
 	"gorm.io/gorm"
 )
 
@@ -357,6 +358,16 @@ func (s *UserSubscription) BeforeCreate(tx *gorm.DB) error {
 
 func (s *UserSubscription) BeforeUpdate(tx *gorm.DB) error {
 	s.UpdatedAt = common.GetTimestamp()
+	return nil
+}
+
+func (s *UserSubscription) AfterSave(_ *gorm.DB) error {
+	InvalidateUserSubscriptionCache(s.UserId)
+	return nil
+}
+
+func (s *UserSubscription) AfterDelete(_ *gorm.DB) error {
+	InvalidateUserSubscriptionCache(s.UserId)
 	return nil
 }
 
@@ -967,23 +978,95 @@ func GetAllActiveUserSubscriptions(userId int) ([]SubscriptionSummary, error) {
 	return buildSubscriptionSummaries(subs), nil
 }
 
+const userSubscriptionCacheTTL = 5 * time.Second
+
+type userSubCacheKey struct {
+	db     *gorm.DB
+	userId int
+}
+
+type userSubCacheEntry struct {
+	subs      []UserSubscription
+	expiresAt time.Time
+}
+
+var (
+	userSubscriptionCache  sync.Map
+	userSubscriptionFlight singleflight.Group
+)
+
+func userSubFlightKey(db *gorm.DB, userId int) string {
+	return fmt.Sprintf("%p:%d", db, userId)
+}
+
+// InvalidateUserSubscriptionCache clears cached active subscriptions for userId
+// (or all entries when userId <= 0).
+func InvalidateUserSubscriptionCache(userId int) {
+	if userId <= 0 {
+		userSubscriptionCache.Range(func(k, _ any) bool {
+			userSubscriptionCache.Delete(k)
+			return true
+		})
+		return
+	}
+	userSubscriptionCache.Delete(userSubCacheKey{db: DB, userId: userId})
+	userSubscriptionFlight.Forget(userSubFlightKey(DB, userId))
+}
+
+func getActiveUserSubscriptionsCached(userId int) ([]UserSubscription, error) {
+	if userId <= 0 {
+		return nil, errors.New("invalid userId")
+	}
+	db := DB
+	key := userSubCacheKey{db: db, userId: userId}
+	if v, ok := userSubscriptionCache.Load(key); ok {
+		entry := v.(userSubCacheEntry)
+		if time.Now().Before(entry.expiresAt) {
+			return entry.subs, nil
+		}
+	}
+	res, err, _ := userSubscriptionFlight.Do(userSubFlightKey(db, userId), func() (any, error) {
+		now := common.GetTimestamp()
+		var subs []UserSubscription
+		if err := db.Where("user_id = ? AND status = ? AND end_time > ?",
+			userId, "active", now).
+			Order("end_time asc, id asc").
+			Find(&subs).Error; err != nil {
+			return nil, err
+		}
+		userSubscriptionCache.Store(key, userSubCacheEntry{
+			subs:      subs,
+			expiresAt: time.Now().Add(userSubscriptionCacheTTL),
+		})
+		return subs, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.([]UserSubscription), nil
+}
+
 // HasActiveUserSubscription returns whether the user has any active subscription.
 // This is a lightweight existence check to avoid heavy pre-consume transactions.
 func HasActiveUserSubscription(userId int) (bool, error) {
 	if userId <= 0 {
 		return false, errors.New("invalid userId")
 	}
-	now := common.GetTimestamp()
-	var count int64
-	if err := DB.Model(&UserSubscription{}).
-		Joins("JOIN subscription_plans ON subscription_plans.id = user_subscriptions.plan_id").
-		Where("user_subscriptions.user_id = ? AND user_subscriptions.status = ? AND user_subscriptions.end_time > ?",
-			userId, "active", now).
-		Where("subscription_plans.plan_type <> ?", SubscriptionPlanTypeMeteredToken).
-		Count(&count).Error; err != nil {
+	subs, err := getActiveUserSubscriptionsCached(userId)
+	if err != nil {
 		return false, err
 	}
-	return count > 0, nil
+	now := common.GetTimestamp()
+	for _, sub := range subs {
+		if sub.EndTime <= now {
+			continue
+		}
+		plan, err := getSubscriptionPlanByIdTx(nil, sub.PlanId)
+		if err == nil && plan != nil && plan.PlanType != SubscriptionPlanTypeMeteredToken {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // GetUserPassPriority 返回用户当前生效的优先通行证优先级（0 = 无）。
@@ -1064,6 +1147,7 @@ func InvalidateUserPassPriority(userId int) {
 	if userId > 0 {
 		userPassPriorityCache.Delete(userId)
 	}
+	InvalidateUserSubscriptionCache(userId)
 }
 
 type userPassPriorityEntry struct {
@@ -1433,6 +1517,7 @@ func ExpireDueSubscriptions(limit int) (int, error) {
 	}
 	for userId := range userIds {
 		cacheGroup := ""
+		expiredRows := false
 		err := DB.Transaction(func(tx *gorm.DB) error {
 			res := tx.Model(&UserSubscription{}).
 				Where("user_id = ? AND status = ? AND end_time > 0 AND end_time <= ?", userId, "active", now).
@@ -1444,6 +1529,7 @@ func ExpireDueSubscriptions(limit int) (int, error) {
 				return res.Error
 			}
 			expiredCount += int(res.RowsAffected)
+			expiredRows = res.RowsAffected > 0
 
 			// If there's an active upgraded subscription, keep current group.
 			var activeSub UserSubscription
@@ -1498,6 +1584,9 @@ func ExpireDueSubscriptions(limit int) (int, error) {
 		})
 		if err != nil {
 			return expiredCount, err
+		}
+		if expiredRows {
+			InvalidateUserSubscriptionCache(userId)
 		}
 		if cacheGroup != "" {
 			refreshSubscriptionUserGroupCache(userId, common.LogText("subscription expiration"))

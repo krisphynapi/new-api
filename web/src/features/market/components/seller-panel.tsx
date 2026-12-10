@@ -66,7 +66,6 @@ import {
   useMarketSellerProducts,
   useMarketSellerStats,
   useMarketInboxSummary,
-  useMarketProducts,
   type MarketAdminProduct,
   type MarketProduct,
   type MarketSellerProduct,
@@ -570,8 +569,8 @@ export function SellerPanel(props: { onOpenAdmin?: () => void } = {}) {
             <span className='text-muted-foreground ml-auto text-[11px]'>
               {t('These products belong to the platform; manage them in Admin')}
             </span>
-            {onOpenAdmin ? (
-              <Button variant='outline' size='sm' className='h-7 gap-1 px-2 text-[11px]' onClick={onOpenAdmin}>
+            {props.onOpenAdmin ? (
+              <Button variant='outline' size='sm' className='h-7 gap-1 px-2 text-[11px]' onClick={props.onOpenAdmin}>
                 {t('Go to admin')}
               </Button>
             ) : null}

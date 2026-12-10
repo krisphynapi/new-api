@@ -21,6 +21,7 @@ import { useNavigate } from '@tanstack/react-router'
 import {
   ArrowLeft,
   Gauge,
+  Loader2,
   Pencil,
   Plus,
   RefreshCw,
@@ -39,12 +40,6 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Combobox } from '@/components/ui/combobox'
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
@@ -1231,11 +1226,4 @@ export function RiceAdminPage() {
 
     </SectionPageLayout>
   )
-}
-
-function adjustMutationLabel(
-  t: (key: string) => string,
-  pending: boolean
-): string {
-  return pending ? t('Saving…') : t('Save')
 }

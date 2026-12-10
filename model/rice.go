@@ -3,10 +3,12 @@ package model
 import (
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
+	"golang.org/x/sync/singleflight"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -313,15 +315,53 @@ func RiceSiteCapTokens() int64 {
 	return riceTokensFromE(operation_setting.GetRiceSetting().SiteTotalCapE)
 }
 
+const riceDailyTotalCacheTTL = 5 * time.Second
+
+type riceDailyTotalKey struct {
+	db   *gorm.DB
+	date int
+}
+
+type riceDailyTotalEntry struct {
+	used      int64
+	expiresAt time.Time
+}
+
+var (
+	riceDailyTotalCache  sync.Map
+	riceDailyTotalFlight singleflight.Group
+)
+
 // GetRiceDailyTotalUsed 返回全站当天 Rice 总消耗（每日+永久），用于上限校验。
 func GetRiceDailyTotalUsed() (int64, error) {
 	date, _ := riceToday()
-	var used int64
-	err := DB.Model(&RiceBalance{}).
-		Where("daily_date = ?", date).
-		Select("COALESCE(SUM(daily_total_used_tokens),0)").
-		Scan(&used).Error
-	return used, err
+	db := DB
+	key := riceDailyTotalKey{db: db, date: date}
+	if v, ok := riceDailyTotalCache.Load(key); ok {
+		entry := v.(riceDailyTotalEntry)
+		if time.Now().Before(entry.expiresAt) {
+			return entry.used, nil
+		}
+	}
+	res, err, _ := riceDailyTotalFlight.Do(fmt.Sprintf("%p:%d", db, date), func() (any, error) {
+		var used int64
+		err := db.Model(&RiceBalance{}).
+			Where("daily_date = ?", date).
+			Select("COALESCE(SUM(daily_total_used_tokens),0)").
+			Scan(&used).Error
+		if err != nil {
+			return int64(0), err
+		}
+		riceDailyTotalCache.Store(key, riceDailyTotalEntry{
+			used:      used,
+			expiresAt: time.Now().Add(riceDailyTotalCacheTTL),
+		})
+		return used, nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return res.(int64), nil
 }
 
 // ResetRiceDailyQuota 每日任务：把所有用户跨天的每日额度清零并重发。
@@ -332,7 +372,7 @@ func ResetRiceDailyQuota() error {
 	date, _ := riceToday()
 	// 每日重置对已有额度行的用户重新发放；新用户由 ensureDailyGrant 按封顶规则发放。
 	dailyLimit := RiceDailyLimitTokens()
-	return DB.Model(&RiceBalance{}).
+	err := DB.Model(&RiceBalance{}).
 		Where("daily_date <> ?", date).
 		Updates(map[string]interface{}{
 			"daily_date":              date,
@@ -341,6 +381,13 @@ func ResetRiceDailyQuota() error {
 			"daily_total_used_tokens": 0,
 			"updated_at":              common.GetTimestamp(),
 		}).Error
+	if err == nil {
+		riceDailyTotalCache.Range(func(k, _ any) bool {
+			riceDailyTotalCache.Delete(k)
+			return true
+		})
+	}
+	return err
 }
 
 // RiceInviteSummary 邀请汇总（仅数量与额度，不含具体用户信息）。

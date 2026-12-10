@@ -578,6 +578,20 @@ func TestNormalizeHTTPTransportPolicyClampsWithoutPanic(t *testing.T) {
 	assert.Equal(t, HTTPTransportPolicy{Protocol: dto.HTTPProtocolAuto, Shards: 8}, NormalizeHTTPTransportPolicy(dto.ChannelSettings{HTTP2ConnectionShards: 99}))
 }
 
+func TestNormalizeHTTPTransportPolicyUsesDefaultHTTP2Shards(t *testing.T) {
+	prev := common.RelayHTTP2ConnectionShards
+	common.RelayHTTP2ConnectionShards = 4
+	t.Cleanup(func() {
+		common.RelayHTTP2ConnectionShards = prev
+	})
+
+	assert.Equal(t, HTTPTransportPolicy{Protocol: dto.HTTPProtocolAuto, Shards: 4}, defaultHTTPTransportPolicy())
+	assert.Equal(t, HTTPTransportPolicy{Protocol: dto.HTTPProtocolAuto, Shards: 4}, NormalizeHTTPTransportPolicy(dto.ChannelSettings{}))
+	assert.Equal(t, HTTPTransportPolicy{Protocol: dto.HTTPProtocolAuto, Shards: 4}, NormalizeHTTPTransportPolicy(dto.ChannelSettings{HTTP2ConnectionShards: -1}))
+	assert.Equal(t, HTTPTransportPolicy{Protocol: dto.HTTPProtocolAuto, Shards: 1}, NormalizeHTTPTransportPolicy(dto.ChannelSettings{HTTP2ConnectionShards: 1}))
+	assert.Equal(t, HTTPTransportPolicy{Protocol: dto.HTTPProtocolHTTP1, Shards: 1}, NormalizeHTTPTransportPolicy(dto.ChannelSettings{HTTPProtocol: dto.HTTPProtocolHTTP1}))
+}
+
 // serveHTTP2ProbePeer can withhold PING acknowledgements without sending FIN or
 // RST, reproducing an upstream connection silently lost by an intermediary.
 func serveHTTP2ProbePeer(conn net.Conn, acknowledge bool, pings *atomic.Int32) error {

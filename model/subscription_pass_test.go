@@ -17,6 +17,7 @@ func setupPassTestDB(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, database.AutoMigrate(&SubscriptionPlan{}, &UserSubscription{}))
 	DB = database
+	_ = PurgeSubscriptionPlanCache()
 	previousType := common.MainDatabaseType()
 	common.SetMainDatabaseType(common.DatabaseTypeSQLite)
 	InitColumnNamesForTest()
@@ -24,6 +25,7 @@ func setupPassTestDB(t *testing.T) {
 		DB = previousDB
 		common.SetMainDatabaseType(previousType)
 		InvalidateUserPassPriority(0)
+		_ = PurgeSubscriptionPlanCache()
 	})
 }
 
@@ -199,4 +201,68 @@ func TestPriorityPassWithZeroQuotaIsUnlimited(t *testing.T) {
 	hasQuotaSub, err := HasActiveUserSubscription(userID)
 	require.NoError(t, err)
 	assert.True(t, hasQuotaSub, "zero quota means unlimited, not 'no quota'")
+}
+
+func TestActiveSubscriptionCacheInvalidatesOnMutation(t *testing.T) {
+	setupPassTestDB(t)
+	now := common.GetTimestamp()
+	userID := 6201
+
+	meteredPlan := &SubscriptionPlan{
+		Title:           "按量计费套餐",
+		PlanType:        SubscriptionPlanTypeMeteredToken,
+		MeterGroup:      "metered",
+		MeterModels:     "gpt-test",
+		MeterTokenTotal: 10000,
+		Enabled:         true,
+	}
+	require.NoError(t, DB.Create(meteredPlan).Error)
+
+	stdPlan := &SubscriptionPlan{
+		Title:       "标准套餐",
+		PlanType:    SubscriptionPlanTypeStandard,
+		TotalAmount: 1000,
+		Enabled:     true,
+	}
+	require.NoError(t, DB.Create(stdPlan).Error)
+
+	// Populate empty cache first.
+	hasSub, err := HasActiveUserSubscription(userID)
+	require.NoError(t, err)
+	assert.False(t, hasSub)
+	sub, _, err := FindMeteredTokenSubscription(userID, "metered", "gpt-test")
+	require.NoError(t, err)
+	assert.Nil(t, sub)
+
+	// Creating metered subscription must invalidate cache via AfterSave hook.
+	meteredSub := UserSubscription{
+		UserId: userID, PlanId: meteredPlan.Id, Status: "active",
+		StartTime: now - 10, EndTime: now + 3600, Source: "order",
+	}
+	require.NoError(t, DB.Create(&meteredSub).Error)
+
+	sub, _, err = FindMeteredTokenSubscription(userID, "metered", "gpt-test")
+	require.NoError(t, err)
+	require.NotNil(t, sub)
+	assert.Equal(t, meteredSub.Id, sub.Id)
+
+	hasSub, err = HasActiveUserSubscription(userID)
+	require.NoError(t, err)
+	assert.False(t, hasSub, "metered_token plan must not count toward HasActiveUserSubscription")
+
+	// Creating and then deleting standard subscription must toggle HasActiveUserSubscription immediately.
+	stdSub := UserSubscription{
+		UserId: userID, PlanId: stdPlan.Id, Status: "active",
+		StartTime: now - 10, EndTime: now + 3600, Source: "order",
+	}
+	require.NoError(t, DB.Create(&stdSub).Error)
+
+	hasSub, err = HasActiveUserSubscription(userID)
+	require.NoError(t, err)
+	assert.True(t, hasSub)
+
+	require.NoError(t, DB.Delete(&stdSub).Error)
+	hasSub, err = HasActiveUserSubscription(userID)
+	require.NoError(t, err)
+	assert.False(t, hasSub)
 }

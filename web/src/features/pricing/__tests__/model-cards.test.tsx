@@ -183,6 +183,7 @@ describe('model cards', () => {
           avg_latency_ms: 1200,
           avg_tps: 42,
           success_rate: 50,
+          request_count: 4,
           recent_success_series: [
             { ts: 3600, success_rate: 100 },
             { ts: 18000, success_rate: 0 },
@@ -208,6 +209,7 @@ describe('model cards', () => {
               avg_latency_ms: 1200,
               avg_tps: 42,
               success_rate: 99.8,
+              request_count: 5,
               recent_success_series: [{ ts: 7200, success_rate: 0 }],
             },
           ],

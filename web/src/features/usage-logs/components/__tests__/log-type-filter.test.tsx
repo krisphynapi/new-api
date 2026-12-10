@@ -37,6 +37,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 
 import { api } from '@/lib/api'
 
+import { getLogTypeConfig } from '../../lib/utils'
 import { CommonLogsFilterBar } from '../common-logs-filter-bar'
 import { UsageLogsProvider } from '../usage-logs-provider'
 
@@ -113,6 +114,14 @@ it('marks only retired log types as deprecated while keeping historical filters 
       )
     ).not.toBeInTheDocument()
   }
+  expect(
+    screen.queryByRole('option', { name: 'Anomaly' })
+  ).not.toBeInTheDocument()
+  expect(getLogTypeConfig(8)).toMatchObject({
+    value: 5,
+    label: 'Error',
+    color: 'red',
+  })
   await userEvent.click(screen.getByRole('option', { name: /^Manage/ }))
   expect(screen.getByRole('combobox', { name: 'Type' })).toHaveTextContent(
     'Deprecated'

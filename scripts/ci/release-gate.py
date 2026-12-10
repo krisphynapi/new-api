@@ -156,7 +156,11 @@ def image_environment(config, legacy):
         raise ReleaseError("The current production instance must use shared PostgreSQL and Redis")
     for key in ("PATH", "GOPATH", "GOLANG_VERSION", "GOTOOLCHAIN"):
         env.pop(key, None)
-    env.update(NODE_TYPE="slave", ENABLE_PPROF="false", GOMEMLIMIT="1600MiB")
+    env.update(
+        NODE_TYPE=config.get("node_type", "slave"),
+        ENABLE_PPROF="false",
+        GOMEMLIMIT=config.get("gomemlimit", "1600MiB"),
+    )
     return env
 
 
@@ -249,7 +253,7 @@ def start_candidate(config, state, legacy, revision, image, occupied):
         run(DOCKER + [
             "create", "--name", name, "--label", "ai.newapi.release-slot=serving",
             "--network", config["networks"][0], "--publish", f"127.0.0.1:{port}:3000",
-            "--memory", "2560m", "--restart", "unless-stopped",
+            "--memory", config.get("memory_limit", "2560m"), "--restart", "unless-stopped",
             "--env-file", file.name, "--mount", f"type=bind,source={config['data']},target=/data",
             image,
         ], stdout=subprocess.DEVNULL)

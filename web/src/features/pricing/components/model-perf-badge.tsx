@@ -84,11 +84,10 @@ export const ModelPerfBadge = memo(function ModelPerfBadge(
         .slice(-STATUS_SAMPLE_LIMIT),
     [props.perf?.recent_success_series]
   )
-  // 样本不足时整块指标保持「无数据」，避免零星测活把模型刷成红色 0%。
-  const statusLabel =
-    enoughSamples && statusSamples.length > 0
-      ? t('Success rate')
-      : t('No performance data available')
+  const hasStatusSamples = statusSamples.length > 0
+  const statusLabel = hasStatusSamples
+    ? t('Success rate')
+    : t('No performance data available')
 
   return (
     <div
@@ -117,7 +116,7 @@ export const ModelPerfBadge = memo(function ModelPerfBadge(
             title={statusLabel}
             className='mt-1 flex h-3 w-24 items-center gap-px'
           >
-            {statusSamples.length > 0 ? (
+            {hasStatusSamples ? (
               statusSamples.map((sample) => (
                 <span
                   key={sample.ts}

@@ -2,8 +2,11 @@ package model
 
 import (
 	"errors"
+	"fmt"
+	"sync"
 	"time"
 
+	"golang.org/x/sync/singleflight"
 	"gorm.io/gorm"
 )
 
@@ -27,13 +30,9 @@ func GetUserOAuthBindingsByUserId(userId int) ([]*UserOAuthBinding, error) {
 	return bindings, err
 }
 
-// GetUserOAuthBindingCount 统计用户已绑定的 OAuth 数量。
-// 内置 OAuth（GitHub / Telegram / WeChat / OIDC / Discord / LinuxDO）存于 users 表列，
-// 自定义 OAuth 存于 user_oauth_bindings 表，二者需一并计入，否则会漏算内置绑定。
-func GetUserOAuthBindingCount(userId int) (int, error) {
-	user, err := GetUserById(userId, false)
-	if err != nil {
-		return 0, err
+func countUserBuiltinOAuthBindings(user *User) int {
+	if user == nil {
+		return 0
 	}
 	n := 0
 	for _, id := range []string{
@@ -48,6 +47,100 @@ func GetUserOAuthBindingCount(userId int) (int, error) {
 			n++
 		}
 	}
+	return n
+}
+
+const userOAuthComplianceCacheTTL = 30 * time.Second
+
+type userOAuthComplianceKey struct {
+	db     *gorm.DB
+	userId int
+}
+
+type userOAuthComplianceEntry struct {
+	createdAt    int64
+	bindingCount int
+	expiresAt    time.Time
+}
+
+var (
+	userOAuthComplianceCache  sync.Map
+	userOAuthComplianceFlight singleflight.Group
+)
+
+func userOAuthComplianceFlightKey(db *gorm.DB, userId int) string {
+	return fmt.Sprintf("%p:%d", db, userId)
+}
+
+// InvalidateUserOAuthComplianceCache clears cached OAuth compliance metadata for userId
+// (or all entries when userId <= 0).
+func InvalidateUserOAuthComplianceCache(userId int) {
+	if userId <= 0 {
+		userOAuthComplianceCache.Range(func(k, _ any) bool {
+			userOAuthComplianceCache.Delete(k)
+			return true
+		})
+		return
+	}
+	userOAuthComplianceCache.Delete(userOAuthComplianceKey{db: DB, userId: userId})
+	userOAuthComplianceFlight.Forget(userOAuthComplianceFlightKey(DB, userId))
+}
+
+// CheckUserOAuthCompliance reports whether userId satisfies the OAuth binding requirement.
+// Results are cached briefly per user to avoid repeated DB lookups on the relay hot path.
+func CheckUserOAuthCompliance(userId int, requiredSince int64) (bool, error) {
+	if userId <= 0 {
+		return false, errors.New("invalid userId")
+	}
+	db := DB
+	key := userOAuthComplianceKey{db: db, userId: userId}
+	var entry userOAuthComplianceEntry
+	if v, ok := userOAuthComplianceCache.Load(key); ok {
+		cached := v.(userOAuthComplianceEntry)
+		if time.Now().Before(cached.expiresAt) {
+			entry = cached
+			enforce := requiredSince == 0 || entry.createdAt >= requiredSince
+			return !enforce || entry.bindingCount > 0, nil
+		}
+	}
+	res, err, _ := userOAuthComplianceFlight.Do(userOAuthComplianceFlightKey(db, userId), func() (any, error) {
+		user, err := GetUserById(userId, false)
+		if err != nil {
+			return nil, err
+		}
+		n := countUserBuiltinOAuthBindings(user)
+		if n == 0 {
+			var customCount int64
+			if err := db.Model(&UserOAuthBinding{}).Where("user_id = ?", userId).Count(&customCount).Error; err != nil {
+				return nil, err
+			}
+			n += int(customCount)
+		}
+		loaded := userOAuthComplianceEntry{
+			createdAt:    user.CreatedAt,
+			bindingCount: n,
+			expiresAt:    time.Now().Add(userOAuthComplianceCacheTTL),
+		}
+		userOAuthComplianceCache.Store(key, loaded)
+		return loaded, nil
+	})
+	if err != nil {
+		return false, err
+	}
+	entry = res.(userOAuthComplianceEntry)
+	enforce := requiredSince == 0 || entry.createdAt >= requiredSince
+	return !enforce || entry.bindingCount > 0, nil
+}
+
+// GetUserOAuthBindingCount 统计用户已绑定的 OAuth 数量。
+// 内置 OAuth（GitHub / Telegram / WeChat / OIDC / Discord / LinuxDO）存于 users 表列，
+// 自定义 OAuth 存于 user_oauth_bindings 表，二者需一并计入，否则会漏算内置绑定。
+func GetUserOAuthBindingCount(userId int) (int, error) {
+	user, err := GetUserById(userId, false)
+	if err != nil {
+		return 0, err
+	}
+	n := countUserBuiltinOAuthBindings(user)
 	custom, err := GetUserOAuthBindingsByUserId(userId)
 	if err != nil {
 		return n, err
@@ -106,7 +199,11 @@ func CreateUserOAuthBinding(binding *UserOAuthBinding) error {
 	}
 
 	binding.CreatedAt = time.Now()
-	return DB.Create(binding).Error
+	err := DB.Create(binding).Error
+	if err == nil {
+		InvalidateUserOAuthComplianceCache(binding.UserId)
+	}
+	return err
 }
 
 // CreateUserOAuthBindingWithTx creates a new OAuth binding within a transaction
@@ -129,7 +226,11 @@ func CreateUserOAuthBindingWithTx(tx *gorm.DB, binding *UserOAuthBinding) error 
 	}
 
 	binding.CreatedAt = time.Now()
-	return tx.Create(binding).Error
+	err := tx.Create(binding).Error
+	if err == nil {
+		InvalidateUserOAuthComplianceCache(binding.UserId)
+	}
+	return err
 }
 
 // UpdateUserOAuthBinding updates an existing OAuth binding (e.g., rebind to different OAuth account)
@@ -154,16 +255,28 @@ func UpdateUserOAuthBinding(userId, providerId int, newProviderUserId string) er
 	}
 
 	// Update existing binding
-	return DB.Model(&binding).Update("provider_user_id", newProviderUserId).Error
+	err = DB.Model(&binding).Update("provider_user_id", newProviderUserId).Error
+	if err == nil {
+		InvalidateUserOAuthComplianceCache(userId)
+	}
+	return err
 }
 
 // DeleteUserOAuthBinding deletes an OAuth binding
 func DeleteUserOAuthBinding(userId, providerId int) error {
-	return DB.Where("user_id = ? AND provider_id = ?", userId, providerId).Delete(&UserOAuthBinding{}).Error
+	err := DB.Where("user_id = ? AND provider_id = ?", userId, providerId).Delete(&UserOAuthBinding{}).Error
+	if err == nil {
+		InvalidateUserOAuthComplianceCache(userId)
+	}
+	return err
 }
 
 func deleteUserOAuthBindingsByUserId(tx *gorm.DB, userId int) error {
-	return tx.Where("user_id = ?", userId).Delete(&UserOAuthBinding{}).Error
+	err := tx.Where("user_id = ?", userId).Delete(&UserOAuthBinding{}).Error
+	if err == nil {
+		InvalidateUserOAuthComplianceCache(userId)
+	}
+	return err
 }
 
 // GetBindingCountByProviderId returns the number of bindings for a provider

@@ -41,3 +41,6 @@ electron/** linguist-vendored
 
 # TanStack Router regenerates this manifest from the route source files.
 web/src/routeTree.gen.ts linguist-generated
+
+# Exclude prebuilt manual-deploy frontend bundle from git archive CI context (96 MiB limit)
+dist-built export-ignore

@@ -16,9 +16,13 @@ func setupRiceModelTestDB(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&RiceBalance{}, &RiceModelLimit{}, &Log{}))
-	oldDB := DB
-	DB = db
-	t.Cleanup(func() { DB = oldDB })
+	oldDB, oldLogDB := DB, LOG_DB
+	DB, LOG_DB = db, db
+	InitColumnNamesForTest()
+	t.Cleanup(func() {
+		DB, LOG_DB = oldDB, oldLogDB
+		InitColumnNamesForTest()
+	})
 }
 
 // TestGetRiceModelUsageForUserComputesRemaining 校验用户侧模型额度的口径：
@@ -80,4 +84,50 @@ func TestGetRiceModelUsageForUserDisabled(t *testing.T) {
 	items, err := GetRiceModelUsageForUser(7, 0)
 	require.NoError(t, err)
 	assert.Empty(t, items)
+}
+
+func TestCheckRiceModelQuotaCachesAndInvalidatesOnLimitUpdate(t *testing.T) {
+	setupRiceModelTestDB(t)
+	withRiceSetting(t, 1, 3, 200, 1)
+
+	require.NoError(t, SetRiceModelLimit("luna-model", 0, 600_000_000))
+	require.NoError(t, SetRiceModelLimit("glm-model", 500, 1000))
+
+	now := time.Now().Unix()
+	require.NoError(t, DB.Create(&[]Log{
+		{UserId: 7, CreatedAt: now, Type: LogTypeConsume, ModelName: "luna-model", Group: "Rice", PromptTokens: 300_000_000},
+		{UserId: 7, CreatedAt: now, Type: LogTypeConsume, ModelName: "glm-model", Group: "Rice", PromptTokens: 400},
+	}).Error)
+
+	require.NoError(t, CheckRiceModelQuota(7, "luna-model", 200_000_000))
+
+	err := CheckRiceModelQuota(7, "luna-model", 350_000_000)
+	var quotaErr *RiceModelQuotaError
+	require.ErrorAs(t, err, &quotaErr)
+	assert.Equal(t, "global", quotaErr.Scope)
+
+	err = CheckRiceModelQuota(7, "glm-model", 200)
+	require.ErrorAs(t, err, &quotaErr)
+	assert.Equal(t, "user", quotaErr.Scope)
+
+	// Clearing the limit must invalidate the cached RiceModelLimits immediately.
+	require.NoError(t, SetRiceModelLimit("luna-model", 0, 0))
+	require.NoError(t, CheckRiceModelQuota(7, "luna-model", 999_000_000))
+}
+
+func TestHasRiceCheckinPassPopulatesPositiveCache(t *testing.T) {
+	setupRiceModelTestDB(t)
+	require.NoError(t, DB.AutoMigrate(&Checkin{}))
+
+	loc, err := time.LoadLocation("Asia/Shanghai")
+	if err != nil {
+		loc = time.Local
+	}
+	today := time.Now().In(loc).Format("2006-01-02")
+	require.NoError(t, DB.Create(&Checkin{UserId: 17, CheckinDate: today, QuotaAwarded: 100}).Error)
+
+	ok, err := HasRiceCheckinPass(17)
+	require.NoError(t, err)
+	assert.True(t, ok)
+	assert.True(t, hasCheckedInDateCacheHit(DB, today, 17))
 }

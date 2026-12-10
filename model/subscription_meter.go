@@ -82,17 +82,16 @@ func FindMeteredTokenSubscription(userId int, group, modelName string) (*UserSub
 	if userId <= 0 || strings.TrimSpace(group) == "" || strings.TrimSpace(modelName) == "" {
 		return nil, nil, errors.New("invalid metered subscription match input")
 	}
-	now := GetDBTimestamp()
-	var subs []UserSubscription
-	err := DB.Where("user_id = ? AND status = ? AND end_time > ? AND start_time <= ?",
-		userId, "active", now, now).
-		Order("end_time asc, id asc").
-		Find(&subs).Error
+	subs, err := getActiveUserSubscriptionsCached(userId)
 	if err != nil {
 		return nil, nil, err
 	}
+	now := common.GetTimestamp()
 	for i := range subs {
 		sub := subs[i]
+		if sub.StartTime > now || sub.EndTime <= now {
+			continue
+		}
 		plan, err := getSubscriptionPlanByIdTx(nil, sub.PlanId)
 		if err != nil || plan == nil || !plan.IsMeteredToken() {
 			continue

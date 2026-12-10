@@ -82,6 +82,7 @@ func userCacheTTLSeconds() int {
 
 // invalidateUserCache clears user cache
 func invalidateUserCache(userId int) error {
+	InvalidateUserOAuthComplianceCache(userId)
 	if !common.RedisEnabled {
 		return nil
 	}
@@ -99,6 +100,7 @@ func populateUserCache(user User) error {
 // Quota is maintained by atomic quota delta paths and must not be overwritten
 // by stale user snapshots from profile/settings updates.
 func updateUserCache(user User) error {
+	InvalidateUserOAuthComplianceCache(user.Id)
 	if !common.RedisEnabled {
 		return nil
 	}

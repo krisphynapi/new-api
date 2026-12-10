@@ -181,7 +181,7 @@ function BuyDialog(props: {
   const balance = user?.quota ?? 0
   const [quantity, setQuantity] = useState(1)
   const [agree, setAgree] = useState(product.purchase_notes ? false : true)
-  const [result, setResult] = useState<{ tradeNo: string; content: string[]; items: import('./api').MarketOrderItem[] } | null>(null)
+  const [result, setResult] = useState<{ tradeNo: string; content: string[]; items: import('../api').MarketOrderItem[] } | null>(null)
   const [paying, setPaying] = useState(false)
   const idemRef = useRef<string>(crypto.randomUUID())
 

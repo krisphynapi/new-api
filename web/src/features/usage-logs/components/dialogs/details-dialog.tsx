@@ -93,6 +93,7 @@ import {
 import { buildQuotaAuditOperation } from '../../lib/quota-audit-operation'
 import {
   getLogTypeConfig,
+  isDisplayableLogType,
   isPerCallBilling,
   isTimingLogType,
 } from '../../lib/utils'
@@ -1204,7 +1205,7 @@ export function DetailsDialog(props: DetailsDialogProps) {
         )}
 
         {/* Token breakdown (for consume/error types with token data) */}
-        {isDisplayableType(props.log.type) && other && (
+        {isDisplayableLogType(props.log.type) && other && (
           <TokenBreakdown log={props.log} other={other} />
         )}
 
@@ -1423,8 +1424,4 @@ export function DetailsDialog(props: DetailsDialogProps) {
       </div>
     </Dialog>
   )
-}
-
-function isDisplayableType(type: number): boolean {
-  return [0, 2, 5, 6].includes(type)
 }

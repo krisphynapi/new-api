@@ -609,9 +609,9 @@ func RecordWildMonkeyUsage(userId, channelId int, requestId string, bytesIn, byt
 	if err != nil {
 		return err
 	}
-	// 失败的调用同时写一条通用日志（type=8 异常）。
+	// 失败的调用同时写一条通用日志（type=5 错误，与其它错误日志统一展示）。
 	//
-	// 这样用户在「通用日志 → 类型 = 异常」里能直接看到注入中心的失败，
+	// 这样用户在「通用日志 → 类型 = 错误」里能直接看到注入中心的失败，
 	// 不用切到注入中心面板再看一遍。写日志失败不影响请求主链路，忽略即可。
 	if status != "" && status != "success" {
 		content := "注入中心调用失败 · 渠道 #" + strconv.Itoa(channelId) + " · " + status
@@ -621,10 +621,12 @@ func RecordWildMonkeyUsage(userId, channelId int, requestId string, bytesIn, byt
 		if len(content) > 500 {
 			content = content[:500]
 		}
+		username, _ := GetUsernameById(userId, false)
 		_ = createLog(&Log{
 			UserId:    userId,
+			Username:  username,
 			CreatedAt: now,
-			Type:      LogTypeAnomaly,
+			Type:      LogTypeError,
 			Content:   content,
 			ChannelId: channelId,
 			RequestId: requestId,

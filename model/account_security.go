@@ -108,7 +108,11 @@ func UnbindUserOAuthForSession(identity AuthSessionIdentity, providerID int, ena
 		if !hasLogin {
 			return ErrLastLoginMethod
 		}
-		return tx.Delete(&binding).Error
+		if err := tx.Delete(&binding).Error; err != nil {
+			return err
+		}
+		InvalidateUserOAuthComplianceCache(identity.UserID)
+		return nil
 	})
 }
 
@@ -128,7 +132,11 @@ func UpdateUserBindColumnForSessionWithTx(tx *gorm.DB, identity AuthSessionIdent
 	if count != 0 {
 		return ErrExternalIdentityAlreadyClaimed
 	}
-	return tx.Model(&User{}).Where("id = ?", identity.UserID).Update(column, value).Error
+	err := tx.Model(&User{}).Where("id = ?", identity.UserID).Update(column, value).Error
+	if err == nil {
+		InvalidateUserOAuthComplianceCache(identity.UserID)
+	}
+	return err
 }
 
 func UpdateUserOAuthBindingForSessionWithTx(tx *gorm.DB, identity AuthSessionIdentity, providerID int, subject string) error {
@@ -147,7 +155,11 @@ func UpdateUserOAuthBindingForSessionWithTx(tx *gorm.DB, identity AuthSessionIde
 		return err
 	}
 	// The existing unique provider/subject index rejects concurrent ownership.
-	return tx.Model(&binding).Update("provider_user_id", subject).Error
+	err = tx.Model(&binding).Update("provider_user_id", subject).Error
+	if err == nil {
+		InvalidateUserOAuthComplianceCache(identity.UserID)
+	}
+	return err
 }
 
 // MigrateLegacyGitHubBindingWithTx rewrites a login-name GitHub binding to the

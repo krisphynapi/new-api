@@ -93,9 +93,8 @@ const (
 	LogTypeError   = 5
 	LogTypeRefund  = 6
 	LogTypeLogin   = 7
-	// LogTypeAnomaly 注入中心等业务线的失败调用。
-	// 与 LogTypeError 分开：5 是平台自身的错误日志（配置错误、内部异常），
-	// 8 是「某个业务请求打出去失败了」，用户想筛的是后者。
+	// LogTypeAnomaly 注入中心等业务线的历史失败调用类型（现已合并到 LogTypeError=5）。
+	// 新产生的失败日志统一写入 LogTypeError，查询按 5 或 8 筛选时一并返回。
 	LogTypeAnomaly = 8
 )
 
@@ -346,6 +345,9 @@ func RecordErrorLog(c *gin.Context, userId int, channelId int, modelName string,
 	isStream bool, group string, other *LogOther) {
 	logger.LogInfo(c, common.LogText("record error log: userId=%d, channelId=%d, modelName=%s, tokenName=%s, content=%s", userId, channelId, modelName, tokenName, common.LocalLogPreview(content)))
 	username := c.GetString("username")
+	if username == "" && userId > 0 {
+		username, _ = GetUsernameById(userId, false)
+	}
 	requestId := c.GetString(common.RequestIdKey)
 	upstreamRequestId := c.GetString(common.UpstreamRequestIdKey)
 	otherStr := withRequestUserAgent(c, other).JSONString()
@@ -561,7 +563,11 @@ type LogFilter struct {
 func (f LogFilter) apply(tx *gorm.DB) (*gorm.DB, error) {
 	var err error
 	if f.Type != LogTypeUnknown {
-		tx = tx.Where("logs.type = ?", f.Type)
+		if f.Type == LogTypeError || f.Type == LogTypeAnomaly {
+			tx = tx.Where("logs.type IN ?", []int{LogTypeError, LogTypeAnomaly})
+		} else {
+			tx = tx.Where("logs.type = ?", f.Type)
+		}
 	}
 	if tx, err = applyExplicitLogTextFilter(tx, "logs.model_name", f.ModelName); err != nil {
 		return nil, err

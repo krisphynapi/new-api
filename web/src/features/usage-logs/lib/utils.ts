@@ -29,6 +29,7 @@ import {
 } from '../api'
 import {
   LOG_TYPES,
+  LOG_TYPE_ENUM,
   DISPLAYABLE_LOG_TYPES,
   TIMING_LOG_TYPES,
 } from '../constants'
@@ -64,7 +65,9 @@ export function isTimingLogType(type: number): boolean {
  * Get log type configuration by type number
  */
 export function getLogTypeConfig(type: number) {
-  return LOG_TYPES.find((t) => t.value === type) || LOG_TYPES[0]
+  const normalizedType =
+    type === LOG_TYPE_ENUM.ANOMALY ? LOG_TYPE_ENUM.ERROR : type
+  return LOG_TYPES.find((t) => t.value === normalizedType) || LOG_TYPES[0]
 }
 
 /**
@@ -166,7 +169,8 @@ export function buildApiParams(config: {
   const processType = (value: unknown): number | undefined => {
     const parseType = (raw: unknown): number | undefined => {
       const type = Number(raw)
-      return Number.isFinite(type) ? type : undefined
+      if (!Number.isFinite(type)) return undefined
+      return type === LOG_TYPE_ENUM.ANOMALY ? LOG_TYPE_ENUM.ERROR : type
     }
 
     if (Array.isArray(value) && value.length === 1) {

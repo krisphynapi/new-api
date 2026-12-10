@@ -728,18 +728,10 @@ func TokenAuth() func(c *gin.Context) {
 		// Krisphyn：开启「注册须绑定 OAuth」时，未绑定任何第三方账号的账号禁止调用 —— 硬拦截，
 		// 与声明拦截一致，用户无法通过界面绕过。仅对「启用时间点之后注册」的新用户强制，老用户豁免。
 		if common.RegisterOAuthRequired {
-			enforceOAuthBind := common.RegisterOAuthRequiredSince == 0
-			if !enforceOAuthBind {
-				if u, uerr := model.GetUserById(token.UserId, false); uerr == nil {
-					enforceOAuthBind = u.CreatedAt >= common.RegisterOAuthRequiredSince
-				}
-			}
-			if enforceOAuthBind {
-				if n, err := model.GetUserOAuthBindingCount(token.UserId); err == nil && n <= 0 {
-					abortWithOpenAiMessage(c, http.StatusForbidden,
-						"需先绑定微信 / GitHub / Telegram 任一第三方账号后方可使用，请前往个人资料页完成绑定")
-					return
-				}
+			if allowed, err := model.CheckUserOAuthCompliance(token.UserId, common.RegisterOAuthRequiredSince); err == nil && !allowed {
+				abortWithOpenAiMessage(c, http.StatusForbidden,
+					"需先绑定微信 / GitHub / Telegram 任一第三方账号后方可使用，请前往个人资料页完成绑定")
+				return
 			}
 		}
 		common.SetContextKey(c, constant.ContextKeyUsingGroup, userGroup)

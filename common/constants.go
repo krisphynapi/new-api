@@ -248,6 +248,11 @@ var RelayResponseHeaderTimeout int // unit is second
 var RelayMaxIdleConns int
 var RelayMaxIdleConnsPerHost int
 
+// RelayHTTP2ConnectionShards controls the default number of independent HTTP/2
+// connection shards per upstream host when a channel does not set its own value.
+// Zero means 1 shard (used by tests that do not call InitEnv).
+var RelayHTTP2ConnectionShards int
+
 // RelayTLSHandshakeTimeout bounds a single TLS handshake to an upstream.
 // Some upstreams on non-standard ports occasionally take >10s on the first
 // handshake from certain egress IPs; the previous hard-coded 10s made adding

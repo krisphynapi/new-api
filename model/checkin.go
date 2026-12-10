@@ -2,6 +2,7 @@ package model
 
 import (
 	"math/rand"
+	"sync"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
@@ -38,9 +39,45 @@ func GetUserCheckinRecords(userId int, startDate, endDate string) ([]Checkin, er
 	return records, err
 }
 
-// RiceGraceEndHour 大米饭签到宽限截止时刻（上海时间）。每天 0 点到该时刻之间，
-// 前一天的签到仍然允许使用 Rice 额度，跨天任务不会被切断；过了该时刻必须当日签到。
-const RiceGraceEndHour = 10
+const (
+	// RiceGraceEndHour 大米饭签到宽限截止时刻（上海时间）。每天 0 点到该时刻之间，
+	// 前一天的签到仍然允许使用 Rice 额度，跨天任务不会被切断；过了该时刻必须当日签到。
+	RiceGraceEndHour             = 10
+	checkinTodayPositiveCacheTTL = 5 * time.Minute
+)
+
+type checkinTodayCacheKey struct {
+	db     *gorm.DB
+	date   string
+	userId int
+}
+
+var checkinTodayPositiveCache sync.Map
+
+func hasCheckedInDateCacheHit(db *gorm.DB, date string, userId int) bool {
+	if db == nil || date == "" || userId <= 0 {
+		return false
+	}
+	key := checkinTodayCacheKey{db: db, date: date, userId: userId}
+	if v, ok := checkinTodayPositiveCache.Load(key); ok {
+		if time.Now().Before(v.(time.Time)) {
+			return true
+		}
+		checkinTodayPositiveCache.Delete(key)
+	}
+	return false
+}
+
+func markCheckedInTodayCache(db *gorm.DB, date string, userId int) {
+	if db == nil || date == "" || userId <= 0 {
+		return
+	}
+	checkinTodayPositiveCache.Store(checkinTodayCacheKey{
+		db:     db,
+		date:   date,
+		userId: userId,
+	}, time.Now().Add(checkinTodayPositiveCacheTTL))
+}
 
 // HasRiceCheckinPass 判断用户当前能否使用 Rice 额度（含跨天宽限）：
 // 当日已签到直接放行；若处于凌晨宽限窗口（上海时间 0 点至 10 点），
@@ -56,20 +93,36 @@ func HasRiceCheckinPass(userId int) (bool, error) {
 		return HasCheckedInToday(userId)
 	}
 	yesterday := now.AddDate(0, 0, -1).Format("2006-01-02")
-	var count int64
-	err = DB.Model(&Checkin{}).
+	db := DB
+	if hasCheckedInDateCacheHit(db, today, userId) || hasCheckedInDateCacheHit(db, yesterday, userId) {
+		return true, nil
+	}
+	var matchedDates []string
+	err = db.Model(&Checkin{}).
 		Where("user_id = ? AND checkin_date IN ?", userId, []string{today, yesterday}).
-		Count(&count).Error
-	return count > 0, err
+		Limit(1).
+		Pluck("checkin_date", &matchedDates).Error
+	if err == nil && len(matchedDates) > 0 {
+		markCheckedInTodayCache(db, matchedDates[0], userId)
+		return true, nil
+	}
+	return false, err
 }
 
 // HasCheckedInToday 检查用户今天是否已签到
 func HasCheckedInToday(userId int) (bool, error) {
 	today := time.Now().Format("2006-01-02")
+	db := DB
+	if hasCheckedInDateCacheHit(db, today, userId) {
+		return true, nil
+	}
 	var count int64
-	err := DB.Model(&Checkin{}).
+	err := db.Model(&Checkin{}).
 		Where("user_id = ? AND checkin_date = ?", userId, today).
 		Count(&count).Error
+	if err == nil && count > 0 {
+		markCheckedInTodayCache(db, today, userId)
+	}
 	return count > 0, err
 }
 
@@ -145,6 +198,8 @@ func userCheckinWithTransaction(checkin *Checkin, userId int, quotaAwarded int) 
 		return nil, err
 	}
 
+	markCheckedInTodayCache(DB, checkin.CheckinDate, userId)
+
 	// 事务成功后，异步更新缓存
 	go func() {
 		_ = cacheIncrUserQuota(userId, int64(quotaAwarded))
@@ -177,6 +232,7 @@ func userCheckinWithoutTransaction(checkin *Checkin, userId int, quotaAwarded in
 		}
 	}
 
+	markCheckedInTodayCache(DB, checkin.CheckinDate, userId)
 	return checkin, nil
 }
 

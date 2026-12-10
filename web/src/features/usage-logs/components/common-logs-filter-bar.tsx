@@ -44,7 +44,11 @@ import { useMediaQuery } from '@/hooks'
 import { getUserGroups } from '@/lib/api'
 import { requireServerSuccess } from '@/lib/server-error-message'
 
-import { LOG_TYPE_ALL_VALUE, LOG_TYPE_FILTERS } from '../constants'
+import {
+  LOG_TYPE_ALL_VALUE,
+  LOG_TYPE_ENUM,
+  LOG_TYPE_FILTERS,
+} from '../constants'
 import { buildSearchParams } from '../lib/filter'
 import { getDefaultTimeRange } from '../lib/utils'
 import type { CommonLogFilters } from '../types'
@@ -76,12 +80,14 @@ function isLogTypeValue(value: string): value is LogTypeValue {
 }
 
 function getLogTypeValue(value: unknown): LogTypeValue {
-  return Array.isArray(value) &&
-    value.length === 1 &&
-    typeof value[0] === 'string' &&
-    isLogTypeValue(value[0])
-    ? value[0]
-    : LOG_TYPE_ALL_VALUE
+  if (!Array.isArray(value) || value.length !== 1 || typeof value[0] !== 'string') {
+    return LOG_TYPE_ALL_VALUE
+  }
+  const normalized =
+    value[0] === String(LOG_TYPE_ENUM.ANOMALY)
+      ? String(LOG_TYPE_ENUM.ERROR)
+      : value[0]
+  return isLogTypeValue(normalized) ? normalized : LOG_TYPE_ALL_VALUE
 }
 
 function buildSearchSourceKey(values: {
