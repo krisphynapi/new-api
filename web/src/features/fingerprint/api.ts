@@ -31,6 +31,7 @@ export type FingerprintDiagnostic = {
 }
 
 export type FingerprintAnalysis = {
+  palette?: string[]
   decision: FingerprintDecision
   prediction: string
   prediction_name: string
@@ -94,6 +95,7 @@ export type FingerprintJobSummary = FingerprintJob & {
   prediction_name: string
   probability: number
   used_outputs: number
+  palette?: string[]
 }
 
 export type FingerprintRecordRow = {

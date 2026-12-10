@@ -516,54 +516,96 @@ type fingerprintDetectorCache struct {
 	mu       sync.Mutex
 	binary   []byte
 	bundle   []byte
+	palette  []byte
 	expireAt time.Time
 }
 
 var fingerprintDetector = &fingerprintDetectorCache{}
 
 func (cache *fingerprintDetectorCache) fresh() bool {
-	return cache.binary != nil && cache.bundle != nil && time.Now().Before(cache.expireAt)
+	return cache.binary != nil && cache.bundle != nil && cache.palette != nil && time.Now().Before(cache.expireAt)
 }
 
-func (cache *fingerprintDetectorCache) load() ([]byte, []byte, error) {
+func (cache *fingerprintDetectorCache) load() ([]byte, []byte, []byte, error) {
 	client := &http.Client{Timeout: 90 * time.Second}
+	binary, err := func() ([]byte, error) {
+		manifestBody, err := fetchFingerprintFile(client, "/manifest.json")
+		if err != nil {
+			return nil, err
+		}
+		var manifest map[string]struct {
+			Parts []string `json:"parts"`
+		}
+		if err := common.Unmarshal(manifestBody, &manifest); err != nil {
+			return nil, fmt.Errorf("detector manifest is not JSON")
+		}
+		e, ok := manifest["shared_detector.bin"]
+		if !ok || len(e.Parts) == 0 {
+			return nil, fmt.Errorf("detector manifest has no shared_detector.bin")
+		}
+		var packed []byte
+		for _, part := range e.Parts {
+			body, err := fetchFingerprintFile(client, "/chunks/"+url.PathEscape(part))
+			if err != nil {
+				return nil, err
+			}
+			packed = append(packed, body...)
+		}
+		r, err := zstd.NewReader(nil)
+		if err != nil {
+			return nil, err
+		}
+		defer r.Close()
+		return r.DecodeAll(packed, nil)
+	}()
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	bundle, err := fetchFingerprintFile(client, "/bundle.json")
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	palette, err := fetchManifestEntry(client, "fingerprint_palette.json")
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return binary, bundle, palette, nil
+}
+
+// fetchManifestEntry 按 manifest 分片下载并解压一个数据文件，供检测器与色图共用。
+func fetchManifestEntry(client *http.Client, name string) ([]byte, error) {
 	manifestBody, err := fetchFingerprintFile(client, "/manifest.json")
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	var manifest map[string]struct {
 		Parts []string `json:"parts"`
 	}
 	if err := common.Unmarshal(manifestBody, &manifest); err != nil {
-		return nil, nil, fmt.Errorf("detector manifest is not JSON")
+		return nil, fmt.Errorf("detector manifest is not JSON")
 	}
-	entry, ok := manifest["shared_detector.bin"]
+	entry, ok := manifest[name]
 	if !ok || len(entry.Parts) == 0 {
-		return nil, nil, fmt.Errorf("detector manifest has no shared_detector.bin")
+		return nil, fmt.Errorf("detector manifest has no %s", name)
 	}
-
 	var packed []byte
 	for _, part := range entry.Parts {
 		body, err := fetchFingerprintFile(client, "/chunks/"+url.PathEscape(part))
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		packed = append(packed, body...)
 	}
 	reader, err := zstd.NewReader(nil)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	defer reader.Close()
-	binary, err := reader.DecodeAll(packed, nil)
+	data, err := reader.DecodeAll(packed, nil)
 	if err != nil {
-		return nil, nil, fmt.Errorf("detector chunk is not valid zstd")
+		return nil, fmt.Errorf("%s chunk is not valid zstd", name)
 	}
-	bundle, err := fetchFingerprintFile(client, "/bundle.json")
-	if err != nil {
-		return nil, nil, err
-	}
-	return binary, bundle, nil
+	return data, nil
 }
 
 func fetchFingerprintFile(client *http.Client, path string) ([]byte, error) {
@@ -584,12 +626,12 @@ func FingerprintDetector(c *gin.Context) {
 	cache.mu.Lock()
 	defer cache.mu.Unlock()
 	if !cache.fresh() {
-		binary, bundle, err := cache.load()
+		binary, bundle, palette, err := cache.load()
 		if err != nil {
 			common.ApiErrorMsg(c, "detector data unavailable: "+err.Error())
 			return
 		}
-		cache.binary, cache.bundle, cache.expireAt = binary, bundle, time.Now().Add(6*time.Hour)
+		cache.binary, cache.bundle, cache.palette, cache.expireAt = binary, bundle, palette, time.Now().Add(6*time.Hour)
 	}
 	c.Header("Cache-Control", "public, max-age=3600")
 	c.Data(http.StatusOK, "application/octet-stream", cache.binary)
@@ -600,9 +642,9 @@ func FingerprintBundle(c *gin.Context) {
 	cache := fingerprintDetector
 	cache.mu.Lock()
 	if !cache.fresh() {
-		binary, bundle, err := cache.load()
+		binary, bundle, palette, err := cache.load()
 		if err == nil {
-			cache.binary, cache.bundle, cache.expireAt = binary, bundle, time.Now().Add(6*time.Hour)
+			cache.binary, cache.bundle, cache.palette, cache.expireAt = binary, bundle, palette, time.Now().Add(6*time.Hour)
 		}
 	}
 	bundle := cache.bundle

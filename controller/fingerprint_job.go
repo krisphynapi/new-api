@@ -235,6 +235,7 @@ func ListFingerprintJobs(c *gin.Context) {
 		PredictionNm string `json:"prediction_name"`
 		Probability  float64 `json:"probability"`
 		UsedOutputs  int    `json:"used_outputs"`
+		Palette      []string `json:"palette"`
 	}
 	summary := make([]fingerprintJobSummary, 0, len(jobs))
 	for _, job := range jobs {
@@ -259,6 +260,7 @@ func ListFingerprintJobs(c *gin.Context) {
 				item.PredictionNm = analysis.PredictionName
 				item.Probability = probabilityValue(analysis.Probability)
 				item.UsedOutputs = analysis.UsedOutputs
+				item.Palette = analysis.Palette
 			}
 		}
 		summary = append(summary, item)
@@ -274,7 +276,7 @@ func loadFingerprintArtifacts() (*fingerprint.Artifact, *fingerprint.Bank, error
 		fingerprintArtifactErr == nil && time.Since(fingerprintArtifactAt) < 6*time.Hour {
 		return fingerprintArtifactArt, fingerprintArtifactBank, nil
 	}
-	binary, bundleRaw, err := fingerprintDetectorRaw()
+	binary, bundleRaw, _, err := fingerprintDetectorRaw()
 	if err != nil {
 		fingerprintArtifactErr = err
 		return nil, nil, err
@@ -295,18 +297,18 @@ func loadFingerprintArtifacts() (*fingerprint.Artifact, *fingerprint.Bank, error
 }
 
 // fingerprintDetectorRaw 复用下发接口的缓存，避免重复向上游拉 5 MB。
-func fingerprintDetectorRaw() ([]byte, []byte, error) {
+func fingerprintDetectorRaw() ([]byte, []byte, []byte, error) {
 	cache := fingerprintDetector
 	cache.mu.Lock()
 	defer cache.mu.Unlock()
 	if !cache.fresh() {
-		binary, bundle, err := cache.load()
+		binary, bundle, palette, err := cache.load()
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
-		cache.binary, cache.bundle, cache.expireAt = binary, bundle, time.Now().Add(6*time.Hour)
+		cache.binary, cache.bundle, cache.palette, cache.expireAt = binary, bundle, palette, time.Now().Add(6*time.Hour)
 	}
-	return cache.binary, cache.bundle, nil
+	return cache.binary, cache.bundle, cache.palette, nil
 }
 
 func runFingerprintJob(id int64) {
@@ -395,6 +397,15 @@ func runFingerprintJob(id int64) {
 		finishFingerprintJob(id, "failed", "评分失败: "+err.Error(), samples, 0)
 		return
 	}
+	// 指纹色图：色格由数字指纹决定，算好随结论一起存，前端直接画。
+	_, _, paletteJSON, palErr := fingerprintDetectorRaw()
+	if palErr == nil && len(paletteJSON) > 0 {
+		if cells, cellErr := fingerprint.PaletteCellsFromJSON(paletteJSON, outputs); cellErr == nil && len(cells) > 0 {
+			analysis.Palette = cells
+		} else if cellErr != nil {
+			common.SysError(fmt.Sprintf("fingerprint job %d palette failed: %v", id, cellErr))
+		}
+	}
 	analysisJSON, _ := common.Marshal(analysis)
 
 	record := &model.FingerprintRecord{
@@ -407,6 +418,7 @@ func runFingerprintJob(id int64) {
 		Probability:    probabilityValue(analysis.Probability),
 		UsedOutputs:    analysis.UsedOutputs,
 		Candidates:     model.MarshalFingerprintCandidates(analysis.Results),
+		Palette:        model.MarshalFingerprintCandidates(analysis.Palette),
 		CreatedAt:      time.Now().Unix(),
 		UserId:         job.UserId,
 		Username:       job.Username,

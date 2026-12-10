@@ -15,7 +15,7 @@
 | 环境 | 容器 | 二进制 sha256 前缀 | 说明 |
 |---|---|---|---|
 | 生产 | `new-api-slot-3038`（`/data/new-api/new-api`） | `0da34f914afd189a` | 融合版；上一版备份 `/data/new-api-deploy-backups/merged-20261210/new-api.prev-9fd780c8` |
-| 测试 | `new-api-test-mode`（`/data/new-api-test-bin/new-api`） | `0da34f914afd189a` | 连生产库 `newapi_paid`；上一版备份 `/data/new-api-test-bin/new-api.prev-0b04ad37` |
+| 测试 | `new-api-test-mode`（`/data/new-api-test-bin/new-api`） | `2ade903eec29b931` | 连生产库 `newapi_paid`；含指纹页 dubias 式结果面板（色图/logo/排名/彩带）；上一版备份 `/data/new-api-test-bin/new-api.prev-0da34f91` |
 
 前端产物：`dist-built/`（73MB，由本仓库 `web/dist` rsync 生成），测试/生产共用同一构建。
 

@@ -36,6 +36,10 @@ import {
   type FingerprintUsage,
 } from './api'
 import { generateChallenges } from './vendor/shared/challenge-browser'
+import { FingerprintResult } from './components/fingerprint-result'
+import { FingerprintPalette } from './components/fingerprint-palette'
+import { useModelMatchCelebration } from './lib/use-model-match-celebration'
+import './fingerprint.css'
 
 const PAGE_SIZE = 20
 const POLL_INTERVAL = 700
@@ -255,6 +259,9 @@ export function Fingerprint() {
 
   const jobs = jobsQuery.data?.jobs ?? []
   const total = jobsQuery.data?.total ?? 0
+
+  // 命中所测模型且置信度达标时，和上游结果页一样撒彩带。
+  useModelMatchCelebration(analysis, model, true)
   const groupOptions = groups.map((item) => ({ value: item.group, label: item.group }))
   const modelOptions = models.map((item) => ({ value: item, label: item }))
 
@@ -466,12 +473,6 @@ export function Fingerprint() {
                     <Badge variant={decisionVariant(analysis.decision)}>
                       {t(decisionLabel(analysis.decision))}
                     </Badge>
-                    <span className='text-lg font-semibold'>
-                      {analysis.prediction_name || t('No result')}
-                    </span>
-                    <span className='text-muted-foreground text-sm'>
-                      {t('Confidence')}: {formatPercent(analysis.probability)}
-                    </span>
                     <span className='text-muted-foreground text-sm'>
                       {t('Valid answers')}: {analysis.used_outputs}/3
                     </span>
@@ -488,34 +489,14 @@ export function Fingerprint() {
                     {analysis.evidence?.reason}
                   </p>
 
+                  <FingerprintResult analysis={analysis} />
+
                   {usageTotal ? (
                     <p className='text-muted-foreground text-xs'>
                       {t('Token usage')}: {t('Input')} {usageTotal.prompt_tokens} ·{' '}
                       {t('Output')} {usageTotal.completion_tokens} ·{' '}
                       {t('Total')} {usageTotal.total_tokens}
                     </p>
-                  ) : null}
-
-                  {Array.isArray(analysis.results) && analysis.results.length > 0 ? (
-                    <div className='space-y-1'>
-                      <div className='text-sm font-medium'>
-                        {t('Candidates in the reference bank')}
-                      </div>
-                      <div className='divide-y rounded-md border text-sm'>
-                        {analysis.results.slice(0, 10).map((item) => (
-                          <div
-                            key={item.model}
-                            className='flex items-center justify-between gap-3 px-3 py-2'
-                          >
-                            <span className='truncate'>{item.display_name}</span>
-                            <span className='text-muted-foreground shrink-0'>
-                              {item.family_name} · {item.score.toFixed(3)} ·{' '}
-                              {formatPercent(item.probability)}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
                   ) : null}
 
                   {Array.isArray(analysis.diagnostics) &&
@@ -645,6 +626,13 @@ export function Fingerprint() {
                   {jobs.map((job: FingerprintJobSummary) => (
                     <div key={job.id} className='px-3 py-2'>
                       <div className='flex flex-wrap items-center gap-2'>
+                        {job.palette && job.palette.length > 0 ? (
+                          <FingerprintPalette
+                            cells={job.palette}
+                            label={job.prediction_name || job.model}
+                            className='fp-record-palette size-9 shrink-0'
+                          />
+                        ) : null}
                         <Badge variant={decisionVariant(job.decision)}>
                           {job.decision
                             ? t(decisionLabel(job.decision))

@@ -1,0 +1,33 @@
+/* 指纹页展示层：像素特效宿主、置信度条、结果排行的网格布局。
+   结构与上游 dubias（MIT）一致，颜色全部走本站 design token。 */
+.fp-pixel { position: relative; display: block; overflow: hidden; pointer-events: none; }
+.fp-pixel > canvas { position: absolute; top: 0; left: 0; image-rendering: pixelated; }
+
+.fp-bar { height: 6px; border-radius: 3px; background: var(--muted, oklch(0.94 0 0)); overflow: hidden; }
+.fp-bar > span { display: block; height: 100%; border-radius: 3px; background: var(--primary); }
+
+.fp-result-summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 1.5rem; }
+.fp-result-summary:has(> .fp-result-palette) { grid-template-columns: minmax(0, 1fr) auto auto; }
+.fp-result-score { justify-self: end; max-width: 100%; }
+@media (max-width: 639px) {
+  .fp-result-summary,
+  .fp-result-summary:has(> .fp-result-palette) { grid-template-columns: minmax(0, 1fr) minmax(8rem, 1fr); gap: 1rem; }
+  .fp-result-palette { display: none; }
+}
+.fp-result-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) 120px minmax(100px, 240px) 64px; gap: 1rem; align-items: center; min-height: 48px; padding-block: .5rem; border-top: 1px solid var(--border); }
+.fp-result-row:first-child { border-top: 0; }
+.fp-result-row[data-unscored] { grid-template-columns: 24px minmax(0, 1fr) 120px; }
+.fp-result-row[data-unscored] .fp-result-family { text-align: right; }
+@media (max-width: 767px) {
+  .fp-result-row { grid-template-columns: 20px minmax(0, 1fr) 64px; row-gap: .5rem; }
+  .fp-result-name { grid-column: 2; grid-row: 1; overflow-wrap: anywhere; }
+  .fp-result-percent { grid-column: 3; grid-row: 1; }
+  .fp-result-row .fp-bar { grid-column: 2 / 4; grid-row: 2; }
+  .fp-result-row .fp-result-family { display: none; }
+  .fp-result-row[data-unscored] { grid-template-columns: 20px minmax(0, 1fr); row-gap: .125rem; }
+  .fp-result-row[data-unscored] .fp-result-family { display: block; grid-column: 2; grid-row: 2; text-align: left; }
+}
+
+/* 记录列表里的迷你色图与家族标识 */
+.fp-record-palette { border-radius: 6px; }
+.fp-record-logo { border-radius: 6px; }

@@ -19,6 +19,7 @@ type FingerprintRecord struct {
 	Probability    float64 `json:"probability"`
 	UsedOutputs    int     `json:"used_outputs"`
 	Candidates     string  `json:"candidates" gorm:"type:text"`
+	Palette        string  `json:"palette" gorm:"type:text"`
 	CreatedAt      int64   `json:"created_at" gorm:"index"`
 	UserId         int     `json:"-" gorm:"index"`
 	Username       string  `json:"-" gorm:"type:varchar(64)"`
@@ -31,6 +32,9 @@ func (FingerprintRecord) TableName() string {
 func CreateFingerprintRecord(record *FingerprintRecord) error {
 	if record.Candidates == "" {
 		record.Candidates = "[]"
+	}
+	if record.Palette == "" {
+		record.Palette = "[]"
 	}
 	return DB.Create(record).Error
 }

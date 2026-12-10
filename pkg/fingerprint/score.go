@@ -90,6 +90,9 @@ type Analysis struct {
 	ProbabilityScope  *string           `json:"probability_scope,omitempty"`
 	Evidence          Evidence          `json:"evidence"`
 	ModelVersion      map[string]string `json:"model_version"`
+	// Palette 是指纹色图的 144 个 sRGB hex 色格（行优先）。
+	// 评分本身不需要它：由 PaletteCellsFromJSON 在任务收尾补算，前端拿去画身份图标。
+	Palette []string `json:"palette,omitempty"`
 }
 
 // ParseNumbers 按「字母分隔的数字段」切分，取最长的一段，只保留 1–355。
