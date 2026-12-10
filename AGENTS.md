@@ -2,6 +2,16 @@
 
 Keep replies to what the task needs; leave out unrequested asides and suggestions.
 
+## Source of Truth (baseline)
+
+- The canonical source tree is this working copy on branch `merge/server-baseline`, which mirrors the
+  server tree `/opt/new-api-build/src` file-for-file (fused 2026-12-10: server rice-rework + rich-content
+  delivery + fingerprint queue line merged with the local market restock / third-party after-sales line).
+- Do NOT treat GitCode `feat/auto-key-rotation` (`d170c8f17`) as a baseline or reference; it is a drift
+  line (no market backend, old rice). See `BASELINE.md` for the full baseline/deployment record.
+- After code changes: build (`go build`, `web/` rsbuild), commit on this branch, then rsync the tree to
+  `/opt/new-api-build/src` and redeploy per the steps in `BASELINE.md`.
+
 ## Overview
 
 This is an AI API gateway/proxy built with Go. It aggregates 40+ upstream AI providers (OpenAI, Claude, Gemini, Azure, AWS Bedrock, etc.) behind a unified API, with user management, billing, rate limiting, and an admin dashboard.

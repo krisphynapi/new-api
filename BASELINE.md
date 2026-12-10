@@ -1,28 +1,48 @@
-# 基线快照（2026-12-01）
+# 基线与部署状态（2026-12-10 融合版）
 
-本仓库于 2026-12-01 在 Forgejo 实例 `154.64.249.184:18101` 重建为干净基线：旧的提交历史已剥离，
-只保留当前源码树与现行规范文档。剥离前的完整旧历史（两个分支、三个 release 标签）已打包在机房备份目录
-`repo-bundle/forgejo-newapi-pre-baseline-20261201.bundle`，可用 `git bundle verify <file>` 校验后恢复。
+## 唯一基线（重要）
 
-## 快照溯源
+- **唯一主源码** = 服务器树 `/opt/new-api-build/src`（rice 重构、富内容发货、指纹队列版所在的那棵），
+  已与本机 market 线（补货、三方售后工单、delivery 快照强校验）三路合并。
+- 合并工作区 = 本仓库 `/home/harness/New-api`，分支 **`merge/server-baseline`**，
+  融合提交 `956fbb7ab` → `40e8c4e3d` → `f3dd85ce0`。合并前快照 `61d54053a`，公共祖先 `46bd79304`。
+- **漂移线判定**：GitCode `feat/auto-key-rotation`（`d170c8f17`，2026-12-10）不含 market 后端、
+  rice 为旧版，**不是基线，不得再当作真源或参考**。旧 BASELINE 中"完整历史真源 = GitCode"的说法已作废。
+- 服务器树与本仓库工作区已逐文件对齐；后续改动一律在本仓库进行，改完同步 `/opt/new-api-build/src`。
 
-| 项 | 值 |
-|---|---|
-| 基线树来源提交 | `70ae1092849930bfc86f9e2216fd43fe1553e2f1` |
-| 代码基线（线上二进制构建点） | `943311fbfdbd`，标签 `release-20261129` |
-| 基线树相对代码基线 | `943311f` 之后三个提交均为文档清理，无 Go / 前端源码改动 |
-| 线上运行二进制 | sha256 前缀 `29614d69c9f1b6…e9bd1`，版本串 `-rice-quota-panel`，由 `943311f` 干净构建（`vcs.modified=false`） |
-| 完整历史真源 | GitCode `2601_96841314/New-api`，分支 `feat/auto-key-rotation` |
+## 线上运行版本（2026-12-10 部署）
 
-## 远端布局
+| 环境 | 容器 | 二进制 sha256 前缀 | 说明 |
+|---|---|---|---|
+| 生产 | `new-api-slot-3038`（`/data/new-api/new-api`） | `0da34f914afd189a` | 融合版；上一版备份 `/data/new-api-deploy-backups/merged-20261210/new-api.prev-9fd780c8` |
+| 测试 | `new-api-test-mode`（`/data/new-api-test-bin/new-api`） | `0da34f914afd189a` | 连生产库 `newapi_paid`；上一版备份 `/data/new-api-test-bin/new-api.prev-0b04ad37` |
 
-- `origin`（本地基线镜像）：Forgejo `http://154.64.249.184:18101/new-api/new-api.git`，默认分支 `main`。
-- `upstream`（完整历史真源）：GitCode `https://gitcode.com/2601_96841314/New-api.git`，分支 `feat/auto-key-rotation`。
-- 本地开发检出：`/home/harness/New-api`，`origin` 指向 Forgejo，`upstream` 指向 GitCode。
+前端产物：`dist-built/`（73MB，由本仓库 `web/dist` rsync 生成），测试/生产共用同一构建。
 
-## 旧历史恢复方式（应急）
+## 域名
+
+- 生产：`api.krisphyn.cc` / `1145.pro` / `www.codm.top` → 3038（nginx 在 `/opt/1panel/www/conf.d/`）
+- 测试：`test.krisphyn.cc` → 3039
+
+## 构建要点（本机 client）
+
+- Go：`CGO_ENABLED=0 GOARCH=amd64 PATH=/usr/local/go/bin:$PATH GOWORK=off GOFLAGS=-mod=mod go build -ldflags "-s -w" -o 二进制 .`
+- 前端：`web/` 下 `./node_modules/.bin/rsbuild build`，产物 `web/dist` → rsync 到 `dist-built/`
+- 部署：二进制 gzip 后经中转上传服务器，备份当前 → 原子替换 → `docker restart` 容器
+
+## 仓库快照溯源（历史）
+
+- 本仓库于 2026-12-01 在 Forgejo 实例 `154.64.249.184:18101` 重建为干净基线，基线树来源提交
+  `70ae1092849930bfc86f9e2216fd43fe1553e2f1`，代码基线 `943311fbfdbd`（标签 `release-20261129`）。
+- 剥离前的完整旧历史已打包：`repo-bundle/forgejo-newapi-pre-baseline-20261201.bundle`，应急恢复：
 
 ```bash
 git bundle verify /data/backup/newapi/repo-bundle/forgejo-newapi-pre-baseline-20261201.bundle
-git fetch /data/backup/newapi/repo-bundle/forgejo-newapi-pre-baseline-20261201.bundle --all
 ```
+
+## 远端布局
+
+- `origin`：Forgejo `http://154.64.249.184:18101/new-api/new-api.git`，默认分支 `main`。
+- `upstream`：GitCode `https://gitcode.com/2601_96841314/New-api.git`（仅作镜像备份，其
+  `feat/auto-key-rotation` 上的 `d170c8f17` 为漂移提交，不作为基线）。
+- 本地开发检出：`/home/harness/New-api`。
