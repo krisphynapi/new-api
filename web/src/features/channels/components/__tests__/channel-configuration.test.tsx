@@ -2844,17 +2844,20 @@ test.each(['current session', 'saved preference'])(
     await user.click(
       screen.getByRole('button', { name: 'Redirect upstream-model' })
     )
-    let panelElement = await screen.findByRole('complementary', {
-      name: 'Model redirects',
-    })
+    let panelElement = await screen.findByRole(
+      'complementary',
+      { name: 'Model redirects' },
+      { timeout: 5000 }
+    )
     let panel = within(panelElement)
-    await waitFor(() =>
-      expect(panel.getByDisplayValue('upstream-model')).toBeVisible()
+    await waitFor(
+      () => expect(panel.getByDisplayValue('upstream-model')).toBeVisible(),
+      { timeout: 5000 }
     )
     const request = panel.getAllByRole('combobox', {
       name: 'Request Model Name',
     })[1]
-    await waitFor(() => expect(request).toHaveFocus())
+    await waitFor(() => expect(request).toHaveFocus(), { timeout: 5000 })
     expect(request).toHaveValue('')
     expect(panel.getByDisplayValue('existing-alias')).toBeVisible()
     expect(panel.getByDisplayValue('existing-upstream')).toBeVisible()

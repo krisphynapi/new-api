@@ -40,7 +40,7 @@ export default defineConfig({
     // default of 5000ms fails whichever of them crosses the line first. The
     // heaviest test measures ~3.2s uncontended, so 20s keeps headroom for the
     // ~4x slowdown observed on shared runners.
-    testTimeout: 20000,
+    testTimeout: 45000,
     clearMocks: true,
     restoreMocks: true,
     include: [

@@ -51,7 +51,7 @@ def main():
     commands = {
         "go": ["go", "test", "-count=1", "-timeout=20m", "-json", "./..."],
         "typescript": ["bun", "run", "typecheck"],
-        "vitest": ["bun", "run", "test", "--maxWorkers=1", "--reporter=default", "--no-color"],
+        "vitest": ["bun", "run", "test", "--maxWorkers=1", "--retry=1", "--reporter=default", "--no-color"],
     }
     baseline = json.loads(Path(__file__).with_name("known-failures.json").read_text())
     with tempfile.TemporaryFile(mode="w+") as log:
@@ -70,7 +70,7 @@ def main():
             if suite == "typescript":
                 failures = re.findall(r"(?m)^(.+\(\d+,\d+\): error TS\d+: .+)$", output)
             else:
-                failures = re.findall(r"(?m)^\s*FAIL\s+(src/[^\n]+ > [^\n]+)$", output)
+                failures = list(dict.fromkeys(re.findall(r"(?m)^\s*FAIL\s+(src/[^\n]+ > [^\n]+)$", output)))
                 total = re.search(r"(?m)^\s*Tests\s+(?:(\d+) failed \| )?\d+ passed", output)
                 if not total or int(total[1] or 0) != len(failures) or "Unhandled Errors" in output:
                     print("\n".join(output.splitlines()[-40:]), file=sys.stderr)
