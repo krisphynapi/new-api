@@ -83,6 +83,15 @@
    判定用「今日已用 + 本次预估 prompt tokens」，completion 无预估，临近上限时最后一笔可能穿透。
    当前生产只配了一条：`gpt-6-luna` 全站 `600,000,000`/天、个人不限（11-29 12:37 由 `LucasyNc` 保存）。
 9. 用户面板已按模型展示「全站 / 个人」额度与剩余（`943311f`，2026-11-29 上线）。
+10. **缓存命中率假 0 修复待部署**：type 60 NewAPI 兼容上游回 DeepSeek 风格
+    `prompt_cache_hit_tokens` 时，原后处理无兜底分支，未映射到标准 `cached_tokens`，
+    导致渠道 290（mh_ds，12h 约 1.14B prompt）缓存命中率被记成 0，且这批请求按
+    未缓存全额计费。修复 `relay/channel/openai/usage.go` default 兜底分支 + 3 条回归测试
+    （`relay/channel/openai/usage_test.go`），已提交 `14b6fe3e3` 并同步 Forgejo main /
+    GitCode `feat/auto-key-rotation`。生产 3038 运行二进制仍是旧基线 `e632e4ff…`，
+    **替换需单独授权**；替换前备份二进制、记 sha256、上线后核对 `/api/status` 与新日志缓存令牌。
+    遗留：渠道 289（mh，Gemini 系，billing-usage-gemini 路径）ct=0 根因未确认；
+    超大冷请求对令牌加权命中率的稀释属现有口径，未做截尾平滑。
 
 ## 6. 凭证与敏感信息（只记位置，不记内容）
 
