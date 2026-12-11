@@ -242,9 +242,9 @@ export function RiceAdminPage() {
     mutationFn: async () => {
       if (!editing) throw new Error(t('No target user'))
       return adjustRiceAdminUser(editing.user_id, {
-        daily_limit_delta: Number(adjust.daily_limit_delta) || 0,
-        permanent_delta: Number(adjust.permanent_delta) || 0,
-        daily_used_delta: Number(adjust.daily_used_delta) || 0,
+        daily_limit_delta: Math.round((Number(adjust.daily_limit_delta) || 0) * 1e8),
+        permanent_delta: Math.round((Number(adjust.permanent_delta) || 0) * 1e8),
+        daily_used_delta: Math.round((Number(adjust.daily_used_delta) || 0) * 1e8),
       })
     },
     onSuccess: () => {
@@ -530,6 +530,7 @@ export function RiceAdminPage() {
                       <span className='font-medium'>{t('Daily limit delta')}</span>
                       <Input
                         type='number'
+                        step='0.1'
                         placeholder='0'
                         value={adjust.daily_limit_delta}
                         onChange={(e) =>
@@ -540,7 +541,7 @@ export function RiceAdminPage() {
                         }
                       />
                       <span className='text-muted-foreground block text-[10px]'>
-                        {t('Unit: tokens, positive adds / negative subtracts')}
+                        {t('Unit: 100M tokens (亿), positive adds / negative subtracts')}
                       </span>
                     </label>
                     <label className='space-y-1 text-xs'>
@@ -549,6 +550,7 @@ export function RiceAdminPage() {
                       </span>
                       <Input
                         type='number'
+                        step='0.1'
                         placeholder='0'
                         value={adjust.permanent_delta}
                         onChange={(e) =>
@@ -559,13 +561,14 @@ export function RiceAdminPage() {
                         }
                       />
                       <span className='text-muted-foreground block text-[10px]'>
-                        {t('Unit: tokens, positive adds / negative subtracts')}
+                        {t('Unit: 100M tokens (亿), positive adds / negative subtracts')}
                       </span>
                     </label>
                     <label className='space-y-1 text-xs'>
                       <span className='font-medium'>{t('Daily used delta')}</span>
                       <Input
                         type='number'
+                        step='0.1'
                         placeholder='0'
                         value={adjust.daily_used_delta}
                         onChange={(e) =>
@@ -576,7 +579,7 @@ export function RiceAdminPage() {
                         }
                       />
                       <span className='text-muted-foreground block text-[10px]'>
-                        {t('Unit: tokens, positive adds / negative subtracts')}
+                        {t('Unit: 100M tokens (亿), positive adds / negative subtracts')}
                       </span>
                     </label>
                   </div>
