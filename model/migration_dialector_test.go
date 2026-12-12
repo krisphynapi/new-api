@@ -84,6 +84,21 @@ func TestMigrationSchemaStability(t *testing.T) {
 			recorder := &migrationSQLRecorder{}
 			db = db.Session(&gorm.Session{Logger: recorder})
 
+			if dialect == "sqlite" {
+				t.Run("sponsor_adjustments_remigrate_without_rebuild", func(t *testing.T) {
+					require.NoError(t, db.AutoMigrate(&SponsorAdjustment{}))
+					row := SponsorAdjustment{UserId: 1, Amount: -12.345678, Mode: "subtract"}
+					require.NoError(t, db.Create(&row).Error)
+
+					recorder.reset()
+					require.NoError(t, db.AutoMigrate(&SponsorAdjustment{}))
+					assert.Empty(t, recorder.schemaMutations())
+					var saved SponsorAdjustment
+					require.NoError(t, db.First(&saved, row.Id).Error)
+					assert.Equal(t, row, saved)
+				})
+			}
+
 			t.Run("identity_and_indexes", func(t *testing.T) {
 				const table = "migration_identity_test"
 				t.Cleanup(func() { _ = db.Migrator().DropTable(table) })
