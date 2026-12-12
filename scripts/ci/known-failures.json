@@ -25,8 +25,6 @@
     "github.com/QuantumNous/new-api/model :: TestCacheRateScopesConsistent",
     "github.com/QuantumNous/new-api/model :: TestCacheRateTokenWeighted",
     "github.com/QuantumNous/new-api/model :: TestSaveGroupSettingsPreservesBindings",
-    "github.com/QuantumNous/new-api/pkg/perf_metrics :: TestPerformanceAggregationAndFlush",
-    "github.com/QuantumNous/new-api/pkg/perf_metrics :: TestPerformanceAggregationAndFlush/sqlite",
     "github.com/QuantumNous/new-api/relay/helper :: TestInputPreConsumeMultiplierLegacyAndRequestPrices",
     "github.com/QuantumNous/new-api/relay/helper :: TestInputPreConsumeMultiplierLegacyAndRequestPrices/legacy-input-policy/0.5/100",
     "github.com/QuantumNous/new-api/relay/helper :: TestInputPreConsumeMultiplierLegacyAndRequestPrices/legacy-input-policy/2.5/100",
