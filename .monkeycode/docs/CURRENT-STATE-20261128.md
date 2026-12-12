@@ -98,13 +98,17 @@
     文案同步。已同步 Forgejo main / GitCode。生产 2805（LHBG）已直接在库内补永久额度
     100 亿：`permanent_tokens=11,600,000,100`，备份
     `/root/backups/db/rice_balances_2805_before_20261211.csv`。前端产物随下次发布上线。
-12. **用户协议/隐私政策已落库生效，市场下单勾选待前端发布**：两份 markdown 强免责文案
+12. **用户协议/隐私政策已上线（含市场下单勾选）**：两份 markdown 强免责文案
     写入 options `legal.user_agreement` / `legal.privacy_policy`；注册强制勾选、登录脚注、
-    全站页脚链路由 `/api/status` 标志自动带出，公网 `/user-agreement`、`/privacy-policy` 已 200。
-    市场购买弹窗接入协议勾选行（`df0684d56`），复用既有七语言文案键，已同步 Forgejo main /
-    GitCode `merge/server-baseline`。生产二进制未替换：市场勾选随下次前端构建 + 重启上线，
-    注册/页脚协议不依赖前端版本。遗留：文案中 `[联系邮箱/客服渠道]`、`[适用法律地区]`、
-    `[约定管辖机构/法院]` 占位未填实；改动前备份表 `options_bak_20261212_legal`。
+    全站页脚链路由 `/api/status` 标志自动带出，公网 `/user-agreement`、`/privacy-policy` 200。
+    市场购买弹窗接入协议勾选行（`df0684d56`），复用既有七语言文案键。
+    2026-12-12 已重新构建并替换生产 `new-api-slot-3040`：新二进制 sha256
+    `b86edd9cda30c6566b1335b27ca9a151f188064f09d96e7231ed451831dc6901`，前端主包
+    `index.0f9d1ccc4c.js`，市场块 `async/36602.a643c5cf77.js`；回滚备份
+    `/data/new-api-deploy-backups/new-api.prev-79497b3f`（sha `79497b3f…`），
+    压缩包 `staging/new-api.df0684d56.gz`。启动后 `/api/status` 两标志 true、relay 流量正常、
+    无 panic。遗留：文案中 `[联系邮箱/客服渠道]`、`[适用法律地区]`、`[约定管辖机构/法院]`
+    占位未填实；改动前备份表 `options_bak_20261212_legal`。
 
 ## 6. 凭证与敏感信息（只记位置，不记内容）
 
