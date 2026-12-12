@@ -18,7 +18,7 @@ import (
 type SponsorAdjustment struct {
 	Id     int     `json:"id"`
 	UserId int     `json:"user_id" gorm:"index;index:idx_sponsor_user_mode,priority:1"`
-	Amount float64 `json:"amount" gorm:"type:decimal(20,6)"` // 可负：减少产生的差额；mode=set 时是**绝对总额**
+	Amount float64 `json:"amount" gorm:"type:decimal(20,6);size:20"` // 可负：减少产生的差额；mode=set 时是**绝对总额**
 	// Mode 本次操作类型：add / subtract / set。
 	//
 	// spec 075：老板要求「以后不用增加或减少，我们直接覆盖，可以直接填写他赞助了多少次、
