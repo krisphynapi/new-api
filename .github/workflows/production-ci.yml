@@ -1,8 +1,6 @@
 name: New API production CI
 
 on:
-  push:
-    branches: [main, codex/github-actions-ci]
   workflow_dispatch:
 
 permissions:

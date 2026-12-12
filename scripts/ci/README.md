@@ -1,6 +1,6 @@
 # New API 双节点发布
 
-GitHub 托管 Runner 并行运行 Go 和前端检查，成功后将 `linux/amd64` 镜像发布到私有 `ghcr.io/krisphynapi/new-api`。工作流输出 commit SHA、镜像清单摘要和 Docker image ID。发布由 SSH 签名的 `prod-*` annotated tag 触发。协调器验证签名后按提交拉取镜像，核对签名指定的 image ID，再把同一份 Docker 归档传到扩展节点。两边分别核对 image ID、revision 和平台。
+在 GitHub 手动运行 `New API production CI`，选择要构建的分支。托管 Runner 并行运行 Go 和前端检查，成功后将 `linux/amd64` 镜像发布到私有 `ghcr.io/krisphynapi/new-api`。工作流输出 commit SHA、镜像清单摘要和 Docker image ID。发布由 SSH 签名的 `prod-*` annotated tag 触发。协调器验证签名后按提交拉取镜像，核对签名指定的 image ID，再把同一份 Docker 归档传到扩展节点。两边分别核对 image ID、revision 和平台。
 
 ## 启用前
 
