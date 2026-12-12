@@ -32,7 +32,7 @@
 
 ## 发布和恢复
 
-1. 在 GitHub `main` 上手动运行 `New API production release`，检查两台发布门、活动槽和候选容量，记录当前 `revision`。
+1. 在 GitHub `main` 上手动运行 `New API production release`，检查两台发布门、活动槽和候选容量，记录当前 `revision`。 如需在发版前试验凭证校验和拉镜像，先在本地创建签名发布标签，再把 `git cat-file tag <本地标签> | base64 -w0` 的结果作为 `verify_build` 输入手动工作流。此操作不会推送标签、迁移数据库或切换生产流量。
 2. 从通过 GitHub CI 的 commit 创建 SSH 签名标签，标签消息用 `deploy sha256:<config-digest>`，取值为 CI 输出的 `image_id`。把标签推送到 GitHub。保存 CI 输出的 `release_tag_id`，这是签名标签对象的 Git OID。
 3. 工作流校验并分发镜像，在协调器调用一次 `--migrate-only`，先切扩展并请求 SSE，再切生产。回读两边的活动槽、revision 和 image ID 后，协调器停止原任务所有者，启动同镜像的专用 worker 并检查健康。首次交接先等旧 OpenResty worker 和长连接排空。DNS 和权重无需参与发布。
 4. 切换失败时按本次记录恢复各节点的确切容器和旧任务所有者。发布中断或 SSH 返回不确定时，重跑同一个签名标签的工作流来完成恢复。协调器会保留待恢复状态，直到回滚确认完成。要重新部署同一镜像，另签一个发布标签。
