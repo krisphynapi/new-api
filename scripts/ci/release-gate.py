@@ -2,6 +2,7 @@
 import base64
 from contextlib import contextmanager
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -10,6 +11,7 @@ import re
 import stat
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -348,29 +350,68 @@ def candidate_port(config, current, previous):
     return port
 
 
-def verify_image(docker, revision, image):
-    source = inspect(docker, "image", image)
+def verified_image_tag(image):
+    return f"new-api-release-verified:{image.removeprefix('sha256:')}"
+
+
+def verify_image(docker, revision, image, reference=None):
+    if reference is None:
+        try:
+            source = inspect(docker, "image", image)
+        except subprocess.CalledProcessError:
+            source = inspect(docker, "image", verified_image_tag(image))
+    else:
+        source = inspect(docker, "image", reference)
     labels = source["Config"]["Labels"] or {}
-    if source["Id"] != image or labels.get("org.opencontainers.image.revision") != revision:
-        raise ReleaseError("The image does not match the signed revision and image ID")
+    if labels.get("org.opencontainers.image.revision") != revision:
+        raise ReleaseError("The image does not match the signed revision")
     if source["Os"] != "linux" or source["Architecture"] != "amd64":
         raise ReleaseError("Production requires a linux/amd64 image")
+    local_id = source["Id"]
+    if local_id == image:
+        return local_id
+
+    # Docker's containerd image store returns the manifest digest as the image ID.
+    descriptor = source.get("Descriptor") or {}
+    if (descriptor.get("digest") != local_id or not re.fullmatch(r"sha256:[0-9a-f]{64}", local_id)
+            or descriptor.get("mediaType") not in ("application/vnd.oci.image.manifest.v1+json",
+                                                   "application/vnd.docker.distribution.manifest.v2+json")):
+        raise ReleaseError("The image ID does not match the signed config or identify a platform manifest")
+    with tempfile.TemporaryFile() as archive:
+        run(docker + ["image", "save", "--platform", "linux/amd64", local_id], stdout=archive, timeout=300)
+        archive.seek(0)
+        try:
+            with tarfile.open(fileobj=archive, mode="r:") as saved:
+                member = saved.getmember("blobs/sha256/" + local_id.removeprefix("sha256:"))
+                if not member.isfile() or not 0 < member.size <= 1024 * 1024:
+                    raise ReleaseError("Invalid Docker image manifest size or type")
+                with saved.extractfile(member) as blob:
+                    raw = blob.read()
+            if ("sha256:" + hashlib.sha256(raw).hexdigest() != local_id
+                    or json.loads(raw)["config"]["digest"] != image):
+                raise ReleaseError("The Docker manifest does not match the signed config digest")
+        except (tarfile.TarError, KeyError, ValueError, TypeError) as error:
+            raise ReleaseError("Could not verify the Docker manifest") from error
+    return local_id
 
 
 def import_image(state, revision, image, distribute=None):
-    verify_image(BUILD_DOCKER, revision, image)
+    source_id = verify_image(BUILD_DOCKER, revision, image)
+    reference = verified_image_tag(image)
+    run(BUILD_DOCKER + ["image", "tag", source_id, reference])
     with tempfile.TemporaryFile(dir=state, buffering=0) as archive:
         if distribute:
             tag, send = distribute
             archive.write(f"{len(tag)}\n".encode() + tag)
         offset = archive.tell()
-        run(BUILD_DOCKER + ["image", "save", image], stdout=archive, timeout=300)
+        run(BUILD_DOCKER + ["image", "save", reference], stdout=archive, timeout=300)
         archive.seek(offset)
         run(DOCKER + ["image", "load"], stdin=archive, stdout=subprocess.DEVNULL, timeout=300)
-        verify_image(DOCKER, revision, image)
+        local_id = verify_image(DOCKER, revision, image, reference)
         if distribute:
             archive.seek(0)
             send(archive)
+        return local_id
 
 
 @contextmanager
@@ -653,6 +694,8 @@ class ReleaseNode:
         if not self.config.get("public_routes_ready"):
             raise ReleaseError("Finish preparing this node's local proxy and shared app configuration first")
         serving = self.container(current)
+        if serving["HostConfig"].get("AutoRemove"):
+            raise ReleaseError("The active slot must retain its container when stopped for rollback")
         if self.config["release_role"] == "primary":
             self.worker_port()
         self.active_worker(serving)
@@ -675,18 +718,18 @@ class ReleaseNode:
         port = self.preflight()
         original, current, previous = self.route_state()
         live_start = self.health(current)
-        verify_image(DOCKER, revision, image)
+        local_id = verify_image(DOCKER, revision, image)
         serving = self.container(current)
         receipt = {"old_port": current, "old_id": serving["Id"], "old_previous": previous,
                    "new_port": port, "new_id": None}
         if self.config["release_role"] == "primary":
             bootstrap = web_master(serving)
             receipt.update(old_worker_id=self.active_worker(serving), new_worker_id=None,
-                           old_master=bootstrap, worker_image=image, worker_stop_pending=False,
+                           old_master=bootstrap, worker_image=local_id, worker_stop_pending=False,
                            old_restart_always=bootstrap and
                            serving["HostConfig"]["RestartPolicy"]["Name"] == "always")
         replace_file(path, json.dumps(receipt))
-        _, started = start_candidate(self.config, self.state, serving, image, port)
+        _, started = start_candidate(self.config, self.state, serving, local_id, port)
         receipt["new_id"] = self.container(port)["Id"]
         replace_file(path, json.dumps(receipt))
         if started == live_start:
@@ -716,9 +759,9 @@ class ReleaseNode:
         if current != receipt["new_port"]:
             raise ReleaseError("The expected release slot is not routed")
         serving = self.container(current)
-        if serving["Id"] != receipt["new_id"] or serving["Image"] != image:
+        if serving["Id"] != receipt["new_id"]:
             raise ReleaseError("The active container does not match the release receipt")
-        verify_image(DOCKER, revision, image)
+        verify_image(DOCKER, revision, image, serving["Image"])
         if live:
             self.health(current)
         elif self.container(receipt["old_port"])["Id"] != receipt["old_id"]:
@@ -816,8 +859,9 @@ def fetch_github_image(node, stream):
         raise ReleaseError("Missing GitHub Actions registry credentials")
     user = credentials[0].decode()
 
+    reference = f"{repository}:{revision}"
     try:
-        verify_image(BUILD_DOCKER, revision, image)
+        source_id = verify_image(BUILD_DOCKER, revision, image, reference)
     except subprocess.CalledProcessError:
         node.preflight()
         account = pwd.getpwnam("new-api-build")
@@ -827,9 +871,10 @@ def fetch_github_image(node, stream):
             docker = BUILD_DOCKER + ["--config", auth]
             run(docker + ["login", "ghcr.io", "--username", user, "--password-stdin"],
                 input=credentials[1] + b"\n", capture_output=True, timeout=40)
-            run(docker + ["image", "pull", "--platform", "linux/amd64", f"{repository}:{revision}"],
+            run(docker + ["image", "pull", "--platform", "linux/amd64", reference],
                 stdout=subprocess.DEVNULL, timeout=420)
-        verify_image(BUILD_DOCKER, revision, image)
+        source_id = verify_image(BUILD_DOCKER, revision, image, reference)
+    run(BUILD_DOCKER + ["image", "tag", source_id, verified_image_tag(image)])
     print(f"revision={revision} image_id={image} verified=true", flush=True)
 
 
@@ -914,12 +959,12 @@ def cluster_request(node, command, tag):
         replace_file(pending, json.dumps(transaction))
         print(f"release_tag_id={tag_id}", flush=True)
         try:
-            import_image(state, revision, image, (tag, lambda archive: run(
+            local_id = import_image(state, revision, image, (tag, lambda archive: run(
                 ssh + ["edge-load"], stdin=archive, timeout=660,
             )))
             _, current_port, _ = node.route_state()
             with application_env_file(node.config, state, node.container(current_port)) as env_file:
-                migrate_candidate(node.config, state, env_file, port, image)
+                migrate_candidate(node.config, state, env_file, port, local_id)
             transaction["phase"] = "edge"
             replace_file(pending, json.dumps(transaction))
             run(ssh + ["edge-switch"], input=tag, timeout=650)
@@ -929,7 +974,7 @@ def cluster_request(node, command, tag):
             run(ssh + ["edge-verify"], input=tag)
             node.verify(tag_id, revision, image)
             wait_ready(node.config["public_url"], time.monotonic() + 25)
-            node.promote_worker(tag_id, image)
+            node.promote_worker(tag_id, local_id)
         except RELEASE_FAILURES + (KeyboardInterrupt,) as error:
             print(f"Cluster deployment failed: {error}", file=sys.stderr, flush=True)
         else:
@@ -1032,8 +1077,8 @@ def main():
             maintain(config, current, previous, slots)
             port = candidate_port(config, current, previous)
             image = image_match[1].decode()
-            import_image(state, revision, image)
-            target, target_start = start_candidate(config, state, node.container(current), image, port, migrate=True)
+            local_id = import_image(state, revision, image)
+            target, target_start = start_candidate(config, state, node.container(current), local_id, port, migrate=True)
         elif payload == b"rollback previous":
             try:
                 live_start = ready(direct(current))

@@ -1,10 +1,12 @@
 import contextlib
+import hashlib
 import importlib.util
 import io
 import json
 import os
 from pathlib import Path
 import subprocess
+import tarfile
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
@@ -32,21 +34,22 @@ class GitHubImageFetchTest(unittest.TestCase):
             gate, "read_signed_tag", return_value=(TAG_ID, REVISION, f"deploy {IMAGE}".encode()),
         ))
         self.run = self.enterContext(patch.object(gate, "run"))
-        self.verify = self.enterContext(patch.object(gate, "verify_image"))
+        self.verify = self.enterContext(patch.object(gate, "verify_image", return_value=IMAGE))
         self.enterContext(contextlib.redirect_stdout(io.StringIO()))
 
     def test_pulls_fixed_package_and_verifies_signed_image_id(self):
-        self.verify.side_effect = [subprocess.CalledProcessError(1, "docker"), None]
+        self.verify.side_effect = [subprocess.CalledProcessError(1, "docker"), IMAGE]
         with patch.object(gate.pwd, "getpwnam"), patch.object(gate.os, "chown"):
             gate.fetch_github_image(self.node, self.stream)
         self.signature.assert_called_once_with(self.node.state, "signers", TAG)
         self.node.preflight.assert_called_once_with()
-        login, pull = self.run.call_args_list
+        login, pull, tag = self.run.call_args_list
         self.assertEqual(login.args[0][-5:], ["login", "ghcr.io", "--username", "operator", "--password-stdin"])
         self.assertEqual(login.kwargs["input"], b"ghs_fixture_only_123456789\n")
         self.assertEqual(pull.args[0][-5:], ["image", "pull", "--platform", "linux/amd64", f"ghcr.io/krisphynapi/new-api:{REVISION}"])
         self.assertEqual(self.verify.call_count, 2)
-        self.verify.assert_called_with(gate.BUILD_DOCKER, REVISION, IMAGE)
+        self.verify.assert_called_with(gate.BUILD_DOCKER, REVISION, IMAGE, f"ghcr.io/krisphynapi/new-api:{REVISION}")
+        self.assertEqual(tag.args[0][-4:], ["image", "tag", IMAGE, gate.verified_image_tag(IMAGE)])
 
     def test_an_invalid_signature_cannot_fetch_an_image(self):
         self.signature.side_effect = gate.ReleaseError("bad signature")
@@ -57,8 +60,8 @@ class GitHubImageFetchTest(unittest.TestCase):
 
     def test_an_existing_verified_image_does_not_need_a_pull(self):
         gate.fetch_github_image(self.node, self.stream)
-        self.verify.assert_called_once_with(gate.BUILD_DOCKER, REVISION, IMAGE)
-        self.run.assert_not_called()
+        self.verify.assert_called_once_with(gate.BUILD_DOCKER, REVISION, IMAGE, f"ghcr.io/krisphynapi/new-api:{REVISION}")
+        self.run.assert_called_once_with(gate.BUILD_DOCKER + ["image", "tag", IMAGE, gate.verified_image_tag(IMAGE)])
 
     def test_credentials_are_never_interpreted_as_docker_options(self):
         stream = io.BytesIO(f"{len(TAG)}\n".encode() + TAG + b"--help\nshort\n")
@@ -118,6 +121,7 @@ class ClusterReleaseTest(unittest.TestCase):
         self.assertEqual((revision, image, distribution[0]), (REVISION, IMAGE, TAG))
         self.events.append("primary-load")
         distribution[1](io.BytesIO(b"archive"))
+        return IMAGE
 
     def migrate(self, *_):
         self.events.append("migrate")
@@ -244,13 +248,34 @@ class ReleaseNodeTest(unittest.TestCase):
         def docker(args, **kwargs):
             if "save" in args:
                 os.write(kwargs["stdout"].fileno(), archive_bytes)
-            else:
+            elif "load" in args:
                 observed.append(os.read(kwargs["stdin"].fileno(), 1024))
 
         with (tempfile.TemporaryDirectory() as scratch,
-              patch.object(gate, "run", side_effect=docker), patch.object(gate, "verify_image")):
+              patch.object(gate, "run", side_effect=docker), patch.object(gate, "verify_image", return_value=IMAGE)):
             gate.import_image(Path(scratch), REVISION, IMAGE, (TAG, lambda archive: observed.append(archive.read())))
         self.assertEqual(observed, [archive_bytes, f"{len(TAG)}\n".encode() + TAG + archive_bytes])
+
+    def test_manifest_id_is_accepted_only_for_its_signed_config_digest(self):
+        manifest = json.dumps({"config": {"digest": IMAGE}}).encode()
+        digest = hashlib.sha256(manifest).hexdigest()
+        local_id = f"sha256:{digest}"
+        source = {
+            "Id": local_id, "Os": "linux", "Architecture": "amd64",
+            "Config": {"Labels": {"org.opencontainers.image.revision": REVISION}},
+            "Descriptor": {"digest": local_id, "mediaType": "application/vnd.oci.image.manifest.v1+json"},
+        }
+
+        def save_image(_, *, stdout, **kwargs):
+            with tarfile.open(fileobj=stdout, mode="w") as archive:
+                member = tarfile.TarInfo(f"blobs/sha256/{digest}")
+                member.size = len(manifest)
+                archive.addfile(member, io.BytesIO(manifest))
+
+        with patch.object(gate, "inspect", return_value=source), patch.object(gate, "run", side_effect=save_image):
+            self.assertEqual(gate.verify_image(gate.DOCKER, REVISION, IMAGE, "candidate"), local_id)
+            with self.assertRaisesRegex(gate.ReleaseError, "signed config digest"):
+                gate.verify_image(gate.DOCKER, REVISION, "sha256:" + "4" * 64, "candidate")
 
 
 class WorkerLifecycleTest(unittest.TestCase):

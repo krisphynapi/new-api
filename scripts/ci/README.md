@@ -1,11 +1,11 @@
 # New API 双节点发布
 
-在 GitHub 手动运行 `New API production CI`，选择要构建的分支。托管 Runner 并行运行 Go 和前端检查，成功后将 `linux/amd64` 镜像发布到私有 `ghcr.io/krisphynapi/new-api`。工作流输出 commit SHA、镜像清单摘要和 Docker image ID。发布由 SSH 签名的 `prod-*` annotated tag 触发。协调器验证签名后按提交拉取镜像，核对签名指定的 image ID，再把同一份 Docker 归档传到扩展节点。两边分别核对 image ID、revision 和平台。
+在 GitHub 手动运行 `New API production CI`，选择要构建的分支。托管 Runner 并行运行 Go 和前端检查，成功后将 `linux/amd64` 镜像发布到私有 `ghcr.io/krisphynapi/new-api`。工作流输出 commit SHA、镜像清单摘要和镜像配置摘要（`image_id`）。发布由 SSH 签名的 `prod-*` annotated tag 触发。协调器验证签名后按提交拉取镜像，核对签名指定的配置摘要，再把同一份 Docker 归档传到扩展节点。两边分别核对配置摘要、revision 和平台。Docker 的 containerd 镜像存储使用清单摘要作为本地 ID，发布门通过清单校验签名绑定的配置摘要。
 
 ## 启用前
 
 - 两台分别准备 OpenResty 的本机路由文件，确保此文件只有一个受管的 `server 127.0.0.1:<port>;`。OpenResty 必须能在本机回环地址以公网域名完成 HTTPS 握手。每台预留当前、上一版和候选的端口及两槽并行运行的内存，避开独立测试服务和未受管的引导容器端口。
-- 扩展节点首次接入时，使用 `/opt/1panel/www/conf.d/api.krisphyn.cc.conf` 中的 `newapi_app` upstream，`proxy` 为 `1Panel-openresty-VioD`，`legacy` 为 `new-api-edge`，`data` 为 `/var/lib/newapi-edge/data`，数据库连接网络沿用引导容器的 `bridge`。保留旧 `3040` 槽供回滚，再为新槽预留独立端口。发布门在首次切流后等待旧连接排空，再停掉这个引导容器。
+- 扩展节点首次接入时，使用 `/opt/1panel/www/conf.d/api.krisphyn.cc.conf` 中的 `newapi_app` upstream，`proxy` 为 `1Panel-openresty-VioD`，`legacy` 为 `new-api-edge`，`data` 为 `/var/lib/newapi-edge/data`，数据库连接网络沿用引导容器的 `bridge`。引导容器必须允许停止后保留，供 `3040` 回滚使用。停用会自动删除或重建引导容器的外部服务，再为新槽预留独立端口。发布门在首次切流后等待旧连接排空，再停掉这个引导容器。
 - 确认两台的 PostgreSQL、Redis、会话签名及加密配置指向同一部署。生产和扩展的 `node_name` 使用不同值，发布门会在它们后面追加槽位端口。
 - 首次发布允许生产旧槽暂时担任唯一的 master。扩展旧槽须为 `slave`。生产的 `new-api-test-mode` 与公开入口连同一 PostgreSQL，启用前应将测试容器改为 `NODE_TYPE=slave` 或让它连接隔离库。发布门会拦截同库的额外本机 master。
 - 应用的 `--migrate-only` 覆盖主库、日志库以及 Rice、QQ 绑定和渠道健康表。受管 Web 槽使用 `NODE_TYPE=slave --skip-migrations`，唯一的后台 worker 使用 `NODE_TYPE=master --skip-migrations --worker-only`。每次发布前仍须确认新 schema 与上一个镜像兼容，容器回滚不会反向迁移数据库。
@@ -33,7 +33,7 @@
 ## 发布和恢复
 
 1. 在 GitHub `main` 上手动运行 `New API production release`，检查两台发布门、活动槽和候选容量。
-2. 从通过 GitHub CI 的 commit 创建 SSH 签名标签，标签消息用 `deploy sha256:<image-id>`，取值为 CI 输出的 `image_id`。把标签推送到 GitHub。保存 CI 输出的 `release_tag_id`，这是签名标签对象的 Git OID。
+2. 从通过 GitHub CI 的 commit 创建 SSH 签名标签，标签消息用 `deploy sha256:<config-digest>`，取值为 CI 输出的 `image_id`。把标签推送到 GitHub。保存 CI 输出的 `release_tag_id`，这是签名标签对象的 Git OID。
 3. 工作流校验并分发镜像，在协调器调用一次 `--migrate-only`，先切扩展并请求 SSE，再切生产。回读两边的活动槽、revision 和 image ID 后，协调器停止原任务所有者，启动同镜像的专用 worker 并检查健康。首次交接先等旧 OpenResty worker 和长连接排空。DNS 和权重无需参与发布。
 4. 切换失败时按本次记录恢复各节点的确切容器和旧任务所有者。发布中断或 SSH 返回不确定时，重跑同一个签名标签的工作流来完成恢复。协调器会保留待恢复状态，直到回滚确认完成。要重新部署同一镜像，另签一个发布标签。
 5. 对一次已经成功的双节点发布执行紧急回滚时，新建一个签名 `prod-*` 标签，消息为 `rollback <release_tag_id>`。工作流先核对两台的活动容器和可用旧槽，再恢复生产与扩展。需要清理旧槽时，由定时器等 OpenResty 的旧 worker 退出后处理。
