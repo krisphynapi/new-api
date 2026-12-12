@@ -738,20 +738,17 @@ class ReleaseNode:
         legacy_edge = (self.config["release_role"] == "edge"
                        and serving["Name"].lstrip("/") == self.config["legacy"].lstrip("/")
                        and WEB_ARGS[0] not in (serving["Config"]["Cmd"] or []))
-        if receipt.get("old_master") or legacy_edge:
+        if receipt.get("old_master"):
             receipt["bootstrap_proxy_workers"] = sorted(proxy_workers(self.config))
-            if legacy_edge:
-                receipt["edge_restart_always"] = serving["HostConfig"]["RestartPolicy"]["Name"] == "always"
             replace_file(path, json.dumps(receipt))
+        if legacy_edge and serving["HostConfig"]["RestartPolicy"]["Name"] == "always":
+            receipt["edge_restart_always"] = True
+            replace_file(path, json.dumps(receipt))
+            run(DOCKER + ["update", "--restart=unless-stopped", serving["Id"]], stdout=subprocess.DEVNULL)
         route_switch(self.config, self.route, original, current, live_start, port, started,
                      previous_port=current, public=False)
         self.verify(tag_id, revision, image)
         smoke_stream(self.config)
-        if legacy_edge:
-            drain_proxy(self.config, set(receipt["bootstrap_proxy_workers"]))
-            if receipt["edge_restart_always"]:
-                run(DOCKER + ["update", "--restart=unless-stopped", serving["Id"]], stdout=subprocess.DEVNULL)
-            stop_container(serving)
 
     def verify(self, tag_id, revision, image, *, live=True):
         receipt = json.loads(self.receipt(tag_id).read_text())
@@ -1048,6 +1045,15 @@ def main():
         if command == b"maintain":
             if config.get("release_role") == "primary" and (state / "cluster-pending.json").exists():
                 return
+            if (config.get("release_role") == "edge" and previous is not None
+                    and all(slot_port(slot) != previous for slot in slots)):
+                try:
+                    bootstrap = node.container(previous)
+                except (ReleaseError, subprocess.CalledProcessError):
+                    pass
+                else:
+                    if not bootstrap["HostConfig"].get("AutoRemove"):
+                        slots.append(bootstrap)
             maintain(config, current, previous, slots)
             if config.get("release_role") == "primary":
                 serving = node.container(current)
