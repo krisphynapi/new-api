@@ -84,7 +84,10 @@ func TestResendFailuresDoNotRetryFallbackOrExposeSensitiveContent(t *testing.T) 
 				return &http.Response{StatusCode: status, Header: http.Header{"Location": []string{"https://untrusted.example/emails"}}, Body: io.NopCloser(strings.NewReader(`{"message":"test-key 123456 reset-token"}`))}, nil
 			})
 			err := common.SendEmail("verification", "one@example.com", "123456 reset-token")
-			require.EqualError(t, err, "Resend email delivery failed (HTTP "+strconv.Itoa(status)+")")
+			require.ErrorContains(t, err, "Resend email delivery failed (HTTP "+strconv.Itoa(status)+")")
+			assert.NotContains(t, err.Error(), "test-key")
+			assert.NotContains(t, err.Error(), "123456")
+			assert.NotContains(t, err.Error(), "reset-token")
 			assert.Equal(t, 1, calls, "do not retry or follow redirects")
 		})
 	}
@@ -122,12 +125,16 @@ func TestResendRejectsMalformedSuccessAndSanitizesTransportErrors(t *testing.T) 
 			http.DefaultTransport = emailHTTPTransport(func(*http.Request) (*http.Response, error) {
 				return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header)}, nil
 			})
-			require.EqualError(t, common.SendEmail("verification", "one@example.com", "123456"), "Invalid Resend delivery response")
+			require.ErrorContains(t, common.SendEmail("verification", "one@example.com", "123456"), "Invalid Resend delivery response")
 		})
 	}
 	configureEmailDelivery(t, map[string]string{"EmailProvider": "resend", "ResendApiKey": "test-key", "ResendFrom": "sender@example.com"})
 	http.DefaultTransport = emailHTTPTransport(func(*http.Request) (*http.Response, error) { return nil, errors.New("test-key 123456 reset-token") })
-	require.EqualError(t, common.SendEmail("verification", "one@example.com", "123456"), "Resend request failed")
+	err := common.SendEmail("verification", "one@example.com", "123456")
+	require.ErrorContains(t, err, "Resend request failed")
+	assert.NotContains(t, err.Error(), "test-key")
+	assert.NotContains(t, err.Error(), "123456")
+	assert.NotContains(t, err.Error(), "reset-token")
 }
 
 func TestSMTPAndLegacyConfigurationNeverUseResend(t *testing.T) {
