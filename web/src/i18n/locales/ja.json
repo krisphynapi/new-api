@@ -7579,6 +7579,7 @@
     "Request policies": "リクエストポリシー",
     "Request policy decisions": "リクエストポリシーの判断",
     "Request processing": "リクエスト処理",
+    "Request checks": "リクエストチェック",
     "Request processing plugins": "リクエスト処理プラグイン",
     "Request processing steps": "リクエスト処理のステップ",
     "Request processing: {{names}}": "リクエスト処理：{{names}}",

@@ -7233,6 +7233,7 @@
     "Request policies": "請求策略",
     "Request policy decisions": "請求策略決策",
     "Request processing": "請求處理",
+    "Request checks": "內容攔截",
     "Request processing plugins": "請求處理外掛",
     "Request processing steps": "請求處理步驟",
     "Request processing: {{names}}": "請求處理：{{names}}",

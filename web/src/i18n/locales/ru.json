@@ -7579,6 +7579,7 @@
     "Request policies": "Политики запросов",
     "Request policy decisions": "Решения политики запросов",
     "Request processing": "Обработка запросов",
+    "Request checks": "Проверка запросов",
     "Request processing plugins": "Плагины обработки запросов",
     "Request processing steps": "Шаги обработки запросов",
     "Request processing: {{names}}": "Обработка запросов: {{names}}",

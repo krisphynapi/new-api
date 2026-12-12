@@ -7235,6 +7235,7 @@
     "Request policies": "请求策略",
     "Request policy decisions": "请求策略决策",
     "Request processing": "请求处理",
+    "Request checks": "内容拦截",
     "Request processing plugins": "请求处理插件",
     "Request processing steps": "请求处理步骤",
     "Request processing: {{names}}": "请求处理：{{names}}",

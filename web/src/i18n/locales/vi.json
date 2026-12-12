@@ -7579,6 +7579,7 @@
     "Request policies": "Chính sách yêu cầu",
     "Request policy decisions": "Quyết định chính sách yêu cầu",
     "Request processing": "Xử lý yêu cầu",
+    "Request checks": "Kiểm tra yêu cầu",
     "Request processing plugins": "Plugin xử lý yêu cầu",
     "Request processing steps": "Các bước xử lý yêu cầu",
     "Request processing: {{names}}": "Xử lý yêu cầu: {{names}}",

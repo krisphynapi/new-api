@@ -7579,6 +7579,7 @@
     "Request policies": "Politiques de requête",
     "Request policy decisions": "Décisions de la politique de requête",
     "Request processing": "Traitement des requêtes",
+    "Request checks": "Contrôles des requêtes",
     "Request processing plugins": "Plugins de traitement des requêtes",
     "Request processing steps": "Étapes du traitement des requêtes",
     "Request processing: {{names}}": "Traitement des requêtes : {{names}}",

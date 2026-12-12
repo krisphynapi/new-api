@@ -24,6 +24,14 @@ import { SmartRoutingSection } from './smart-routing-section'
 
 const POLICY_SECTIONS = [
   {
+    // 旧敏感词/拦截词已迁移为「请求处理」插件实例；此条目只是侧栏入口，
+    // 路由 beforeLoad 会把 /system-settings/request-policies/filtering
+    // 重定向到独立的 /request-processing 页面，这里不渲染内容。
+    id: 'filtering',
+    titleKey: 'Request checks',
+    build: () => null,
+  },
+  {
     id: 'routing',
     titleKey: 'Sessions and retries',
     build: () => <RoutingPolicySection />,
