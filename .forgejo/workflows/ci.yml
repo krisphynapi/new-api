@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main]
+    branches: [main, codex/production-bluegreen]
   workflow_dispatch:
     inputs:
       verify_image:
@@ -53,6 +53,9 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
+
+      - name: Test the blue-green release workflow
+        run: python3 -B scripts/ci/test-release-gate.py
 
       - name: Download Go dependencies
         run: |
@@ -142,6 +145,7 @@ jobs:
     if: >-
       ${{ !cancelled() && needs.backend.result == 'success' && needs.frontend.result == 'success' && (
         (github.ref == 'refs/heads/main' && github.event_name != 'pull_request') ||
+        (github.event_name == 'push' && github.ref == 'refs/heads/codex/production-bluegreen') ||
         (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/production-ci' && github.event.inputs.verify_image == 'true')
       ) }}
     runs-on: new-api-ci

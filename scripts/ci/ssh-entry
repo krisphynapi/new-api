@@ -1,19 +1,27 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-case "${SSH_ORIGINAL_COMMAND:-}" in
-    build)
+case "${1:-runner}:${SSH_ORIGINAL_COMMAND:-}" in
+    runner:build)
         exec /usr/bin/sudo -n -u new-api-build /usr/local/libexec/new-api-ci-build
         ;;
-    status)
-        printf 'status\n' | /usr/bin/sudo -n /usr/local/libexec/new-api-release
+    runner:status|runner:cluster-status|github:cluster-status|edge:edge-status)
+        printf '%s\n' "$SSH_ORIGINAL_COMMAND" | /usr/bin/sudo -n /usr/local/libexec/new-api-release
         ;;
-    release)
-        { printf 'release\n'; /usr/bin/timeout 20 /usr/bin/head -c 16385; } |
+    runner:release|runner:cluster-release|github:cluster-release|edge:edge-switch|edge:edge-verify|edge:edge-rollback-check|edge:edge-rollback)
+        { printf '%s\n' "$SSH_ORIGINAL_COMMAND"; /usr/bin/timeout 20 /usr/bin/head -c 16385; } |
+            /usr/bin/sudo -n /usr/local/libexec/new-api-release
+        ;;
+    github:cluster-fetch)
+        { printf 'cluster-fetch\n'; /usr/bin/timeout 20 /usr/bin/head -c 24582; } |
+            /usr/bin/sudo -n /usr/local/libexec/new-api-release
+        ;;
+    edge:edge-load)
+        { printf 'edge-load\n'; /usr/bin/timeout 600 /usr/bin/cat; } |
             /usr/bin/sudo -n /usr/local/libexec/new-api-release
         ;;
     *)
-        echo 'Allowed commands are status, build, and release.' >&2
+        echo 'Command is not allowed for this release key.' >&2
         exit 2
         ;;
 esac

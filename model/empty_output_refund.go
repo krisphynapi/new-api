@@ -125,7 +125,7 @@ func RefundEmptyOutput(logRow Log) error {
 
 		switch source {
 		case "rice":
-			if err := AdjustRiceQuota(int64(logRow.UserId), -refundTokens); err != nil {
+			if err := adjustRiceQuota(tx, int64(logRow.UserId), -refundTokens); err != nil {
 				return err
 			}
 		case "subscription_metered":

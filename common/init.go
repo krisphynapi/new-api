@@ -16,18 +16,20 @@ import (
 )
 
 var (
-	Port         = flag.Int("port", 3000, "the listening port")
-	PrintVersion = flag.Bool("version", false, "print version and exit")
-	PrintHelp    = flag.Bool("help", false, "print help and exit")
-	MigrateOnly  = flag.Bool("migrate-only", false, "apply database migrations and exit")
-	LogDir       = flag.String("log-dir", "./logs", "specify the log directory")
+	Port           = flag.Int("port", 3000, "the listening port")
+	PrintVersion   = flag.Bool("version", false, "print version and exit")
+	PrintHelp      = flag.Bool("help", false, "print help and exit")
+	MigrateOnly    = flag.Bool("migrate-only", false, "apply database migrations and exit")
+	SkipMigrations = flag.Bool("skip-migrations", false, "use a database already migrated by the release coordinator")
+	WorkerOnly     = flag.Bool("worker-only", false, "run master background tasks and expose only health status")
+	LogDir         = flag.String("log-dir", "./logs", "specify the log directory")
 )
 
 func printHelp() {
 	fmt.Println("NewAPI(Based OneAPI) " + Version + " - The next-generation LLM gateway and AI asset management system supports multiple languages.")
 	fmt.Println("Original Project: OneAPI by JustSong - https://github.com/songquanpeng/one-api")
 	fmt.Println("Maintainer: QuantumNous - https://github.com/QuantumNous/new-api")
-	fmt.Println("Usage: newapi [--port <port>] [--log-dir <log directory>] [--migrate-only] [--version] [--help]")
+	fmt.Println("Usage: newapi [--port <port>] [--log-dir <log directory>] [--migrate-only | --skip-migrations [--worker-only]] [--version] [--help]")
 }
 
 func InitEnv() {
