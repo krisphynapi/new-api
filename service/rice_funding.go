@@ -52,7 +52,7 @@ func riceBillableTokens(usage *dto.Usage) int64 {
 // 不触碰钱包与订阅；先按预估 prompt token 预扣，结算时再按实际 token 多退少补。
 func newRiceBillingSession(c *gin.Context, relayInfo *relaycommon.RelayInfo, preConsumedQuota int) (*BillingSession, *types.NewAPIError) {
 	_ = preConsumedQuota // Rice 不使用 quota 预扣
-	rb, err := model.GetRiceBalance(int64(relayInfo.UserId))
+	rb, err := model.GetRiceBalanceReadOnly(int64(relayInfo.UserId))
 	if err != nil {
 		return nil, types.NewError(err, types.ErrorCodeQueryDataError, types.ErrOptionWithSkipRetry())
 	}
