@@ -16,12 +16,17 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { UserCenter, type UserCenterTab } from '../index'
 
 const mockHasPermission = vi.fn()
+
+vi.mock('@/features/qq-bind/api', () => ({
+  adminListQQBind: async () => ({ items: [], total: 0 }),
+}))
 
 vi.mock('@/lib/admin-permissions', () => ({
   hasPermission: (...args: unknown[]) => mockHasPermission(...args),
@@ -40,7 +45,14 @@ vi.mock('../insights', () => ({
 }))
 
 function renderCenter(tab?: UserCenterTab) {
-  return render(<UserCenter tab={tab} />)
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+  return render(
+    <QueryClientProvider client={client}>
+      <UserCenter tab={tab} />
+    </QueryClientProvider>
+  )
 }
 
 describe('UserCenter', () => {
@@ -55,8 +67,12 @@ describe('UserCenter', () => {
     expect(screen.getByTestId('pane-insights')).toBeInTheDocument()
     expect(screen.getByTestId('pane-users')).toBeInTheDocument()
     // 旧的两个切换已移除
-    expect(screen.queryByRole('tab', { name: 'Accounts' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('tab', { name: 'Insights & Risk' })).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('tab', { name: 'Accounts' })
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('tab', { name: 'Insights & Risk' })
+    ).not.toBeInTheDocument()
   })
 
   it('keeps both sections regardless of legacy ?tab= links', () => {

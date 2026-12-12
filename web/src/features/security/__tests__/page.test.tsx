@@ -211,8 +211,20 @@ describe('security page migration', () => {
     const bindings = await screen.findByRole('list', {
       name: 'Account Bindings',
     })
-    expect(within(bindings).getAllByRole('listitem')).toHaveLength(5)
-    expect(within(bindings).getByText('Gitea')).toBeVisible()
+    const entries = within(bindings).getAllByRole('listitem')
+    expect(entries).toHaveLength(6)
+    for (const provider of [
+      'Email',
+      'WeChat',
+      'GitHub',
+      'OIDC',
+      'QQ',
+      'Gitea',
+    ]) {
+      expect(
+        within(bindings).getByText(provider, { selector: 'p' })
+      ).toBeVisible()
+    }
     expect(bindings).toHaveClass(
       'grid-cols-1',
       'sm:grid-cols-2',

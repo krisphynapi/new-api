@@ -32,10 +32,11 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import { hasPermission } from '@/lib/admin-permissions'
 import { getCurrencyDisplay } from '@/lib/currency'
 import { formatQuota } from '@/lib/format'
-import { hasPermission } from '@/lib/admin-permissions'
 import { useAuthStore } from '@/stores/auth-store'
+import { useSystemConfigStore } from '@/stores/system-config-store'
 
 import {
   USER_STATUS,
@@ -43,17 +44,19 @@ import {
   USER_ROLES,
   isUserDeleted,
 } from '../constants'
-import type { User } from '../types'
 import type { UserBanReason } from '../lib/ban-reasons'
+import type { User } from '../types'
 import { DataTableRowActions } from './data-table-row-actions'
 import { UserBanReasonCell } from './user-ban-reason-cell'
 import { UserQQCell } from './user-qq-cell'
 import { UserQuotaCell } from './user-quota-cell'
 
-export function useUsersColumns(props: {
-  banReasons?: Map<number, UserBanReason>
-  onOpenUserDetail?: (userId: number) => void
-} = {}): ColumnDef<User>[] {
+export function useUsersColumns(
+  props: {
+    banReasons?: Map<number, UserBanReason>
+    onOpenUserDetail?: (userId: number) => void
+  } = {}
+): ColumnDef<User>[] {
   const { t } = useTranslation()
   // 打开用户详情的回调。由表格组件传入（可选）——
   // 不从 context 强制取，避免列组件在没有 UsersProvider 的场景
@@ -61,6 +64,7 @@ export function useUsersColumns(props: {
   const onOpenUserDetail = props.onOpenUserDetail
   const currentUser = useAuthStore((state) => state.auth.user)
   const canReadQQ = hasPermission(currentUser, 'qq_binding', 'read')
+  useSystemConfigStore((state) => state.config.currency)
   const { meta: currency } = getCurrencyDisplay()
   const quotaUnit = currency.kind === 'tokens' ? t('Tokens') : currency.symbol
   return useMemo<ColumnDef<User>[]>(
@@ -238,10 +242,8 @@ export function useUsersColumns(props: {
         id: 'quota',
         accessorKey: 'quota',
         header: `${t('Available Balance')} (${quotaUnit})`,
-        cell: ({ row }) => {
-          const user = row.original
-          return <UserQuotaCell remaining={user.quota} used={user.used_quota} />
-        },
+        // Stable component identity keeps the popover open during table refreshes.
+        cell: UserQuotaCell,
         size: 180,
         minSize: 160,
         meta: { mobileOrder: 40 },

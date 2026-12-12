@@ -98,6 +98,7 @@ import {
   isTimingLogType,
 } from '../../lib/utils'
 import { USAGE_BILLING_PATH, type LogOtherData } from '../../types'
+import { ModelObservationDetails } from '../model-badge'
 import { PluginAuthorLink } from '../plugin-author-link'
 import {
   RequestPluginAdminSteps,
@@ -815,6 +816,12 @@ export function DetailsDialog(props: DetailsDialogProps) {
             />
           )}
         </div>
+
+        {other?.response_model && (
+          <DetailSection label={t('Model')}>
+            <ModelObservationDetails responseModel={other.response_model} />
+          </DetailSection>
+        )}
 
         {/* Request conversion (admin only, not for refund) */}
         {showConversion && (

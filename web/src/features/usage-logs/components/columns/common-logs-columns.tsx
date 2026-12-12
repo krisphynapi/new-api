@@ -697,12 +697,17 @@ export function useCommonLogsColumns(
           if (!isDisplayableLogType(log.type)) return null
 
           const modelInfo = formatModelName(log)
-          const requestPlugins = parseLogOther(log.other)?.request_plugins
+          const other = parseLogOther(log.other)
+          const requestPlugins = other?.request_plugins
 
           return (
             <div className='flex w-fit flex-col gap-0.5'>
               <div className='flex flex-wrap items-center gap-1'>
-                <ModelBadge modelName={modelInfo.name} />
+                <ModelBadge
+                  modelName={modelInfo.name}
+                  actualModel={modelInfo.actualModel}
+                  responseModel={other?.response_model}
+                />
                 {!isAdmin && log.is_priority_pass && <PriorityPassBadge />}
               </div>
               {requestPlugins?.length ? (

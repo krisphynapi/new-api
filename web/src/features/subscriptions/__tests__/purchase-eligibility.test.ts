@@ -18,9 +18,11 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { describe, expect, test } from 'vitest'
 
+import { formValuesToPlanPayload, planToFormValues } from '../lib/plan-form'
 import {
   parsePurchaseEligibilityRules,
   serializePurchaseEligibilityRules,
+  type SubscriptionPlan,
 } from '../types'
 
 describe('purchase eligibility rules', () => {
@@ -45,23 +47,26 @@ describe('purchase eligibility rules', () => {
   })
 
   test('round-trips extended rules (window / model / range / not)', () => {
-    const raw = serializePurchaseEligibilityRules([
-      {
-        type: 'group_tokens',
-        group: 'vip',
-        window_hours: 24,
-        min: 1000,
-      },
-      {
-        type: 'model_tokens',
-        model: 'cn:glm-5.3',
-        min: 100,
-        max: 5000,
-        not: true,
-      },
-      { type: 'total_quota', window_hours: 168, min: 5 },
-      { type: 'quota_balance', min: 1 },
-    ], 'any')
+    const raw = serializePurchaseEligibilityRules(
+      [
+        {
+          type: 'group_tokens',
+          group: 'vip',
+          window_hours: 24,
+          min: 1000,
+        },
+        {
+          type: 'model_tokens',
+          model: 'cn:glm-5.3',
+          min: 100,
+          max: 5000,
+          not: true,
+        },
+        { type: 'total_quota', window_hours: 168, min: 5 },
+        { type: 'quota_balance', min: 1 },
+      ],
+      'any'
+    )
     expect(JSON.parse(raw).match).toBe('any')
     expect(parsePurchaseEligibilityRules(raw)).toEqual([
       {
@@ -88,6 +93,34 @@ describe('purchase eligibility rules', () => {
     ])
   })
 
+  test('editing a legacy window displays recent hours and keeps the same time limit', () => {
+    const plan = {
+      purchase_eligibility:
+        '{"rules":[{"type":"total_quota","min":5,"window_hours":168}]}',
+    } as SubscriptionPlan
+    const values = planToFormValues(plan)
+    expect(values.purchase_eligibility_rules?.[0]).toMatchObject({
+      range: 'recent',
+      window_unit: 'hour',
+      window_hours: 168,
+    })
+    expect(
+      JSON.parse(
+        formValuesToPlanPayload(values).plan.purchase_eligibility ?? ''
+      )
+    ).toEqual({
+      rules: [
+        {
+          type: 'total_quota',
+          min: 5,
+          range: 'recent',
+          window_unit: 'hour',
+          window_hours: 168,
+        },
+      ],
+    })
+  })
+
   test('legacy config without match parses as all', () => {
     expect(
       parsePurchaseEligibilityRules(
@@ -96,9 +129,7 @@ describe('purchase eligibility rules', () => {
     ).toEqual([{ type: 'registered_days', group: '', min: 7 }])
     expect(
       JSON.parse(
-        serializePurchaseEligibilityRules([
-          { type: 'registered_days', min: 7 },
-        ])
+        serializePurchaseEligibilityRules([{ type: 'registered_days', min: 7 }])
       )
     ).toEqual({ rules: [{ type: 'registered_days', min: 7 }] })
   })

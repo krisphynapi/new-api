@@ -25,6 +25,7 @@ import {
   parsePurchaseEligibilityRules,
   parsePurchaseEligibilityMatch,
   serializePurchaseEligibilityRules,
+  WINDOWED_RULE_TYPES,
   type SubscriptionPlan,
   type PlanPayload,
   type PurchaseEligibilityRule,
@@ -165,7 +166,16 @@ export function planToFormValues(plan: SubscriptionPlan): PlanFormValues {
     waffo_pancake_product_id: plan.waffo_pancake_product_id || '',
     purchase_eligibility_rules: parsePurchaseEligibilityRules(
       plan.purchase_eligibility
-    ),
+    ).map((rule) => {
+      if (
+        !rule.range &&
+        WINDOWED_RULE_TYPES.includes(rule.type) &&
+        (rule.window_hours ?? 0) > 0
+      ) {
+        return { ...rule, range: 'recent', window_unit: 'hour' }
+      }
+      return rule
+    }),
     purchase_eligibility_match: parsePurchaseEligibilityMatch(
       plan.purchase_eligibility
     ),
@@ -196,11 +206,13 @@ export function formValuesToPlanPayload(values: PlanFormValues): PlanPayload {
       total_amount: parseQuotaFromDollars(Number(values.total_amount || 0)),
       // 通行证套餐不升级/降级分组：前端也强制清空，避免隐藏字段残留值触发后端校验。
       upgrade_group:
-        values.plan_type === 'priority_pass' || values.plan_type === 'metered_token'
-        ? ''
-        : values.upgrade_group || '',
+        values.plan_type === 'priority_pass' ||
+        values.plan_type === 'metered_token'
+          ? ''
+          : values.upgrade_group || '',
       downgrade_group:
-        values.plan_type === 'priority_pass' || values.plan_type === 'metered_token'
+        values.plan_type === 'priority_pass' ||
+        values.plan_type === 'metered_token'
           ? ''
           : values.downgrade_group || '',
       purchase_eligibility: serializePurchaseEligibilityRules(

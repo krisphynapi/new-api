@@ -902,7 +902,7 @@ it('loads scope labels for a generated token when its details open', async () =>
   expect(get).not.toHaveBeenCalled()
   await userEvent.click(screen.getByRole('button', { name: '详情' }))
   const dialog = await screen.findByRole('dialog', { name: '日志详情' })
-  expect(await within(dialog).findByText('查看, 编辑')).toBeVisible()
+  expect(await within(dialog).findByText('查看, 修改')).toBeVisible()
   expect(get).toHaveBeenCalledWith(
     '/api/user/access_tokens/scopes',
     expect.anything()
@@ -944,7 +944,7 @@ it('loads scope labels for a permission change when its details open', async () 
   )
   await userEvent.click(screen.getByRole('button', { name: '详情' }))
   const dialog = await screen.findByRole('dialog', { name: '日志详情' })
-  expect(await within(dialog).findByText('查看, 编辑')).toBeVisible()
+  expect(await within(dialog).findByText('查看, 修改')).toBeVisible()
   expect(get).toHaveBeenCalledWith(
     '/api/user/access_tokens/scopes',
     expect.anything()

@@ -144,7 +144,7 @@ export function PermissionMatrix(props: PermissionMatrixProps) {
             <section key={group.key} aria-label={label}>
               {/* 默认收起：新建令牌时一组都没勾选，收起后「全选」就在第一屏，
                 不用先滚过一整屏的细项；编辑已有令牌时仍展开已选中的分组。 */}
-              <Collapsible defaultOpen>
+              <Collapsible defaultOpen={selected > 0}>
                 <div className='flex items-center gap-2 px-3 py-2'>
                   <CollapsibleTrigger className='group/trigger flex flex-1 items-center gap-2 text-left text-sm font-medium'>
                     <ChevronDown
