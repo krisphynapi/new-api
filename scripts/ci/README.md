@@ -7,7 +7,7 @@
 - 两台分别准备 OpenResty 的本机路由文件，确保此文件只有一个受管的 `server 127.0.0.1:<port>;`。OpenResty 必须能在本机回环地址以公网域名完成 HTTPS 握手。每台预留当前、上一版和候选的端口及两槽并行运行的内存，避开独立测试服务和未受管的引导容器端口。
 - 扩展节点首次接入时，使用 `/opt/1panel/www/conf.d/api.krisphyn.cc.conf` 中的 `newapi_app` upstream，`proxy` 为 `1Panel-openresty-VioD`，`legacy` 为 `new-api-edge`，`data` 为 `/var/lib/newapi-edge/data`，数据库连接网络沿用引导容器的 `bridge`。引导容器必须允许停止后保留，供 `3040` 回滚使用。停用会自动删除或重建引导容器的外部服务，再为新槽预留独立端口。首次切流后，清理定时器等旧连接排空，再停止引导容器并留作回滚。
 - 确认两台的 PostgreSQL、Redis、会话签名及加密配置指向同一部署。生产和扩展的 `node_name` 使用不同值，发布门会在它们后面追加槽位端口。
-- 首次发布允许生产旧槽暂时担任唯一的 master。扩展旧槽须为 `slave`。生产的 `new-api-test-mode` 与公开入口连同一 PostgreSQL，启用前应将测试容器改为 `NODE_TYPE=slave` 或让它连接隔离库。发布门会拦截同库的额外本机 master。
+- 首次发布允许生产旧槽暂时担任唯一的 master。扩展旧槽须为 `slave`。测试站 `new-api-test-mode` 使用独立的 PostgreSQL、Redis、网络和数据目录。保持测试站与两台生产节点的数据服务隔离。发布门会拦截同库的额外本机 master。
 - 应用的 `--migrate-only` 覆盖主库、日志库以及 Rice、QQ 绑定和渠道健康表。受管 Web 槽使用 `NODE_TYPE=slave --skip-migrations`，唯一的后台 worker 使用 `NODE_TYPE=master --skip-migrations --worker-only`。出包前在独立 SQLite、MySQL 和 PostgreSQL 验证空库与升级路径，迁移两次后验证旧 Web 和 Worker。回滚仅切回应用容器，生产数据库不还原；若旧应用无法继续读写，拆分迁移，先加兼容结构，再等旧版退出回滚窗口后清理。
 - 若目标部署启用了 Rice，须另外验证余额预扣和全站、模型级上限在新旧版本并发时的约束。现有余额与上限校验并非一个跨节点事务，隔离环境的 schema 和路由演练不覆盖这个业务约束。
 - 在两台安装新版 `ssh-entry` 和 `release-gate.py`。发布门路径为 `/usr/local/libexec/new-api-release`。生产保留已启用的 `new-api-release-maintain.timer`。扩展节点首次接入时，将本目录中的 `new-api-release-maintain.service` 和 `new-api-release-maintain.timer` 安装到 `/etc/systemd/system/`，配置完成后执行 `systemctl daemon-reload` 和 `systemctl enable --now new-api-release-maintain.timer`。清理定时器须在两台运行，供后续发布复用旧槽端口。
