@@ -70,24 +70,22 @@ func main() {
 		return
 	}
 
-	// 风控重构（access_v2）：注册账号访问状态台账（只新增两张表，
-	// 不改动任何既有表数据）。失败只记日志，不阻断启动（降级优先）。
-	if err := model.InitAccountAccess(); err != nil {
-		common.SysError("access_v2: init account access ledger: " + err.Error())
+	// Preserve the legacy slave startup path for installations without an explicit migration step.
+	if !common.IsMasterNode && !*common.SkipMigrations {
+		if err := model.InitRiceTable(); err != nil {
+			common.SysError("rice: init table failed: " + err.Error())
+		}
+		if err := model.InitQQBindTable(); err != nil {
+			common.SysError("qqbind: init table failed: " + err.Error())
+		}
 	}
-	if err := model.InitChannelUpstreamCredential(); err != nil {
-		common.SysError("upstream key rotation: init credential table: " + err.Error())
+	if !*common.WorkerOnly {
+		model.StartChannelSmartHealthPersistence()
 	}
-	model.StartChannelSmartHealthPersistence()
-	// Rice「大白饭」：建表并启动每日额度重置任务。
-	if err := model.InitRiceTable(); err != nil {
-		common.SysError("rice: init table failed: " + err.Error())
-	}
-	model.StartRiceDailyResetTask()
-	model.StartRiceInviteReconcileTask()
-	// QQ 机器人：建绑定码表。
-	if err := model.InitQQBindTable(); err != nil {
-		common.SysError("qqbind: init table failed: " + err.Error())
+	runGlobalJobs := common.IsMasterNode || !*common.SkipMigrations
+	if runGlobalJobs {
+		model.StartRiceDailyResetTask()
+		model.StartRiceInviteReconcileTask()
 	}
 	// access_v2：启动期只读灌入最近令牌名（不写库/option），避免冷启动观察器为空。
 	controller.InitAccessV2Observer()
@@ -177,14 +175,10 @@ func main() {
 	}
 	service.StartNodeSync()
 
-	// 补全模型广场的元数据（描述 / tag / 供应商 / 图标）。
-	// 已激活但 models 表里没有对应行的模型会被补上一行，缺失字段也会补齐；
-	// 不会覆盖管理员或上游同步已填的内容。
-	go model.AutofillModelCatalogTask()
-
-	// 为「已激活但没有定价」的模型补官方价（来源 models.dev）。
-	// 网络失败不影响服务启动，只记录日志；补全不会覆盖已有配置。
-	go model.AutofillOfficialPricingTask()
+	if runGlobalJobs {
+		go model.AutofillModelCatalogTask()
+		go model.AutofillOfficialPricingTask()
+	}
 
 	// 热更新配置
 	go model.SyncOptions(common.SyncFrequency)
@@ -276,20 +270,25 @@ func main() {
 		return
 	}
 	server.Use(middleware.PanicRecover())
-	// This will cause SSE not to work!!!
-	//server.Use(gzip.Gzip(gzip.DefaultCompression))
-	server.Use(middleware.RequestId())
-	server.Use(middleware.Version())
-	server.Use(middleware.I18n())
-	middleware.SetUpLogger(server)
-	InjectUmamiAnalytics()
-	InjectGoogleAnalytics()
-
-	// 设置路由
-	router.SetRouter(server, router.WebAssets{
-		BuildFS:   buildFS,
-		IndexPage: indexPage,
-	})
+	if *common.WorkerOnly {
+		server.GET("/api/status", func(c *gin.Context) {
+			c.JSON(http.StatusOK, gin.H{
+				"success": true,
+				"data":    gin.H{"setup": constant.Setup, "start_time": common.StartTime},
+			})
+		})
+	} else {
+		server.Use(middleware.RequestId())
+		server.Use(middleware.Version())
+		server.Use(middleware.I18n())
+		middleware.SetUpLogger(server)
+		InjectUmamiAnalytics()
+		InjectGoogleAnalytics()
+		router.SetRouter(server, router.WebAssets{
+			BuildFS:   buildFS,
+			IndexPage: indexPage,
+		})
+	}
 	var port = os.Getenv("PORT")
 	if port == "" {
 		port = strconv.Itoa(*common.Port)
@@ -384,8 +383,14 @@ func InitResources() error {
 
 	// 加载环境变量
 	common.InitEnv()
+	if *common.MigrateOnly && *common.SkipMigrations {
+		return errors.New("--migrate-only and --skip-migrations are mutually exclusive")
+	}
 	if *common.MigrateOnly && !common.IsMasterNode {
 		return errors.New("database migrations require a master node")
+	}
+	if *common.WorkerOnly && (!common.IsMasterNode || !*common.SkipMigrations) {
+		return errors.New("--worker-only requires a master node with --skip-migrations")
 	}
 
 	logger.SetupLogger()

@@ -184,9 +184,11 @@ func flushChannelSmartHealth() {
 // StartChannelSmartHealthPersistence 建表、回载历史快照并启动周期刷写。
 func StartChannelSmartHealthPersistence() {
 	smartHealthPersistOnce.Do(func() {
-		if err := initChannelSmartHealthTable(); err != nil {
-			common.SysError("smart health: init table failed: " + err.Error())
-			return
+		if !common.IsMasterNode && !*common.SkipMigrations {
+			if err := initChannelSmartHealthTable(); err != nil {
+				common.SysError("smart health: init table failed: " + err.Error())
+				return
+			}
 		}
 		if err := loadChannelSmartHealth(); err != nil {
 			common.SysError("smart health: load failed: " + err.Error())

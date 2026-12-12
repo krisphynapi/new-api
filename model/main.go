@@ -218,7 +218,7 @@ func InitDB() (err error) {
 		sqlDB.SetMaxOpenConns(common.GetEnvOrDefault("SQL_MAX_OPEN_CONNS", 1000))
 		sqlDB.SetConnMaxLifetime(time.Second * time.Duration(common.GetEnvOrDefault("SQL_MAX_LIFETIME", 60)))
 
-		if !common.IsMasterNode {
+		if !common.IsMasterNode || *common.SkipMigrations {
 			// Only the master node migrates. A node that cannot read the deadline
 			// keeps rejecting legacy access tokens instead of refusing to start.
 			if err := EnsureLegacyAccessTokenRetireAt(common.GetTimestamp()); err != nil {
@@ -243,7 +243,7 @@ func InitLogDB() (err error) {
 		LOG_DB = DB
 		common.SetLogDatabaseType(common.MainDatabaseType())
 		initCol()
-		if common.IsMasterNode {
+		if common.IsMasterNode && !*common.SkipMigrations {
 			return MigrateAuditLogs()
 		}
 		return
@@ -270,7 +270,7 @@ func InitLogDB() (err error) {
 		sqlDB.SetMaxOpenConns(common.GetEnvOrDefault("SQL_MAX_OPEN_CONNS", 1000))
 		sqlDB.SetConnMaxLifetime(time.Second * time.Duration(common.GetEnvOrDefault("SQL_MAX_LIFETIME", 60)))
 
-		if !common.IsMasterNode {
+		if !common.IsMasterNode || *common.SkipMigrations {
 			return nil
 		}
 		common.SysLog(common.LogText("database migration started"))
@@ -359,6 +359,10 @@ func migrateDB() error {
 		&Option{},
 		&LoginEncryptionKey{},
 		&ChannelUpstreamCredential{},
+		&ChannelSmartHealth{},
+		&RiceBalance{},
+		&RiceModelLimit{},
+		&QQBindCode{},
 		&Redemption{},
 		&Ability{},
 		&Log{},

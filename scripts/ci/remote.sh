@@ -12,8 +12,8 @@ chmod 0600 "$identity" "$known_hosts"
 printf '%s\n' "$NEW_API_CI_SSH_KEY" > "$identity"
 printf '%s\n' "$NEW_API_CI_SSH_KNOWN_HOSTS" > "$known_hosts"
 case "${1:-}" in
-    status|build|release) ;;
-    *) echo 'Expected status, build, or release' >&2; exit 2 ;;
+    status|build|release|cluster-status|cluster-release) ;;
+    *) echo 'Invalid CI SSH command' >&2; exit 2 ;;
 esac
 ssh -i "$identity" -o IdentitiesOnly=yes -o BatchMode=yes \
     -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known_hosts" \

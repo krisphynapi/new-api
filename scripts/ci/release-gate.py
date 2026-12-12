@@ -1,4 +1,6 @@
 #!/usr/bin/python3
+import base64
+from contextlib import contextmanager
 import fcntl
 import json
 import os
@@ -9,27 +11,35 @@ import subprocess
 import sys
 import tempfile
 import time
+from urllib.parse import parse_qs, unquote, urlsplit
 from urllib.request import ProxyHandler, build_opener
 
 CONFIG = Path("/etc/new-api-release/config.json")
-UPSTREAM = re.compile(r"(?m)^([ \t]*server 127\.0\.0\.1:)(\d+)(;)$")
+UPSTREAM = re.compile(
+    r"(?m)^([ \t]*(?:upstream[ \t]+[\w.-]+[ \t]*\{[ \t]*)?server[ \t]+127\.0\.0\.1:)(\d+)(;)(?=[ \t]*\}?[ \t]*$)"
+)
 PREVIOUS = re.compile(r"(?m)^# new-api previous port: (\d+)\n")
 TAG = re.compile(rb"prod-[a-zA-Z0-9][a-zA-Z0-9._-]{0,70}")
 DEPLOY = re.compile(rb"deploy (sha256:[a-f0-9]{64})")
+ROLLBACK = re.compile(rb"rollback ([a-f0-9]{40})")
 DOCKER = ["/usr/bin/docker", "--host", "unix:///var/run/docker.sock"]
 BUILD_DOCKER = [
     "/usr/sbin/runuser", "-u", "new-api-build", "--",
     "/usr/bin/docker", "--host", "unix:///run/user/19080/new-api-ci-docker.sock",
 ]
 HTTP = build_opener(ProxyHandler({}))
+WORKER_LABEL = "ai.newapi.release-worker"
+WORKER_PREFIX = "new-api-release-worker-"
+WEB_ARGS = ["--skip-migrations"]
+WORKER_ARGS = WEB_ARGS + ["--worker-only"]
 
 
 class ReleaseError(Exception):
     pass
 
 
-def run(args, **kwargs):
-    return subprocess.run(args, check=True, timeout=120, **kwargs)
+def run(args, *, timeout=120, **kwargs):
+    return subprocess.run(args, check=True, timeout=timeout, **kwargs)
 
 
 def inspect(docker, resource, name):
@@ -39,6 +49,10 @@ def inspect(docker, resource, name):
 def ready_status(url):
     with HTTP.open(url + "/api/status", timeout=3) as response:
         status = json.load(response)
+    return validate_status(status)
+
+
+def validate_status(status):
     if status.get("success") is not True or status.get("data", {}).get("setup") is not True:
         raise ReleaseError("New API has not finished startup")
     started = status["data"]["start_time"]
@@ -51,11 +65,30 @@ def ready(url):
     return ready_status(url)["start_time"]
 
 
+def local_curl(url):
+    parsed = urlsplit(url)
+    if parsed.scheme != "https" or not parsed.hostname:
+        raise ReleaseError("The production public URL must use HTTPS")
+    port = parsed.port or 443
+    # Keep the public Host and TLS name while pinning the connection to local OpenResty.
+    resolve = f"{parsed.hostname}:{port}:127.0.0.1"
+    return [
+        "/usr/bin/curl", "--silent", "--show-error", "--fail", "--max-time", "3",
+        "--noproxy", "*", "--resolve", resolve,
+    ]
+
+
+def ready_local_proxy(url):
+    response = run(local_curl(url) + [url.rstrip("/") + "/api/status"], capture_output=True)
+    return validate_status(json.loads(response.stdout))["start_time"]
+
+
 def direct(port):
     return f"http://127.0.0.1:{port}"
 
 
 def wait_ready(url, deadline, expected=None):
+    # An expected startup time pins this probe to one particular instance.
     while time.monotonic() < deadline:
         try:
             started = ready(url)
@@ -67,9 +100,19 @@ def wait_ready(url, deadline, expected=None):
     raise ReleaseError(f"Health check failed at {url}")
 
 
-def read_signed_tag(state, allowed_signers):
-    tag = sys.stdin.buffer.read(16385)
-    if len(tag) > 16384:
+def wait_local_proxy(url, deadline, expected):
+    while time.monotonic() < deadline:
+        try:
+            if ready_local_proxy(url) == expected:
+                return expected
+        except (OSError, ValueError, KeyError, ReleaseError, subprocess.SubprocessError):
+            pass
+        time.sleep(1)
+    raise ReleaseError("The production proxy did not reach the expected release slot")
+
+
+def read_signed_tag(state, allowed_signers, tag):
+    if not 0 < len(tag) <= 16384:
         raise ReleaseError("Signed tag exceeds 16 KiB")
     try:
         header, body = tag.split(b"\n\n", 1)
@@ -102,27 +145,41 @@ def replace_file(path, contents):
             file.write(contents)
             file.flush()
             os.fsync(file.fileno())
-            os.fchmod(file.fileno(), path.stat().st_mode & 0o777)
+            if path.exists():
+                os.fchmod(file.fileno(), path.stat().st_mode & 0o777)
             os.replace(temp, path)
+            directory = os.open(path.parent, os.O_DIRECTORY)
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
         finally:
             temp.unlink(missing_ok=True)
 
 
-def route_switch(config, route, original, current, live_start, target, target_start):
+def route_switch(config, route, original, current, live_start, target, target_start, *, previous_port, public=True):
     if not UPSTREAM.search(original):
         raise ReleaseError("Managed OpenResty upstream is missing")
     updated = UPSTREAM.sub(lambda m: f"{m[1]}{target};", original)
-    updated = f"# new-api previous port: {current}\n" + PREVIOUS.sub("", updated)
+    updated = PREVIOUS.sub("", updated)
+    if previous_port is not None:
+        updated = f"# new-api previous port: {previous_port}\n" + updated
     proxy = DOCKER + ["exec", config["proxy"], config["proxy_binary"]]
     try:
         replace_file(route, updated)
         run(proxy + ["-t"])
         run(proxy + ["-s", "reload"])
-        wait_ready(config["public_url"], time.monotonic() + 25, target_start)
+        wait_local_proxy(config["public_url"], time.monotonic() + 25, target_start)
+        if public:
+            wait_ready(config["public_url"], time.monotonic() + 25)
         for _ in range(5):
             time.sleep(2)
-            if ready(direct(target)) != target_start or ready(config["public_url"]) != target_start:
+            if ready(direct(target)) != target_start:
                 raise ReleaseError("The new route became unhealthy during release")
+            if ready_local_proxy(config["public_url"]) != target_start:
+                raise ReleaseError("The new production proxy route became unhealthy during release")
+            if public:
+                ready(config["public_url"])
     except (Exception, KeyboardInterrupt):
         replace_file(route, original)
         run(proxy + ["-t"])
@@ -130,7 +187,9 @@ def route_switch(config, route, original, current, live_start, target, target_st
         print(f"Restored traffic to the previous instance on {current}", file=sys.stderr)
         if live_start is not None:
             wait_ready(direct(current), time.monotonic() + 10, live_start)
-            wait_ready(config["public_url"], time.monotonic() + 25, live_start)
+            wait_local_proxy(config["public_url"], time.monotonic() + 25, live_start)
+            if public:
+                wait_ready(config["public_url"], time.monotonic() + 25)
         raise
 
 
@@ -157,7 +216,7 @@ def image_environment(config, legacy):
     for key in ("PATH", "GOPATH", "GOLANG_VERSION", "GOTOOLCHAIN"):
         env.pop(key, None)
     env.update(
-        NODE_TYPE=config.get("node_type", "slave"),
+        NODE_TYPE="slave" if config.get("release_role") else config.get("node_type", "slave"),
         ENABLE_PPROF="false",
         GOMEMLIMIT=config.get("gomemlimit", "1600MiB"),
     )
@@ -176,15 +235,71 @@ def slot_port(container):
     return int(container["HostConfig"]["PortBindings"]["3000/tcp"][0]["HostPort"])
 
 
+def web_master(container):
+    role = next((env for env in (container["Config"]["Env"] or []) if env.startswith("NODE_TYPE=")), "")
+    return role != "NODE_TYPE=slave"
+
+
+def postgres_destination(container):
+    env = dict(item.split("=", 1) for item in (container["Config"]["Env"] or []) if "=" in item)
+    dsn = env.get("SQL_DSN", "")
+    if not dsn.startswith(("postgres://", "postgresql://")):
+        return None
+    try:
+        url = urlsplit(dsn)
+        options = parse_qs(url.query)
+        host = options.get("host", [url.hostname or env.get("PGHOST", "localhost")])[-1]
+        port = options.get("port", [url.port or env.get("PGPORT", 5432)])[-1]
+        user = options.get("user", [unquote(url.username or "") or env.get("PGUSER")])[-1]
+        database = options.get("database", [unquote(url.path.removeprefix("/")) or env.get("PGDATABASE") or user])[-1]
+        return (host.lower().rstrip("."), int(port), database) if database else None
+    except ValueError:
+        # URL parsing errors may contain DSN values. Keep them out of the release log.
+        return None
+
+
+def proxy_workers(config):
+    processes = run(DOCKER + [
+        "exec", config["proxy"], "sh", "-c", "ps -eo pid,args 2>/dev/null || ps -o pid,args",
+    ], capture_output=True).stdout
+    workers = {int(pid): bool(draining) for pid, draining in re.findall(
+        rb"(?m)^\s*(\d+)\s+(?:\{(?:nginx|openresty)\}\s+)?(?:nginx|openresty): worker process( is shutting down)?(?:\s|$)",
+        processes,
+    )}
+    if not workers:
+        raise ReleaseError("Could not identify OpenResty workers")
+    return workers
+
+
+def drain_proxy(config, previous_workers):
+    deadline = time.monotonic() + int(config.get("worker_drain_timeout", 300))
+    while time.monotonic() < deadline:
+        workers = proxy_workers(config)
+        if not previous_workers.intersection(workers) and not any(workers.values()):
+            return
+        time.sleep(1)
+    raise ReleaseError("Old OpenResty workers still have connections; master handoff cancelled")
+
+
+def stop_container(container):
+    if container["State"]["Running"]:
+        run(DOCKER + ["stop", "--time", "30", container["Id"]], stdout=subprocess.DEVNULL)
+    state = inspect(DOCKER, "container", container["Id"])["State"]
+    if state["Status"] not in ("created", "exited"):
+        raise ReleaseError("Previous master has not stopped")
+
+
 def migrate_candidate(config, state, env_file, port, image):
     name = f"new-api-migration-{port}"
-    run(DOCKER + [
-        "create", "--name", name, "--network", config["networks"][0],
-        "--memory", "768m", "--cpus", "1", "--env-file", env_file,
-        "--env", "NODE_TYPE=master", "--env", "GOMEMLIMIT=512MiB",
-        "--env", "PGOPTIONS=-c lock_timeout=2000 -c statement_timeout=30000",
-        image, "--migrate-only",
-    ], stdout=subprocess.DEVNULL)
+    # Docker can preserve duplicate variables when --env-file and --env are combined.
+    env = dict(line.split("=", 1) for line in Path(env_file).read_text().rstrip("\n").split("\n"))
+    env.update(NODE_TYPE="master", GOMEMLIMIT="512MiB", PGOPTIONS="-c lock_timeout=2000 -c statement_timeout=30000")
+    with write_env_file(state, env) as migration_env:
+        run(DOCKER + [
+            "create", "--name", name, "--network", config["networks"][0],
+            "--memory", "768m", "--cpus", "1", "--env-file", migration_env,
+            image, "--migrate-only",
+        ], stdout=subprocess.DEVNULL)
     try:
         for network in config["networks"][1:]:
             run(DOCKER + ["network", "connect", network, name])
@@ -205,8 +320,8 @@ def maintain(config, current, previous, slots):
     if not inactive:
         return
     active_start = ready(direct(current))
-    if ready(config["public_url"]) != active_start:
-        raise ReleaseError("The public route does not reach the active slot")
+    wait_local_proxy(config["public_url"], time.monotonic() + 10, active_start)
+    ready(config["public_url"])
     processes = run(DOCKER + [
         "exec", config["proxy"], "sh", "-c", "ps -eo args 2>/dev/null || ps -o args",
     ], capture_output=True).stdout
@@ -220,42 +335,75 @@ def maintain(config, current, previous, slots):
             run(DOCKER + ["rm", slot["Id"]], stdout=subprocess.DEVNULL)
 
 
-def start_candidate(config, state, legacy, revision, image, occupied):
-    env = image_environment(config, legacy)
+def candidate_port(config, current, previous):
     headroom = re.search(r"(?m)^MemAvailable:\s+(\d+)", Path("/proc/meminfo").read_text())
-    if not headroom or int(headroom[1]) < 3 * 1024 * 1024:
-        raise ReleaseError("Production needs 3 GiB of available RAM to start another instance")
-    source = inspect(BUILD_DOCKER, "image", image)
-    labels = source["Config"]["Labels"] or {}
-    if source["Id"] != image or labels.get("org.opencontainers.image.revision") != revision:
-        raise ReleaseError("The build on the CI host does not match the signed revision and image ID")
-    if source["Os"] != "linux" or source["Architecture"] != "amd64":
-        raise ReleaseError("Production requires a linux/amd64 image")
-    with tempfile.TemporaryFile(dir=state) as archive:
-        run(BUILD_DOCKER + ["image", "save", image], stdout=archive)
-        archive.seek(0)
-        run(DOCKER + ["image", "load"], stdin=archive, stdout=subprocess.DEVNULL)
-    if inspect(DOCKER, "image", image)["Id"] != image:
-        raise ReleaseError("The loaded image ID has changed")
-
+    min_available_kb = int(config.get("min_available_kb", 3 * 1024 * 1024))
+    if not headroom or int(headroom[1]) < min_available_kb:
+        raise ReleaseError(f"Production needs {min_available_kb // 1024} MiB of available RAM to start another instance")
+    occupied = {slot_port(slot) for slot in released_slots()} | {current, previous}
     port = next((p for p in config["slot_ports"] if p not in occupied), None)
     if port is None:
         raise ReleaseError("No free release slot. Wait for the old OpenResty workers to drain.")
+    return port
 
+
+def verify_image(docker, revision, image):
+    source = inspect(docker, "image", image)
+    labels = source["Config"]["Labels"] or {}
+    if source["Id"] != image or labels.get("org.opencontainers.image.revision") != revision:
+        raise ReleaseError("The image does not match the signed revision and image ID")
+    if source["Os"] != "linux" or source["Architecture"] != "amd64":
+        raise ReleaseError("Production requires a linux/amd64 image")
+
+
+def import_image(state, revision, image, distribute=None):
+    verify_image(BUILD_DOCKER, revision, image)
+    with tempfile.TemporaryFile(dir=state, buffering=0) as archive:
+        if distribute:
+            tag, send = distribute
+            archive.write(f"{len(tag)}\n".encode() + tag)
+        offset = archive.tell()
+        run(BUILD_DOCKER + ["image", "save", image], stdout=archive, timeout=300)
+        archive.seek(offset)
+        run(DOCKER + ["image", "load"], stdin=archive, stdout=subprocess.DEVNULL, timeout=300)
+        verify_image(DOCKER, revision, image)
+        if distribute:
+            archive.seek(0)
+            send(archive)
+
+
+@contextmanager
+def write_env_file(state, env):
     with tempfile.NamedTemporaryFile("w", dir=state) as file:
         for key, value in env.items():
             if "\n" in value or "\r" in value:
                 raise ReleaseError("A production environment value cannot be represented in an env-file")
             file.write(f"{key}={value}\n")
         file.flush()
+        yield file.name
+
+
+def application_env_file(config, state, legacy, *, slot=None, worker=False):
+    env = image_environment(config, legacy)
+    if slot is not None and config.get("release_role"):
+        name = f"{config['node_name']}-{slot}"
+        env.update(NODE_NAME=name, SMART_HEALTH_INSTANCE=name)
+    if worker:
+        env["NODE_TYPE"] = "master"
+    return write_env_file(state, env)
+
+
+def start_candidate(config, state, legacy, image, port, *, migrate=False):
+    with application_env_file(config, state, legacy, slot=port) as env_file:
         name = f"new-api-slot-{port}"
-        migrate_candidate(config, state, file.name, port, image)
+        if migrate:
+            migrate_candidate(config, state, env_file, port, image)
         run(DOCKER + [
             "create", "--name", name, "--label", "ai.newapi.release-slot=serving",
             "--network", config["networks"][0], "--publish", f"127.0.0.1:{port}:3000",
             "--memory", config.get("memory_limit", "2560m"), "--restart", "unless-stopped",
-            "--env-file", file.name, "--mount", f"type=bind,source={config['data']},target=/data",
-            image,
+            "--env-file", env_file, "--mount", f"type=bind,source={config['data']},target=/data",
+            image, *(WEB_ARGS if config.get("release_role") else []),
         ], stdout=subprocess.DEVNULL)
     try:
         for network in config["networks"][1:]:
@@ -267,6 +415,510 @@ def start_candidate(config, state, legacy, revision, image, occupied):
         raise
 
 
+def compare_public_settings(current, target):
+    old_status = ready_status(direct(current))
+    new_status = ready_status(direct(target))
+    for key in ("system_name", "logo", "footer_html", "theme", "HeaderNavModules", "SidebarModulesAdmin"):
+        if old_status.get(key) != new_status.get(key):
+            raise ReleaseError(f"Release candidate does not preserve the public setting {key}")
+
+
+def smoke_configuration(config):
+    path = Path(config["smoke_file"])
+    metadata = path.stat()
+    if metadata.st_uid != 0 or not stat.S_ISREG(metadata.st_mode) or metadata.st_mode & 0o077:
+        raise ReleaseError("The smoke configuration must be a root-only regular file")
+    smoke = json.loads(path.read_text())
+    token = smoke["token"]
+    if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+", token):
+        raise ReleaseError("Invalid smoke API token")
+    request = smoke["request"]
+    if not isinstance(request, dict) or request.get("stream") is not True:
+        raise ReleaseError("The smoke request must use streaming")
+    return token, request
+
+
+def smoke_stream(config):
+    token, request = smoke_configuration(config)
+    url = config["public_url"].rstrip("/")
+    # Keep the token out of argv and the response out of the CI log.
+    curl_config = f'header = "Authorization: Bearer {token}"\n'.encode()
+    args = local_curl(url) + [
+        "--config", "-", "--max-time", "30", "--max-filesize", "65536",
+        "--json", json.dumps(request), "--write-out", "\n%{content_type}",
+        url + "/v1/chat/completions",
+    ]
+    response = run(args, input=curl_config, capture_output=True).stdout
+    body, _, content_type = response.rpartition(b"\n")
+    events = [line[5:].strip() for line in body.splitlines() if line.startswith(b"data:")]
+    chunks = [json.loads(event) for event in events[:-1]]
+    if (not content_type.startswith(b"text/event-stream") or not chunks or events[-1] != b"[DONE]"
+            or any(not isinstance(chunk, dict) or "error" in chunk for chunk in chunks)
+            or not any(chunk.get("choices") for chunk in chunks)):
+        raise ReleaseError("The local streaming API smoke check did not return a completion")
+
+
+class ReleaseNode:
+    def __init__(self, config, route, state):
+        self.config = config
+        self.route = route
+        self.state = state
+
+    def route_state(self):
+        original = self.route.read_text()
+        match = UPSTREAM.findall(original)
+        if len(match) != 1:
+            raise ReleaseError("Expected exactly one managed loopback upstream")
+        previous = PREVIOUS.search(original)
+        return original, int(match[0][1]), int(previous[1]) if previous else None
+
+    def container(self, port):
+        for slot in released_slots():
+            if slot_port(slot) == port:
+                return slot
+        bootstrap = inspect(DOCKER, "container", self.config["legacy"])
+        if slot_port(bootstrap) != port:
+            raise ReleaseError(f"No release container is bound to slot {port}")
+        return bootstrap
+
+    def health(self, port):
+        started = ready(direct(port))
+        wait_local_proxy(self.config["public_url"], time.monotonic() + 10, started)
+        return started
+
+    def worker_port(self):
+        if self.config.get("release_role") != "primary":
+            raise ReleaseError("Only the cluster coordinator may manage the master worker")
+        port = self.config.get("worker_port")
+        _, current, previous = self.route_state()
+        reserved = {8080, 3039, 3040, current, previous, *self.config["slot_ports"]}
+        if type(port) is not int or not 1024 <= port <= 65535 or port in reserved:
+            raise ReleaseError("Configure a dedicated worker_port outside all Web slot ports")
+        return port
+
+    def workers(self, serving, *, preparing=None):
+        containers = run(DOCKER + [
+            "ps", "-a", "--no-trunc", "--format", '{{.ID}} {{.Names}} {{.State}} {{.Label "' + WORKER_LABEL + '"}}',
+        ], capture_output=True).stdout.decode().splitlines()
+        workers = {}
+        masters = []
+        slots = released_slots()
+        port = self.worker_port() if self.config["release_role"] == "primary" else None
+        destination = postgres_destination(serving)
+        if destination is None:
+            raise ReleaseError("Could not determine the cluster PostgreSQL destination")
+        known_web = {slot["Id"] for slot in slots}
+        for line in containers:
+            container_id, name, status, *labels = line.split()
+            if not name.startswith(WORKER_PREFIX) and not labels:
+                if container_id in known_web:
+                    continue
+                if name == self.config["legacy"].lstrip("/"):
+                    slots.append(inspect(DOCKER, "container", container_id))
+                elif status in ("running", "restarting", "paused"):
+                    container = inspect(DOCKER, "container", container_id)
+                    if web_master(container) and postgres_destination(container) == destination:
+                        raise ReleaseError(f"Unmanaged container {name} is a master on the cluster PostgreSQL database")
+                continue
+            tag = labels[0] if labels else ""
+            if (self.config["release_role"] != "primary" or not re.fullmatch(r"[a-f0-9]{40}", tag)
+                    or name != WORKER_PREFIX + tag or not self.receipt(tag).is_file()):
+                raise ReleaseError(f"Unexpected master worker container {name}")
+            receipt = json.loads(self.receipt(tag).read_text())
+            worker = inspect(DOCKER, "container", container_id)
+            if (receipt.get("new_worker_id") != container_id
+                    and not (tag == preparing and receipt.get("new_worker_id") is None
+                             and worker["State"]["Status"] == "created")):
+                raise ReleaseError(f"Unexpected master worker identity for {name}")
+            if (worker["Image"] != receipt.get("worker_image") or postgres_destination(worker) != destination
+                    or [env for env in worker["Config"]["Env"] if env.startswith("NODE_TYPE=")]
+                    != ["NODE_TYPE=master"]
+                    or worker["Config"]["Cmd"] != WORKER_ARGS
+                    or worker["HostConfig"]["PortBindings"] != {
+                        "3000/tcp": [{"HostIp": "127.0.0.1", "HostPort": str(port)}],
+                    }
+                    or worker["HostConfig"]["RestartPolicy"]["Name"] != "unless-stopped"
+                    or worker["State"]["Status"] not in ("created", "exited", "running", "restarting")):
+                raise ReleaseError(f"Unexpected master worker configuration or state for {name}")
+            workers[container_id] = (tag, worker)
+        for slot in slots:
+            if web_master(slot) and (slot["State"]["Running"]
+                                    or slot["HostConfig"]["RestartPolicy"]["Name"] == "always"):
+                masters.append(slot["Id"])
+        return workers, masters
+
+    def active_worker(self, serving):
+        workers, masters = self.workers(serving)
+        running = [entry for entry in workers.values() if entry[1]["State"]["Running"]]
+        if web_master(serving) and self.config["release_role"] == "primary":
+            if masters == [serving["Id"]] and not running:
+                return None
+        elif not masters:
+            if self.config["release_role"] == "edge" and not running:
+                return None
+            if len(running) == 1:
+                tag, worker = running[0]
+                receipt = json.loads(self.receipt(tag).read_text())
+                if receipt["new_id"] == serving["Id"] and worker["Image"] == serving["Image"]:
+                    self.worker_health(worker["Id"])
+                    return worker["Id"]
+        raise ReleaseError("Master ownership does not match the active Web slot")
+
+    def worker_health(self, container_id):
+        wait_ready(direct(self.worker_port()), time.monotonic() + 75)
+        if inspect(DOCKER, "container", container_id)["State"]["Status"] != "running":
+            raise ReleaseError("Dedicated worker is not running")
+
+    def promote_worker(self, tag_id, image):
+        path = self.receipt(tag_id)
+        receipt = json.loads(path.read_text())
+        serving = self.container(receipt["new_port"])
+        workers, masters = self.workers(serving)
+        previous = receipt["old_worker_id"]
+        expected = receipt["old_id"] if receipt["old_master"] else None
+        expected_masters = [expected] if expected else []
+        expected_workers = [previous] if previous else []
+        running = [worker_id for worker_id, (_, worker) in workers.items() if worker["State"]["Running"]]
+        if masters != expected_masters or running != expected_workers:
+            raise ReleaseError("Master ownership changed before handoff")
+        old = self.container(receipt["old_port"]) if expected else workers[previous][1]
+        if expected and old["Id"] != expected:
+            raise ReleaseError("The bootstrap master container changed")
+        port = self.worker_port()
+        name = WORKER_PREFIX + tag_id
+        with application_env_file(self.config, self.state, serving, slot=port, worker=True) as env_file:
+            worker_id = run(DOCKER + [
+                "create", "--name", name, "--label", f"{WORKER_LABEL}={tag_id}",
+                "--network", self.config["networks"][0], "--publish", f"127.0.0.1:{port}:3000",
+                "--memory", self.config.get("worker_memory_limit", self.config.get("memory_limit", "2560m")),
+                "--restart", "unless-stopped", "--env-file", env_file,
+                "--mount", f"type=bind,source={self.config['data']},target=/data", image, *WORKER_ARGS,
+            ], capture_output=True).stdout.decode().strip()
+        receipt["new_worker_id"] = worker_id
+        replace_file(path, json.dumps(receipt))
+        for network in self.config["networks"][1:]:
+            run(DOCKER + ["network", "connect", network, worker_id])
+        if expected:
+            drain_proxy(self.config, set(receipt["bootstrap_proxy_workers"]))
+        workers, masters = self.workers(serving)
+        running = [worker_id for worker_id, (_, worker) in workers.items() if worker["State"]["Running"]]
+        if masters != expected_masters or running != expected_workers or worker_id not in workers:
+            raise ReleaseError("Master ownership changed while preparing the worker")
+        receipt["worker_stop_pending"] = True
+        replace_file(path, json.dumps(receipt))
+        if receipt["old_restart_always"]:
+            run(DOCKER + ["update", "--restart=unless-stopped", old["Id"]], stdout=subprocess.DEVNULL)
+        stop_container(old)
+        receipt["worker_stop_pending"] = False
+        replace_file(path, json.dumps(receipt))
+        workers, masters = self.workers(serving)
+        if masters or any(worker["State"]["Running"] for _, worker in workers.values()):
+            raise ReleaseError("A master is still active after stopping the previous owner")
+        run(DOCKER + ["start", worker_id], stdout=subprocess.DEVNULL)
+        self.worker_health(worker_id)
+
+    def restore_worker(self, tag_id, receipt, old):
+        path = self.receipt(tag_id)
+        workers, masters = self.workers(old, preparing=tag_id)
+        bootstrap = receipt["old_master"]
+        previous = receipt["old_worker_id"]
+        if previous and previous not in workers:
+            raise ReleaseError("The exact rollback worker is no longer available")
+        candidate = next((worker_id for worker_id, (tag, _) in workers.items() if tag == tag_id), None)
+        if (set(masters) - ({old["Id"]} if bootstrap else set())
+                or any(worker["State"]["Running"] and worker_id not in (candidate, previous)
+                       for worker_id, (_, worker) in workers.items())):
+            raise ReleaseError("Unexpected master during rollback")
+        if candidate:
+            stop_container(workers[candidate][1])
+            # Remove the failed worker before restarting its predecessor. A queued start
+            # from a disconnected Docker client must no longer be able to start this ID.
+            run(DOCKER + ["rm", "-f", candidate], stdout=subprocess.DEVNULL)
+        owner = old if bootstrap else workers[previous][1]
+        if receipt["worker_stop_pending"]:
+            stop_container(owner)
+            receipt["worker_stop_pending"] = False
+            replace_file(path, json.dumps(receipt))
+        if bootstrap:
+            if receipt["old_restart_always"] and old["HostConfig"]["RestartPolicy"]["Name"] != "always":
+                run(DOCKER + ["update", "--restart=always", old["Id"]], stdout=subprocess.DEVNULL)
+        else:
+            if not inspect(DOCKER, "container", previous)["State"]["Running"]:
+                run(DOCKER + ["start", previous], stdout=subprocess.DEVNULL)
+            self.worker_health(previous)
+
+    def preflight(self):
+        _, current, previous = self.route_state()
+        if not self.config.get("public_routes_ready"):
+            raise ReleaseError("Finish preparing this node's local proxy and shared app configuration first")
+        serving = self.container(current)
+        if self.config["release_role"] == "primary":
+            self.worker_port()
+        self.active_worker(serving)
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}", self.config["node_name"]):
+            raise ReleaseError("Configure a distinct node_name on each release host")
+        image_environment(self.config, serving)
+        smoke_configuration(self.config)
+        self.health(current)
+        port = candidate_port(self.config, current, previous)
+        print(f"active_port={current} image_id={serving['Image']} available_slot={port}", flush=True)
+        return port
+
+    def receipt(self, tag_id):
+        return self.state / f"node-{tag_id}.json"
+
+    def deploy(self, tag_id, revision, image):
+        path = self.receipt(tag_id)
+        if path.exists():
+            raise ReleaseError("This node already attempted the signed release")
+        port = self.preflight()
+        original, current, previous = self.route_state()
+        live_start = self.health(current)
+        verify_image(DOCKER, revision, image)
+        serving = self.container(current)
+        receipt = {"old_port": current, "old_id": serving["Id"], "old_previous": previous,
+                   "new_port": port, "new_id": None}
+        if self.config["release_role"] == "primary":
+            bootstrap = web_master(serving)
+            receipt.update(old_worker_id=self.active_worker(serving), new_worker_id=None,
+                           old_master=bootstrap, worker_image=image, worker_stop_pending=False,
+                           old_restart_always=bootstrap and
+                           serving["HostConfig"]["RestartPolicy"]["Name"] == "always")
+        replace_file(path, json.dumps(receipt))
+        _, started = start_candidate(self.config, self.state, serving, image, port)
+        receipt["new_id"] = self.container(port)["Id"]
+        replace_file(path, json.dumps(receipt))
+        if started == live_start:
+            raise ReleaseError("Could not distinguish active and candidate instances")
+        compare_public_settings(current, port)
+        legacy_edge = (self.config["release_role"] == "edge"
+                       and serving["Name"].lstrip("/") == self.config["legacy"].lstrip("/")
+                       and WEB_ARGS[0] not in (serving["Config"]["Cmd"] or []))
+        if receipt.get("old_master") or legacy_edge:
+            receipt["bootstrap_proxy_workers"] = sorted(proxy_workers(self.config))
+            if legacy_edge:
+                receipt["edge_restart_always"] = serving["HostConfig"]["RestartPolicy"]["Name"] == "always"
+            replace_file(path, json.dumps(receipt))
+        route_switch(self.config, self.route, original, current, live_start, port, started,
+                     previous_port=current, public=False)
+        self.verify(tag_id, revision, image)
+        smoke_stream(self.config)
+        if legacy_edge:
+            drain_proxy(self.config, set(receipt["bootstrap_proxy_workers"]))
+            if receipt["edge_restart_always"]:
+                run(DOCKER + ["update", "--restart=unless-stopped", serving["Id"]], stdout=subprocess.DEVNULL)
+            stop_container(serving)
+
+    def verify(self, tag_id, revision, image, *, live=True):
+        receipt = json.loads(self.receipt(tag_id).read_text())
+        _, current, _ = self.route_state()
+        if current != receipt["new_port"]:
+            raise ReleaseError("The expected release slot is not routed")
+        serving = self.container(current)
+        if serving["Id"] != receipt["new_id"] or serving["Image"] != image:
+            raise ReleaseError("The active container does not match the release receipt")
+        verify_image(DOCKER, revision, image)
+        if live:
+            self.health(current)
+        elif self.container(receipt["old_port"])["Id"] != receipt["old_id"]:
+            raise ReleaseError("The exact rollback container is no longer available")
+        elif self.config.get("release_role") == "primary":
+            workers, _ = self.workers(serving)
+            if (receipt.get("new_worker_id") not in workers
+                    or (receipt["old_worker_id"] and receipt["old_worker_id"] not in workers)):
+                raise ReleaseError("The exact worker containers for this rollback are no longer available")
+        print(f"active_port={current} revision={revision} image_id={image}", flush=True)
+
+    def rollback(self, tag_id):
+        path = self.receipt(tag_id)
+        if not path.exists():
+            return
+        receipt = json.loads(path.read_text())
+        original, current, _ = self.route_state()
+        old = receipt["old_port"]
+        serving = self.container(current)
+        already_routed = current == old and serving["Id"] == receipt["old_id"]
+        if not already_routed and (current != receipt["new_port"] or serving["Id"] != receipt["new_id"]):
+            raise ReleaseError("The active route has changed since this release")
+        target = serving if already_routed else self.container(old)
+        if target["Id"] != receipt["old_id"]:
+            raise ReleaseError("The exact rollback container is no longer available")
+        if "old_worker_id" in receipt:
+            self.restore_worker(tag_id, receipt, target)
+            target = inspect(DOCKER, "container", target["Id"])
+        if receipt.get("edge_restart_always") and target["HostConfig"]["RestartPolicy"]["Name"] != "always":
+            run(DOCKER + ["update", "--restart=always", target["Id"]], stdout=subprocess.DEVNULL)
+        if not target["State"]["Running"]:
+            run(DOCKER + ["start", target["Id"]], stdout=subprocess.DEVNULL)
+        started = wait_ready(direct(old), time.monotonic() + 75)
+        if already_routed:
+            # A disconnected release may have rewritten the file before reloading the proxy.
+            try:
+                matched = ready_local_proxy(self.config["public_url"]) == started
+            except (OSError, ValueError, KeyError, ReleaseError, subprocess.SubprocessError):
+                matched = False
+            if not matched:
+                proxy = DOCKER + ["exec", self.config["proxy"], self.config["proxy_binary"]]
+                run(proxy + ["-t"])
+                run(proxy + ["-s", "reload"])
+            self.health(old)
+            return
+        route_switch(self.config, self.route, original, current, None, old, started,
+                     previous_port=receipt["old_previous"], public=False)
+        print(f"restored_port={old} image_id={target['Image']}", flush=True)
+
+
+RELEASE_FAILURES = (ReleaseError, OSError, ValueError, KeyError, subprocess.SubprocessError)
+
+
+def deploy_image(payload):
+    match = DEPLOY.fullmatch(payload)
+    if not match:
+        raise ReleaseError("Expected 'deploy sha256:…' as the tag message")
+    return match[1].decode()
+
+
+def read_up_to(stream, size):
+    data = bytearray()
+    while len(data) < size:
+        chunk = stream.read(size - len(data))
+        if not chunk:
+            break
+        data.extend(chunk)
+    return bytes(data)
+
+
+def edge_request(node, command, stream):
+    if command == b"edge-status":
+        node.preflight()
+        return
+    if command == b"edge-load":
+        header = stream.readline(7)
+        size = header.removesuffix(b"\n")
+        if not header.endswith(b"\n") or not size.isdigit() or not 0 < int(size) <= 16384:
+            raise ReleaseError("Invalid image transfer header")
+        tag = read_up_to(stream, int(size))
+    else:
+        tag = read_up_to(stream, 16385)
+    tag_id, revision, payload = read_signed_tag(node.state, node.config["allowed_signers"], tag)
+    image = deploy_image(payload)
+    if command == b"edge-load":
+        run(DOCKER + ["image", "load"], stdin=stream, stdout=subprocess.DEVNULL, timeout=600)
+        verify_image(DOCKER, revision, image)
+    elif command == b"edge-switch":
+        node.deploy(tag_id, revision, image)
+    elif command == b"edge-verify":
+        node.verify(tag_id, revision, image)
+    elif command == b"edge-rollback-check":
+        node.verify(tag_id, revision, image, live=False)
+    elif command == b"edge-rollback":
+        node.rollback(tag_id)
+
+
+def cluster_request(node, command, tag):
+    peer = node.config["edge_ssh"]
+    ssh = [
+        "/usr/bin/ssh", "-F", "/dev/null", "-T", "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes",
+        "-o", "StrictHostKeyChecking=yes", "-o", "GlobalKnownHostsFile=/dev/null",
+        "-o", f"UserKnownHostsFile={peer['known_hosts']}", "-i", peer["identity"],
+        "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4",
+        "-l", peer["user"], "--", peer["host"],
+    ]
+    if command == b"cluster-status":
+        node.preflight()
+        run(ssh + ["edge-status"], input=b"")
+        return
+
+    state = node.state
+    tag_id, revision, payload = read_signed_tag(state, node.config["allowed_signers"], tag)
+    used = state / f"used-{tag_id}"
+    pending = state / "cluster-pending.json"
+    transaction = json.loads(pending.read_text()) if pending.exists() else None
+    if transaction and transaction["tag"] != tag_id:
+        raise ReleaseError(f"Release {transaction['tag']} is pending; rerun its signed workflow first")
+    if used.exists():
+        if transaction:
+            pending.unlink()
+        raise ReleaseError("This signed tag was already applied")
+
+    approval = state / f"cluster-{tag_id}.tag"
+    aborted = state / f"aborted-{tag_id}"
+    rollback = ROLLBACK.fullmatch(payload)
+    if rollback:
+        target = rollback[1].decode()
+        original_approval = state / f"cluster-{target}.tag"
+        if not (state / f"used-{target}").is_file() or not node.receipt(target).is_file():
+            raise ReleaseError("Rollback must name a completed cluster deployment")
+        original_tag = base64.b64decode(original_approval.read_bytes(), validate=True)
+        # Reject stale targets on both nodes before a new manual rollback changes either route.
+        if transaction is None:
+            _, original_revision, original_payload = read_signed_tag(state, node.config["allowed_signers"], original_tag)
+            node.verify(target, original_revision, deploy_image(original_payload), live=False)
+            run(ssh + ["edge-rollback-check"], input=original_tag)
+            replace_file(pending, json.dumps({"tag": tag_id, "phase": "rollback"}))
+        node.rollback(target)
+        run(ssh + ["edge-rollback"], input=original_tag)
+        replace_file(used, "")
+        pending.unlink()
+        return
+
+    image = deploy_image(payload)
+    if aborted.exists():
+        if transaction:
+            pending.unlink()
+        raise ReleaseError("This rollout was rolled back; use a new signed tag to retry")
+
+    if transaction is None:
+        port = node.preflight()
+        run(ssh + ["edge-status"], input=b"")
+        replace_file(approval, base64.b64encode(tag).decode())
+        transaction = {"tag": tag_id, "phase": "prepare"}
+        replace_file(pending, json.dumps(transaction))
+        print(f"release_tag_id={tag_id}", flush=True)
+        try:
+            import_image(state, revision, image, (tag, lambda archive: run(
+                ssh + ["edge-load"], stdin=archive, timeout=660,
+            )))
+            _, current_port, _ = node.route_state()
+            with application_env_file(node.config, state, node.container(current_port)) as env_file:
+                migrate_candidate(node.config, state, env_file, port, image)
+            transaction["phase"] = "edge"
+            replace_file(pending, json.dumps(transaction))
+            run(ssh + ["edge-switch"], input=tag, timeout=650)
+            transaction["phase"] = "primary"
+            replace_file(pending, json.dumps(transaction))
+            node.deploy(tag_id, revision, image)
+            run(ssh + ["edge-verify"], input=tag)
+            node.verify(tag_id, revision, image)
+            wait_ready(node.config["public_url"], time.monotonic() + 25)
+            node.promote_worker(tag_id, image)
+        except RELEASE_FAILURES + (KeyboardInterrupt,) as error:
+            print(f"Cluster deployment failed: {error}", file=sys.stderr, flush=True)
+        else:
+            replace_file(used, "")
+            pending.unlink()
+            return
+
+    # An interrupted attempt may have switched a proxy before returning over SSH.
+    # Recover the exact previous containers before allowing any other signed release.
+    failures = []
+    if transaction["phase"] == "primary":
+        try:
+            node.rollback(tag_id)
+        except RELEASE_FAILURES as error:
+            failures.append(f"primary: {error}")
+    if transaction["phase"] in ("primary", "edge"):
+        try:
+            run(ssh + ["edge-rollback"], input=tag, timeout=240)
+        except RELEASE_FAILURES as error:
+            failures.append(f"edge: {error}")
+    if failures:
+        raise ReleaseError(f"Rollback incomplete for {tag_id}; rerun the same signed workflow. {'; '.join(failures)}")
+    replace_file(aborted, "")
+    pending.unlink()
+    raise ReleaseError("Cluster rollout stopped and both routes are back on their previous releases")
+
+
 def main():
     os.umask(0o077)
     os.environ.clear()
@@ -275,52 +927,72 @@ def main():
     config = json.loads(CONFIG.read_text())
     state = Path(config["state"])
     route = Path(config["route"])
-    command = sys.stdin.buffer.readline(16)
+    # The image transfer passes the same stdin descriptor to Docker after the tag header.
+    stream = os.fdopen(sys.stdin.fileno(), "rb", buffering=0, closefd=False)
+    command = stream.readline(32).removesuffix(b"\n")
     with (state / "lock").open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            if command == b"maintain\n":
+            if command == b"maintain":
                 return
             raise ReleaseError("Another release operation is running") from None
-        original = route.read_text()
-        match = UPSTREAM.findall(original)
-        if len(match) != 1:
-            raise ReleaseError("Expected exactly one managed loopback upstream")
-        current = int(match[0][1])
-        prev = PREVIOUS.search(original)
-        previous = int(prev[1]) if prev else None
-        legacy = inspect(DOCKER, "container", config["legacy"])
-        if command == b"status\n":
+        node = ReleaseNode(config, route, state)
+        if command in (b"cluster-status", b"cluster-release"):
+            if config.get("release_role") != "primary":
+                raise ReleaseError("This host is not the cluster release coordinator")
+            cluster_request(node, command, read_up_to(stream, 16385) if command == b"cluster-release" else b"")
+            return
+        if command in (b"edge-status", b"edge-load", b"edge-switch", b"edge-verify", b"edge-rollback-check", b"edge-rollback"):
+            if config.get("release_role") != "edge":
+                raise ReleaseError("This host is not the cluster edge")
+            edge_request(node, command, stream)
+            return
+        original, current, previous = node.route_state()
+        if command == b"status":
             live_start = ready(direct(current))
-            wait_ready(config["public_url"], time.monotonic() + 10, live_start)
+            wait_local_proxy(config["public_url"], time.monotonic() + 10, live_start)
+            wait_ready(config["public_url"], time.monotonic() + 10)
             if not config.get("public_routes_ready"):
                 raise ReleaseError("Finish preparing the production proxy and shared app configuration first")
             print(f"active_port={current} previous_port={previous or '-'} healthy=true", flush=True)
-            image_environment(config, legacy)
+            image_environment(config, node.container(current))
             return
         slots = released_slots()
-        if command == b"maintain\n":
+        if command == b"maintain":
+            if config.get("release_role") == "primary" and (state / "cluster-pending.json").exists():
+                return
             maintain(config, current, previous, slots)
+            if config.get("release_role") == "primary":
+                serving = node.container(current)
+                active = node.active_worker(serving)
+                if active:
+                    workers, _ = node.workers(serving)
+                    active_tag, _ = workers[active]
+                    receipt = json.loads(node.receipt(active_tag).read_text())
+                    for worker_id, (_, worker) in workers.items():
+                        if worker_id not in (active, receipt["old_worker_id"]) and not worker["State"]["Running"]:
+                            run(DOCKER + ["rm", worker_id], stdout=subprocess.DEVNULL)
             return
-        if command != b"release\n":
+        if command != b"release" or config.get("release_role"):
             raise ReleaseError("Invalid release operation")
 
-        tag_id, revision, payload = read_signed_tag(state, config["allowed_signers"])
+        tag_id, revision, payload = read_signed_tag(state, config["allowed_signers"], read_up_to(stream, 16385))
         used = state / f"used-{tag_id}"
         if used.exists():
             raise ReleaseError("This signed tag was already applied")
         image_match = DEPLOY.fullmatch(payload)
         if image_match:
             live_start = ready(direct(current))
-            wait_ready(config["public_url"], time.monotonic() + 10, live_start)
+            wait_local_proxy(config["public_url"], time.monotonic() + 10, live_start)
+            wait_ready(config["public_url"], time.monotonic() + 10)
             if not config.get("public_routes_ready"):
                 raise ReleaseError("Finish preparing the production proxy and shared app configuration first")
             maintain(config, current, previous, slots)
-            occupied = {slot_port(slot) for slot in released_slots()} | {current, previous}
-            target, target_start = start_candidate(
-                config, state, legacy, revision, image_match[1].decode(), occupied,
-            )
+            port = candidate_port(config, current, previous)
+            image = image_match[1].decode()
+            import_image(state, revision, image)
+            target, target_start = start_candidate(config, state, node.container(current), image, port, migrate=True)
         elif payload == b"rollback previous":
             try:
                 live_start = ready(direct(current))
@@ -339,12 +1011,8 @@ def main():
         if target_start == live_start:
             raise ReleaseError("Could not distinguish active and candidate instances")
         if image_match:
-            old_status = ready_status(direct(current))
-            new_status = ready_status(direct(target))
-            for key in ("system_name", "logo", "footer_html", "theme", "HeaderNavModules", "SidebarModulesAdmin"):
-                if old_status.get(key) != new_status.get(key):
-                    raise ReleaseError(f"Release candidate does not preserve the public setting {key}")
-        route_switch(config, route, original, current, live_start, target, target_start)
+            compare_public_settings(current, target)
+        route_switch(config, route, original, current, live_start, target, target_start, previous_port=current)
         used.touch(exist_ok=False)
         print(f"active_port={target} previous_port={current}")
 
@@ -352,5 +1020,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (ReleaseError, OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+    except RELEASE_FAILURES as error:
         sys.exit(str(error))
