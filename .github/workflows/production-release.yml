@@ -1,0 +1,53 @@
+name: New API production release
+
+on:
+  push:
+    tags: ['prod-*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: new-api-production-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    environment: production
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Check out the approved revision
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
+      - name: Check both production nodes
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          NEW_API_CI_SSH_USER: new-api-github
+          NEW_API_CI_SSH_HOST: ${{ vars.NEW_API_CI_SSH_HOST }}
+          NEW_API_CI_SSH_KNOWN_HOSTS: ${{ vars.NEW_API_CI_SSH_KNOWN_HOSTS }}
+          NEW_API_CI_SSH_KEY: ${{ secrets.NEW_API_CI_SSH_KEY }}
+        run: bash scripts/ci/remote.sh cluster-status
+      - name: Fetch and deploy the signed image
+        if: github.event_name == 'push'
+        env:
+          NEW_API_CI_SSH_USER: new-api-github
+          NEW_API_CI_SSH_HOST: ${{ vars.NEW_API_CI_SSH_HOST }}
+          NEW_API_CI_SSH_KNOWN_HOSTS: ${{ vars.NEW_API_CI_SSH_KNOWN_HOSTS }}
+          NEW_API_CI_SSH_KEY: ${{ secrets.NEW_API_CI_SSH_KEY }}
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(mktemp)
+          trap 'rm -f "$tag"' EXIT
+          git cat-file tag "$GITHUB_REF" > "$tag"
+          if git for-each-ref --format='%(subject)' "$GITHUB_REF" | grep -Eq '^deploy sha256:[0-9a-f]{64}$'; then
+            { wc -c < "$tag"; cat "$tag"; printf '%s\n%s\n' "$GITHUB_ACTOR" "$GHCR_TOKEN"; } |
+              bash scripts/ci/remote.sh cluster-fetch
+          fi
+          bash scripts/ci/remote.sh cluster-release < "$tag"

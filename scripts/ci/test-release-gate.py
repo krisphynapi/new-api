@@ -19,6 +19,54 @@ REVISION = "2" * 40
 IMAGE = "sha256:" + "3" * 64
 
 
+class GitHubImageFetchTest(unittest.TestCase):
+    def setUp(self):
+        self.node = Mock(spec=gate.ReleaseNode)
+        self.node.state = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.node.config = {
+            "github_release_image": "ghcr.io/krisphynapi/new-api",
+            "allowed_signers": "signers",
+        }
+        self.stream = io.BytesIO(f"{len(TAG)}\n".encode() + TAG + b"operator\nghs_fixture_only_123456789\n")
+        self.signature = self.enterContext(patch.object(
+            gate, "read_signed_tag", return_value=(TAG_ID, REVISION, f"deploy {IMAGE}".encode()),
+        ))
+        self.run = self.enterContext(patch.object(gate, "run"))
+        self.verify = self.enterContext(patch.object(gate, "verify_image"))
+        self.enterContext(contextlib.redirect_stdout(io.StringIO()))
+
+    def test_pulls_fixed_package_and_verifies_signed_image_id(self):
+        self.verify.side_effect = [subprocess.CalledProcessError(1, "docker"), None]
+        with patch.object(gate.pwd, "getpwnam"), patch.object(gate.os, "chown"):
+            gate.fetch_github_image(self.node, self.stream)
+        self.signature.assert_called_once_with(self.node.state, "signers", TAG)
+        self.node.preflight.assert_called_once_with()
+        login, pull = self.run.call_args_list
+        self.assertEqual(login.args[0][-5:], ["login", "ghcr.io", "--username", "operator", "--password-stdin"])
+        self.assertEqual(login.kwargs["input"], b"ghs_fixture_only_123456789\n")
+        self.assertEqual(pull.args[0][-5:], ["image", "pull", "--platform", "linux/amd64", f"ghcr.io/krisphynapi/new-api:{REVISION}"])
+        self.assertEqual(self.verify.call_count, 2)
+        self.verify.assert_called_with(gate.BUILD_DOCKER, REVISION, IMAGE)
+
+    def test_an_invalid_signature_cannot_fetch_an_image(self):
+        self.signature.side_effect = gate.ReleaseError("bad signature")
+        with self.assertRaisesRegex(gate.ReleaseError, "bad signature"):
+            gate.fetch_github_image(self.node, self.stream)
+        self.verify.assert_not_called()
+        self.run.assert_not_called()
+
+    def test_an_existing_verified_image_does_not_need_a_pull(self):
+        gate.fetch_github_image(self.node, self.stream)
+        self.verify.assert_called_once_with(gate.BUILD_DOCKER, REVISION, IMAGE)
+        self.run.assert_not_called()
+
+    def test_credentials_are_never_interpreted_as_docker_options(self):
+        stream = io.BytesIO(f"{len(TAG)}\n".encode() + TAG + b"--help\nshort\n")
+        with self.assertRaisesRegex(gate.ReleaseError, "registry credentials"):
+            gate.fetch_github_image(self.node, stream)
+        self.run.assert_not_called()
+
+
 class ClusterReleaseTest(unittest.TestCase):
     def setUp(self):
         scratch = self.enterContext(tempfile.TemporaryDirectory())

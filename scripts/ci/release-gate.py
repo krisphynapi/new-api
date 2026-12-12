@@ -5,6 +5,7 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import pwd
 import re
 import stat
 import subprocess
@@ -788,18 +789,55 @@ def read_up_to(stream, size):
     return bytes(data)
 
 
+def read_framed_tag(stream):
+    header = stream.readline(7)
+    size = header.removesuffix(b"\n")
+    if not header.endswith(b"\n") or not size.isdigit() or not 0 < int(size) <= 16384:
+        raise ReleaseError("Invalid image transfer header")
+    return read_up_to(stream, int(size))
+
+
+def fetch_github_image(node, stream):
+    repository = node.config.get("github_release_image", "")
+    if not re.fullmatch(r"ghcr\.io/[a-z0-9][a-z0-9._-]*/[a-z0-9][a-z0-9._-]*", repository):
+        raise ReleaseError("Configure a fixed GitHub Container Registry package for production")
+    tag = read_framed_tag(stream)
+    tag_id, revision, payload = read_signed_tag(node.state, node.config["allowed_signers"], tag)
+    image = deploy_image(payload)
+    pending = node.state / "cluster-pending.json"
+    if pending.exists() and json.loads(pending.read_text())["tag"] != tag_id:
+        raise ReleaseError("Finish recovering the pending release before fetching a different image")
+    if any((node.state / f"{marker}-{tag_id}").exists() for marker in ("used", "aborted")):
+        raise ReleaseError("This signed release tag has already been processed")
+
+    credentials = read_up_to(stream, 8193).splitlines()
+    if (len(credentials) != 2 or not re.fullmatch(rb"[A-Za-z0-9_\[\]-]{1,100}", credentials[0])
+            or not re.fullmatch(rb"[A-Za-z0-9_.-]{20,4096}", credentials[1])):
+        raise ReleaseError("Missing GitHub Actions registry credentials")
+    user = credentials[0].decode()
+
+    try:
+        verify_image(BUILD_DOCKER, revision, image)
+    except subprocess.CalledProcessError:
+        node.preflight()
+        account = pwd.getpwnam("new-api-build")
+        with tempfile.TemporaryDirectory(prefix="new-api-ghcr-") as auth:
+            # The isolated engine can read its credentials only during this pull.
+            os.chown(auth, account.pw_uid, account.pw_gid)
+            docker = BUILD_DOCKER + ["--config", auth]
+            run(docker + ["login", "ghcr.io", "--username", user, "--password-stdin"],
+                input=credentials[1] + b"\n", capture_output=True, timeout=40)
+            run(docker + ["image", "pull", "--platform", "linux/amd64", f"{repository}:{revision}"],
+                stdout=subprocess.DEVNULL, timeout=420)
+        verify_image(BUILD_DOCKER, revision, image)
+    print(f"revision={revision} image_id={image} verified=true", flush=True)
+
+
 def edge_request(node, command, stream):
     if command == b"edge-status":
         node.preflight()
         return
-    if command == b"edge-load":
-        header = stream.readline(7)
-        size = header.removesuffix(b"\n")
-        if not header.endswith(b"\n") or not size.isdigit() or not 0 < int(size) <= 16384:
-            raise ReleaseError("Invalid image transfer header")
-        tag = read_up_to(stream, int(size))
-    else:
-        tag = read_up_to(stream, 16385)
+    tag = read_framed_tag(stream) if command == b"edge-load" else read_up_to(stream, 16385)
     tag_id, revision, payload = read_signed_tag(node.state, node.config["allowed_signers"], tag)
     image = deploy_image(payload)
     if command == b"edge-load":
@@ -938,10 +976,13 @@ def main():
                 return
             raise ReleaseError("Another release operation is running") from None
         node = ReleaseNode(config, route, state)
-        if command in (b"cluster-status", b"cluster-release"):
+        if command in (b"cluster-status", b"cluster-release", b"cluster-fetch"):
             if config.get("release_role") != "primary":
                 raise ReleaseError("This host is not the cluster release coordinator")
-            cluster_request(node, command, read_up_to(stream, 16385) if command == b"cluster-release" else b"")
+            if command == b"cluster-fetch":
+                fetch_github_image(node, stream)
+            else:
+                cluster_request(node, command, read_up_to(stream, 16385) if command == b"cluster-release" else b"")
             return
         if command in (b"edge-status", b"edge-load", b"edge-switch", b"edge-verify", b"edge-rollback-check", b"edge-rollback"):
             if config.get("release_role") != "edge":

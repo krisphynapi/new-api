@@ -1,6 +1,6 @@
 # New API 双节点发布
 
-Forgejo CI 构建一次 `linux/amd64` 镜像，并输出 commit SHA 和 Docker image ID。发布由 SSH 签名的 `prod-*` annotated tag 触发。主机从现有构建 daemon 取已批准的镜像，经专用 SSH 链路把同一份 Docker 归档传到扩展节点。两边分别校验 image ID、revision 和平台。
+GitHub 托管 Runner 并行运行 Go 和前端检查，成功后将 `linux/amd64` 镜像发布到私有 `ghcr.io/krisphynapi/new-api`。工作流输出 commit SHA、镜像清单摘要和 Docker image ID。发布由 SSH 签名的 `prod-*` annotated tag 触发。协调器验证签名后按提交拉取镜像，核对签名指定的 image ID，再把同一份 Docker 归档传到扩展节点。两边分别核对 image ID、revision 和平台。
 
 ## 启用前
 
@@ -12,7 +12,9 @@ Forgejo CI 构建一次 `linux/amd64` 镜像，并输出 commit SHA 和 Docker i
 - 若目标部署启用了 Rice，须另外验证余额预扣和全站、模型级上限在新旧版本并发时的约束。现有余额与上限校验并非一个跨节点事务，隔离环境的 schema 和路由演练不覆盖这个业务约束。
 - 在两台安装新版 `ssh-entry` 和 `release-gate.py`。发布门路径为 `/usr/local/libexec/new-api-release`。生产保留已启用的 `new-api-release-maintain.timer`。扩展节点首次接入时，将本目录中的 `new-api-release-maintain.service` 和 `new-api-release-maintain.timer` 安装到 `/etc/systemd/system/`，配置完成后执行 `systemctl daemon-reload` 和 `systemctl enable --now new-api-release-maintain.timer`。清理定时器须在两台运行，供后续发布复用旧槽端口。
 - 两台的配置、状态目录、签名者清单和探针配置由 root 管理，状态目录独立于容器数据目录。扩展节点新建配置时，`state` 可使用 `/var/lib/new-api-release`，`route` 指向上述 upstream 文件，`proxy_binary` 使用 `openresty`，`networks` 为 `["bridge"]`。核对本机容器与监听端口后，可将扩展的 `slot_ports` 设为 `[3040, 3041, 3043]`，并在本机 HTTPS 路由可用后设置 `public_routes_ready`。
-- 保留 Runner 现有的 `NEW_API_CI_SSH_*` 配置。给生产协调器生成独立的扩展节点访问凭据。扩展节点只允许该密钥使用 `restrict,command="/path/to/ssh-entry edge"`，其账户只需通过 `sudo -n` 调用固定的 release gate。生产协调器使用预先确认的扩展节点 SSH host key。Runner 的密钥继续使用默认入口。
+- 在 GitHub `production` 环境中，设置 `NEW_API_CI_SSH_KEY` secret 和 `NEW_API_CI_SSH_HOST`、`NEW_API_CI_SSH_KNOWN_HOSTS` variables。环境仅允许 `main` 和 `prod-*`。协调器给 `new-api-github` 配置独立 SSH 公钥和 `restrict,command="/usr/local/libexec/new-api-ci-ssh github"`，其账户只需通过 `sudo -n` 调用固定的 release gate。该入口允许双节点预检、拉取已签名镜像和签名发布。
+- 协调器配置 `github_release_image` 为 `ghcr.io/krisphynapi/new-api`。GHCR 包须对仓库的 Actions 提供读写访问。发布作业使用当次 `GITHUB_TOKEN` 读取私有镜像，协调器的临时 Docker 登录配置在拉取后清理。SSH 签名私钥由发布人本地保管。
+- 生产协调器使用独立的扩展节点访问凭据和预先确认的主机密钥。扩展节点只允许该凭据调用 `restrict,command="/path/to/ssh-entry edge"`。
 
 在现有 `/etc/new-api-release/config.json` 配置中加上以下字段。`legacy` 保留为发现未受管引导容器的备用名称，发版后以受管槽的活动容器作为配置来源。
 
@@ -30,8 +32,8 @@ Forgejo CI 构建一次 `linux/amd64` 镜像，并输出 commit SHA 和 Docker i
 
 ## 发布和恢复
 
-1. 手动运行 Forgejo `New API production release`，检查两台发布门、活动槽和候选容量。
-2. 从通过 CI 的 commit 创建 SSH 签名标签，标签消息用 `deploy sha256:<image-id>`。保存 CI 输出的 `release_tag_id`，这是签名标签对象的 Git OID。
+1. 在 GitHub `main` 上手动运行 `New API production release`，检查两台发布门、活动槽和候选容量。
+2. 从通过 GitHub CI 的 commit 创建 SSH 签名标签，标签消息用 `deploy sha256:<image-id>`，取值为 CI 输出的 `image_id`。把标签推送到 GitHub。保存 CI 输出的 `release_tag_id`，这是签名标签对象的 Git OID。
 3. 工作流校验并分发镜像，在协调器调用一次 `--migrate-only`，先切扩展并请求 SSE，再切生产。回读两边的活动槽、revision 和 image ID 后，协调器停止原任务所有者，启动同镜像的专用 worker 并检查健康。首次交接先等旧 OpenResty worker 和长连接排空。DNS 和权重无需参与发布。
 4. 切换失败时按本次记录恢复各节点的确切容器和旧任务所有者。发布中断或 SSH 返回不确定时，重跑同一个签名标签的工作流来完成恢复。协调器会保留待恢复状态，直到回滚确认完成。要重新部署同一镜像，另签一个发布标签。
 5. 对一次已经成功的双节点发布执行紧急回滚时，新建一个签名 `prod-*` 标签，消息为 `rollback <release_tag_id>`。工作流先核对两台的活动容器和可用旧槽，再恢复生产与扩展。需要清理旧槽时，由定时器等 OpenResty 的旧 worker 退出后处理。
