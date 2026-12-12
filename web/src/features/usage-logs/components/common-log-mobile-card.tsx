@@ -46,7 +46,7 @@ import {
   isDisplayableLogType,
   isTimingLogType,
 } from '../lib/utils'
-import { ModelBadge } from './model-badge'
+import { ModelBadge, ModelObservationDetails } from './model-badge'
 import { StreamTpsCell, TimingMetricsCell } from './timing-metrics-cell'
 import { useUsageLogsContext } from './usage-logs-provider'
 
@@ -154,6 +154,8 @@ export function CommonLogMobileCard<TData>(props: {
           <div className='flex min-w-0 flex-[1_1_10rem] flex-wrap items-center gap-1'>
             <ModelBadge
               modelName={model.name}
+              actualModel={model.actualModel}
+              responseModel={other?.response_model}
               wrapText
               onInspect={() => setSelectedField('model')}
             />
@@ -361,6 +363,12 @@ export function CommonLogMobileCard<TData>(props: {
             <p className='bg-muted rounded-lg p-4 text-base [overflow-wrap:anywhere] whitespace-pre-wrap'>
               {activeField.value}
             </p>
+            {selectedField === 'model' && (
+              <ModelObservationDetails
+                actualModel={model.actualModel}
+                responseModel={other?.response_model}
+              />
+            )}
             {selectedField === 'channel' && channelCell && (
               <div>
                 {flexRender(

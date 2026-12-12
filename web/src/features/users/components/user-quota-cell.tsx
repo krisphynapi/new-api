@@ -16,6 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import type { CellContext } from '@tanstack/react-table'
 import { useTranslation } from 'react-i18next'
 
 import { QuotaDetailsPopover } from '@/components/quota-details-popover'
@@ -24,22 +25,20 @@ import { formatQuotaWithCurrency, getCurrencyDisplay } from '@/lib/currency'
 import { cn } from '@/lib/utils'
 import { useSystemConfigStore } from '@/stores/system-config-store'
 
-type UserQuotaCellProps = {
-  remaining: number
-  used: number
-}
+import type { User } from '../types'
 
-export function UserQuotaCell(props: UserQuotaCellProps) {
+export function UserQuotaCell({ row }: CellContext<User, unknown>) {
+  const { quota: remaining, used_quota: used } = row.original
   const { t } = useTranslation()
   useSystemConfigStore((state) => state.config.currency)
 
   const { meta: currency } = getCurrencyDisplay()
   const quotaUnit = currency.kind === 'tokens' ? t('Tokens') : currency.symbol
-  const hasQuota = props.remaining !== 0 || props.used !== 0
-  const formattedRemaining = formatQuotaWithCurrency(props.remaining, {
+  const hasQuota = remaining !== 0 || used !== 0
+  const formattedRemaining = formatQuotaWithCurrency(remaining, {
     showSymbol: false,
   })
-  const formattedUsed = formatQuotaWithCurrency(props.used, {
+  const formattedUsed = formatQuotaWithCurrency(used, {
     showSymbol: false,
   })
 
@@ -60,8 +59,8 @@ export function UserQuotaCell(props: UserQuotaCellProps) {
         <span className='grid min-w-0 grid-cols-1 gap-y-1 text-sm tabular-nums'>
           <span
             className={cn(
-              props.remaining < 0 && 'text-destructive',
-              props.remaining === 0 && 'text-muted-foreground'
+              remaining < 0 && 'text-destructive',
+              remaining === 0 && 'text-muted-foreground'
             )}
           >
             {formattedRemaining}

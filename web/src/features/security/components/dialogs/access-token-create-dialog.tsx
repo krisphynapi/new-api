@@ -192,6 +192,7 @@ export function AccessTokenCreateDialog(props: AccessTokenCreateDialogProps) {
                 <FormLabel>{t('Permissions')}</FormLabel>
                 <PermissionMatrix
                   groups={groups}
+                  collapseEmptyGroups
                   value={field.value}
                   disabled={props.pending}
                   onChange={field.onChange}

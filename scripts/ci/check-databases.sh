@@ -25,9 +25,15 @@ docker exec "$postgres" psql -U newapi -d newapi_ci -Atc 'SHOW server_version'
 export TEST_MYSQL_DSN="newapi:ci_database@tcp($(docker port "$mysql" 3306/tcp))/newapi_ci?parseTime=true"
 export TEST_POSTGRES_DSN="postgresql://newapi:ci_database@$(docker port "$postgres" 5432/tcp)/newapi_ci?sslmode=disable"
 
+# Model contract tests create a new schema in this disposable container.
+docker exec -i "$mysql" mysql --protocol=socket -uroot -pci_root <<'SQL'
+GRANT ALL PRIVILEGES ON `newapi\_audit\_%`.* TO 'newapi'@'%';
+SQL
+
 # Run packages serially because the dialect fixtures use some fixed table names.
 GOWORK=off go test -p 1 -count=1 -v ./model -run '^TestMigrationSchemaStability$'
 GOWORK=off go test -p 1 -count=1 -v ./controller -run '^TestTokenMigrationFromChar48ToVarchar128(MySQL|Postgres)?$'
+GOWORK=off go test -p 1 -count=1 -v ./controller -run '^TestModelManagementDatabaseMatrix$/^(sqlite|mysql|postgres)$/^metadata_keeps_pricing_and_channel_identity$'
 
 if [[ ${1:-} == --contracts-only ]]; then
     exit 0

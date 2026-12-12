@@ -69,7 +69,7 @@ func setupManageUserTestDB(t *testing.T) *gorm.DB {
 			}
 		}
 	})
-	require.NoError(t, db.AutoMigrate(&model.User{}, &model.Token{}, &model.UserSession{}, &model.CasbinRule{}, &model.AuthzRole{}, &model.AuthFlow{}, &model.TwoFA{}, &model.PasskeyCredential{}, &model.UserAccessToken{}, &model.AccountAccessLedger{}, &model.AccountAccessAudit{}))
+	require.NoError(t, db.AutoMigrate(&model.User{}, &model.Token{}, &model.UserSession{}, &model.CasbinRule{}, &model.AuthzRole{}, &model.AuthzPolicyRevision{}, &model.SystemTask{}, &model.AuthFlow{}, &model.TwoFA{}, &model.PasskeyCredential{}, &model.UserAccessToken{}, &model.AccountAccessLedger{}, &model.AccountAccessAudit{}))
 	require.NoError(t, logDB.AutoMigrate(&model.Log{}, &model.AuditLog{}))
 	versionQuery := "SELECT version()"
 	if dialect == "sqlite" {
@@ -474,7 +474,8 @@ func TestManageUserQuotaMiddlewareKeepsOneOperationPerRequest(t *testing.T) {
 	pat := model.AccessTokenPrefix + patSuffix
 	operator := model.User{Id: 9999, Username: "root-operator", Role: common.RoleRootUser, Status: common.UserStatusEnabled, AuthVersion: 1, Quota: 1000}
 	require.NoError(t, db.Create(&operator).Error)
-	require.NoError(t, db.AutoMigrate(&model.UserAccessToken{}))
+	target := model.User{Id: 10000, Username: "quota-recipient", AffCode: "quota-recipient", Role: common.RoleCommonUser, Status: common.UserStatusEnabled, Quota: 1000}
+	require.NoError(t, db.Create(&target).Error)
 	accessToken := &model.UserAccessToken{Name: "quota-middleware-test", TokenHash: model.AccessTokenFingerprint(pat), TokenHint: model.AccessTokenHint(pat)}
 	require.NoError(t, accessToken.SetScopes([]string{"user:write"}))
 	require.NoError(t, model.CreateUserAccessToken(operator.Id, accessToken, 10))
@@ -485,9 +486,10 @@ func TestManageUserQuotaMiddlewareKeepsOneOperationPerRequest(t *testing.T) {
 		body, action string
 		success      bool
 	}{
-		{`{"id":9999,"action":"add_quota","mode":"add","value":100}`, "user.quota_add", true},
-		{`{"id":9999,"action":"add_quota","mode":"subtract","value":0}`, "user.quota_subtract", false},
-		{`{"id":9999,"action":"add_quota","mode":"invalid","value":1}`, "generic", false},
+		{`{"id":10000,"action":"add_quota","mode":"add","value":100}`, "user.quota_add", true},
+		{`{"id":9999,"action":"add_quota","mode":"add","value":100}`, "user.quota_add", false},
+		{`{"id":10000,"action":"add_quota","mode":"subtract","value":0}`, "user.quota_subtract", false},
+		{`{"id":10000,"action":"add_quota","mode":"invalid","value":1}`, "generic", false},
 		{`{"id":`, "generic", false},
 	} {
 		recorder := httptest.NewRecorder()
@@ -513,8 +515,8 @@ func TestManageUserQuotaMiddlewareKeepsOneOperationPerRequest(t *testing.T) {
 			if tc.success {
 				params, err := common.Marshal(audit.Other.Op.Params)
 				require.NoError(t, err)
-				assert.Contains(t, string(params), `"target_user_id":9999`)
-				assert.Contains(t, string(params), `"target_username":"root-operator"`)
+				assert.Contains(t, string(params), `"target_user_id":10000`)
+				assert.Contains(t, string(params), `"target_username":"quota-recipient"`)
 			}
 		}
 		var count int64
@@ -526,7 +528,9 @@ func TestManageUserQuotaMiddlewareKeepsOneOperationPerRequest(t *testing.T) {
 		}
 	}
 	require.NoError(t, db.First(&operator, operator.Id).Error)
-	assert.Equal(t, 1100, operator.Quota)
+	assert.Equal(t, 1000, operator.Quota)
+	require.NoError(t, db.First(&target, target.Id).Error)
+	assert.Equal(t, 1100, target.Quota)
 }
 
 func TestManageUserQuotaConcurrentSnapshots(t *testing.T) {

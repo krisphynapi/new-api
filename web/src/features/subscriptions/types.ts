@@ -256,9 +256,12 @@ export function serializePurchaseEligibilityRules(
       if (isModel) out.model = rule.model ?? ''
       // 时间范围：新版 range/window_unit/window_hours/自定义区间，所有「支持窗口」的规则都带。
       if (WINDOWED_RULE_TYPES.includes(rule.type)) {
-        const range = rule.range ?? 'all'
-        if (range !== 'all') out.range = range
-        if (range === 'recent') {
+        const range = rule.range
+        if (range && range !== 'all') out.range = range
+        if (!range && (rule.window_hours ?? 0) > 0) {
+          // Legacy rules without a range count the last N hours.
+          out.window_hours = rule.window_hours
+        } else if (range === 'recent') {
           out.window_hours = Number(rule.window_hours) || 0
           out.window_unit = rule.window_unit === 'day' ? 'day' : 'hour'
         } else if (range === 'custom') {

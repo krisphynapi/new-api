@@ -65,7 +65,7 @@ func modelManagementDB(t *testing.T, kind, dsn string) *gorm.DB {
 	require.NoError(t, model.InitDB())
 	database = model.DB
 	model.LOG_DB = database
-	require.NoError(t, database.AutoMigrate(&model.Model{}, &model.Vendor{}, &model.Channel{}, &model.Ability{}, &model.Option{}, &model.User{}, &model.AuditLog{}))
+	require.NoError(t, database.AutoMigrate(&model.Model{}, &model.Vendor{}, &model.Channel{}, &model.Ability{}, &model.Option{}, &model.User{}, &model.AuditLog{}, &model.PerfMetric{}))
 	for _, value := range restoreRatios {
 		require.NoError(t, value.restore("{}"))
 	}
@@ -943,18 +943,21 @@ export function parseTaskResult() { return {}; }
 				require.NoError(t, db.First(&reloaded, exact.Id).Error)
 				enrichModels([]*model.Model{&reloaded})
 				assert.Equal(t, exact.Endpoints, reloaded.Endpoints)
-				assert.Empty(t, reloaded.BoundChannels)
+				assert.Equal(t, []model.BoundChannel{{Name: "Active route", Type: 1}}, reloaded.BoundChannels)
 				prices, err := model.GetModelPricingSnapshot([]string{"matrix-hidden-unpriced", "matrix-renamed"})
 				require.NoError(t, err)
-				assert.Equal(t, float64(0), prices.Entries[0].Configured["ModelPrice"])
-				assert.Empty(t, prices.Entries[1].Configured)
+				assert.Empty(t, prices.Entries[0].Configured)
+				assert.Equal(t, float64(0), prices.Entries[1].Configured["ModelPrice"])
 				require.NoError(t, reloaded.Delete())
-				require.NoError(t, model.UpdateModelPricing([]model.ModelPricingChange{{ModelName: "matrix-hidden-unpriced", ExpectedVersion: prices.Entries[0].Version, Reset: true}}))
-				prices, err = model.GetModelPricingSnapshot([]string{"matrix-hidden-unpriced"})
+				require.NoError(t, model.UpdateModelPricing([]model.ModelPricingChange{{ModelName: "matrix-renamed", ExpectedVersion: prices.Entries[1].Version, Reset: true}}))
+				prices, err = model.GetModelPricingSnapshot([]string{"matrix-renamed"})
 				require.NoError(t, err)
 				assert.Empty(t, prices.Entries[0].Configured)
 				var ability model.Ability
-				require.NoError(t, db.Where("model = ? AND channel_id = ? AND enabled = ?", "matrix-hidden-unpriced", active.Id, true).First(&ability).Error)
+				require.NoError(t, db.Where("model = ? AND channel_id = ? AND enabled = ?", "matrix-renamed", active.Id, true).First(&ability).Error)
+				var oldAbilities int64
+				require.NoError(t, db.Model(&model.Ability{}).Where("model = ?", "matrix-hidden-unpriced").Count(&oldAbilities).Error)
+				assert.Zero(t, oldAbilities)
 			})
 			t.Run("metadata_preview_selection_versions_and_transaction", func(t *testing.T) {
 				local := &model.Model{ModelName: "matrix-existing", Description: "Local description", Tags: "keep", Status: 1, SyncOfficial: 1}

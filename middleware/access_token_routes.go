@@ -203,14 +203,18 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	"POST /api/user/waffo-pancake/pay":         accessTokenScopeRule("wallet:write"),
 	"POST /api/user/aff_transfer":              accessTokenScopeRule("wallet:write"),
 	// 邀请统计与返佣转账（spec308 之后的返佣分账功能）
-	"GET /api/user/referral_stats":                 accessTokenScopeRule("wallet:read"),
-	"POST /api/user/rebate_transfer":               accessTokenScopeRule("wallet:write"),
-	"PUT /api/user/setting":                        accessTokenScopeRule("profile:write"),
-	"GET /api/user/2fa/status":                     accessTokenScopeRule("account_security:read"),
-	"POST /api/user/2fa/setup":                     accessTokenScopeRule("account_security:write"),
-	"POST /api/user/2fa/enable":                    accessTokenScopeRule("account_security:write"),
-	"POST /api/user/2fa/disable":                   accessTokenScopeRule("account_security:write"),
-	"POST /api/user/2fa/backup_codes":              accessTokenScopeRule("account_security:write"),
+	"GET /api/user/referral_stats":    accessTokenScopeRule("wallet:read"),
+	"POST /api/user/rebate_transfer":  accessTokenScopeRule("wallet:write"),
+	"PUT /api/user/setting":           accessTokenScopeRule("profile:write"),
+	"GET /api/user/2fa/status":        accessTokenScopeRule("account_security:read"),
+	"POST /api/user/2fa/setup":        accessTokenScopeRule("account_security:write"),
+	"POST /api/user/2fa/enable":       accessTokenScopeRule("account_security:write"),
+	"POST /api/user/2fa/disable":      accessTokenScopeRule("account_security:write"),
+	"POST /api/user/2fa/backup_codes": accessTokenScopeRule("account_security:write"),
+
+	"GET /api/user/rice/tasks":             accessTokenSessionRule,
+	"POST /api/user/rice/tasks/:key/claim": accessTokenSessionRule,
+
 	"GET /api/user/checkin":                        accessTokenScopeRule("wallet:read"),
 	"POST /api/user/checkin":                       accessTokenScopeRule("wallet:write"),
 	"GET /api/user/oauth/bindings":                 accessTokenScopeRule("account_security:read"),
@@ -582,6 +586,27 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	"GET /api/ticket/unread":                      accessTokenSessionRule,
 	"GET /api/ticket/admin/unread":                accessTokenScopeRule("ticket:read"),
 	"GET /api/subscription/admin/commerce-profit": accessTokenScopeRule(service.AccessTokenScopeOf(authz.BillingOrderRead)),
+
+	// 录制与采样需要浏览器会话。
+	"GET /api/fingerprint/catalog":  accessTokenSessionRule,
+	"POST /api/fingerprint/jobs":    accessTokenSessionRule,
+	"POST /api/fingerprint/records": accessTokenSessionRule,
+	"POST /api/fingerprint/sample":  accessTokenSessionRule,
+
+	// 补货、售后和卖家上传。保持用户端只接受浏览器会话。
+	"GET /api/market/admin/restock-requests":              accessTokenSessionRule,
+	"GET /api/market/after-sales/:id":                     accessTokenSessionRule,
+	"GET /api/market/inbox-summary":                       accessTokenSessionRule,
+	"GET /api/market/restock-requests":                    accessTokenSessionRule,
+	"GET /api/market/seller/after-sales":                  accessTokenSessionRule,
+	"GET /api/market/seller/restock-requests":             accessTokenSessionRule,
+	"POST /api/market/admin/after-sales/:id/close":        accessTokenSessionRule,
+	"POST /api/market/admin/restock-requests/:id/handle":  accessTokenSessionRule,
+	"POST /api/market/after-sales/:id/messages":           accessTokenSessionRule,
+	"POST /api/market/products/:id/restock-requests":      accessTokenSessionRule,
+	"POST /api/market/seller/file":                        accessTokenSessionRule,
+	"POST /api/market/seller/image":                       accessTokenSessionRule,
+	"POST /api/market/seller/restock-requests/:id/handle": accessTokenSessionRule,
 
 	// Market（卡密市场）：公开图片走任意 token，用户/卖家购密与售后仅限浏览器会话，管理端按 Casbin 权限映射
 	"GET /api/market-image/:name":                      accessTokenAnyRule,

@@ -184,7 +184,7 @@ func TestRelayKeepAlivePreservesValidationErrors(t *testing.T) {
 	require.NotContains(t, recorder.Body.String(), ": PING")
 }
 
-func TestStreamKeepAlivePreservesFastHTTPFailures(t *testing.T) {
+func TestCommittedStreamsReportFastUpstreamFailures(t *testing.T) {
 	settings := operation_setting.GetGeneralSetting()
 	previousEnabled, previousInterval := settings.PingIntervalEnabled, settings.PingIntervalSeconds
 	settings.PingIntervalEnabled, settings.PingIntervalSeconds = true, 60
@@ -197,7 +197,7 @@ func TestStreamKeepAlivePreservesFastHTTPFailures(t *testing.T) {
 			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(status)
-				_, _ = io.WriteString(w, `{"error":"request rejected"}`)
+				_, _ = io.WriteString(w, `{"type":"error","error":{"type":"request_rejected","message":"request rejected"}}`)
 			}))
 			defer upstream.Close()
 			engine := gin.New()
@@ -213,11 +213,12 @@ func TestStreamKeepAlivePreservesFastHTTPFailures(t *testing.T) {
 				if !assert.NoError(t, err) {
 					return
 				}
-				defer response.Body.Close()
-				body, err := io.ReadAll(response.Body)
-				if assert.NoError(t, err) {
-					c.Header("Content-Type", "application/json")
-					c.Data(response.StatusCode, "application/json", body)
+				apiError := service.RelayErrorHandler(c.Request.Context(), response, false)
+				helper.StreamErrorData(c, types.RelayFormatClaude, apiError)
+				stream, ok := common.GetContextKeyType[*relaycommon.StreamStatus](c, constant.ContextKeyResponseStreamStatus)
+				if assert.True(t, ok) {
+					assert.True(t, stream.ResponseFailed())
+					assert.Equal(t, status, stream.OutcomeSnapshot().ErrorStatus)
 				}
 			})
 			gateway := httptest.NewServer(engine)
@@ -228,9 +229,11 @@ func TestStreamKeepAlivePreservesFastHTTPFailures(t *testing.T) {
 			defer response.Body.Close()
 			body, err := io.ReadAll(response.Body)
 			require.NoError(t, err)
-			require.Equal(t, status, response.StatusCode)
-			require.Equal(t, "application/json", response.Header.Get("Content-Type"))
-			require.JSONEq(t, `{"error":"request rejected"}`, string(body))
+			require.Equal(t, http.StatusOK, response.StatusCode)
+			require.Equal(t, "text/event-stream", response.Header.Get("Content-Type"))
+			require.Contains(t, string(body), "event: error\n")
+			require.Contains(t, string(body), `"type":"error"`)
+			require.Contains(t, string(body), `"message":"request rejected"`)
 		})
 	}
 }
