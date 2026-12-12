@@ -98,6 +98,13 @@
     文案同步。已同步 Forgejo main / GitCode。生产 2805（LHBG）已直接在库内补永久额度
     100 亿：`permanent_tokens=11,600,000,100`，备份
     `/root/backups/db/rice_balances_2805_before_20261211.csv`。前端产物随下次发布上线。
+12. **用户协议/隐私政策已落库生效，市场下单勾选待前端发布**：两份 markdown 强免责文案
+    写入 options `legal.user_agreement` / `legal.privacy_policy`；注册强制勾选、登录脚注、
+    全站页脚链路由 `/api/status` 标志自动带出，公网 `/user-agreement`、`/privacy-policy` 已 200。
+    市场购买弹窗接入协议勾选行（`df0684d56`），复用既有七语言文案键，已同步 Forgejo main /
+    GitCode `merge/server-baseline`。生产二进制未替换：市场勾选随下次前端构建 + 重启上线，
+    注册/页脚协议不依赖前端版本。遗留：文案中 `[联系邮箱/客服渠道]`、`[适用法律地区]`、
+    `[约定管辖机构/法院]` 占位未填实；改动前备份表 `options_bak_20261212_legal`。
 
 ## 6. 凭证与敏感信息（只记位置，不记内容）
 
