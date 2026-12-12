@@ -109,10 +109,20 @@
     压缩包 `staging/new-api.df0684d56.gz`。启动后 `/api/status` 两标志 true、relay 流量正常、
     无 panic。遗留：文案中 `[联系邮箱/客服渠道]`、`[适用法律地区]`、`[约定管辖机构/法院]`
     占位未填实；改动前备份表 `options_bak_20261212_legal`。
+13. **第三个远端 GitHub 已接入（`krisphynapi/new-api`）**：remote `github`，
+    凭证存 `/home/harness/.local/share/host-credentials/github-credentials`（600，走
+    credential.helper store，URL 不落明文提交）。2026-12-12 本地基线快进到 GitHub 联合主线
+    `cab95712f`（含 GitHub Actions 生产 CI、edge 回收、rice 余额锁、SQLite 迁移幂等等 10 个
+    非本会话提交）。同步状态：GitHub `main` / `merge/server-baseline` = `cab95712f`，
+    GitCode `merge/server-baseline` = `cab95712f`；标签 `release-20261212` 仍指向 `abc20e79d`
+    （协议发布版，未随基线移动）。**Forgejo `origin` 当时不可达**：`127.0.0.1:18101` 拒绝连接、
+    公网 `154.64.249.184:18101` 000、SSH 22 拒绝；其 `main` / 基线仍停在 `abc20e79d`，
+    待实例恢复后补推 `HEAD:main` 与 `HEAD:merge/server-baseline`。
 
 ## 6. 凭证与敏感信息（只记位置，不记内容）
 
 - 服务器 SSH + GitCode：`/home/harness/.local/share/host-credentials/krisphyn.cc.json`（600，明文）。
+- GitHub PAT：`/home/harness/.local/share/host-credentials/github-credentials`（600，credential.helper store）。
 - DeepSeek Harness 已于 2026-11-29 整体删除（单元、npm 包、`~/.dsh`、`/opt/dsh`），原先以 `Environment=` 明文写在单元里的模型 Key 建议视为已泄露并轮换。
 - 纪律：凭证不进仓库、不进脚本、不进日志、不进提交历史。
 
