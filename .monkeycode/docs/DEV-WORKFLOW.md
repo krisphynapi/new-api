@@ -5,18 +5,18 @@
 
 ## 1. 远端与真源
 
-- **完整历史真源（upstream）**：GitCode `https://gitcode.com/2601_96841314/New-api.git`，分支 `feat/auto-key-rotation`，保留全部提交与发布标签。
-- **本地基线镜像（origin）**：Forgejo `http://154.64.249.184:18101/new-api/new-api.git`，默认分支 `main`；2026-12-01 重建为干净基线，旧历史剥离前已打包备份（见根目录 [`BASELINE.md`](../../BASELINE.md)）。
-- 本地开发检出：`/home/harness/New-api`，`origin` 指向 Forgejo，`upstream` 指向 GitCode；工作树必须 `git-clean`，与 `origin/main` 同步。
-- 生产服务器不保留源码副本，只保留运行二进制与回滚备份；回溯历史走 GitCode，日常基线与协作走 Forgejo。
-- 本地检出不允许出现未提交改动；出现即视为漂移，当轮结束前必须提交并推送，或还原。
+- **对外推送远端只保留两个**：`github`（GitHub `https://github.com/krisphynapi/new-api.git`）与 `upstream`（GitCode `https://gitcode.com/2601_96841314/New-api.git`）。
+- **`origin`（本地 Forgejo `http://127.0.0.1:18101/new-api/new-api.git`）不再作为提交、推送或真源**；remote 条目可保留作历史镜像，不主动 `push`，也不再以它校验工作树同步。
+- 本地开发检出：`/home/harness/New-api`；当前工作分支 `merge/server-baseline`，GitHub `main` 与 GitCode 同名分支跟踪同一基线。
+- 生产服务器不保留源码副本，只保留运行二进制与回滚备份；回溯历史走 GitHub / GitCode。
+- 本地检出不允许出现未提交改动；出现即视为漂移，当轮结束前必须提交并推送到上述两个远端，或还原。
 
 ## 2. 每次改动都必须闭环
 
-1. 改动完成后，无论是否部署，都要 `commit`；先推 `origin`（Forgejo `main`），再同步推 `upstream`（GitCode `feat/auto-key-rotation`）。
+1. 改动完成后，无论是否部署，都要 `commit`；提交后同步推 `github`（GitHub）与 `upstream`（GitCode），两个远端同分支同提交；不再推送 `origin`（Forgejo）。
 2. 发布到环境的构建，必须能在提交历史里定位；禁止「改了不提交、直接从脏树编译上线」。
 3. 发布时给对应提交打日期标签（形如 `release-YYYYMMDD`），并在状态文档记录：提交、标签、二进制 sha256、部署时间、备份路径。
-4. 结束前 `git status` 必须干净，本地与 `origin` 必须同提交。
+4. 结束前 `git status` 必须干净，本地 `HEAD` 与 `github`、`upstream` 远端同提交。
 
 ## 3. 部署边界（重要，已变更）
 
@@ -80,13 +80,13 @@ sudo docker exec new-paid-media-checkin-d9 sha256sum /new-api
 
 ## 7. 凭证纪律
 
-- 服务器与 GitCode：`/home/harness/.local/share/host-credentials/krisphyn.cc.json`（明文 600）。
+- 服务器与 GitCode：`/home/harness/.local/share/host-credentials/krisphyn.cc.json`（明文 600）；GitHub 凭证见 `/home/harness/.local/share/host-credentials/github-credentials`。
 - 只在使用时读取，不写入仓库、脚本、日志、提交信息或聊天记录。
 - Git 拉取用临时 `GIT_ASKPASS`，不把凭证写进 remote URL 或 `.git/config`。
 
 ## 8. 收尾检查清单
 
-- [ ] `git status` 干净，`HEAD == origin/main`（并已同步 `upstream`）
+- [ ] `git status` 干净，`HEAD` 已同步 `github` 与 `upstream`（未推送 `origin`/Forgejo）
 - [ ] 本轮发布的构建能对应到提交（或已记录例外原因）
 - [ ] 三域名 `/api/status` 为 200，容器健康
 - [ ] 备份与回滚路径已记录

@@ -118,6 +118,9 @@
     （协议发布版，未随基线移动）。**Forgejo `origin` 当时不可达**：`127.0.0.1:18101` 拒绝连接、
     公网 `154.64.249.184:18101` 000、SSH 22 拒绝；其 `main` / 基线仍停在 `abc20e79d`，
     待实例恢复后补推 `HEAD:main` 与 `HEAD:merge/server-baseline`。
+14. **2026-12-12 起，Forgejo `origin` 退出推送闭环**：后续提交只同步 `github`（GitHub）与
+    `upstream`（GitCode）两个远端；`origin` 仅保留 remote 条目作历史镜像，不主动 push、
+    不再用它校验工作树同步，也不再要求恢复后补推。详见 `DEV-WORKFLOW.md` §1/§2。
 
 ## 6. 凭证与敏感信息（只记位置，不记内容）
 
