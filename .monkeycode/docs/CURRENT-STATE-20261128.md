@@ -127,6 +127,17 @@
     避免事件循环被堵、突发并发越过插件 5s 调用超时；12 路并发 P95 ≈ 0.33s。模型文件在生产机
     `/data/moderation-bert/`（不入库）。DB 实例 `rp_q3guard01` 当前 **disabled**，待并发与误拦率
     验证后再启用；违法指令类（炸弹/枪支/毒品）模型不覆盖，由 `request-filter` 关键词层兜底。
+16. **拦截原因标注已上线（`6f01468f3`，2026-12-13 部署生产 3038）**：`request-filter` 命中时
+    findings 携带具体命中词（截断 256 字符）+ 类别（keyword/rule），前端详情步骤新增「命中」行，
+    类别标签补齐审核 7 标签（七语言 i18n）。同提交把 `qqbot`/`bind` 兼容路由从
+    `CriticalRateLimit`（20 次/20 分钟）换成 `BotRateLimit`（120 次/分钟），修复机器人签到 429
+    （部署后实测连打 25 次全 403、无 429）。新二进制 sha256
+    `28d90f540be83a5269f16d91a44beea99b39e3951ca113ed68a9984e6b3f0215`（版本串 `-clean-6f01468f3`）；
+    回滚备份 `/data/new-api-deploy-backups/20261213-findings/new-api`（sha `31d04029…`）。
+    部署坑：SFTP 上传的二进制默认 644，`docker cp` 后 restart 报 `permission denied`，
+    需先 `chmod 755` 再 cp。两审核实例仍 **disabled**；注意 `rp_q3guard01` 当前 DB 配置
+    `categories` 填了 5 个 OpenAI 风格类别名，与 BERT 适配层 7 标签不匹配，启用前需改回
+    `categories: []`（模型判罚即拦），待用户确认。
 
 ## 6. 凭证与敏感信息（只记位置，不记内容）
 
