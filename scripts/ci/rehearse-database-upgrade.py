@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""Exercise the previous and candidate application against throwaway databases."""
+from contextlib import ExitStack, contextmanager
+import json
+import os
+from pathlib import Path
+import re
+import socket
+import sqlite3
+import subprocess
+import sys
+import time
+from urllib.error import URLError
+from urllib.request import ProxyHandler, Request, build_opener
+
+HTTP = build_opener(ProxyHandler({}))
+
+
+@contextmanager
+def application(binary, directory, settings, *flags):
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        port = str(listener.getsockname()[1])
+    env = {
+        "PATH": os.environ["PATH"], "HOME": str(directory), "HOST": "127.0.0.1", "PORT": port,
+        "NODE_NAME": binary.name + "-" + port, "SESSION_SECRET": "ci-rehearsal-session-secret",
+        "CRYPTO_SECRET": "ci-rehearsal-crypto-secret", "TRUSTED_PROXIES": "none", **settings,
+    }
+    log = directory / (binary.name + "-" + port + ".log")
+    with log.open("wb") as output, subprocess.Popen(
+        [binary, *flags], cwd=directory, env=env, stdout=output, stderr=subprocess.STDOUT,
+    ) as proc:
+        try:
+            if flags == ("--migrate-only",):
+                if proc.wait(timeout=90):
+                    raise RuntimeError("Application migration failed")
+                yield None
+            else:
+                url = "http://127.0.0.1:" + port
+                until(lambda: proc.poll() is None and api(url, "/api/status"), 25)
+                yield url
+        except Exception:
+            print(log.read_text(errors="replace")[-4500:], file=sys.stderr)
+            raise
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+
+
+def until(probe, timeout):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            if result := probe():
+                return result
+        except URLError:
+            pass
+        time.sleep(.25)
+    raise RuntimeError("Rehearsal service or task did not become ready")
+
+
+def api(url, route, data=None, headers=None, method=None):
+    if isinstance(data, dict):
+        data = json.dumps(data).encode()
+        headers = {"Content-Type": "application/json", **(headers or {})}
+    with HTTP.open(Request(url + route, data=data, headers=headers or {}, method=method), timeout=4) as response:
+        result = json.load(response)
+    if not result.get("success"):
+        raise RuntimeError(f"{route}: {result.get('message')}")
+    return result
+
+
+def login(url):
+    result = api(url, "/api/user/login", {"username": "ciadmin", "password": "CI-rehearsal-78-Password"})["data"]
+    return {"Authorization": "Bearer " + result["access_token"], "New-Api-User": str(result["user"]["id"])}
+
+
+def main():
+    scratch, previous, candidate, mysql, postgres = sys.argv[1:]
+    scratch, previous, candidate = (Path(x).resolve() for x in (scratch, previous, candidate))
+    # The callers supply only IDs for the disposable containers created for this run.
+    assert all(re.fullmatch(r"[0-9a-f]{64}", x) for x in (mysql, postgres))
+    for engine in ("sqlite", "mysql", "postgres"):
+        root = scratch / engine
+        root.mkdir()
+        for mode in ("fresh", "upgrade"):
+            work = root / mode
+            work.mkdir()
+            db, logdb = f"newapi_{mode}", f"newapi_{mode}_logs"
+            env = {"NODE_TYPE": "master", "SQL_MAX_OPEN_CONNS": "12"}
+            if engine == "sqlite":
+                env.update(SQLITE_PATH=str(work / "main.sqlite"), LOG_SQL_DSN="local")
+                # The application's SQLite log DSN shares SQLITE_PATH; the server
+                # dialects below exercise a physically separate log database.
+                schema = lambda: sqlite_schema(work / "main.sqlite")
+            elif engine == "mysql":
+                mysql_addr = subprocess.check_output(["docker", "port", mysql, "3306/tcp"], text=True).strip()
+                subprocess.run(["docker", "exec", mysql, "env", "MYSQL_PWD=ci_root", "mysql", "-uroot", "-e",
+                                f"CREATE DATABASE {db}; CREATE DATABASE {logdb}; "
+                                f"GRANT ALL ON {db}.* TO 'newapi'@'%'; GRANT ALL ON {logdb}.* TO 'newapi'@'%';"], check=True)
+                env.update(SQL_DSN=f"newapi:ci_database@tcp({mysql_addr})/{db}?parseTime=true",
+                           LOG_SQL_DSN=f"newapi:ci_database@tcp({mysql_addr})/{logdb}?parseTime=true")
+                schema = lambda: mysql_schema(mysql, db, logdb)
+            else:
+                addr = subprocess.check_output(["docker", "port", postgres, "5432/tcp"], text=True).strip()
+                for name in (db, logdb):
+                    subprocess.run(["docker", "exec", postgres, "createdb", "-U", "newapi", name], check=True)
+                env.update(SQL_DSN=f"postgresql://newapi:ci_database@{addr}/{db}?sslmode=disable",
+                           LOG_SQL_DSN=f"postgresql://newapi:ci_database@{addr}/{logdb}?sslmode=disable")
+                schema = lambda: postgres_schema(postgres, db, logdb)
+            if mode == "upgrade":
+                with application(previous, work, env, "--migrate-only"):
+                    pass
+                with application(previous, work, {**env, "NODE_TYPE": "slave"}, "--skip-migrations") as old:
+                    api(old, "/api/setup", {"username": "ciadmin", "password": "CI-rehearsal-78-Password",
+                                            "confirmPassword": "CI-rehearsal-78-Password", "SelfUseModeEnabled": False})
+            with application(candidate, work, env, "--migrate-only"):
+                pass
+            first = schema()
+            with application(candidate, work, env, "--migrate-only"):
+                pass
+            if first != schema():
+                raise RuntimeError(f"{engine}/{mode}: the second migration changed the schema")
+            if mode == "upgrade":
+                verify_old_and_new(work, env, previous, candidate)
+            print(f"{engine}/{mode}: migrations and schema checks passed", flush=True)
+
+
+def sqlite_schema(path):
+    with sqlite3.connect(path) as conn:
+        assert conn.execute("SELECT sqlite_version()").fetchone()[0]
+        assert conn.execute("SELECT count(*) FROM sqlite_schema WHERE name='users'").fetchone() == (1,)
+        return conn.execute("PRAGMA schema_version").fetchone(), conn.execute(
+            "SELECT type, name, sql FROM sqlite_schema ORDER BY type,name").fetchall()
+
+
+def mysql_schema(container, *names):
+    result = subprocess.check_output(["docker", "exec", container, "env", "MYSQL_PWD=ci_root", "mysqldump", "-uroot",
+                                      "--no-data", "--no-tablespaces", "--skip-comments", "--databases", *names], text=True)
+    assert "CREATE TABLE `users`" in result and "CREATE TABLE `audit_logs`" in result
+    return re.sub(r" AUTO_INCREMENT=\d+", "", result)
+
+
+def postgres_schema(container, *names):
+    result = "".join(subprocess.check_output(["docker", "exec", container, "pg_dump", "-U", "newapi",
+                                              "--schema-only", "--no-owner", "--no-acl", name], text=True)
+                     for name in names)
+    assert "CREATE TABLE public.users" in result and "CREATE TABLE public.audit_logs" in result
+    return re.sub(r"(?m)^\\(?:un)?restrict .*$", "", result)
+
+
+def verify_old_and_new(work, env, previous, candidate):
+    web_env = {**env, "NODE_TYPE": "slave"}
+    with application(candidate, work, web_env, "--skip-migrations") as new:
+        new_auth = login(new)
+        api(new, "/api/user/self", {"username": "ciadmin", "display_name": "Candidate write"}, new_auth,
+            method="PUT")
+        with ExitStack() as blue:
+            old = blue.enter_context(application(previous, work, web_env, "--skip-migrations"))
+            blue.enter_context(application(previous, work, env, "--skip-migrations", "--worker-only"))
+            auth = login(old)
+            assert api(old, "/api/user/self", headers=auth)["data"]["display_name"] == "Candidate write"
+            api(old, "/api/user/self", {"username": "ciadmin", "display_name": "Rollback write"}, auth,
+                method="PUT")
+            assert api(new, "/api/user/self", headers=new_auth)["data"]["display_name"] == "Rollback write"
+            task = api(old, "/api/system-task/log-cleanup?target_timestamp=1", b"", auth)["data"]
+            task_path = "/api/system-task/" + task["task_id"]
+
+            def old_worker_processed():
+                row = api(old, task_path, headers=auth)["data"]
+                if row["status"] == "failed":
+                    raise RuntimeError("Previous worker could not process a task after migration")
+                return row["status"] == "succeeded"
+
+            until(old_worker_processed, 35)
+            assert api(new, task_path, headers=login(new))["data"]["status"] == "succeeded"
+
+
+if __name__ == "__main__":
+    main()
