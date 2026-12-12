@@ -121,6 +121,12 @@
 14. **2026-12-12 起，Forgejo `origin` 退出推送闭环**：后续提交只同步 `github`（GitHub）与
     `upstream`（GitCode）两个远端；`origin` 仅保留 remote 条目作历史镜像，不主动 push、
     不再用它校验工作树同步，也不再要求恢复后补推。详见 `DEV-WORKFLOW.md` §1/§2。
+15. **自部署审核适配层（`deploy/moderation-bert/`）**：替代 Qwen3Guard（共享 CPU 上 prefill
+    过慢曾致全站 500），改用 Horizon-Labs/multilingual-toxicity-small 量化 ONNX（141M，7 标签，
+    33 语言含中文）。适配层为 `async` 接口 + `run_in_threadpool` 跑阻塞推理 + 信号量限并行 2，
+    避免事件循环被堵、突发并发越过插件 5s 调用超时；12 路并发 P95 ≈ 0.33s。模型文件在生产机
+    `/data/moderation-bert/`（不入库）。DB 实例 `rp_q3guard01` 当前 **disabled**，待并发与误拦率
+    验证后再启用；违法指令类（炸弹/枪支/毒品）模型不覆盖，由 `request-filter` 关键词层兜底。
 
 ## 6. 凭证与敏感信息（只记位置，不记内容）
 
