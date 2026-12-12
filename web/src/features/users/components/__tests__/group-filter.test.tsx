@@ -30,9 +30,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { api } from '@/lib/api'
-import { Route as UsersRoute } from '@/routes/_authenticated/users/index'
 import { useAuthStore } from '@/stores/auth-store'
 
+import { usersSearchSchema } from '../../lib/users-search'
 import { UsersProvider } from '../users-provider'
 import { UsersTable } from '../users-table'
 
@@ -84,7 +84,7 @@ async function renderUsers(initialEntry = '/users/') {
   const users = createRoute({
     getParentRoute: () => auth,
     path: 'users/',
-    validateSearch: UsersRoute.options.validateSearch,
+    validateSearch: usersSearchSchema,
     component: () => (
       <TooltipProvider>
         <UsersProvider>
