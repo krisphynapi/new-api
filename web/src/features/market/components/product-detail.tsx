@@ -22,6 +22,8 @@ import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
+import { useStatus } from '@/hooks/use-status'
+
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -179,8 +181,13 @@ function BuyDialog(props: {
   const product = props.product
   const user = useAuthStore((state) => state.auth.user)
   const balance = user?.quota ?? 0
+  const { status } = useStatus()
+  const hasUserAgreement = Boolean(status?.user_agreement_enabled)
+  const hasPrivacyPolicy = Boolean(status?.privacy_policy_enabled)
+  const requiresLegalConsent = hasUserAgreement || hasPrivacyPolicy
   const [quantity, setQuantity] = useState(1)
   const [agree, setAgree] = useState(product.purchase_notes ? false : true)
+  const [agreeLegal, setAgreeLegal] = useState(false)
   const [result, setResult] = useState<{ tradeNo: string; content: string[]; items: import('../api').MarketOrderItem[] } | null>(null)
   const [paying, setPaying] = useState(false)
   const idemRef = useRef<string>(crypto.randomUUID())
@@ -195,7 +202,7 @@ function BuyDialog(props: {
   )
   const total = product.price_quota * quantity
   const insufficient = balance < total
-  const canBuy = !product.sold_out && agree && !insufficient && !paying
+  const canBuy = !product.sold_out && agree && (!requiresLegalConsent || agreeLegal) && !insufficient && !paying
 
   const pay = async () => {
     if (!canBuy) return
@@ -356,6 +363,40 @@ function BuyDialog(props: {
                     className='mt-0.5'
                   />
                   <span className='whitespace-pre-wrap'>{marketText(product.purchase_notes)}</span>
+                </label>
+              ) : null}
+              {requiresLegalConsent ? (
+                <label className='text-muted-foreground flex items-start gap-2 text-[11px] leading-relaxed'>
+                  <Checkbox
+                    checked={agreeLegal}
+                    onCheckedChange={(v) => setAgreeLegal(v === true)}
+                    className='mt-0.5'
+                  />
+                  <span className='whitespace-pre-wrap'>
+                    {t('I have read and agree to the')}{' '}
+                    {hasUserAgreement && (
+                      <a
+                        href='/user-agreement'
+                        target='_blank'
+                        rel='noopener noreferrer'
+                        className='text-primary hover:underline'
+                      >
+                        {t('User Agreement')}
+                      </a>
+                    )}
+                    {hasUserAgreement && hasPrivacyPolicy && ` ${t('and')} `}
+                    {hasPrivacyPolicy && (
+                      <a
+                        href='/privacy-policy'
+                        target='_blank'
+                        rel='noopener noreferrer'
+                        className='text-primary hover:underline'
+                      >
+                        {t('Privacy Policy')}
+                      </a>
+                    )}
+                    .
+                  </span>
                 </label>
               ) : null}
             </div>
