@@ -322,9 +322,9 @@ func SetApiRouter(router *gin.Engine) {
 		apiRouter.GET("/oauth/:provider", middleware.OAuthRateLimit(), middleware.DisableCache(), middleware.TryUserAuth(), controller.HandleOAuth)
 		apiRouter.GET("/ratio_config", middleware.CriticalRateLimit(), controller.GetRatioConfig)
 
-		// QQ 机器人回调（匿名入口，内部 X-Bot-Token 强校验 + 严格限流）。
+		// QQ 机器人回调（匿名入口，内部 X-Bot-Token 强校验 + 机器人专用限流）。
 		qqBotRoute := apiRouter.Group("/qqbot")
-		qqBotRoute.Use(middleware.CriticalRateLimit())
+		qqBotRoute.Use(middleware.BotRateLimit())
 		{
 			qqBotRoute.POST("/bind", controller.QQBotBind)
 			qqBotRoute.POST("/unbind", controller.QQBotUnbind)
@@ -334,7 +334,7 @@ func SetApiRouter(router *gin.Engine) {
 		}
 		// 兼容旧机器人的 /bind/api/bot/* 契约（X-Bind-Token），内部走 users.qq_id。
 		bindCompat := router.Group("/bind/api/bot")
-		bindCompat.Use(middleware.CriticalRateLimit())
+		bindCompat.Use(middleware.BotRateLimit())
 		{
 			bindCompat.POST("/bind", controller.QQBotCompatBind)
 			bindCompat.POST("/unbind", controller.QQBotCompatUnbind)
