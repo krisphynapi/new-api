@@ -9,6 +9,7 @@ import subprocess
 import tarfile
 import tempfile
 import unittest
+import zipfile
 from unittest.mock import Mock, patch
 
 
@@ -68,6 +69,50 @@ class GitHubImageFetchTest(unittest.TestCase):
         with self.assertRaisesRegex(gate.ReleaseError, "registry credentials"):
             gate.fetch_github_image(self.node, stream)
         self.run.assert_not_called()
+
+    def test_production_uses_the_approved_manifest_and_records_the_active_revision(self):
+        previous = "4" * 40
+        manifest = "sha256:" + "5" * 64
+        self.node.active_revision.return_value = previous
+        self.node.config["github_ci_repository"] = "krisphynapi/new-api"
+        with patch.object(gate, "github_production_build", return_value=(manifest, 123)) as approval:
+            gate.fetch_github_image(self.node, self.stream)
+        approval.assert_called_once_with("krisphynapi/new-api", REVISION, IMAGE, previous,
+                                         "ghs_fixture_only_123456789")
+        self.verify.assert_called_once_with(gate.BUILD_DOCKER, REVISION, IMAGE,
+                                            f"ghcr.io/krisphynapi/new-api@{manifest}")
+        receipt = json.loads((self.node.state / f"build-{TAG_ID}.json").read_text())
+        self.assertEqual(receipt["previous_revision"], previous)
+        self.assertEqual(receipt["run_id"], 123)
+
+    def test_pending_recovery_does_not_need_to_refetch_the_approval(self):
+        (self.node.state / "cluster-pending.json").write_text(json.dumps({"tag": TAG_ID}))
+        gate.fetch_github_image(self.node, self.stream)
+        self.verify.assert_not_called()
+        self.run.assert_not_called()
+
+    def test_successful_main_run_requires_exact_run_attempt_image_and_previous_revision(self):
+        repository = "krisphynapi/new-api"
+        previous = "4" * 40
+        manifest = "sha256:" + "5" * 64
+        zipped = io.BytesIO()
+        with zipfile.ZipFile(zipped, "w") as file:
+            file.writestr("production-build.json", json.dumps(dict(revision=REVISION, image_id=IMAGE,
+                          previous_revision=previous, manifest_digest=manifest, run_id="123", run_attempt="2")))
+        responses = [
+            json.dumps({"workflow_runs": [dict(head_sha=REVISION, head_branch="main", event="workflow_dispatch",
+                        conclusion="success", head_repository={"full_name": repository}, id=123, run_attempt=2)]}).encode(),
+            json.dumps({"artifacts": [dict(name="production-build-2", id=456, expired=False,
+                                             size_in_bytes=len(zipped.getvalue()))]}).encode(),
+            zipped.getvalue(),
+        ]
+        for active, expected in [(previous, (manifest, 123)), ("6" * 40, None)]:
+            with self.subTest(active=active), patch.object(gate.HTTP, "open", side_effect=map(io.BytesIO, responses)):
+                if expected:
+                    self.assertEqual(gate.github_production_build(repository, REVISION, IMAGE, active, "fixture"), expected)
+                else:
+                    with self.assertRaisesRegex(gate.ReleaseError, "No successful production CI run"):
+                        gate.github_production_build(repository, REVISION, IMAGE, active, "fixture")
 
 
 class ClusterReleaseTest(unittest.TestCase):
@@ -140,6 +185,18 @@ class ClusterReleaseTest(unittest.TestCase):
         self.node.promote_worker.assert_called_once_with(TAG_ID, IMAGE)
         self.assertEqual(self.routes, {"primary": "green", "edge": "green"})
         self.assertTrue((self.state / f"used-{TAG_ID}").is_file())
+        self.assertFalse(self.pending.exists())
+
+    def test_refuses_to_migrate_if_approval_is_missing_or_targets_another_previous_revision(self):
+        self.node.config["github_ci_repository"] = "krisphynapi/new-api"
+        self.node.active_revision.return_value = "4" * 40
+        with self.assertRaisesRegex(gate.ReleaseError, "Fetch and verify"):
+            self.release()
+        (self.state / f"build-{TAG_ID}.json").write_text(json.dumps({"revision": REVISION, "image": IMAGE,
+                                                                   "previous_revision": "5" * 40}))
+        with self.assertRaisesRegex(gate.ReleaseError, "no longer matches"):
+            self.release()
+        self.assertEqual(self.events, [])
         self.assertFalse(self.pending.exists())
 
     def test_edge_failure_keeps_primary_on_blue(self):

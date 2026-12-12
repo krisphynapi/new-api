@@ -4,6 +4,10 @@ on:
   push:
     tags: ['prod-*']
   workflow_dispatch:
+    inputs:
+      verify_build:
+        description: Optional base64 encoded signed deploy tag object. Verify and fetch without deploying.
+        type: string
 
 permissions:
   contents: read
@@ -19,6 +23,7 @@ jobs:
     environment: production
     permissions:
       contents: read
+      actions: read
       packages: read
     steps:
       - name: Check out the approved revision
@@ -34,20 +39,27 @@ jobs:
           NEW_API_CI_SSH_KNOWN_HOSTS: ${{ vars.NEW_API_CI_SSH_KNOWN_HOSTS }}
           NEW_API_CI_SSH_KEY: ${{ secrets.NEW_API_CI_SSH_KEY }}
         run: bash scripts/ci/remote.sh cluster-status
-      - name: Fetch and deploy the signed image
-        if: github.event_name == 'push'
+      - name: Verify the signed image and deploy on tag pushes
+        if: github.event_name == 'push' || (github.ref == 'refs/heads/main' && inputs.verify_build != '')
         env:
           NEW_API_CI_SSH_USER: new-api-github
           NEW_API_CI_SSH_HOST: ${{ vars.NEW_API_CI_SSH_HOST }}
           NEW_API_CI_SSH_KNOWN_HOSTS: ${{ vars.NEW_API_CI_SSH_KNOWN_HOSTS }}
           NEW_API_CI_SSH_KEY: ${{ secrets.NEW_API_CI_SSH_KEY }}
           GHCR_TOKEN: ${{ github.token }}
+          VERIFY_BUILD: ${{ inputs.verify_build }}
         run: |
           tag=$(mktemp)
           trap 'rm -f "$tag"' EXIT
-          git cat-file tag "$GITHUB_REF" > "$tag"
-          if git for-each-ref --format='%(subject)' "$GITHUB_REF" | grep -Eq '^deploy sha256:[0-9a-f]{64}$'; then
+          if [[ $GITHUB_EVENT_NAME == workflow_dispatch ]]; then
+            printf '%s' "$VERIFY_BUILD" | base64 --decode > "$tag"
+          else
+            git cat-file tag "$GITHUB_REF" > "$tag"
+          fi
+          if [[ $GITHUB_EVENT_NAME == workflow_dispatch ]] || git for-each-ref --format='%(subject)' "$GITHUB_REF" | grep -Eq '^deploy sha256:[0-9a-f]{64}$'; then
             { wc -c < "$tag"; cat "$tag"; printf '%s\n%s\n' "$GITHUB_ACTOR" "$GHCR_TOKEN"; } |
               bash scripts/ci/remote.sh cluster-fetch
           fi
-          bash scripts/ci/remote.sh cluster-release < "$tag"
+          if [[ $GITHUB_EVENT_NAME == push ]]; then
+            bash scripts/ci/remote.sh cluster-release < "$tag"
+          fi

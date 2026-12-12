@@ -3,6 +3,7 @@ import base64
 from contextlib import contextmanager
 import fcntl
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -14,8 +15,9 @@ import sys
 import tarfile
 import tempfile
 import time
-from urllib.parse import parse_qs, unquote, urlsplit
-from urllib.request import ProxyHandler, build_opener
+import zipfile
+from urllib.parse import parse_qs, unquote, urlencode, urlsplit
+from urllib.request import ProxyHandler, Request, build_opener
 
 CONFIG = Path("/etc/new-api-release/config.json")
 UPSTREAM = re.compile(
@@ -705,8 +707,17 @@ class ReleaseNode:
         smoke_configuration(self.config)
         self.health(current)
         port = candidate_port(self.config, current, previous)
-        print(f"active_port={current} image_id={serving['Image']} available_slot={port}", flush=True)
+        revision = (serving["Config"]["Labels"] or {}).get("org.opencontainers.image.revision", "-")
+        print(f"active_port={current} image_id={serving['Image']} available_slot={port} revision={revision}", flush=True)
         return port
+
+    def active_revision(self):
+        _, current, _ = self.route_state()
+        image = inspect(DOCKER, "image", self.container(current)["Image"])
+        revision = (image["Config"]["Labels"] or {}).get("org.opencontainers.image.revision", "")
+        if not re.fullmatch(r"[0-9a-f]{40}", revision):
+            raise ReleaseError("The active Web image has no valid revision label")
+        return revision
 
     def receipt(self, tag_id):
         return self.state / f"node-{tag_id}.json"
@@ -837,6 +848,53 @@ def read_framed_tag(stream):
     return read_up_to(stream, int(size))
 
 
+def github_production_build(repository, revision, image, previous, token):
+    api = f"https://api.github.com/repos/{repository}/actions"
+
+    def get(path, limit):
+        request = Request(api + path)
+        # GitHub redirects artifact downloads. Do not send the token to their storage host.
+        request.add_unredirected_header("Authorization", f"Bearer {token}")
+        request.add_header("Accept", "application/vnd.github+json")
+        with HTTP.open(request, timeout=10) as response:
+            body = response.read(limit + 1)
+        if len(body) > limit:
+            raise ReleaseError("GitHub Actions response exceeds the allowed size")
+        return body
+
+    query = urlencode({"branch": "main", "event": "workflow_dispatch", "status": "success",
+                       "head_sha": revision, "per_page": 30})
+    runs = json.loads(get(f"/workflows/production-ci.yml/runs?{query}", 1024 * 1024))["workflow_runs"]
+    for run_info in runs:
+        if (run_info["head_sha"] != revision or run_info["head_branch"] != "main"
+                or run_info["event"] != "workflow_dispatch" or run_info["conclusion"] != "success"
+                or run_info["head_repository"]["full_name"].lower() != repository.lower()):
+            continue
+        run_id = int(run_info["id"])
+        attempt = int(run_info["run_attempt"])
+        name = f"production-build-{attempt}"
+        artifacts = json.loads(get(f"/runs/{run_id}/artifacts?name={name}", 64 * 1024))["artifacts"]
+        for artifact in artifacts:
+            if artifact["name"] != name or artifact["expired"] or not 0 < artifact["size_in_bytes"] <= 65536:
+                continue
+            raw = get(f"/artifacts/{int(artifact['id'])}/zip", 65536)
+            try:
+                with zipfile.ZipFile(io.BytesIO(raw)) as zipped:
+                    entry = zipped.getinfo("production-build.json")
+                    if zipped.namelist() != [entry.filename] or entry.file_size > 4096:
+                        continue
+                    receipt = json.loads(zipped.read(entry))
+                manifest = receipt["manifest_digest"]
+                if (receipt["revision"] == revision and receipt["image_id"] == image
+                        and receipt["previous_revision"] == previous and receipt["run_id"] == str(run_id)
+                        and receipt["run_attempt"] == str(attempt)
+                        and re.fullmatch(r"sha256:[0-9a-f]{64}", manifest)):
+                    return manifest, run_id
+            except (KeyError, ValueError, TypeError, zipfile.BadZipFile):
+                continue
+    raise ReleaseError("No successful production CI run on main recorded this image and previous revision")
+
+
 def fetch_github_image(node, stream):
     repository = node.config.get("github_release_image", "")
     if not re.fullmatch(r"ghcr\.io/[a-z0-9][a-z0-9._-]*/[a-z0-9][a-z0-9._-]*", repository):
@@ -845,8 +903,10 @@ def fetch_github_image(node, stream):
     tag_id, revision, payload = read_signed_tag(node.state, node.config["allowed_signers"], tag)
     image = deploy_image(payload)
     pending = node.state / "cluster-pending.json"
-    if pending.exists() and json.loads(pending.read_text())["tag"] != tag_id:
-        raise ReleaseError("Finish recovering the pending release before fetching a different image")
+    if pending.exists():
+        if json.loads(pending.read_text())["tag"] != tag_id:
+            raise ReleaseError("Finish recovering the pending release before fetching a different image")
+        return  # Recovery of this tag uses the existing receipts and Docker containers.
     if any((node.state / f"{marker}-{tag_id}").exists() for marker in ("used", "aborted")):
         raise ReleaseError("This signed release tag has already been processed")
 
@@ -856,7 +916,16 @@ def fetch_github_image(node, stream):
         raise ReleaseError("Missing GitHub Actions registry credentials")
     user = credentials[0].decode()
 
-    reference = f"{repository}:{revision}"
+    ci_repo = node.config.get("github_ci_repository")
+    previous = None
+    if ci_repo:
+        if ci_repo.lower() != repository.removeprefix("ghcr.io/"):
+            raise ReleaseError("Production CI repository must match the registry package")
+        previous = node.active_revision()
+        manifest, run_id = github_production_build(ci_repo, revision, image, previous, credentials[1].decode())
+        reference = f"{repository}@{manifest}"
+    else:
+        reference = f"{repository}:{revision}"
     try:
         source_id = verify_image(BUILD_DOCKER, revision, image, reference)
     except subprocess.CalledProcessError:
@@ -872,6 +941,12 @@ def fetch_github_image(node, stream):
                 stdout=subprocess.DEVNULL, timeout=420)
         source_id = verify_image(BUILD_DOCKER, revision, image, reference)
     run(BUILD_DOCKER + ["image", "tag", source_id, verified_image_tag(image)])
+    if previous:
+        replace_file(node.state / f"build-{tag_id}.json", json.dumps({
+            "revision": revision, "image": image, "previous_revision": previous,
+            "manifest_digest": manifest, "run_id": run_id,
+        }))
+        print(f"verified_production_ci_run={run_id} previous_revision={previous}", flush=True)
     print(f"revision={revision} image_id={image} verified=true", flush=True)
 
 
@@ -949,6 +1024,13 @@ def cluster_request(node, command, tag):
         raise ReleaseError("This rollout was rolled back; use a new signed tag to retry")
 
     if transaction is None:
+        if node.config.get("github_ci_repository"):
+            build_path = state / f"build-{tag_id}.json"
+            if not build_path.is_file():
+                raise ReleaseError("Fetch and verify the successful production CI build before releasing")
+            build = json.loads(build_path.read_text())
+            if (build["revision"], build["image"], build["previous_revision"]) != (revision, image, node.active_revision()):
+                raise ReleaseError("The approved build no longer matches the image or active revision")
         port = node.preflight()
         run(ssh + ["edge-status"], input=b"")
         replace_file(approval, base64.b64encode(tag).decode())
