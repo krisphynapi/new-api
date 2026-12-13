@@ -10782,6 +10782,22 @@
     "Applies to revenue, composition and profit.": "Применяется к выручке, структуре и расчёту прибыли.",
     "{{count}} channel(s) without cost ratio": "Каналов без коэффициента затрат: {{count}}",
     "Counted as 0 cost:": "Учтено с нулевой затратой:",
-    "Leave empty for not configured: profit counts it as 0 cost and lists the channel for you to fix. 0 (or the Free button) means the upstream is free.": "Пустое поле — не настроено: в расчёте прибыли затрата считается нулевой, а канал попадает в список на настройку. 0 (или кнопка «Бесплатно») означает, что апстрим бесплатный."
+    "Leave empty for not configured: profit counts it as 0 cost and lists the channel for you to fix. 0 (or the Free button) means the upstream is free.": "Пустое поле — не настроено: в расчёте прибыли затрата считается нулевой, а канал попадает в список на настройку. 0 (или кнопка «Бесплатно») означает, что апстрим бесплатный.",
+    "Detection Center": "Центр детекции",
+    "Detection record": "Запись детекции",
+    "Detection records": "Записи детекции",
+    "Loading the record": "Загрузка записи",
+    "Failed to load the record": "Не удалось загрузить запись",
+    "Verdict": "Вердикт",
+    "Predicted model": "Предсказанная модель",
+    "Model family": "Семейство модели",
+    "Why this verdict": "Почему такой вердикт",
+    "This record has no scoring result yet": "У этой записи ещё нет результата оценки",
+    "Challenges": "Задания и ответы",
+    "Delete this record": "Удалить эту запись",
+    "Record deleted": "Запись удалена",
+    "Delete this record?": "Удалить эту запись?",
+    "The record and the public conclusion it wrote are removed permanently. This cannot be undone.": "Запись и записанный ею публичный вывод удаляются безвозвратно. Отменить это нельзя.",
+    "Every finished task is public: which group and model was tested, what the bank said and how each candidate scored. Who ran it stays private. Click a record to open its details.": "Каждая завершённая задача публична: какая группа и модель проверялись, что сказал банк сравнения и сколько набрал каждый кандидат. Автор теста остаётся анонимным. Нажмите на запись, чтобы открыть подробности."
   }
 }

@@ -10831,6 +10831,22 @@
     "Applies to revenue, composition and profit.": "收入、收入構成與利潤核算均採用此區間。",
     "{{count}} channel(s) without cost ratio": "{{count}} 個渠道未配置成本倍率",
     "Counted as 0 cost:": "按 0 成本計入：",
-    "Leave empty for not configured: profit counts it as 0 cost and lists the channel for you to fix. 0 (or the Free button) means the upstream is free.": "留空表示未配置：利潤核算按 0 成本計入，並在未配置分類裡提示你去補填。填 0（或點「免費」）表示上游免費。"
+    "Leave empty for not configured: profit counts it as 0 cost and lists the channel for you to fix. 0 (or the Free button) means the upstream is free.": "留空表示未配置：利潤核算按 0 成本計入，並在未配置分類裡提示你去補填。填 0（或點「免費」）表示上游免費。",
+    "Detection Center": "檢測中心",
+    "Detection record": "檢測記錄",
+    "Detection records": "檢測記錄",
+    "Loading the record": "正在讀取記錄",
+    "Failed to load the record": "記錄讀取失敗",
+    "Verdict": "判定結果",
+    "Predicted model": "預測模型",
+    "Model family": "所屬家族",
+    "Why this verdict": "判定依據",
+    "This record has no scoring result yet": "這條記錄還沒有評分結果",
+    "Challenges": "挑戰與回答",
+    "Delete this record": "刪除該記錄",
+    "Record deleted": "記錄已刪除",
+    "Delete this record?": "刪除這條記錄？",
+    "The record and the public conclusion it wrote are removed permanently. This cannot be undone.": "記錄以及它寫入的公開結論會一併永久刪除，無法恢復。",
+    "Every finished task is public: which group and model was tested, what the bank said and how each candidate scored. Who ran it stays private. Click a record to open its details.": "每條跑完的任務都是公開的：測的是哪個分組哪個模型、參考庫給出的結論，以及各候選模型的得分。測試人保持匿名，點擊記錄可查看完整詳情。"
   }
 }

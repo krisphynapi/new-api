@@ -10782,6 +10782,22 @@
     "Applies to revenue, composition and profit.": "収益・構成・利益計算に適用されます。",
     "{{count}} channel(s) without cost ratio": "コスト倍率が未設定のチャネル {{count}} 件",
     "Counted as 0 cost:": "コスト 0 として計上：",
-    "Leave empty for not configured: profit counts it as 0 cost and lists the channel for you to fix. 0 (or the Free button) means the upstream is free.": "空欄は未設定を意味します。利益計算ではコスト 0 として計上され、設定が必要なチャネルとして一覧表示されます。0（または「無料」ボタン）は上流が無料であることを意味します。"
+    "Leave empty for not configured: profit counts it as 0 cost and lists the channel for you to fix. 0 (or the Free button) means the upstream is free.": "空欄は未設定を意味します。利益計算ではコスト 0 として計上され、設定が必要なチャネルとして一覧表示されます。0（または「無料」ボタン）は上流が無料であることを意味します。",
+    "Detection Center": "検出センター",
+    "Detection record": "検出記録",
+    "Detection records": "検出記録",
+    "Loading the record": "記録を読み込み中",
+    "Failed to load the record": "記録の読み込みに失敗しました",
+    "Verdict": "判定結果",
+    "Predicted model": "推定モデル",
+    "Model family": "モデルファミリー",
+    "Why this verdict": "判定の根拠",
+    "This record has no scoring result yet": "この記録にはまだ採点結果がありません",
+    "Challenges": "チャレンジと回答",
+    "Delete this record": "この記録を削除",
+    "Record deleted": "記録を削除しました",
+    "Delete this record?": "この記録を削除しますか？",
+    "The record and the public conclusion it wrote are removed permanently. This cannot be undone.": "記録と、それが書き込んだ公開の結論は完全に削除されます。元に戻せません。",
+    "Every finished task is public: which group and model was tested, what the bank said and how each candidate scored. Who ran it stays private. Click a record to open its details.": "完了したタスクはすべて公開です。テストしたグループとモデル、参照バンクの判定、各候補モデルのスコアが表示されます。テストした人は匿名です。記録をクリックすると詳細を表示します。"
   }
 }

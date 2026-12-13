@@ -172,3 +172,22 @@ export async function listFingerprintRecords(params: {
     data: { records: FingerprintRecordRow[]; total: number }
   }).data
 }
+/** 删除一条检测记录。仅管理员可用，服务端走 AdminAuth，普通用户会拿到 403。 */
+export async function deleteFingerprintJob(id: number): Promise<number> {
+  const res = await api.delete(`/api/fingerprint/jobs/${id}`, {
+    skipErrorHandler: true,
+  })
+  return (requireServerSuccess(res.data) as { data: { deleted: number } }).data
+    .deleted
+}
+
+/** 批量删除检测记录，一次最多 200 条。 */
+export async function deleteFingerprintJobs(ids: number[]): Promise<number> {
+  const res = await api.post(
+    '/api/fingerprint/jobs/delete',
+    { ids },
+    { skipErrorHandler: true }
+  )
+  return (requireServerSuccess(res.data) as { data: { deleted: number } }).data
+    .deleted
+}

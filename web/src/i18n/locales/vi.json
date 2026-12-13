@@ -10782,6 +10782,22 @@
     "Applies to revenue, composition and profit.": "Áp dụng cho doanh thu, cơ cấu và tính lợi nhuận.",
     "{{count}} channel(s) without cost ratio": "{{count}} kênh chưa cấu hình tỷ lệ chi phí",
     "Counted as 0 cost:": "Tính như chi phí 0:",
-    "Leave empty for not configured: profit counts it as 0 cost and lists the channel for you to fix. 0 (or the Free button) means the upstream is free.": "Để trống nghĩa là chưa cấu hình: phần tính lợi nhuận sẽ tính chi phí bằng 0 và liệt kê kênh để bạn bổ sung. Nhập 0 (hoặc bấm nút Miễn phí) nghĩa là thượng nguồn miễn phí."
+    "Leave empty for not configured: profit counts it as 0 cost and lists the channel for you to fix. 0 (or the Free button) means the upstream is free.": "Để trống nghĩa là chưa cấu hình: phần tính lợi nhuận sẽ tính chi phí bằng 0 và liệt kê kênh để bạn bổ sung. Nhập 0 (hoặc bấm nút Miễn phí) nghĩa là thượng nguồn miễn phí.",
+    "Detection Center": "Trung tâm nhận diện",
+    "Detection record": "Bản ghi nhận diện",
+    "Detection records": "Bản ghi nhận diện",
+    "Loading the record": "Đang tải bản ghi",
+    "Failed to load the record": "Không tải được bản ghi",
+    "Verdict": "Kết luận",
+    "Predicted model": "Mô hình dự đoán",
+    "Model family": "Nhóm mô hình",
+    "Why this verdict": "Vì sao có kết luận này",
+    "This record has no scoring result yet": "Bản ghi này chưa có kết quả chấm điểm",
+    "Challenges": "Thử thách và phản hồi",
+    "Delete this record": "Xoá bản ghi này",
+    "Record deleted": "Đã xoá bản ghi",
+    "Delete this record?": "Xoá bản ghi này?",
+    "The record and the public conclusion it wrote are removed permanently. This cannot be undone.": "Bản ghi cùng kết luận công khai mà nó đã ghi sẽ bị xoá vĩnh viễn. Không thể hoàn tác.",
+    "Every finished task is public: which group and model was tested, what the bank said and how each candidate scored. Who ran it stays private. Click a record to open its details.": "Mọi tác vụ đã chạy xong đều công khai: nhóm và mô hình được kiểm tra, kết luận của ngân hàng tham chiếu và điểm của từng ứng viên. Người chạy kiểm tra được ẩn danh. Bấm vào bản ghi để xem chi tiết."
   }
 }

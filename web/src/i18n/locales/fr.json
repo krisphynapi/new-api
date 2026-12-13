@@ -10782,6 +10782,22 @@
     "Applies to revenue, composition and profit.": "S'applique aux revenus, à la composition et au calcul du bénéfice.",
     "{{count}} channel(s) without cost ratio": "{{count}} canal(aux) sans ratio de coût",
     "Counted as 0 cost:": "Compté à 0 de coût :",
-    "Leave empty for not configured: profit counts it as 0 cost and lists the channel for you to fix. 0 (or the Free button) means the upstream is free.": "Laisser vide = non configuré : le calcul du bénéfice le compte à 0 de coût et liste le canal à corriger. 0 (ou le bouton Gratuit) signifie que l’amont est gratuit."
+    "Leave empty for not configured: profit counts it as 0 cost and lists the channel for you to fix. 0 (or the Free button) means the upstream is free.": "Laisser vide = non configuré : le calcul du bénéfice le compte à 0 de coût et liste le canal à corriger. 0 (ou le bouton Gratuit) signifie que l’amont est gratuit.",
+    "Detection Center": "Centre de détection",
+    "Detection record": "Enregistrement de détection",
+    "Detection records": "Enregistrements de détection",
+    "Loading the record": "Chargement de l’enregistrement",
+    "Failed to load the record": "Échec du chargement de l’enregistrement",
+    "Verdict": "Verdict",
+    "Predicted model": "Modèle prédit",
+    "Model family": "Famille du modèle",
+    "Why this verdict": "Pourquoi ce verdict",
+    "This record has no scoring result yet": "Cet enregistrement n’a pas encore de résultat de scoring",
+    "Challenges": "Défis et réponses",
+    "Delete this record": "Supprimer cet enregistrement",
+    "Record deleted": "Enregistrement supprimé",
+    "Delete this record?": "Supprimer cet enregistrement ?",
+    "The record and the public conclusion it wrote are removed permanently. This cannot be undone.": "L’enregistrement et la conclusion publique qu’il a écrite sont supprimés définitivement. Cette action est irréversible.",
+    "Every finished task is public: which group and model was tested, what the bank said and how each candidate scored. Who ran it stays private. Click a record to open its details.": "Chaque tâche terminée est publique : le groupe et le modèle testés, le verdict de la banque et le score de chaque candidat. L’auteur du test reste anonyme. Cliquez sur un enregistrement pour voir son détail."
   }
 }

@@ -572,6 +572,13 @@ func SetApiRouter(router *gin.Engine) {
 				fingerprintAuthRoute.POST("/records", middleware.CriticalRateLimit(), controller.CreateFingerprintRecord)
 				fingerprintAuthRoute.POST("/jobs", middleware.CriticalRateLimit(), controller.CreateFingerprintJob)
 			}
+			// 记录对用户公开可见，只有「删除」是管理员动作，故单独挂 AdminAuth。
+			fingerprintAdminRoute := fingerprintRoute.Group("")
+			fingerprintAdminRoute.Use(middleware.AdminAuth())
+			{
+				fingerprintAdminRoute.DELETE("/jobs/:id", controller.DeleteFingerprintJob)
+				fingerprintAdminRoute.POST("/jobs/delete", controller.DeleteFingerprintJobs)
+			}
 		}
 		// Market（卡密市场）：用户拿站内额度买内容，付款即发货。
 		// 用户端只读自己的数据；管理端三档权限分开（read / write / content_read）。

@@ -358,7 +358,7 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
       items: [
         {
           id: 'fingerprint',
-          title: t('Model Fingerprint'),
+          title: t('Detection Center'),
           url: '/fingerprint',
           icon: Fingerprint,
         },
