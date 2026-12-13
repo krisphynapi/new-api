@@ -10837,6 +10837,22 @@
     "Record receipt": "登记收款",
     "{{count}} receipts outside orders": "订单外收款 {{count}} 笔",
     "{{count}} paid orders": "{{count}} 笔已支付订单",
-    "Applies to revenue, composition and profit.": "收入、收入构成与利润核算均采用此区间。"
+    "Applies to revenue, composition and profit.": "收入、收入构成与利润核算均采用此区间。",
+    "Detection Center": "检测中心",
+    "Detection record": "检测记录",
+    "Detection records": "检测记录",
+    "Loading the record": "正在读取记录",
+    "Failed to load the record": "记录读取失败",
+    "Verdict": "判定结果",
+    "Predicted model": "预测模型",
+    "Model family": "所属家族",
+    "Why this verdict": "判定依据",
+    "This record has no scoring result yet": "这条记录还没有评分结果",
+    "Challenges": "挑战与回答",
+    "Delete this record": "删除该记录",
+    "Record deleted": "记录已删除",
+    "Delete this record?": "删除这条记录？",
+    "The record and the public conclusion it wrote are removed permanently. This cannot be undone.": "记录以及它写入的公开结论会一并永久删除，无法恢复。",
+    "Every finished task is public: which group and model was tested, what the bank said and how each candidate scored. Who ran it stays private. Click a record to open its details.": "每条跑完的任务都是公开的：测的是哪个分组哪个模型、参考库给出的结论，以及各候选模型的得分。测试人保持匿名，点击记录可查看完整详情。"
   }
 }

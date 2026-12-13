@@ -1,9 +1,26 @@
-import { useQuery } from '@tanstack/react-query'
-import { Fingerprint as FingerprintIcon, RefreshCw, SquareTerminal } from 'lucide-react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  ChevronRight,
+  Fingerprint as FingerprintIcon,
+  RefreshCw,
+  SquareTerminal,
+  Trash2,
+} from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 
 import { SectionPageLayout } from '@/components/layout'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -23,9 +40,12 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
+import { ROLE } from '@/lib/roles'
+import { useAuthStore } from '@/stores/auth-store'
 
 import {
   createFingerprintJob,
+  deleteFingerprintJob,
   getFingerprintCatalog,
   getFingerprintJob,
   listFingerprintJobs,
@@ -35,10 +55,12 @@ import {
   type FingerprintSampleState,
   type FingerprintUsage,
 } from './api'
-import { generateChallenges } from './vendor/shared/challenge-browser'
-import { FingerprintResult } from './components/fingerprint-result'
+import { FingerprintDetailDialog } from './components/fingerprint-detail-dialog'
 import { FingerprintPalette } from './components/fingerprint-palette'
+import { FingerprintResult } from './components/fingerprint-result'
 import { useModelMatchCelebration } from './lib/use-model-match-celebration'
+import { generateChallenges } from './vendor/shared/challenge-browser'
+
 import './fingerprint.css'
 
 const PAGE_SIZE = 20
@@ -46,7 +68,8 @@ const POLL_INTERVAL = 700
 const ALL = '__all__'
 
 function formatPercent(value: number | null | undefined): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) return '—'
+  if (value === null || value === undefined || !Number.isFinite(value))
+    return '—'
   return `${(value * 100).toFixed(2)}%`
 }
 
@@ -83,12 +106,16 @@ function sampleRatio(sample: FingerprintSampleState): number {
   if (!sample.expected_count || sample.expected_count <= 0) return 0
   return Math.min(
     100,
-    Math.round((sample.parsed_numbers / sample.expected_count) * 100),
+    Math.round((sample.parsed_numbers / sample.expected_count) * 100)
   )
 }
 
 export function Fingerprint() {
   const { t } = useTranslation()
+  const queryClient = useQueryClient()
+  const currentUser = useAuthStore((state) => state.auth.user)
+  // 记录本身人人可看，删除只给管理员；服务端还有 AdminAuth 兜底。
+  const canDelete = (currentUser?.role ?? 0) >= ROLE.ADMIN
 
   const [group, setGroup] = useState('')
   const [model, setModel] = useState('')
@@ -105,6 +132,9 @@ export function Fingerprint() {
   const [offset, setOffset] = useState(0)
   const [filterGroup, setFilterGroup] = useState(ALL)
   const [filterModel, setFilterModel] = useState(ALL)
+  const [detailId, setDetailId] = useState<number | null>(null)
+  const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null)
+  const [deleting, setDeleting] = useState(false)
   const liveRef = useRef<HTMLDivElement | null>(null)
   const timerRef = useRef<number | null>(null)
 
@@ -117,7 +147,7 @@ export function Fingerprint() {
   const groups = useMemo(() => catalogQuery.data ?? [], [catalogQuery.data])
   const models = useMemo(
     () => groups.find((item) => item.group === group)?.models ?? [],
-    [groups, group],
+    [groups, group]
   )
   const filterModels = useMemo(() => {
     if (filterGroup === ALL) {
@@ -237,7 +267,7 @@ export function Fingerprint() {
         expected_count: item.expected_count,
         status: 'pending' as const,
         parsed_numbers: 0,
-      })),
+      }))
     )
     try {
       const job = await createFingerprintJob({
@@ -260,9 +290,29 @@ export function Fingerprint() {
   const jobs = jobsQuery.data?.jobs ?? []
   const total = jobsQuery.data?.total ?? 0
 
+  const handleDeleteRecord = async () => {
+    if (pendingDeleteId === null || deleting) return
+    setDeleting(true)
+    try {
+      await deleteFingerprintJob(pendingDeleteId)
+      toast.success(t('Record deleted'))
+      if (detailId === pendingDeleteId) setDetailId(null)
+      setPendingDeleteId(null)
+      await jobsQuery.refetch()
+      void queryClient.invalidateQueries({ queryKey: ['fingerprint', 'job'] })
+    } catch (error: unknown) {
+      toast.error(error instanceof Error ? error.message : String(error))
+    } finally {
+      setDeleting(false)
+    }
+  }
+
   // 命中所测模型且置信度达标时，和上游结果页一样撒彩带。
   useModelMatchCelebration(analysis, model, true)
-  const groupOptions = groups.map((item) => ({ value: item.group, label: item.group }))
+  const groupOptions = groups.map((item) => ({
+    value: item.group,
+    label: item.group,
+  }))
   const modelOptions = models.map((item) => ({ value: item, label: item }))
 
   return (
@@ -270,7 +320,7 @@ export function Fingerprint() {
       <SectionPageLayout.Title>
         <span className='flex items-center gap-2'>
           <FingerprintIcon className='size-5' />
-          {t('Model Fingerprint')}
+          {t('Detection Center')}
         </span>
       </SectionPageLayout.Title>
       <SectionPageLayout.Actions>
@@ -294,7 +344,7 @@ export function Fingerprint() {
               <CardTitle>{t('Detect a model')}</CardTitle>
               <CardDescription>
                 {t(
-                  'The task is queued and executed by our server: three numeric challenges go upstream, then the fingerprint is scored against the reference bank. You can close this page and come back later.',
+                  'The task is queued and executed by our server: three numeric challenges go upstream, then the fingerprint is scored against the reference bank. You can close this page and come back later.'
                 )}
               </CardDescription>
             </CardHeader>
@@ -357,7 +407,7 @@ export function Fingerprint() {
 
               <p className='text-muted-foreground text-xs'>
                 {t(
-                  'Each run sends three real requests upstream and consumes the channel quota: about 300 numbers per challenge, plus prompts.',
+                  'Each run sends three real requests upstream and consumes the channel quota: about 300 numbers per challenge, plus prompts.'
                 )}
               </p>
 
@@ -415,7 +465,10 @@ export function Fingerprint() {
                   </div>
                   <div className='space-y-2'>
                     {samples.map((sample, index) => (
-                      <div key={index} className='rounded-md border p-2 text-sm'>
+                      <div
+                        key={index}
+                        className='rounded-md border p-2 text-sm'
+                      >
                         <div className='flex flex-wrap items-center gap-2'>
                           <Badge
                             variant={
@@ -444,7 +497,10 @@ export function Fingerprint() {
                           ) : null}
                         </div>
                         <div className='mt-2 flex items-center gap-2'>
-                          <Progress value={sampleRatio(sample)} className='h-1.5' />
+                          <Progress
+                            value={sampleRatio(sample)}
+                            className='h-1.5'
+                          />
                           <span className='text-muted-foreground w-10 text-right text-xs'>
                             {sampleRatio(sample)}%
                           </span>
@@ -493,9 +549,10 @@ export function Fingerprint() {
 
                   {usageTotal ? (
                     <p className='text-muted-foreground text-xs'>
-                      {t('Token usage')}: {t('Input')} {usageTotal.prompt_tokens} ·{' '}
-                      {t('Output')} {usageTotal.completion_tokens} ·{' '}
-                      {t('Total')} {usageTotal.total_tokens}
+                      {t('Token usage')}: {t('Input')}{' '}
+                      {usageTotal.prompt_tokens} · {t('Output')}{' '}
+                      {usageTotal.completion_tokens} · {t('Total')}{' '}
+                      {usageTotal.total_tokens}
                     </p>
                   ) : null}
 
@@ -542,7 +599,7 @@ export function Fingerprint() {
                             >
                               {sample.text}
                             </pre>
-                          ) : null,
+                          ) : null
                         )}
                       </div>
                     ) : null}
@@ -554,17 +611,20 @@ export function Fingerprint() {
 
           <Card>
             <CardHeader>
-              <CardTitle>{t('Test records')}</CardTitle>
+              <CardTitle>{t('Detection records')}</CardTitle>
               <CardDescription>
                 {t(
-                  'Every finished task is public: which group and model was tested and what the bank said. Who ran it stays private.',
+                  'Every finished task is public: which group and model was tested, what the bank said and how each candidate scored. Who ran it stays private. Click a record to open its details.'
                 )}
               </CardDescription>
             </CardHeader>
             <CardContent className='space-y-3'>
               <div className='flex flex-wrap items-center gap-2'>
                 <Select
-                  items={[{ value: ALL, label: t('All groups') }, ...groupOptions]}
+                  items={[
+                    { value: ALL, label: t('All groups') },
+                    ...groupOptions,
+                  ]}
                   value={filterGroup}
                   onValueChange={(value) => {
                     setFilterGroup(value as string)
@@ -586,7 +646,13 @@ export function Fingerprint() {
                   </SelectContent>
                 </Select>
                 <Select
-                  items={[{ value: ALL, label: t('All models') }, ...filterModels.map((item) => ({ value: item, label: item }))]}
+                  items={[
+                    { value: ALL, label: t('All models') },
+                    ...filterModels.map((item) => ({
+                      value: item,
+                      label: item,
+                    })),
+                  ]}
                   value={filterModel}
                   onValueChange={(value) => {
                     setFilterModel(value as string)
@@ -624,7 +690,20 @@ export function Fingerprint() {
               ) : (
                 <div className='divide-y rounded-md border text-sm'>
                   {jobs.map((job: FingerprintJobSummary) => (
-                    <div key={job.id} className='px-3 py-2'>
+                    <div
+                      key={job.id}
+                      role='button'
+                      tabIndex={0}
+                      aria-label={`${t('Detection record')} #${job.id}`}
+                      className='hover:bg-muted/40 focus-visible:bg-muted/40 px-3 py-2 transition-colors'
+                      onClick={() => setDetailId(job.id)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault()
+                          setDetailId(job.id)
+                        }
+                      }}
+                    >
                       <div className='flex flex-wrap items-center gap-2'>
                         {job.palette && job.palette.length > 0 ? (
                           <FingerprintPalette
@@ -654,6 +733,21 @@ export function Fingerprint() {
                         <span className='text-muted-foreground ml-auto text-xs'>
                           {new Date(job.created_at * 1000).toLocaleString()}
                         </span>
+                        {canDelete ? (
+                          <Button
+                            variant='ghost'
+                            size='icon-sm'
+                            className='text-muted-foreground hover:text-destructive'
+                            aria-label={t('Delete this record')}
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              setPendingDeleteId(job.id)
+                            }}
+                          >
+                            <Trash2 className='size-4' />
+                          </Button>
+                        ) : null}
+                        <ChevronRight className='text-muted-foreground size-4 shrink-0' />
                       </div>
                       <div className='text-muted-foreground mt-1 text-xs'>
                         {job.used_outputs >= 3
@@ -692,6 +786,46 @@ export function Fingerprint() {
               </div>
             </CardContent>
           </Card>
+
+          <FingerprintDetailDialog
+            jobId={detailId}
+            onClose={() => setDetailId(null)}
+            canDelete={canDelete}
+            onDelete={(id) => {
+              setDetailId(null)
+              setPendingDeleteId(id)
+            }}
+          />
+
+          <AlertDialog
+            open={pendingDeleteId !== null}
+            onOpenChange={(open) => {
+              if (!open && !deleting) setPendingDeleteId(null)
+            }}
+          >
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>{t('Delete this record?')}</AlertDialogTitle>
+                <AlertDialogDescription>
+                  {t(
+                    'The record and the public conclusion it wrote are removed permanently. This cannot be undone.'
+                  )}
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={deleting}>
+                  {t('Cancel')}
+                </AlertDialogCancel>
+                <AlertDialogAction
+                  variant='destructive'
+                  disabled={deleting}
+                  onClick={() => void handleDeleteRecord()}
+                >
+                  {deleting ? t('Deleting...') : t('Delete')}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         </div>
       </SectionPageLayout.Content>
     </SectionPageLayout>

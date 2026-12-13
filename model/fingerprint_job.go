@@ -1,6 +1,9 @@
 package model
 
-import "github.com/QuantumNous/new-api/common"
+import (
+	"github.com/QuantumNous/new-api/common"
+	"gorm.io/gorm"
+)
 
 // FingerprintJob 是一次排队执行的指纹检测任务。
 //
@@ -87,6 +90,42 @@ func CountActiveFingerprintJobs(userId int) (int64, error) {
 		Where("user_id = ? AND status IN ?", userId, []string{"queued", "running"}).
 		Count(&count).Error
 	return count, err
+}
+
+// DeleteFingerprintJobs 删除若干条检测记录，连同它们写下的公开结论行一起清掉，
+// 避免列表删了而 record 表里还留一条孤儿。只给管理员用，鉴权在路由层。
+func DeleteFingerprintJobs(ids []int64) (int64, error) {
+	if len(ids) == 0 {
+		return 0, nil
+	}
+	var deleted int64
+	err := DB.Transaction(func(tx *gorm.DB) error {
+		var jobs []FingerprintJob
+		if err := tx.Where("id IN ?", ids).Find(&jobs).Error; err != nil {
+			return err
+		}
+		if len(jobs) == 0 {
+			return nil
+		}
+		recordIds := make([]int64, 0, len(jobs))
+		for _, job := range jobs {
+			if job.RecordId > 0 {
+				recordIds = append(recordIds, job.RecordId)
+			}
+		}
+		if len(recordIds) > 0 {
+			if err := tx.Where("id IN ?", recordIds).Delete(&FingerprintRecord{}).Error; err != nil {
+				return err
+			}
+		}
+		result := tx.Where("id IN ?", ids).Delete(&FingerprintJob{})
+		if result.Error != nil {
+			return result.Error
+		}
+		deleted = result.RowsAffected
+		return nil
+	})
+	return deleted, err
 }
 
 // RecoverInterruptedFingerprintJobs 把进程重启后遗留的 running 任务标记为失败。

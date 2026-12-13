@@ -268,6 +268,67 @@ func ListFingerprintJobs(c *gin.Context) {
 	common.ApiSuccess(c, gin.H{"jobs": summary, "total": total})
 }
 
+// DeleteFingerprintJob 管理员删除一条检测记录（连同 record 表的结论行）。
+//
+// 记录本身对所有登录用户可见，删除入口只给管理员：按钮由前端按角色隐藏，
+// 真正的门禁在路由层（AdminAuth），前端隐藏不能当作权限控制。
+func DeleteFingerprintJob(c *gin.Context) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id <= 0 {
+		common.ApiErrorMsg(c, "invalid job id")
+		return
+	}
+	deleted, err := model.DeleteFingerprintJobs([]int64{id})
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	if deleted == 0 {
+		common.ApiErrorMsg(c, "job not found")
+		return
+	}
+	common.ApiSuccess(c, gin.H{"deleted": deleted})
+}
+
+type fingerprintJobDeleteRequest struct {
+	Ids []int64 `json:"ids"`
+}
+
+// DeleteFingerprintJobs 管理员批量删除检测记录，供清理跑废的任务用。
+func DeleteFingerprintJobs(c *gin.Context) {
+	var req fingerprintJobDeleteRequest
+	if err := common.DecodeJson(c.Request.Body, &req); err != nil {
+		common.ApiErrorMsg(c, "invalid request body")
+		return
+	}
+	if len(req.Ids) == 0 || len(req.Ids) > 200 {
+		common.ApiErrorMsg(c, "ids must be 1 to 200 items")
+		return
+	}
+	unique := make([]int64, 0, len(req.Ids))
+	seen := make(map[int64]struct{}, len(req.Ids))
+	for _, id := range req.Ids {
+		if id <= 0 {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		unique = append(unique, id)
+	}
+	if len(unique) == 0 {
+		common.ApiErrorMsg(c, "invalid job ids")
+		return
+	}
+	deleted, err := model.DeleteFingerprintJobs(unique)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, gin.H{"deleted": deleted})
+}
+
 // loadFingerprintArtifacts 解析检测器与参考库并缓存 6 小时，与下发接口共用同一份缓存。
 func loadFingerprintArtifacts() (*fingerprint.Artifact, *fingerprint.Bank, error) {
 	fingerprintArtifactMu.Lock()

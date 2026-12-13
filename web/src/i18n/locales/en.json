@@ -10788,6 +10788,22 @@
     "Record receipt": "Record receipt",
     "{{count}} receipts outside orders": "{{count}} receipts outside orders",
     "{{count}} paid orders": "{{count}} paid orders",
-    "Applies to revenue, composition and profit.": "Applies to revenue, composition and profit."
+    "Applies to revenue, composition and profit.": "Applies to revenue, composition and profit.",
+    "Detection Center": "Detection Center",
+    "Detection record": "Detection record",
+    "Detection records": "Detection records",
+    "Loading the record": "Loading the record",
+    "Failed to load the record": "Failed to load the record",
+    "Verdict": "Verdict",
+    "Predicted model": "Predicted model",
+    "Model family": "Model family",
+    "Why this verdict": "Why this verdict",
+    "This record has no scoring result yet": "This record has no scoring result yet",
+    "Challenges": "Challenges",
+    "Delete this record": "Delete this record",
+    "Record deleted": "Record deleted",
+    "Delete this record?": "Delete this record?",
+    "The record and the public conclusion it wrote are removed permanently. This cannot be undone.": "The record and the public conclusion it wrote are removed permanently. This cannot be undone.",
+    "Every finished task is public: which group and model was tested, what the bank said and how each candidate scored. Who ran it stays private. Click a record to open its details.": "Every finished task is public: which group and model was tested, what the bank said and how each candidate scored. Who ran it stays private. Click a record to open its details."
   }
 }
