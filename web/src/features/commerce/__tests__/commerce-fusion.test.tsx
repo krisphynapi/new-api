@@ -98,9 +98,20 @@ const stats = {
   generated_at: 0,
 }
 
+const apiCalls = vi.hoisted(() => ({
+  stats: [] as Array<{ start?: number; end?: number }>,
+  profit: [] as Array<{ start?: number; end?: number }>,
+}))
+
 vi.mock('../api', () => ({
-  useCommerceStats: () => ({ data: stats }),
-  useCommerceProfit: () => ({ data: null }),
+  useCommerceStats: (params: { start?: number; end?: number }) => {
+    apiCalls.stats.push(params)
+    return { data: stats }
+  },
+  useCommerceProfit: (params: { start?: number; end?: number }) => {
+    apiCalls.profit.push(params)
+    return { data: null }
+  },
 }))
 
 vi.mock('../components/orders-tab', () => ({
@@ -169,5 +180,30 @@ describe('Commerce fused page', () => {
 
     expect(screen.getByText('Top-up records')).toBeInTheDocument()
     expect(screen.getByText('Subscription orders')).toBeInTheDocument()
+  })
+
+  it('collapses the revenue card into one total with a subscription/top-up split', () => {
+    render(<Commerce />)
+
+    // 卡片标题是「收入」，主数字是订阅 + 充值的总额（80 + 20）。
+    expect(screen.getByText('Total revenue')).toBeVisible()
+    expect(screen.getByText('¥100.00')).toBeVisible()
+    expect(screen.getByText('Subscription revenue')).toBeVisible()
+    expect(screen.getByText('Top-up revenue')).toBeVisible()
+    // 待支付与兑换码使用率不再作为收入指标出现。
+    expect(screen.queryByText('Awaiting payment')).not.toBeInTheDocument()
+  })
+
+  it('drives revenue and profit from the single page-level time range', () => {
+    apiCalls.stats.length = 0
+    apiCalls.profit.length = 0
+
+    render(<Commerce />)
+
+    expect(screen.getByText('Time range')).toBeVisible()
+    const statsRange = apiCalls.stats.at(-1)
+    const profitRange = apiCalls.profit.at(-1)
+    expect(statsRange).toEqual(profitRange)
+    expect(statsRange?.start).toBeLessThan(statsRange?.end ?? 0)
   })
 })

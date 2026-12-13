@@ -52,6 +52,8 @@ interface StatCardProps {
   action?: ReactNode
   iconTone?: IconBadgeTone
   compactMobile?: boolean
+  /** 移动端也渲染 details 或趋势图；默认隐藏，保持概览页既有密度。 */
+  showVisualizationOnMobile?: boolean
 }
 
 const TONE_CLASSES: Record<StatCardTone, string> = {
@@ -325,7 +327,13 @@ export function StatCard(props: StatCardProps) {
 
       {valueContent}
 
-      <div className='hidden sm:block'>{visualization}</div>
+      <div
+        className={
+          props.showVisualizationOnMobile ? 'block' : 'hidden sm:block'
+        }
+      >
+        {visualization}
+      </div>
     </div>
   )
 }

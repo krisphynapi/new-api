@@ -16,39 +16,19 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import {
-  Banknote,
-  CreditCard,
-  Ticket,
-  TrendingUp,
-  Wallet,
-  type LucideIcon,
-} from 'lucide-react'
-import { useState } from 'react'
+import { Banknote } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
-import { StatCard } from '@/features/dashboard/components/ui/stat-card'
+import {
+  StatCard,
+  type StatCardDetail,
+} from '@/features/dashboard/components/ui/stat-card'
 import { cn } from '@/lib/utils'
 
-import { useCommerceStats, type CommerceStats } from '../api'
-import {
-  getCalendarPeriodRange,
-  type PeriodSelection,
-} from '../lib/calendar-period'
+import { useCommerceStats } from '../api'
+import type { CommerceRange } from '../lib/calendar-period'
 import { formatCny } from '../lib/receipt'
 import { ReceiptLedger } from './receipt-ledger'
-
-const PERIOD_OPTIONS: Array<{ value: PeriodSelection; label: string }> = [
-  { value: 'day', label: 'Today' },
-  { value: 'week', label: 'This week' },
-  { value: 'month', label: 'Month' },
-]
-
-const formatMoney = formatCny
-
-function formatPercent(rate: number): string {
-  return `${(Number(rate || 0) * 100).toFixed(1)}%`
-}
 
 /**
  * 与「概览 / 数据看板」页一致的统一卡片外壳：
@@ -80,163 +60,60 @@ function PanelCard(props: {
   )
 }
 
-type StatItem = {
-  title: string
-  value: string
-  description: string
-  icon: LucideIcon
-  tone: 'accent-1' | 'accent-2' | 'accent-3'
-  sparkline?: number[]
-  sparklineVariant?: 'bars' | 'line'
-}
-
-/** 时间范围：预设天数，或自定义起止。 */
-/** spec 293：商品与支付概览卡片，按本地自然日/周/月查看。 */
-export function CommerceStatsPanel() {
+/**
+ * spec 293 / spec 348：收入卡。
+ *
+ * 时间范围由「商品与支付」页面顶部唯一的时间选择器下发，本卡只呈现结果，
+ * 不再自带「今日 / 本周 / 本月」切换，避免同页多个互不同步的时间维度。
+ *
+ * 指标收敛为一张收入卡：总收入为主数字，订阅营收与充值营收并列为两格明细；
+ * 待支付与兑换码使用率已移除（前者是过程态，后者与收入无关）。
+ */
+export function CommerceStatsPanel(props: { range: CommerceRange }) {
   const { t } = useTranslation()
-  const [period, setPeriod] = useState<PeriodSelection>('month')
-
-  const range = getCalendarPeriodRange(period)
-  const statsParams = {
-    start: Math.floor(range.start.getTime() / 1000),
-    end: Math.floor(range.end.getTime() / 1000),
-  }
-
-  const query = useCommerceStats(statsParams)
-  const data: CommerceStats | null = query.data ?? null
+  const query = useCommerceStats(props.range)
+  const data = query.data ?? null
   const loading = query.isLoading
   const error = query.isError
 
-  const items: StatItem[] = [
+  const subscriptionAmount = data?.overview.success_amount ?? 0
+  const topupAmount = data?.topup.overview.success_amount ?? 0
+  const totalAmount = subscriptionAmount + topupAmount
+  const paidOrders =
+    (data?.overview.success_orders ?? 0) +
+    (data?.topup.overview.success_orders ?? 0)
+
+  const details: StatCardDetail[] = [
     {
-      // 总收入 = 订阅订单 + 钱包充值。之前概览只把订阅订单当作「收入」，
-      // 而线上几乎全部收入来自充值，导致管理员误以为付款没被统计。
-      title: t('Paid order amount'),
-      value: loading
-        ? '—'
-        : formatMoney(
-            (data?.overview.success_amount ?? 0) +
-              (data?.topup.overview.success_amount ?? 0)
-          ),
-      description: t('{{sub}} subscription · {{top}} top-up', {
-        sub: formatMoney(data?.overview.success_amount ?? 0),
-        top: formatMoney(data?.topup.overview.success_amount ?? 0),
-      }),
-      icon: Banknote,
-      tone: 'accent-1',
-      sparkline: (data?.trend ?? []).map(
-        (p, index) =>
-          p.success_amount + (data?.topup.trend[index]?.success_amount ?? 0)
-      ),
-      sparklineVariant: 'line',
+      label: t('Subscription revenue'),
+      value: loading ? '—' : formatCny(subscriptionAmount),
     },
     {
-      title: t('Subscription revenue'),
-      value: loading ? '—' : formatMoney(data?.overview.success_amount ?? 0),
-      description: t('{{count}} paid subscription orders', {
-        count: data?.overview.success_orders ?? 0,
-      }),
-      icon: Wallet,
-      tone: 'accent-2',
-      sparkline: data?.trend.map((p) => p.success_amount) ?? [],
-      sparklineVariant: 'line',
-    },
-    {
-      title: t('Top-up revenue'),
-      value: loading
-        ? '—'
-        : formatMoney(data?.topup.overview.success_amount ?? 0),
-      description: t('{{count}} successful top-ups', {
-        count: data?.topup.overview.success_orders ?? 0,
-      }),
-      icon: CreditCard,
-      tone: 'accent-2',
-      sparkline: data?.topup.trend.map((p) => p.success_amount) ?? [],
-      sparklineVariant: 'line',
-    },
-    {
-      title: t('Awaiting payment'),
-      value: loading
-        ? '—'
-        : formatMoney(
-            (data?.overview.pending_amount ?? 0) +
-              (data?.topup.overview.pending_amount ?? 0)
-          ),
-      description: t('{{orders}} subscription · {{topups}} top-up pending', {
-        orders: data?.overview.pending_orders ?? 0,
-        topups: data?.topup.overview.pending_orders ?? 0,
-      }),
-      icon: TrendingUp,
-      tone: 'accent-3',
-    },
-    {
-      title: t('Redemption usage'),
-      value: loading ? '—' : formatPercent(data?.redemption.usage_rate ?? 0),
-      description: t('{{used}} used / {{total}} total', {
-        used: data?.redemption.used ?? 0,
-        total: data?.redemption.total ?? 0,
-      }),
-      icon: Ticket,
-      tone: 'accent-2',
+      label: t('Top-up revenue'),
+      value: loading ? '—' : formatCny(topupAmount),
     },
   ]
 
   return (
-    <div className='space-y-3'>
-      {/* 概览：标题 + 时间切换 + 4 个统计块，全部装在统一卡片里 */}
-      <PanelCard
-        title={t('Commerce overview')}
-        action={
-          <div className='flex flex-wrap items-center justify-end gap-1.5'>
-            {PERIOD_OPTIONS.map((option) => (
-              <button
-                key={option.value}
-                type='button'
-                aria-pressed={period === option.value}
-                onClick={() => setPeriod(option.value)}
-                className={cn(
-                  'rounded-full border px-3 py-1 text-xs transition-colors',
-                  period === option.value
-                    ? 'bg-primary text-primary-foreground border-primary'
-                    : 'border-border text-muted-foreground hover:text-foreground'
-                )}
-              >
-                {t(option.label)}
-              </button>
-            ))}
-          </div>
-        }
-      >
-        <div className='grid grid-cols-1 gap-2 p-3 min-[420px]:grid-cols-2 sm:gap-3 sm:p-5 md:grid-cols-3 xl:grid-cols-5'>
-          {items.map((it) => (
-            <div
-              key={it.title}
-              className='bg-background/60 rounded-lg border px-2 py-1.5 sm:rounded-xl sm:p-3'
-            >
-              <StatCard
-                title={it.title}
-                value={it.value}
-                description={it.description}
-                icon={it.icon}
-                tone={it.tone}
-                sparkline={it.sparkline}
-                sparklineVariant={it.sparklineVariant}
-                loading={loading}
-                error={error}
-                compactMobile
-              />
-            </div>
-          ))}
+    <PanelCard title={t('Revenue')}>
+      <div className='p-2.5 sm:p-3'>
+        <div className='bg-background/60 rounded-lg border p-2.5 sm:max-w-md sm:rounded-xl sm:p-3'>
+          <StatCard
+            title={t('Total revenue')}
+            value={loading ? '—' : formatCny(totalAmount)}
+            description={t('{{count}} paid orders', { count: paidOrders })}
+            icon={Banknote}
+            tone='accent-1'
+            details={details}
+            showVisualizationOnMobile
+            loading={loading}
+            error={error}
+          />
         </div>
-        <p className='text-muted-foreground px-3 pb-3 text-xs sm:px-5'>
-          {t(
-            'Paid orders exclude wallet purchases and pending orders. Redemption usage covers all dates.'
-          )}
-        </p>
-        {data?.receipts && (
-          <ReceiptLedger summary={data.receipts} range={statsParams} />
-        )}
-      </PanelCard>
-    </div>
+      </div>
+      {data?.receipts && (
+        <ReceiptLedger summary={data.receipts} range={props.range} />
+      )}
+    </PanelCard>
   )
 }

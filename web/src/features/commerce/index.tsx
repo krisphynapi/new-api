@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { ReceiptText, TicketPercent, Wallet } from 'lucide-react'
+import { CalendarRange, ReceiptText, TicketPercent, Wallet } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -44,18 +44,71 @@ import {
   useSubscriptions,
 } from '@/features/subscriptions/components/subscriptions-provider'
 import { SubscriptionsTable } from '@/features/subscriptions/components/subscriptions-table'
+import { CompactDateTimeRangePicker } from '@/features/usage-logs/components/compact-date-time-range-picker'
 import { ROLE } from '@/lib/roles'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
 import { useCommerceStats } from './api'
 import { CommerceStatsPanel } from './components/commerce-stats-panel'
-import { ProfitPanel } from './components/profit-panel'
 import { OrdersTab } from './components/orders-tab'
+import { ProfitPanel } from './components/profit-panel'
 import { RefundRequestsTab } from './components/refund-requests-tab'
+import {
+  getCalendarPeriodRange,
+  type CommerceRange,
+} from './lib/calendar-period'
 
 function formatMoney(value: number): string {
   return `¥${value.toFixed(2)}`
+}
+
+function toUnixSeconds(date: Date): number {
+  return Math.floor(date.getTime() / 1000)
+}
+
+/** 默认区间：本月自然月，与收入卡此前的默认一致。 */
+function defaultRange(): CommerceRange {
+  const { start, end } = getCalendarPeriodRange('month')
+  return { start: toUnixSeconds(start), end: toUnixSeconds(end) }
+}
+
+/**
+ * 页面级时间范围：整页只有一个时间选择器，收入、收入构成与利润核算共用，
+ * 切换后三块同时刷新，避免各卡片各自计时导致对不上账。
+ */
+function CommerceRangeBar(props: {
+  range: CommerceRange
+  onChange: (range: CommerceRange) => void
+}) {
+  const { t } = useTranslation()
+  return (
+    <Card className='flex flex-col gap-2 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-4'>
+      <div className='flex min-w-0 items-center gap-2'>
+        <CalendarRange className='text-muted-foreground size-4 shrink-0' />
+        <span className='shrink-0 text-sm font-semibold'>
+          {t('Time range')}
+        </span>
+        <span className='text-muted-foreground hidden truncate text-[11px] sm:block'>
+          {t('Applies to revenue, composition and profit.')}
+        </span>
+      </div>
+      <CompactDateTimeRangePicker
+        start={new Date(props.range.start * 1000)}
+        end={new Date(props.range.end * 1000)}
+        onChange={(next) => {
+          if (!next.start || !next.end) return
+          const start = Math.min(next.start.getTime(), next.end.getTime())
+          const end = Math.max(next.start.getTime(), next.end.getTime())
+          props.onChange({
+            start: Math.floor(start / 1000),
+            end: Math.floor(end / 1000),
+          })
+        }}
+        className='w-full sm:w-[340px]'
+      />
+    </Card>
+  )
 }
 
 type CompositionRow = {
@@ -77,7 +130,9 @@ type CompositionDim =
  * 收入构成卡：单卡用下拉切换维度（业务类型 / 支付渠道 / 商品套餐 / 兑换码），
  * 一次只显示一个维度的构成条，极大节省纵向空间，直接回答「钱从哪来」。
  */
-function CompositionCard(props: { rowsByDim: Record<CompositionDim, CompositionRow[]> }) {
+function CompositionCard(props: {
+  rowsByDim: Record<CompositionDim, CompositionRow[]>
+}) {
   const { t } = useTranslation()
   const [dim, setDim] = useState<CompositionDim>('type')
 
@@ -173,7 +228,8 @@ type CommerceTab = 'orders' | 'refunds' | 'plans' | 'redemptions'
  * 商品与支付（融合页）
  *
  * 组织逻辑「钱从哪来 → 卖什么 → 逐笔交易」：
- *   ① 营收指标条（复用 CommerceStatsPanel，含趋势火花线）
+ *   ⓪ 时间范围：页面顶部唯一的区间选择器，收入、收入构成与利润核算共用
+ *   ① 收入卡（复用 CommerceStatsPanel）：总收入 + 订阅/充值两格明细
  *   ② 收入构成：单卡 + 下拉维度切换（业务类型 / 支付渠道 / 套餐 / 兑换码），极省空间
  *   ③ 交易工作台：订单 / 套餐 / 兑换码 三个**平级**分区用顶部标签切换，
  *      每块都是带图标徽章的独立卡片、操作按钮常驻头部——不再折叠到页面底部。
@@ -182,7 +238,8 @@ export function Commerce() {
   const { t } = useTranslation()
   const currentUser = useAuthStore((state) => state.auth.user)
   const isRoot = (currentUser?.role ?? 0) >= ROLE.SUPER_ADMIN
-  const statsQuery = useCommerceStats({ rangeDays: 30 })
+  const [range, setRange] = useState<CommerceRange>(defaultRange)
+  const statsQuery = useCommerceStats(range)
   const data = statsQuery.data
   const [tab, setTab] = useState<CommerceTab>('orders')
 
@@ -246,12 +303,16 @@ export function Commerce() {
 
   return (
     <SectionPageLayout>
-      <SectionPageLayout.Title>{t('Commerce & Payments')}</SectionPageLayout.Title>
+      <SectionPageLayout.Title>
+        {t('Commerce & Payments')}
+      </SectionPageLayout.Title>
       <SectionPageLayout.Content>
         <div className='flex flex-col gap-3 sm:gap-4'>
-          <CommerceStatsPanel />
+          <CommerceRangeBar range={range} onChange={setRange} />
 
-          <ProfitPanel />
+          <CommerceStatsPanel range={range} />
+
+          <ProfitPanel range={range} />
 
           <CompositionCard
             rowsByDim={{
@@ -269,7 +330,7 @@ export function Commerce() {
             onValueChange={(value) => setTab(value as CommerceTab)}
             className='gap-3'
           >
-            <TabsList className='group-data-horizontal/tabs:h-auto max-w-full flex-wrap justify-start'>
+            <TabsList className='max-w-full flex-wrap justify-start group-data-horizontal/tabs:h-auto'>
               {isRoot && (
                 <TabsTrigger value='orders' className='gap-1.5 px-3'>
                   <ReceiptText className='size-4' />
@@ -286,7 +347,10 @@ export function Commerce() {
                 <Wallet className='size-4' />
                 {t('Subscription plans')}
                 {data ? (
-                  <Badge variant='secondary' className='ml-0.5 px-1.5 py-0 text-[10px]'>
+                  <Badge
+                    variant='secondary'
+                    className='ml-0.5 px-1.5 py-0 text-[10px]'
+                  >
                     {data.by_plan?.length ?? 0}
                   </Badge>
                 ) : null}
@@ -317,7 +381,9 @@ export function Commerce() {
               <TabsContent value='refunds'>
                 <TitledCard
                   title={t('Refund requests')}
-                  description={t('Review refund applications. No automatic payment is performed.')}
+                  description={t(
+                    'Review refund applications. No automatic payment is performed.'
+                  )}
                   icon={<Wallet className='h-4 w-4' />}
                   iconTone='chart-4'
                   disableHoverEffect
@@ -331,7 +397,9 @@ export function Commerce() {
               <SubscriptionsProvider>
                 <TitledCard
                   title={t('Subscription plans')}
-                  description={t('Manage the product plans offered on this site.')}
+                  description={t(
+                    'Manage the product plans offered on this site.'
+                  )}
                   icon={<Wallet className='h-4 w-4' />}
                   iconTone='chart-2'
                   action={<SubscriptionsPrimaryButtons />}

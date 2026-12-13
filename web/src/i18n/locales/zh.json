@@ -10835,6 +10835,8 @@
     "Payment screenshot": "收款截图",
     "Received at": "收款时间",
     "Record receipt": "登记收款",
-    "{{count}} receipts outside orders": "订单外收款 {{count}} 笔"
+    "{{count}} receipts outside orders": "订单外收款 {{count}} 笔",
+    "{{count}} paid orders": "{{count}} 笔已支付订单",
+    "Applies to revenue, composition and profit.": "收入、收入构成与利润核算均采用此区间。"
   }
 }

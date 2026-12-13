@@ -1,5 +1,8 @@
 export type PeriodSelection = 'day' | 'week' | 'month'
 
+/** 页面级统计区间，unix 秒，闭区间。 */
+export type CommerceRange = { start: number; end: number }
+
 export function getCalendarPeriodRange(
   period: PeriodSelection,
   now = new Date()

@@ -10777,6 +10777,8 @@
     "Payment screenshot": "入金のスクリーンショット",
     "Received at": "入金日時",
     "Record receipt": "入金を記録",
-    "{{count}} receipts outside orders": "注文外 {{count}} 件"
+    "{{count}} receipts outside orders": "注文外 {{count}} 件",
+    "{{count}} paid orders": "{{count}} 件の支払い済み注文",
+    "Applies to revenue, composition and profit.": "収益・構成・利益計算に適用されます。"
   }
 }
