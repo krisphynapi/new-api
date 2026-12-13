@@ -42,3 +42,10 @@ export {
 } from './flow'
 export { safeDivide, calculateDashboardStats } from './stats'
 export { getPreviewText } from './text'
+export {
+  canSwitchDashboardViewScope,
+  defaultDashboardViewScope,
+  getSavedDashboardViewScope,
+  saveDashboardViewScope,
+  type DashboardViewScope,
+} from './view-scope'

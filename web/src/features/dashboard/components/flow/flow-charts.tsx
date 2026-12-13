@@ -100,6 +100,11 @@ interface FlowChartsProps {
   filters?: DashboardFilters
   // When false, sensitive node labels are masked in the rendered Sankey.
   sensitiveVisible?: boolean
+  /**
+   * 看板的「个人 / 全站」视角。个人视角改走 /api/data/flow/self 并收敛成
+   * 用户级链路（只有自己的请求流向）。不传时按角色判断，保持旧行为。
+   */
+  siteWide?: boolean
 }
 
 const FLOW_METRIC_OPTIONS = [
@@ -260,8 +265,12 @@ export function FlowCharts(props: FlowChartsProps) {
   const textColor = useThemeColor('--foreground')
   const chartInstanceRef = useRef<IVChart | null>(null)
   const user = useAuthStore((state) => state.auth.user)
-  const isRoot = Boolean(user?.role && user.role >= ROLE.SUPER_ADMIN)
-  const isAdmin = Boolean(user?.role && user.role >= ROLE.ADMIN)
+  const roleIsRoot = Boolean(user?.role && user.role >= ROLE.SUPER_ADMIN)
+  // 看板切到「个人」时，即便是 root 也只读取自己的流量。
+  const siteWide =
+    props.siteWide ?? Boolean(user?.role && user.role >= ROLE.ADMIN)
+  const isRoot = siteWide && roleIsRoot
+  const isAdmin = siteWide && Boolean(user?.role && user.role >= ROLE.ADMIN)
   let flowRole: FlowRole = 'user'
   if (isRoot) {
     flowRole = 'root'
