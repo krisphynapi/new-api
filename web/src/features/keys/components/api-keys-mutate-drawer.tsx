@@ -18,7 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronDown, KeyRound, Settings2, WalletCards } from 'lucide-react'
+import { ChevronDown, KeyRound, Settings2, Trash2, WalletCards } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useForm, type SubmitErrorHandler } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
@@ -93,6 +93,9 @@ import {
   getApiKeyFormDefaultValues,
   transformFormDataToPayload,
   transformApiKeyToFormDefaults,
+  PROTOCOL_RULE_OPTIONS,
+  PROTOCOL_CONVERSION_RULE_LIMIT,
+  type ProtocolConversionRule,
 } from '../lib'
 import type { ApiKey } from '../types'
 import type { ApiKeyGroupOption } from './api-key-group-combobox'
@@ -104,6 +107,140 @@ type ApiKeyMutateDrawerProps = {
   onOpenChange: (open: boolean) => void
   currentRow?: ApiKey
 }
+
+function ProtocolConversionRuleSelect({
+  value,
+  onChange,
+  placeholder,
+  disabledValues,
+}: {
+  value: string
+  onChange: (value: string) => void
+  placeholder: string
+  disabledValues?: string[]
+}) {
+  return (
+    <Select value={value} onValueChange={onChange}>
+      <SelectTrigger className='w-full'>
+        <SelectValue placeholder={placeholder} />
+      </SelectTrigger>
+      <SelectContent>
+        {PROTOCOL_RULE_OPTIONS.map((option) => (
+          <SelectItem
+            key={option.value}
+            value={option.value}
+            disabled={disabledValues?.includes(option.value)}
+          >
+            {option.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
+
+function ProtocolConversionRulesField({
+  value,
+  onChange,
+}: {
+  value: ProtocolConversionRule[]
+  onChange: (rules: ProtocolConversionRule[]) => void
+}) {
+  const { t } = useTranslation()
+  const [newFrom, setNewFrom] = useState('')
+  const [newTo, setNewTo] = useState('')
+
+  const usedSources = value.map((rule) => rule.from)
+  const canAdd =
+    newFrom !== '' &&
+    newTo !== '' &&
+    newFrom !== newTo &&
+    !usedSources.includes(newFrom) &&
+    value.length < PROTOCOL_CONVERSION_RULE_LIMIT
+
+  const addRule = () => {
+    if (!canAdd) return
+    onChange([...value, { from: newFrom, to: newTo }])
+    setNewFrom('')
+    setNewTo('')
+  }
+
+  const updateRule = (index: number, patch: Partial<ProtocolConversionRule>) => {
+    const next = value.map((rule, i) =>
+      i === index ? { ...rule, ...patch } : rule
+    )
+    onChange(next)
+  }
+
+  const removeRule = (index: number) => {
+    onChange(value.filter((_, i) => i !== index))
+  }
+
+  return (
+    <div className='space-y-2'>
+      {value.length === 0 ? (
+        <p className='text-muted-foreground text-xs'>
+          {t('No conversion rules configured')}
+        </p>
+      ) : (
+        value.map((rule, index) => (
+          <div key={`${rule.from}-${index}`} className='flex items-center gap-2'>
+            <ProtocolConversionRuleSelect
+              value={rule.from}
+              onChange={(from) => updateRule(index, { from })}
+              placeholder={t('Source protocol')}
+            />
+            <span className='text-muted-foreground shrink-0 text-xs'>→</span>
+            <ProtocolConversionRuleSelect
+              value={rule.to}
+              onChange={(to) => updateRule(index, { to })}
+              placeholder={t('Target protocol')}
+            />
+            <Button
+              type='button'
+              variant='ghost'
+              size='icon'
+              className='shrink-0'
+              onClick={() => removeRule(index)}
+              aria-label={t('Remove rule')}
+            >
+              <Trash2 className='size-4' />
+            </Button>
+          </div>
+        ))
+      )}
+      <div className='flex items-center gap-2'>
+        <ProtocolConversionRuleSelect
+          value={newFrom}
+          onChange={setNewFrom}
+          placeholder={t('Source protocol')}
+          disabledValues={
+            value.length >= PROTOCOL_CONVERSION_RULE_LIMIT
+              ? PROTOCOL_RULE_OPTIONS.map((o) => o.value)
+              : usedSources
+          }
+        />
+        <span className='text-muted-foreground shrink-0 text-xs'>→</span>
+        <ProtocolConversionRuleSelect
+          value={newTo}
+          onChange={setNewTo}
+          placeholder={t('Target protocol')}
+        />
+        <Button
+          type='button'
+          variant='outline'
+          size='sm'
+          className='shrink-0'
+          onClick={addRule}
+          disabled={!canAdd}
+        >
+          {t('Add rule')}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
 
 export function ApiKeysMutateDrawer({
   open,
@@ -680,29 +817,17 @@ export function ApiKeysMutateDrawer({
 
                     <FormField
                       control={form.control}
-                      name='protocol_conversion'
+                      name='protocol_conversion_rules'
                       render={({ field }) => (
                         <FormItem>
                           <FormLabel>
                             {t('Protocol Conversion')}
                           </FormLabel>
                           <FormControl>
-                            <Select
+                            <ProtocolConversionRulesField
                               value={field.value}
-                              onValueChange={field.onChange}
-                            >
-                              <SelectTrigger className='w-full'>
-                                <SelectValue />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value='none'>
-                                  {t('No conversion (default)')}
-                                </SelectItem>
-                                <SelectItem value='chat_to_responses'>
-                                  {t('Chat → Responses')}
-                                </SelectItem>
-                              </SelectContent>
-                            </Select>
+                              onChange={field.onChange}
+                            />
                           </FormControl>
                           <FormDescription>
                             {t(

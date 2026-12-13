@@ -85,7 +85,8 @@ type RelayInfo struct {
 	TokenId           int
 	TokenKey          string
 	TokenGroup        string
-	// TokenProtocolConversion 令牌级协议转换（如 chat_to_responses），空串表示不转换
+	// TokenProtocolConversion 令牌级协议转换规则配置（legacy "chat_to_responses" 或
+	// JSON 规则数组 [{"from":"chat","to":"responses"},...]），空串表示不转换
 	TokenProtocolConversion string
 	UserId                  int
 	UsingGroup              string // 使用的分组，当auto跨分组重试时，会变动

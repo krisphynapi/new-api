@@ -28,6 +28,56 @@ import type { ApiKey, ApiKeyFormData } from '../types'
 // Form Schema
 // ============================================================================
 
+export interface ProtocolConversionRule {
+  from: string
+  to: string
+}
+
+export const PROTOCOL_RULE_OPTIONS = [
+  { value: 'chat', label: 'Chat (OpenAI)' },
+  { value: 'responses', label: 'Responses (OpenAI)' },
+  { value: 'claude', label: 'Claude (Anthropic)' },
+  { value: 'gemini', label: 'Gemini (Google)' },
+] as const
+
+export const PROTOCOL_CONVERSION_RULE_LIMIT = 8
+
+// 序列化规则列表为后端 protocol_conversion 字段（JSON 数组），空规则返回空串
+export function serializeProtocolConversionRules(
+  rules: ProtocolConversionRule[]
+): string {
+  if (rules.length === 0) return ''
+  return JSON.stringify(
+    rules.map((rule) => ({ from: rule.from, to: rule.to }))
+  )
+}
+
+// 解析后端 protocol_conversion 字段：兼容 legacy "chat_to_responses" 与 JSON 数组
+export function parseProtocolConversionRules(
+  value: string | null | undefined
+): ProtocolConversionRule[] {
+  const trimmed = (value ?? '').trim()
+  if (!trimmed) return []
+  if (trimmed === 'chat_to_responses') {
+    return [{ from: 'chat', to: 'responses' }]
+  }
+  try {
+    const parsed = JSON.parse(trimmed)
+    if (!Array.isArray(parsed)) return []
+    return parsed
+      .filter(
+        (rule): rule is ProtocolConversionRule =>
+          !!rule &&
+          typeof rule.from === 'string' &&
+          typeof rule.to === 'string'
+      )
+      .slice(0, PROTOCOL_CONVERSION_RULE_LIMIT)
+  } catch {
+    return []
+  }
+}
+
+
 export function getApiKeyFormSchema(t: TFunction, maxAutoGroups = 5) {
   const autoGroupLimit =
     Number.isInteger(maxAutoGroups) && maxAutoGroups > 0 ? maxAutoGroups : 5
@@ -41,7 +91,42 @@ export function getApiKeyFormSchema(t: TFunction, maxAutoGroups = 5) {
       model_limits: z.array(z.string()),
       allow_ips: z.string().optional(),
       allow_user_quota_query: z.boolean(),
-      protocol_conversion: z.enum(['none', 'chat_to_responses']),
+      protocol_conversion_rules: z
+        .array(
+          z.object({
+            from: z.string(),
+            to: z.string(),
+          })
+        )
+        .max(8)
+        .superRefine((rules, ctx) => {
+          const seen = new Set<string>()
+          rules.forEach((rule, index) => {
+            if (
+              !PROTOCOL_RULE_OPTIONS.some((o) => o.value === rule.from) ||
+              !PROTOCOL_RULE_OPTIONS.some((o) => o.value === rule.to)
+            ) {
+              ctx.addIssue({
+                code: 'custom',
+                path: ['protocol_conversion_rules', index],
+                message: t('Invalid protocol conversion rule'),
+              })
+            } else if (rule.from === rule.to) {
+              ctx.addIssue({
+                code: 'custom',
+                path: ['protocol_conversion_rules', index],
+                message: t('Source and target protocol must differ'),
+              })
+            } else if (seen.has(rule.from)) {
+              ctx.addIssue({
+                code: 'custom',
+                path: ['protocol_conversion_rules', index],
+                message: t('Duplicate source protocol'),
+              })
+            }
+            seen.add(rule.from)
+          })
+        }),
       group: z.string().optional(),
       auto_groups_mode: z.enum(['inherit', 'custom']),
       auto_groups: z.array(z.string()),
@@ -113,7 +198,7 @@ export const API_KEY_FORM_DEFAULT_VALUES: ApiKeyFormValues = {
   model_limits: [],
   allow_ips: '',
   allow_user_quota_query: true,
-  protocol_conversion: 'none',
+  protocol_conversion_rules: [],
   group: DEFAULT_GROUP,
   auto_groups_mode: 'inherit',
   auto_groups: [],
@@ -156,10 +241,9 @@ export function transformFormDataToPayload(
     model_limits: data.model_limits.join(','),
     allow_ips: data.allow_ips || '',
     allow_user_quota_query: data.allow_user_quota_query,
-    protocol_conversion:
-      data.protocol_conversion === 'chat_to_responses'
-        ? 'chat_to_responses'
-        : '',
+    protocol_conversion: serializeProtocolConversionRules(
+      data.protocol_conversion_rules
+    ),
     group: data.group || '',
     auto_groups:
       data.group === 'auto' && data.auto_groups_mode === 'custom'
@@ -197,10 +281,9 @@ export function transformApiKeyToFormDefaults(
       : [],
     allow_ips: apiKey.allow_ips || '',
     allow_user_quota_query: !!apiKey.allow_user_quota_query,
-    protocol_conversion:
-      apiKey.protocol_conversion === 'chat_to_responses'
-        ? 'chat_to_responses'
-        : 'none',
+    protocol_conversion_rules: parseProtocolConversionRules(
+      apiKey.protocol_conversion
+    ),
     group: apiKey.group || DEFAULT_GROUP,
     auto_groups_mode: autoGroupsMode,
     auto_groups: autoGroups,

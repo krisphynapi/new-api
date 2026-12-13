@@ -9,6 +9,7 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/logger"
+	"github.com/QuantumNous/new-api/model"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relay/helper"
 	"github.com/QuantumNous/new-api/relay/requestplugin"
@@ -75,15 +76,23 @@ func ClaudeHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *typ
 	}
 
 	if !model_setting.GetGlobalSettings().PassThroughRequestEnabled &&
-		!info.ChannelSetting.PassThroughBodyEnabled &&
-		service.ShouldChatCompletionsUseResponsesGlobal(info.ChannelId, info.ChannelType, info.OriginModelName) {
-		usage, newApiErr := textRequestViaResponses(c, info, adaptor, request)
-		if newApiErr != nil {
-			return newApiErr
-		}
+		!info.ChannelSetting.PassThroughBodyEnabled {
+		// 令牌级协议转换规则组：命中"源协议=claude"的规则时按目标协议出站
+		tokenTarget, tokenMatch := matchTokenProtocolRule(info, types.RelayFormatClaude)
+		globalWantsResponses := service.ShouldChatCompletionsUseResponsesGlobal(info.ChannelId, info.ChannelType, info.OriginModelName)
+		if tokenMatch || globalWantsResponses {
+			target := model.TokenProtocolResponses
+			if tokenMatch {
+				target = tokenTarget
+			}
+			usage, newApiErr := relayRequestViaTokenProtocol(c, info, adaptor, request, target)
+			if newApiErr != nil {
+				return newApiErr
+			}
 
-		service.PostTextConsumeQuota(c, info, usage, nil)
-		return nil
+			service.PostTextConsumeQuota(c, info, usage, nil)
+			return nil
+		}
 	}
 
 	var requestBody io.Reader

@@ -76,17 +76,21 @@ func TextHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types
 	adaptor.Init(info)
 
 	passThroughGlobal := model_setting.GetGlobalSettings().PassThroughRequestEnabled
-	// 令牌级协议转换：用户在建 key 时选了 chat→responses，则该令牌的 chat 请求
-	// 无视全局渠道策略一律转换；其他协议不命中此规则，保持原样。
-	tokenWantsChatToResponses := info.TokenProtocolConversion == model.TokenProtocolConversionChatToResponse
+	// 令牌级协议转换规则组：命中"源协议=当前入站协议(chat)"的规则时，该令牌无视
+	// 全局渠道策略，按用户选定的目标协议出站；未命中的协议保持原样。
+	tokenTarget, tokenMatch := matchTokenProtocolRule(info, types.RelayFormatOpenAI)
 
 	if info.RelayMode == relayconstant.RelayModeChatCompletions &&
 		!passThroughGlobal &&
 		!info.ChannelSetting.PassThroughBodyEnabled &&
-		(tokenWantsChatToResponses ||
+		(tokenMatch ||
 			service.ShouldChatCompletionsUseResponsesGlobal(info.ChannelId, info.ChannelType, info.OriginModelName)) {
 		applySystemPromptIfNeeded(c, info, request)
-		usage, newApiErr := textRequestViaResponses(c, info, adaptor, request)
+		target := model.TokenProtocolResponses
+		if tokenMatch {
+			target = tokenTarget
+		}
+		usage, newApiErr := relayRequestViaTokenProtocol(c, info, adaptor, request, target)
 		if newApiErr != nil {
 			return newApiErr
 		}

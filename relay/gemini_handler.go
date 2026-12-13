@@ -89,6 +89,19 @@ func GeminiHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *typ
 		}
 	}
 
+	// 令牌级协议转换规则组：命中"源协议=gemini"的规则时按目标协议出站
+	if !model_setting.GetGlobalSettings().PassThroughRequestEnabled &&
+		!info.ChannelSetting.PassThroughBodyEnabled {
+		if tokenTarget, tokenMatch := matchTokenProtocolRule(info, types.RelayFormatGemini); tokenMatch {
+			usage, newApiErr := relayRequestViaTokenProtocol(c, info, adaptor, request, tokenTarget)
+			if newApiErr != nil {
+				return newApiErr
+			}
+			service.PostTextConsumeQuota(c, info, usage, nil)
+			return nil
+		}
+	}
+
 	var requestBody io.Reader
 	if model_setting.GetGlobalSettings().PassThroughRequestEnabled || info.ChannelSetting.PassThroughBodyEnabled {
 		storage, err := common.GetBodyStorage(c)

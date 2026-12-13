@@ -1,6 +1,7 @@
 package model
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -46,13 +47,91 @@ const (
 	TokenProtocolConversionChatToResponse = "chat_to_responses"
 )
 
-// IsValidTokenProtocolConversion 校验令牌协议转换取值。
+// 令牌协议转换规则支持的协议取值。
+const (
+	TokenProtocolChat      = "chat"
+	TokenProtocolResponses = "responses"
+	TokenProtocolClaude    = "claude"
+	TokenProtocolGemini    = "gemini"
+)
+
+// TokenProtocolRuleLimit 单个令牌最多允许配置的转换规则条数。
+const TokenProtocolRuleLimit = 8
+
+// TokenProtocolRule 单条令牌协议转换规则：入站协议命中 From 时，强制以 To 协议出站。
+type TokenProtocolRule struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+}
+
+// IsValidTokenProtocol 校验协议取值。
+func IsValidTokenProtocol(p string) bool {
+	switch p {
+	case TokenProtocolChat, TokenProtocolResponses, TokenProtocolClaude, TokenProtocolGemini:
+		return true
+	}
+	return false
+}
+
+// ParseTokenProtocolRules 解析令牌协议转换配置，支持三种形式：
+// 空串（不转换）、legacy 单选值 "chat_to_responses"、
+// JSON 规则数组 [{"from":"chat","to":"responses"},...]。
+// 首条命中规则生效；From==To、非法协议、重复源协议均视为非法配置。
+func ParseTokenProtocolRules(v string) ([]TokenProtocolRule, error) {
+	trimmed := strings.TrimSpace(v)
+	if trimmed == "" {
+		return nil, nil
+	}
+	if trimmed == TokenProtocolConversionChatToResponse {
+		return []TokenProtocolRule{{From: TokenProtocolChat, To: TokenProtocolResponses}}, nil
+	}
+	if !strings.HasPrefix(trimmed, "[") {
+		return nil, fmt.Errorf("invalid token protocol conversion config")
+	}
+	var rules []TokenProtocolRule
+	if err := json.Unmarshal([]byte(trimmed), &rules); err != nil {
+		return nil, fmt.Errorf("invalid token protocol conversion rules: %w", err)
+	}
+	if len(rules) == 0 {
+		return nil, fmt.Errorf("token protocol conversion rules is empty")
+	}
+	if len(rules) > TokenProtocolRuleLimit {
+		return nil, fmt.Errorf("too many token protocol conversion rules (max %d)", TokenProtocolRuleLimit)
+	}
+	seen := make(map[string]bool, len(rules))
+	for _, rule := range rules {
+		if !IsValidTokenProtocol(rule.From) || !IsValidTokenProtocol(rule.To) {
+			return nil, fmt.Errorf("invalid protocol in token conversion rules: %q -> %q", rule.From, rule.To)
+		}
+		if rule.From == rule.To {
+			return nil, fmt.Errorf("token conversion rule from equals to: %q", rule.From)
+		}
+		if seen[rule.From] {
+			return nil, fmt.Errorf("duplicate token conversion rule for protocol %q", rule.From)
+		}
+		seen[rule.From] = true
+	}
+	return rules, nil
+}
+
+// GetTokenProtocolRules 返回该令牌的协议转换规则，非法配置返回 nil。
+func (token *Token) GetTokenProtocolRules() []TokenProtocolRule {
+	rules, err := ParseTokenProtocolRules(token.ProtocolConversion)
+	if err != nil {
+		return nil
+	}
+	return rules
+}
+
+// IsValidTokenProtocolConversion 校验令牌协议转换取值：
+// 空串、legacy 单选值，或合法的 JSON 规则数组。
 func IsValidTokenProtocolConversion(v string) bool {
 	switch v {
 	case TokenProtocolConversionNone, TokenProtocolConversionChatToResponse:
 		return true
 	}
-	return false
+	_, err := ParseTokenProtocolRules(v)
+	return err == nil
 }
 
 func (token *Token) GetAutoGroups() ([]string, error) {

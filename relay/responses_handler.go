@@ -11,6 +11,7 @@ import (
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/setting/model_setting"
 
 	"github.com/gin-gonic/gin"
 )
@@ -44,6 +45,24 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *
 			http.StatusBadRequest,
 			types.ErrOptionWithSkipRetry(),
 		)
+	}
+
+	// 令牌级协议转换规则组：命中"源协议=responses"的规则时按目标协议出站
+	if !model_setting.GetGlobalSettings().PassThroughRequestEnabled &&
+		!info.ChannelSetting.PassThroughBodyEnabled {
+		if tokenTarget, tokenMatch := matchTokenProtocolRule(info, types.RelayFormatOpenAIResponses); tokenMatch {
+			adaptor := GetAdaptor(info.ApiType)
+			if adaptor == nil {
+				return types.NewError(fmt.Errorf("invalid api type: %d", info.ApiType), types.ErrorCodeInvalidApiType, types.ErrOptionWithSkipRetry())
+			}
+			adaptor.Init(info)
+			usage, apiErr := relayRequestViaTokenProtocol(c, info, adaptor, responsesReq, tokenTarget)
+			if apiErr != nil {
+				return apiErr
+			}
+			ConsumeResponsesQuota(c, info, usage)
+			return nil
+		}
 	}
 
 	adaptor, requestBody, closer, apiErr := PrepareResponsesRequest(c, info, responsesReq)
