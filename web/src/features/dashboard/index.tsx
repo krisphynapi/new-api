@@ -17,8 +17,15 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { getRouteApi, useNavigate } from '@tanstack/react-router'
-import { Eye, EyeOff } from 'lucide-react'
-import { useState, useCallback, useMemo, lazy, Suspense } from 'react'
+import { Eye, EyeOff, Globe2, UserRound } from 'lucide-react'
+import {
+  useState,
+  useEffect,
+  useCallback,
+  useMemo,
+  lazy,
+  Suspense,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { SectionPageLayout } from '@/components/layout'
@@ -41,10 +48,14 @@ import { OverviewDashboard } from './components/overview/overview-dashboard'
 import { DEFAULT_TIME_GRANULARITY } from './constants'
 import {
   buildDefaultDashboardFilters,
+  canSwitchDashboardViewScope,
   getDefaultDays,
   getSavedChartPreferences,
+  getSavedDashboardViewScope,
   getSavedGranularity,
   saveChartPreferences,
+  saveDashboardViewScope,
+  type DashboardViewScope,
 } from './lib'
 import {
   type DashboardSectionId,
@@ -222,6 +233,41 @@ export function Dashboard() {
     }
   )
   const [flowSensitiveVisible, setFlowSensitiveVisible] = useState(true)
+  const canManageScope = canSwitchDashboardViewScope(userRole ?? ROLE.GUEST)
+  const [viewScope, setViewScope] = useState<DashboardViewScope>(() =>
+    getSavedDashboardViewScope(userRole ?? ROLE.GUEST)
+  )
+  // 普通用户没有切换权，永远只看自己；管理员按所选范围决定取数口径。
+  const siteWide = canManageScope && viewScope === 'all'
+
+  // 首次渲染时角色可能还没从登录态里恢复，等它到位后按缓存/默认口径校正一次。
+  useEffect(() => {
+    if (!canManageScope) {
+      setViewScope('self')
+      return
+    }
+    const saved = getSavedDashboardViewScope(userRole ?? ROLE.GUEST)
+    setViewScope((previous) => (previous === saved ? previous : saved))
+  }, [canManageScope, userRole])
+
+  const handleViewScopeChange = useCallback(
+    (scope: string) => {
+      if (scope !== 'self' && scope !== 'all') return
+      setViewScope(scope)
+      saveDashboardViewScope(scope)
+      if (scope === 'self') {
+        // 个人视角下按用户名筛选与「用户分析」都没有意义，回到模型分析。
+        setModelFilters((previous) => ({ ...previous, username: undefined }))
+        if (activeSection === 'users') {
+          void navigate({
+            to: '/dashboard/$section',
+            params: { section: DASHBOARD_DEFAULT_SECTION },
+          })
+        }
+      }
+    },
+    [activeSection, navigate]
+  )
 
   const handleFilterChange = useCallback((filters: DashboardFilters) => {
     setModelFilters(filters)
@@ -249,13 +295,13 @@ export function Dashboard() {
   )
 
   const meta = SECTION_META[activeSection] ?? SECTION_META.overview
-  const isAdmin = Boolean(userRole && userRole >= ROLE.ADMIN)
   const visibleSections = useMemo(
     () =>
       DASHBOARD_SECTION_IDS.filter(
-        (section) => section !== 'overview' && (section !== 'users' || isAdmin)
+        // 「用户分析」是全站口径，切到个人视角时不给入口。
+        (section) => section !== 'overview' && (section !== 'users' || siteWide)
       ),
-    [isAdmin]
+    [siteWide]
   )
   const handleSectionChange = useCallback(
     (section: string) => {
@@ -280,6 +326,7 @@ export function Dashboard() {
           currentFilters={modelFilters}
           onFilterChange={handleFilterChange}
           onReset={handleResetFilters}
+          siteWide={siteWide}
         />
       </>
     ) : null
@@ -317,6 +364,7 @@ export function Dashboard() {
           onReset={handleResetFilters}
           titleKey='Flow Filters'
           descriptionKey='Filter the traffic flow view by time range and user.'
+          siteWide={siteWide}
         />
       </>
     ) : null
@@ -345,12 +393,24 @@ export function Dashboard() {
             ) : (
               <div />
             )}
-            {sectionActions != null && (
-              <div className='flex shrink-0 flex-wrap items-center gap-1.5 sm:gap-2'>
-                {sectionActions}
-              </div>
-            )}
-          </div>
+            <div className='flex shrink-0 flex-wrap items-center gap-1.5 sm:gap-2'>
+              {canManageScope && (
+                <Tabs value={viewScope} onValueChange={handleViewScopeChange}>
+                  <TabsList>
+                    <TabsTrigger value='self'>
+                      <UserRound className='size-3.5' />
+                      {t('Personal')}
+                    </TabsTrigger>
+                    <TabsTrigger value='all'>
+                      <Globe2 className='size-3.5' />
+                      {t('Site-wide')}
+                    </TabsTrigger>
+                  </TabsList>
+                </Tabs>
+              )}
+              {sectionActions}
+            </div>
+          </div>{' '}
           {activeSection === 'models' && (
             <>
               <FadeIn>
@@ -358,10 +418,11 @@ export function Dashboard() {
                   <LazyLogStatCards
                     filters={modelFilters}
                     onDataUpdate={handleDataUpdate}
+                    siteWide={siteWide}
                   />
                 </Suspense>
               </FadeIn>
-              {isAdmin && (
+              {siteWide && (
                 <FadeIn delay={0.05}>
                   <Suspense fallback={<PerformanceOverviewFallback />}>
                     <LazyPerformanceOverview />
@@ -412,6 +473,7 @@ export function Dashboard() {
                 <LazyFlowCharts
                   filters={modelFilters}
                   sensitiveVisible={flowSensitiveVisible}
+                  siteWide={siteWide}
                 />
               </Suspense>
             </FadeIn>

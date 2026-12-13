@@ -41,6 +41,11 @@ import { useAuthStore } from '@/stores/auth-store'
 interface LogStatCardsProps {
   filters?: DashboardFilters
   onDataUpdate?: (data: QuotaDataItem[], loading: boolean) => void
+  /**
+   * 是否按全站口径取数。管理员可以在看板上切「个人 / 全站」，
+   * 不传时退回按角色判断，保持旧行为。
+   */
+  siteWide?: boolean
 }
 
 const MAX_INLINE_STAT_CHARS = 7
@@ -62,7 +67,7 @@ export function LogStatCards(props: LogStatCardsProps) {
   const { i18n } = useTranslation()
   const statCardsConfig = useModelStatCardsConfig()
   const user = useAuthStore((state) => state.auth.user)
-  const isAdmin = !!(user?.role && user.role >= 10)
+  const isAdmin = props.siteWide ?? !!(user?.role && user.role >= 10)
   const [stats, setStats] = useState<ReturnType<
     typeof calculateDashboardStats
   > | null>(null)

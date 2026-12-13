@@ -59,6 +59,8 @@ interface ModelsFilterProps {
   onReset: () => void
   titleKey?: string
   descriptionKey?: string
+  /** 看板处于「个人」视角时，按用户名过滤没有意义，隐藏管理员字段。 */
+  siteWide?: boolean
 }
 
 // Quick-range presets imply a sensible granularity (matching the app's
@@ -100,7 +102,7 @@ export function ModelsFilter(props: ModelsFilterProps) {
   const { t } = useTranslation()
   // 使用已缓存的用户数据，避免重复调用 API
   const user = useAuthStore((state) => state.auth.user)
-  const isAdmin = user?.role && user.role >= 10
+  const isAdmin = props.siteWide ?? Boolean(user?.role && user.role >= 10)
 
   const [open, setOpen] = useState(false)
   const [filters, setFilters] = useState<DashboardFilters>(
