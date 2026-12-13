@@ -35,6 +35,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -47,6 +48,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { toIntlLocale } from '@/i18n/languages'
 import { hasPermission } from '@/lib/admin-permissions'
 import { grass, grassAmount, quotaFromGrass } from '../format'
 import { useAuthStore } from '@/stores/auth-store'
@@ -324,7 +326,7 @@ function OrderActions(props: {
 }
 
 export function AdminPanel() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const user = useAuthStore((state) => state.auth.user)
   const canWrite = hasPermission(user, 'market', 'write')
   const canReveal = hasPermission(user, 'market', 'content_read')
@@ -352,8 +354,15 @@ export function AdminPanel() {
   const [ledgerNote, setLedgerNote] = useState('')
   const [ledgerBusy, setLedgerBusy] = useState(false)
   const [ledgerPage, setLedgerPage] = useState(1)
-  const [ledgerDeletingId, setLedgerDeletingId] = useState<number | null>(null)
+  const [ledgerDeleteTarget, setLedgerDeleteTarget] = useState<number | null>(null)
+  const [ledgerDeleting, setLedgerDeleting] = useState(false)
   const ledger = useMarketLedger(true, ledgerPage)
+  const currentLedgerPage = ledger.data?.page ?? ledgerPage
+  const ledgerItems = ledger.data?.items ?? []
+  let ledgerViewState: 'error' | 'loading' | 'empty' | 'items' = 'items'
+  if (ledger.isError) ledgerViewState = 'error'
+  else if (ledger.isPending || !ledger.data) ledgerViewState = 'loading'
+  else if (ledgerItems.length === 0) ledgerViewState = 'empty'
   const [depositValue, setDepositValue] = useState('')
   const [depositBusy, setDepositBusy] = useState(false)
   const depositSetting = useMarketAdminDeposit(true)
@@ -423,9 +432,14 @@ export function AdminPanel() {
       toast.error(t('Amount must be greater than 0'))
       return
     }
+    const quota = quotaFromGrass(amount)
+    if (!Number.isSafeInteger(quota) || quota <= 0) {
+      toast.error(t('Invalid parameters'))
+      return
+    }
     setLedgerBusy(true)
     try {
-      await createMarketLedgerEntry(ledgerDirection, quotaFromGrass(amount), ledgerNote.trim())
+      await createMarketLedgerEntry(ledgerDirection, quota, ledgerNote.trim())
       toast.success(t('Saved'))
       setLedgerOpen(false)
       setLedgerAmount('')
@@ -438,16 +452,18 @@ export function AdminPanel() {
     }
   }
 
-  const removeLedger = async (id: number) => {
-    setLedgerDeletingId(id)
+  const removeLedger = async () => {
+    if (ledgerDeleteTarget === null) return
+    setLedgerDeleting(true)
     try {
-      await deleteMarketLedgerEntry(id)
+      await deleteMarketLedgerEntry(ledgerDeleteTarget)
+      setLedgerDeleteTarget(null)
       toast.success(t('Deleted'))
       void invalidate()
     } catch (error) {
       toast.error(error instanceof Error ? error.message : t('Operation failed'))
     } finally {
-      setLedgerDeletingId(null)
+      setLedgerDeleting(false)
     }
   }
 
@@ -460,20 +476,20 @@ export function AdminPanel() {
         <StatPill label={t('Total revenue')} value={grass(statsData?.total_quota ?? 0)} />
         <StatPill
           label={t('Manual income')}
-          value={grass(statsData?.manual_income_all ?? 0)}
-          hint={t('Today') + ' ' + grass(statsData?.manual_income_today ?? 0)}
+          value={statsData ? grass(statsData.manual_income_all) : '—'}
+          hint={statsData ? `${t('Today')} ${grass(statsData.manual_income_today)}` : undefined}
         />
         <StatPill
           label={t('Manual expense')}
-          value={grass(statsData?.manual_expense_all ?? 0)}
-          hint={t('Today') + ' ' + grass(statsData?.manual_expense_today ?? 0)}
+          value={statsData ? grass(statsData.manual_expense_all) : '—'}
+          hint={statsData ? `${t('Today')} ${grass(statsData.manual_expense_today)}` : undefined}
         />
         <StatPill label={t('Platform commission')} value={grass(statsData?.commission_total ?? 0)} />
         <StatPill label={t('Seller payout')} value={grass(statsData?.seller_payout ?? 0)} />
         <StatPill
           label={t('Pending review')}
           value={String(statsData?.pending_audits ?? 0)}
-          hint={t('Stock available') + ' ' + String(statsData?.stock_available ?? 0)}
+          hint={`${t('Stock available')} ${String(statsData?.stock_available ?? 0)}`}
         />
       </div>
 
@@ -558,9 +574,19 @@ export function AdminPanel() {
             </Button>
           ) : null}
         </div>
-        {ledger.data && ledger.data.items.length > 0 ? (
+        {ledgerViewState === 'error' ? (
+          <span className='text-muted-foreground py-3 text-center text-[11px]'>
+            {t('Failed to load')}
+          </span>
+        ) : null}
+        {ledgerViewState === 'loading' ? (
+          <span className='text-muted-foreground py-3 text-center text-[11px]'>
+            {t('Loading...')}
+          </span>
+        ) : null}
+        {ledgerViewState === 'items' ? (
           <div className='flex flex-col gap-1.5'>
-            {ledger.data.items.map((entry) => (
+            {ledgerItems.map((entry) => (
               <div
                 key={entry.id}
                 className='flex items-center justify-between gap-2 rounded border px-2 py-1.5 text-[11px]'
@@ -579,7 +605,9 @@ export function AdminPanel() {
                     {entry.note ? ` · ${entry.note}` : ''}
                   </span>
                   <span className='text-muted-foreground text-[10px]'>
-                    {new Date(entry.created_at * 1000).toLocaleString()}
+                    {new Date(entry.created_at * 1000).toLocaleString(
+                      toIntlLocale(i18n.resolvedLanguage)
+                    )}
                     {entry.created_by_name ? ` · ${entry.created_by_name}` : ''}
                   </span>
                 </div>
@@ -599,45 +627,44 @@ export function AdminPanel() {
                       variant='ghost'
                       size='icon'
                       className='size-6'
-                      disabled={ledgerDeletingId === entry.id}
-                      onClick={() => void removeLedger(entry.id)}
+                      aria-label={t('Delete')}
+                      title={t('Delete')}
+                      disabled={ledgerDeleting}
+                      onClick={() => setLedgerDeleteTarget(entry.id)}
                     >
-                      {ledgerDeletingId === entry.id ? (
-                        <Loader2 className='size-3 animate-spin' />
-                      ) : (
-                        <Trash2 className='size-3' />
-                      )}
+                      <Trash2 className='size-3' />
                     </Button>
                   ) : null}
                 </div>
               </div>
             ))}
           </div>
-        ) : (
+        ) : null}
+        {ledgerViewState === 'empty' ? (
           <span className='text-muted-foreground py-3 text-center text-[11px]'>
             {t('No manual entries yet')}
           </span>
-        )}
-        {ledger.data && ledger.data.total > ledger.data.page_size ? (
+        ) : null}
+        {!ledger.isError && ledger.data && ledger.data.total > ledger.data.page_size ? (
           <div className='flex items-center justify-center gap-2 text-[11px]'>
             <Button
               variant='outline'
               size='sm'
               className='h-6 text-[10px]'
-              disabled={ledgerPage <= 1}
-              onClick={() => setLedgerPage((p) => Math.max(1, p - 1))}
+              disabled={currentLedgerPage <= 1}
+              onClick={() => setLedgerPage(currentLedgerPage - 1)}
             >
               {t('Previous')}
             </Button>
             <span className='text-muted-foreground'>
-              {ledgerPage}/{Math.max(1, Math.ceil(ledger.data.total / ledger.data.page_size))}
+              {currentLedgerPage}/{Math.max(1, Math.ceil(ledger.data.total / ledger.data.page_size))}
             </span>
             <Button
               variant='outline'
               size='sm'
               className='h-6 text-[10px]'
-              disabled={ledgerPage >= Math.ceil(ledger.data.total / ledger.data.page_size)}
-              onClick={() => setLedgerPage((p) => p + 1)}
+              disabled={currentLedgerPage >= Math.ceil(ledger.data.total / ledger.data.page_size)}
+              onClick={() => setLedgerPage(currentLedgerPage + 1)}
             >
               {t('Next')}
             </Button>
@@ -1171,6 +1198,19 @@ export function AdminPanel() {
       />
       <ContentDialog orderId={revealOrder} onClose={() => setRevealOrder(null)} />
 
+      <ConfirmDialog
+        open={ledgerDeleteTarget !== null}
+        onOpenChange={(open) => {
+          if (!open && !ledgerDeleting) setLedgerDeleteTarget(null)
+        }}
+        title={t('Delete')}
+        desc={t('This action cannot be undone.')}
+        confirmText={t('Delete')}
+        destructive
+        isLoading={ledgerDeleting}
+        handleConfirm={() => void removeLedger()}
+      />
+
       <Dialog open={ledgerOpen} onOpenChange={setLedgerOpen}>
         <DialogContent className='sm:max-w-sm'>
           <DialogHeader>
@@ -1206,7 +1246,16 @@ export function AdminPanel() {
           <Input
             value={ledgerAmount}
             inputMode='decimal'
-            onChange={(e) => setLedgerAmount(e.target.value.replace(/[^0-9.]/g, ''))}
+            onChange={(e) => {
+              const value = e.target.value.replaceAll(/[^0-9.]/g, '')
+              const decimalPoint = value.indexOf('.')
+              setLedgerAmount(
+                decimalPoint < 0
+                  ? value
+                  : value.slice(0, decimalPoint + 1) +
+                      value.slice(decimalPoint + 1).replaceAll('.', '')
+              )
+            }}
             placeholder={t('Amount in 🍀')}
           />
           <Textarea
@@ -1242,7 +1291,7 @@ export function AdminPanel() {
           <Input
             value={commissionValue}
             inputMode='numeric'
-            onChange={(e) => setCommissionValue(e.target.value.replace(/[^\d]/g, ''))}
+            onChange={(e) => setCommissionValue(e.target.value.replaceAll(/[^\d]/g, ''))}
             placeholder='10'
           />
           <DialogFooter className='gap-2'>
@@ -1284,7 +1333,7 @@ export function AdminPanel() {
           <Input
             value={depositValue}
             inputMode='decimal'
-            onChange={(e) => setDepositValue(e.target.value.replace(/[^0-9.]/g, ''))}
+            onChange={(e) => setDepositValue(e.target.value.replaceAll(/[^0-9.]/g, ''))}
             placeholder='5'
           />
           <div className='text-muted-foreground flex flex-col gap-0.5 text-[11px]'>

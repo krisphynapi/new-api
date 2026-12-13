@@ -1,6 +1,8 @@
 package controller
 
 import (
+	"errors"
+	"fmt"
 	"strconv"
 	"time"
 
@@ -8,18 +10,37 @@ import (
 	"github.com/QuantumNous/new-api/model"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 // 市场手动记账：支付回调之外的收入/支出录入。统计里单列，不混订单 GMV。
-const (
-	marketLedgerMaxAmount = 1 << 62 // 防溢出，正常记账远小于此
-	marketLedgerPageSize  = 20
-)
+const marketLedgerPageSize = 20
 
 type marketLedgerPayload struct {
 	Direction *int   `json:"direction"`
 	Amount    *int64 `json:"amount"`
 	Note      string `json:"note"`
+}
+
+type marketLedgerTotals struct {
+	IncomeAll    int64 `json:"income_all"`
+	ExpenseAll   int64 `json:"expense_all"`
+	IncomeToday  int64 `json:"income_today"`
+	ExpenseToday int64 `json:"expense_today"`
+}
+
+func readMarketLedgerTotals(dayStart int64) (marketLedgerTotals, error) {
+	var totals marketLedgerTotals
+	err := model.DB.Model(&model.MarketLedgerEntry{}).Select(`
+		COALESCE(SUM(CASE WHEN direction = 0 THEN amount ELSE 0 END), 0) AS income_all,
+		COALESCE(SUM(CASE WHEN direction = 1 THEN amount ELSE 0 END), 0) AS expense_all,
+		COALESCE(SUM(CASE WHEN direction = 0 AND created_at >= ? THEN amount ELSE 0 END), 0) AS income_today,
+		COALESCE(SUM(CASE WHEN direction = 1 AND created_at >= ? THEN amount ELSE 0 END), 0) AS expense_today`,
+		dayStart, dayStart).Scan(&totals).Error
+	if err == nil && (totals.IncomeAll > common.MaxWalletQuota || totals.ExpenseAll > common.MaxWalletQuota) {
+		err = errors.New("market ledger totals exceed the safe integer range")
+	}
+	return totals, err
 }
 
 // AdminListMarketLedger GET /api/market/admin/ledger?p=
@@ -29,10 +50,14 @@ func AdminListMarketLedger(c *gin.Context) {
 		page = 1
 	}
 	var total int64
-	q := model.DB.Model(&model.MarketLedgerEntry{})
-	q.Count(&total)
+	if err := model.DB.Model(&model.MarketLedgerEntry{}).Count(&total).Error; err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	lastPage := int(max(0, total-1)/marketLedgerPageSize) + 1
+	page = min(page, lastPage)
 	var entries []model.MarketLedgerEntry
-	if err := q.Order("id DESC").Limit(marketLedgerPageSize).
+	if err := model.DB.Order("id DESC").Limit(marketLedgerPageSize).
 		Offset((page - 1) * marketLedgerPageSize).Find(&entries).Error; err != nil {
 		common.ApiError(c, err)
 		return
@@ -40,22 +65,19 @@ func AdminListMarketLedger(c *gin.Context) {
 	// 汇总：全部与今日的收入/支出
 	now := time.Now()
 	dayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()).Unix()
-	var incomeAll, expenseAll, incomeToday, expenseToday int64
-	model.DB.Model(&model.MarketLedgerEntry{}).Where("direction = 0").
-		Select("COALESCE(SUM(amount),0)").Scan(&incomeAll)
-	model.DB.Model(&model.MarketLedgerEntry{}).Where("direction = 1").
-		Select("COALESCE(SUM(amount),0)").Scan(&expenseAll)
-	model.DB.Model(&model.MarketLedgerEntry{}).Where("direction = 0 AND created_at >= ?", dayStart).
-		Select("COALESCE(SUM(amount),0)").Scan(&incomeToday)
-	model.DB.Model(&model.MarketLedgerEntry{}).Where("direction = 1 AND created_at >= ?", dayStart).
-		Select("COALESCE(SUM(amount),0)").Scan(&expenseToday)
-	adminNames := marketUsernames(func() []int {
-		ids := make([]int, 0, len(entries))
-		for _, e := range entries {
-			ids = append(ids, e.CreatedBy)
-		}
-		return ids
-	}())
+	totals, err := readMarketLedgerTotals(dayStart)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	ids := make([]int, 0, len(entries))
+	for _, e := range entries {
+		ids = append(ids, e.CreatedBy)
+	}
+	adminNames := map[int]string{}
+	if len(ids) > 0 {
+		adminNames = marketUsernames(ids)
+	}
 	items := make([]gin.H, 0, len(entries))
 	for _, e := range entries {
 		items = append(items, gin.H{
@@ -67,8 +89,8 @@ func AdminListMarketLedger(c *gin.Context) {
 	}
 	common.ApiSuccess(c, gin.H{
 		"items": items, "total": total, "page": page, "page_size": marketLedgerPageSize,
-		"income_all": incomeAll, "expense_all": expenseAll,
-		"income_today": incomeToday, "expense_today": expenseToday,
+		"income_all": totals.IncomeAll, "expense_all": totals.ExpenseAll,
+		"income_today": totals.IncomeToday, "expense_today": totals.ExpenseToday,
 	})
 }
 
@@ -77,19 +99,19 @@ func AdminListMarketLedger(c *gin.Context) {
 func AdminCreateMarketLedger(c *gin.Context) {
 	var req marketLedgerPayload
 	if err := common.DecodeJson(c.Request.Body, &req); err != nil {
-		common.ApiErrorMsg(c, "参数解析失败")
+		common.ApiErrorT(c, "Invalid request")
 		return
 	}
-	if req.Direction == nil || req.Amount == nil {
-		common.ApiErrorMsg(c, "方向与金额必填")
+	if req.Direction == nil || (*req.Direction != 0 && *req.Direction != 1) || req.Amount == nil {
+		common.ApiErrorT(c, "Invalid parameters")
 		return
 	}
-	if *req.Direction != 0 && *req.Direction != 1 {
-		common.ApiErrorMsg(c, "方向只能是收入(0)或支出(1)")
+	if *req.Amount <= 0 {
+		common.ApiErrorT(c, "Amount must be greater than 0")
 		return
 	}
-	if *req.Amount <= 0 || *req.Amount > marketLedgerMaxAmount {
-		common.ApiErrorMsg(c, "金额必须大于 0")
+	if *req.Amount > common.MaxWalletQuota {
+		common.ApiErrorT(c, "Invalid parameters")
 		return
 	}
 	note := []rune(req.Note)
@@ -103,12 +125,18 @@ func AdminCreateMarketLedger(c *gin.Context) {
 		CreatedBy: c.GetInt("id"),
 		CreatedAt: time.Now().Unix(),
 	}
-	if err := model.DB.Create(&entry).Error; err != nil {
+	if err := model.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(&entry).Error; err != nil {
+			return err
+		}
+		return tx.Create(&model.MarketAdminLog{
+			Actor: entry.CreatedBy, Action: "ledger.create", CreatedAt: entry.CreatedAt,
+			Detail: fmt.Sprintf("id=%d direction=%d amount=%d", entry.Id, entry.Direction, entry.Amount),
+		}).Error
+	}); err != nil {
 		common.ApiError(c, err)
 		return
 	}
-	model.RecordLog(c.GetInt("id"), model.LogTypeSystem, common.NewMessage(
-		"市场手动记账：方向 "+strconv.Itoa(entry.Direction)+" 金额 "+strconv.FormatInt(entry.Amount, 10)))
 	common.ApiSuccess(c, gin.H{"id": entry.Id})
 }
 
@@ -116,18 +144,25 @@ func AdminCreateMarketLedger(c *gin.Context) {
 func AdminDeleteMarketLedger(c *gin.Context) {
 	id, _ := strconv.Atoi(c.Param("id"))
 	if id <= 0 {
-		common.ApiErrorMsg(c, "无效的记录")
+		common.ApiErrorT(c, "Invalid ID")
 		return
 	}
-	res := model.DB.Delete(&model.MarketLedgerEntry{}, id)
-	if res.Error != nil {
-		common.ApiError(c, res.Error)
+	err := model.DB.Transaction(func(tx *gorm.DB) error {
+		var entry model.MarketLedgerEntry
+		if err := tx.First(&entry, id).Error; err != nil {
+			return err
+		}
+		if err := tx.Delete(&entry).Error; err != nil {
+			return err
+		}
+		return tx.Create(&model.MarketAdminLog{
+			Actor: c.GetInt("id"), Action: "ledger.delete", CreatedAt: time.Now().Unix(),
+			Detail: fmt.Sprintf("id=%d direction=%d amount=%d", entry.Id, entry.Direction, entry.Amount),
+		}).Error
+	})
+	if err != nil {
+		common.ApiError(c, err)
 		return
 	}
-	if res.RowsAffected == 0 {
-		common.ApiErrorMsg(c, "记录不存在")
-		return
-	}
-	model.RecordLog(c.GetInt("id"), model.LogTypeSystem, common.NewMessage("市场手动记账删除，记录 "+strconv.Itoa(id)))
 	common.ApiSuccess(c, gin.H{"ok": true})
 }
