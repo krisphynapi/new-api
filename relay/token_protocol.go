@@ -84,12 +84,13 @@ func relayRequestViaTokenProtocol(c *gin.Context, info *relaycommon.RelayInfo, a
 		// claude 基础适配器的 URL/响应路由不依赖 RelayMode，保持原值
 		info.RequestURLPath = "/v1/messages"
 	case model.TokenProtocolGemini:
-		// gemini DoResponse 按 RelayMode 路由：responses 客户端走 GeminiResponses*Handler，
-		// 其余客户端走 GeminiTextGeneration*Handler；GetRequestURL 两种模式同 URL。
+		// gemini DoResponse 按 RelayMode 路由：
+		// - responses 客户端 → RelayModeResponses → GeminiResponses*Handler（转成 responses）
+		// - 其余客户端保持原 RelayMode → default 分支 GeminiChat*Handler 按
+		//   info.RelayFormat 转回 chat/claude；不能设 RelayModeGemini，那是
+		//   原生 gemini 客户端的 TextGeneration 处理器，不做格式转回。
 		if info.RelayFormat == types.RelayFormatOpenAIResponses {
 			info.RelayMode = relayconstant.RelayModeResponses
-		} else {
-			info.RelayMode = relayconstant.RelayModeGemini
 		}
 		info.RequestURLPath = "/v1beta/models/" + info.UpstreamModelName + ":generateContent"
 	}
