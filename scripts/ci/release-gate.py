@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import pwd
 import re
+import socket
 import stat
 import subprocess
 import sys
@@ -345,11 +346,35 @@ def candidate_port(config, current, previous):
     min_available_kb = int(config.get("min_available_kb", 3 * 1024 * 1024))
     if not headroom or int(headroom[1]) < min_available_kb:
         raise ReleaseError(f"Production needs {min_available_kb // 1024} MiB of available RAM to start another instance")
-    occupied = {slot_port(slot) for slot in released_slots()} | {current, previous}
-    port = next((p for p in config["slot_ports"] if p not in occupied), None)
-    if port is None:
-        raise ReleaseError("No free release slot. Wait for the old OpenResty workers to drain.")
-    return port
+    # Stopped or unlabelled containers still own their names. Docker may
+    # publish ports via NAT without a listening socket on the host.
+    names = set(run(DOCKER + ["ps", "-a", "--format", "{{.Names}}"],
+                    capture_output=True).stdout.decode().splitlines())
+    occupied = {current, previous, config.get("worker_port")}
+    if names:
+        bindings = run(DOCKER + ["container", "inspect", "--format",
+                       "[{{.State.Running}},{{.State.Restarting}},{{json .HostConfig.PortBindings}},{{json .NetworkSettings.Ports}}]", *sorted(names)],
+                       capture_output=True).stdout.decode().splitlines()
+        for row in bindings:
+            running, restarting, configured, published = json.loads(row)
+            if not (running or restarting):
+                continue
+            for mapping in (configured, published):
+                for target, hosts in (mapping or {}).items():
+                    if target.endswith("/tcp"):
+                        occupied.update(int(h["HostPort"]) for h in hosts or [] if h.get("HostPort"))
+    for port in config["slot_ports"]:
+        if port in occupied or f"new-api-slot-{port}" in names:
+            continue
+        if config.get("release_role") != "edge" and f"new-api-migration-{port}" in names:
+            continue
+        with socket.socket() as probe:
+            try:
+                probe.bind(("127.0.0.1", port))
+            except OSError:
+                continue
+        return port
+    raise ReleaseError("No free release slot. Check container names, TCP bindings and draining slots.")
 
 
 def verified_image_tag(image):
@@ -708,7 +733,12 @@ class ReleaseNode:
         self.health(current)
         port = candidate_port(self.config, current, previous)
         revision = (serving["Config"]["Labels"] or {}).get("org.opencontainers.image.revision", "-")
-        print(f"active_port={current} image_id={serving['Image']} available_slot={port} revision={revision}", flush=True)
+        # A manually replaced executable can differ even when image labels match.
+        digest = run(DOCKER + ["exec", serving["Id"], "sha256sum", "/new-api"],
+                     capture_output=True, timeout=20).stdout.split(maxsplit=1)[0].decode()
+        if not re.fullmatch(r"[0-9a-f]{64}", digest):
+            raise ReleaseError("Cannot verify the running Web executable")
+        print(f"active_port={current} image_id={serving['Image']} available_slot={port} revision={revision} binary_sha256={digest}", flush=True)
         return port
 
     def active_revision(self):
@@ -1041,6 +1071,9 @@ def cluster_request(node, command, tag):
             local_id = import_image(state, revision, image, (tag, lambda archive: run(
                 ssh + ["edge-load"], stdin=archive, timeout=660,
             )))
+            # Image transfer can take minutes. Check both hosts again before any migration.
+            port = node.preflight()
+            run(ssh + ["edge-status"], input=b"")
             _, current_port, _ = node.route_state()
             with application_env_file(node.config, state, node.container(current_port)) as env_file:
                 migrate_candidate(node.config, state, env_file, port, local_id)

@@ -3,12 +3,11 @@ package model
 import (
 	"errors"
 	"fmt"
-	"sync"
+	"math"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
-	"golang.org/x/sync/singleflight"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -40,7 +39,7 @@ func InitRiceTable() error {
 	if err := DB.AutoMigrate(&RiceBalance{}); err != nil {
 		return err
 	}
-	return initRiceModelLimits()
+	return DB.AutoMigrate(&RiceModelLimit{}, &RiceDailyAdmission{})
 }
 
 // riceToday 返回上海时区的当日 YYYYMMDD 与当日零点时间戳。
@@ -131,10 +130,14 @@ func GetRiceBalanceReadOnly(userId int64) (*RiceBalance, error) {
 
 // ensureDailyGrant applies the daily grant to a locked balance.
 func ensureDailyGrant(rb *RiceBalance) bool {
+	date, _ := riceToday()
+	return ensureRiceGrantForDate(rb, date)
+}
+
+func ensureRiceGrantForDate(rb *RiceBalance, date int) bool {
 	if !operation_setting.IsRiceEnabled() {
 		return false
 	}
-	date, _ := riceToday()
 	dailyLimit := RiceDailyLimitTokens()
 	changed := false
 	if rb.DailyDate != date {
@@ -331,55 +334,6 @@ func RiceSiteCapTokens() int64 {
 	return riceTokensFromE(operation_setting.GetRiceSetting().SiteTotalCapE)
 }
 
-const riceDailyTotalCacheTTL = 5 * time.Second
-
-type riceDailyTotalKey struct {
-	db   *gorm.DB
-	date int
-}
-
-type riceDailyTotalEntry struct {
-	used      int64
-	expiresAt time.Time
-}
-
-var (
-	riceDailyTotalCache  sync.Map
-	riceDailyTotalFlight singleflight.Group
-)
-
-// GetRiceDailyTotalUsed 返回全站当天 Rice 总消耗（每日+永久），用于上限校验。
-func GetRiceDailyTotalUsed() (int64, error) {
-	date, _ := riceToday()
-	db := DB
-	key := riceDailyTotalKey{db: db, date: date}
-	if v, ok := riceDailyTotalCache.Load(key); ok {
-		entry := v.(riceDailyTotalEntry)
-		if time.Now().Before(entry.expiresAt) {
-			return entry.used, nil
-		}
-	}
-	res, err, _ := riceDailyTotalFlight.Do(fmt.Sprintf("%p:%d", db, date), func() (any, error) {
-		var used int64
-		err := db.Model(&RiceBalance{}).
-			Where("daily_date = ?", date).
-			Select("COALESCE(SUM(daily_total_used_tokens),0)").
-			Scan(&used).Error
-		if err != nil {
-			return int64(0), err
-		}
-		riceDailyTotalCache.Store(key, riceDailyTotalEntry{
-			used:      used,
-			expiresAt: time.Now().Add(riceDailyTotalCacheTTL),
-		})
-		return used, nil
-	})
-	if err != nil {
-		return 0, err
-	}
-	return res.(int64), nil
-}
-
 // ResetRiceDailyQuota 每日任务：把所有用户跨天的每日额度清零并重发。
 func ResetRiceDailyQuota() error {
 	if !operation_setting.IsRiceEnabled() {
@@ -397,12 +351,6 @@ func ResetRiceDailyQuota() error {
 			"daily_total_used_tokens": 0,
 			"updated_at":              common.GetTimestamp(),
 		}).Error
-	if err == nil {
-		riceDailyTotalCache.Range(func(k, _ any) bool {
-			riceDailyTotalCache.Delete(k)
-			return true
-		})
-	}
 	return err
 }
 
@@ -462,52 +410,10 @@ func RiceAvailableTokens(rb *RiceBalance) int64 {
 	if dailyRemaining < 0 {
 		dailyRemaining = 0
 	}
-	return dailyRemaining + rb.PermanentTokens
+	return dailyRemaining + min(math.MaxInt64-dailyRemaining, max(0, rb.PermanentTokens))
 }
 
-// TryConsumeRiceQuota 预扣/结算统一入口：按先今日后永久的顺序扣减 amount。
-// 返回实际扣减量。若可用额度不足 amount，返回 ErrInsufficientRiceQuota 且不做任何扣减。
-func TryConsumeRiceQuota(userId int64, amount int64) error {
-	if amount <= 0 {
-		return nil
-	}
-	return DB.Transaction(func(tx *gorm.DB) error {
-		rb, err := loadRiceBalanceForUpdate(tx, userId)
-		if err != nil {
-			return err
-		}
-		ensureDailyGrant(rb)
-		if RiceAvailableTokens(rb) < amount {
-			return ErrInsufficientRiceQuota
-		}
-		fromDaily := min(amount, max(0, rb.DailyLimitTokens-rb.DailyUsedTokens))
-		fromPermanent := amount - fromDaily
-		rb.DailyUsedTokens += fromDaily
-		if fromPermanent > 0 {
-			rb.PermanentTokens -= fromPermanent
-			rb.PermanentUsedTokens += fromPermanent
-		}
-		rb.DailyTotalUsedTokens += amount
-		return saveRiceBalance(tx, rb)
-	})
-}
-
-// AdjustRiceQuota 结算差额调整：delta>0 额外扣（不足则扣到均值），delta<0 退回。
-func AdjustRiceQuota(userId int64, delta int64) error {
-	if delta == 0 {
-		return nil
-	}
-	return DB.Transaction(func(tx *gorm.DB) error {
-		return adjustRiceQuota(tx, userId, delta)
-	})
-}
-
-func adjustRiceQuota(tx *gorm.DB, userId int64, delta int64) error {
-	rb, err := loadRiceBalanceForUpdate(tx, userId)
-	if err != nil {
-		return err
-	}
-	ensureDailyGrant(rb)
+func (r *RiceReservation) adjustBalance(tx *gorm.DB, rb *RiceBalance, delta int64) error {
 	if delta > 0 {
 		// 补扣：优先今日剩余，再永久
 		dailyRemaining := rb.DailyLimitTokens - rb.DailyUsedTokens
@@ -525,22 +431,31 @@ func adjustRiceQuota(tx *gorm.DB, userId int64, delta int64) error {
 			if fromPermanent > rb.PermanentTokens {
 				fromPermanent = rb.PermanentTokens
 			}
+			if rb.PermanentUsedTokens > math.MaxInt64-fromPermanent {
+				return ErrInsufficientRiceQuota
+			}
 			rb.PermanentTokens -= fromPermanent
 			rb.PermanentUsedTokens += fromPermanent
+			r.permanent += fromPermanent
 		}
-		rb.DailyTotalUsedTokens += fromDaily + fromPermanent
+		if rb.DailyTotalUsedTokens > math.MaxInt64-delta {
+			return ErrInsufficientRiceQuota
+		}
+		rb.DailyTotalUsedTokens += delta
 	} else {
-		// 退还：优先退回今日已用，再退回永久
+		// Undo this request's last debits first. Never exchange another
+		// request's daily allowance for permanent credit.
 		refund := -delta
-		backDaily := refund
-		if backDaily > rb.DailyUsedTokens {
-			backDaily = rb.DailyUsedTokens
-		}
+		backPerm := min(refund, r.permanent, rb.PermanentUsedTokens)
+		backDaily := min(refund-min(refund, r.permanent), rb.DailyUsedTokens)
 		rb.DailyUsedTokens -= backDaily
-		backPerm := refund - backDaily
 		if backPerm > 0 {
+			if rb.PermanentTokens > math.MaxInt64-backPerm {
+				return ErrInsufficientRiceQuota
+			}
 			rb.PermanentTokens += backPerm
 			rb.PermanentUsedTokens -= backPerm
+			r.permanent -= backPerm
 			if rb.PermanentUsedTokens < 0 {
 				rb.PermanentUsedTokens = 0
 			}

@@ -119,15 +119,19 @@ def main():
                 with application(previous, work, {**env, "NODE_TYPE": "slave"}, "--skip-migrations") as old:
                     api(old, "/api/setup", {"username": "ciadmin", "password": "CI-rehearsal-78-Password",
                                             "confirmPassword": "CI-rehearsal-78-Password", "SelfUseModeEnabled": False})
+            # A new Web replica must be able to load the shared key before a worker starts.
+            env["PASSWORD_LOGIN_ENCRYPTION_ENABLED"] = "true"
             with application(candidate, work, env, "--migrate-only"):
                 pass
+            with application(candidate, work, {**env, "NODE_TYPE": "slave"}, "--skip-migrations") as web:
+                assert api(web, "/api/status")["success"]
             first = schema()
             with application(candidate, work, env, "--migrate-only"):
                 pass
             if first != schema():
                 raise RuntimeError(f"{engine}/{mode}: the second migration changed the schema")
             if mode == "upgrade":
-                verify_old_and_new(work, env, previous, candidate)
+                verify_old_and_new(work, {**env, "PASSWORD_LOGIN_ENCRYPTION_ENABLED": "false"}, previous, candidate)
             print(f"{engine}/{mode}: migrations and schema checks passed", flush=True)
 
 

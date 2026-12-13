@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/relaykit/dto"
 
 	"github.com/glebarez/sqlite"
@@ -519,6 +520,16 @@ func TestLegacyAccessTokenRetireAtIsWrittenOnceAndReadOnly(t *testing.T) {
 
 	require.NoError(t, updateOptionMap(legacyAccessTokenRetireAtKey, stored.Value))
 	assert.NotContains(t, common.OptionMap, legacyAccessTokenRetireAtKey)
+
+	require.NoError(t, DB.Model(&Option{}).Where(&Option{Key: legacyAccessTokenRetireAtKey}).Update("value", "invalid").Error)
+	require.Error(t, loadLegacyAccessTokenRetireAt())
+	assert.True(t, LegacyAccessTokensRetired(firstStart))
+	require.NoError(t, DB.Where(&Option{Key: legacyAccessTokenRetireAtKey}).Delete(&Option{}).Error)
+	require.ErrorIs(t, loadLegacyAccessTokenRetireAt(), gorm.ErrRecordNotFound)
+	assert.True(t, LegacyAccessTokensRetired(firstStart))
+	var count int64
+	require.NoError(t, DB.Model(&Option{}).Where(&Option{Key: legacyAccessTokenRetireAtKey}).Count(&count).Error)
+	assert.Zero(t, count)
 }
 
 func TestValidateAccessTokenStopsAtLegacyDeadline(t *testing.T) {
@@ -681,4 +692,33 @@ func TestValidateAuthSessionWithTxChecksAccessTokenIdentity(t *testing.T) {
 			assert.ErrorIs(t, plainErr, ErrUserSessionInactive)
 		})
 	}
+}
+
+func TestWebAndWorkerOnlyLoadSharedStartupState(t *testing.T) {
+	oldDB, master, skip, setup := DB, common.IsMasterNode, *common.SkipMigrations, constant.Setup
+	t.Cleanup(func() { DB, common.IsMasterNode, *common.SkipMigrations, constant.Setup = oldDB, master, skip, setup })
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	DB = db
+	require.NoError(t, db.AutoMigrate(&LoginEncryptionKey{}, &Setup{}, &User{}))
+	require.NoError(t, db.Create(&User{Username: "existing-root", Role: common.RoleRootUser}).Error)
+	for _, isMaster := range []bool{false, true} {
+		common.IsMasterNode, *common.SkipMigrations = isMaster, true
+		require.ErrorContains(t, InitPasswordEncryption(), "shared password encryption key is missing")
+		CheckSetup()
+		assert.True(t, constant.Setup)
+		assert.Nil(t, GetSetup())
+	}
+	common.IsMasterNode, *common.SkipMigrations = true, false
+	require.NoError(t, InitPasswordEncryption())
+	CheckSetup()
+	require.NotNil(t, GetSetup())
+	id, _ := common.PasswordEncryptionPublicKey()
+	require.NotEmpty(t, id)
+	common.IsMasterNode, *common.SkipMigrations = false, true
+	require.NoError(t, db.Exec("PRAGMA query_only=ON").Error)
+	require.NoError(t, InitPasswordEncryption())
+	CheckSetup()
+	again, _ := common.PasswordEncryptionPublicKey()
+	assert.Equal(t, id, again)
 }

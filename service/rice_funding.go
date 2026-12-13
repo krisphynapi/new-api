@@ -3,6 +3,7 @@ package service
 import (
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 
 	"github.com/QuantumNous/new-api/logger"
@@ -22,7 +23,7 @@ const BillingSourceRice = "rice"
 // Rice 余额以 token 记账；通用的 quota 预扣/结算不参与 Rice，
 // 实际 token 用量由 BillingSession.Settle 在结算时统一处理。
 type RiceFunding struct {
-	userId int
+	reservation model.RiceReservation
 }
 
 func (r *RiceFunding) Source() string { return BillingSourceRice }
@@ -33,8 +34,8 @@ func (r *RiceFunding) PreConsume(_ int) error { return nil }
 // Settle 是通用 quota 结算入口；Rice 由 BillingSession.Settle 的 Rice 分支处理。
 func (r *RiceFunding) Settle(_ int) error { return nil }
 
-// Refund 是通用 quota 退款入口；Rice 由 BillingSession.Refund 的 Rice 分支处理。
-func (r *RiceFunding) Refund() error { return nil }
+// Refund releases the original model reservation on failure or group retry.
+func (r *RiceFunding) Refund() error { return r.reservation.Cancel() }
 
 // riceBillableTokens 返回一次请求计入 Rice 额度的 token 数。
 // 优先使用上游返回的 total_tokens；缺失时退回 prompt + completion。
@@ -87,51 +88,33 @@ func newRiceBillingSession(c *gin.Context, relayInfo *relaycommon.RelayInfo, pre
 				types.ErrOptionWithSkipRetry(), types.ErrOptionWithNoRecordErrorLog())
 		}
 	}
-	// 模型级日额度（个人 / 全站）。
-	modelName := relayInfo.GetBillingModelName()
-	if modelName == "" {
-		modelName = relayInfo.OriginModelName
-	}
-	if err := model.CheckRiceModelQuota(int64(relayInfo.UserId), modelName, estimated); err != nil {
-		var quotaErr *model.RiceModelQuotaError
-		if errors.As(err, &quotaErr) {
-			return nil, types.NewErrorWithStatusCode(
-				fmt.Errorf("%s（模型 %s，今日已用 %d / 上限 %d tokens）", quotaErr.Error(), quotaErr.ModelName, quotaErr.Used, quotaErr.Limit),
-				types.ErrorCodeInsufficientUserQuota, http.StatusForbidden,
-				types.ErrOptionWithSkipRetry(), types.ErrOptionWithNoRecordErrorLog())
-		}
-		return nil, types.NewError(err, types.ErrorCodeQueryDataError, types.ErrOptionWithSkipRetry())
-	}
 	if estimated > available {
 		return nil, types.NewErrorWithStatusCode(
 			fmt.Errorf("今日大白饭不足：剩余 %d tokens，本次请求预估 %d tokens", available, estimated),
 			types.ErrorCodeInsufficientUserQuota, http.StatusForbidden,
 			types.ErrOptionWithSkipRetry(), types.ErrOptionWithNoRecordErrorLog())
 	}
-	// 全站当日总量上限：到顶后所有 Rice 请求都拒绝，邀请获得的永久额度仍保留展示。
-	if capTokens := model.RiceSiteCapTokens(); capTokens > 0 {
-		used, err := model.GetRiceDailyTotalUsed()
-		if err != nil {
+	reservation, err := model.ReserveRiceQuota(int64(relayInfo.UserId), relayInfo.GetBillingModelName(), estimated)
+	if err != nil {
+		var quotaErr *model.RiceModelQuotaError
+		var reason error
+		switch {
+		case errors.As(err, &quotaErr):
+			reason = fmt.Errorf("%s（模型 %s，今日已用 %d / 上限 %d tokens）", quotaErr.Error(), quotaErr.ModelName, quotaErr.Used, quotaErr.Limit)
+		case errors.Is(err, model.ErrRiceSiteQuotaExceeded):
+			reason = fmt.Errorf("今日全站大白饭已到上限（%d tokens），请明日再来", model.RiceSiteCapTokens())
+		case errors.Is(err, model.ErrInsufficientRiceQuota):
+			reason = errors.New("今日大白饭额度不足，无法受理本次请求")
+		default:
 			return nil, types.NewError(err, types.ErrorCodeQueryDataError, types.ErrOptionWithSkipRetry())
 		}
-		if used+estimated > capTokens {
-			return nil, types.NewErrorWithStatusCode(
-				fmt.Errorf("今日全站大白饭已到上限（%d tokens），请明日再来", capTokens),
-				types.ErrorCodeInsufficientUserQuota, http.StatusForbidden,
-				types.ErrOptionWithSkipRetry(), types.ErrOptionWithNoRecordErrorLog())
-		}
-	}
-	if err := model.TryConsumeRiceQuota(int64(relayInfo.UserId), estimated); err != nil {
-		return nil, types.NewErrorWithStatusCode(
-			fmt.Errorf("今日大白饭额度不足，无法受理本次请求：%s", err.Error()),
-			types.ErrorCodeInsufficientUserQuota, http.StatusForbidden,
+		return nil, types.NewErrorWithStatusCode(reason, types.ErrorCodeInsufficientUserQuota, http.StatusForbidden,
 			types.ErrOptionWithSkipRetry(), types.ErrOptionWithNoRecordErrorLog())
 	}
-
-	relayInfo.UserQuota = int(available - estimated)
+	relayInfo.UserQuota = int(min(reservation.Remaining, int64(math.MaxInt)))
 	session := &BillingSession{
 		relayInfo:         relayInfo,
-		funding:           &RiceFunding{userId: relayInfo.UserId},
+		funding:           &RiceFunding{reservation: reservation},
 		preConsumedTokens: estimated,
 	}
 	session.syncRelayInfo()

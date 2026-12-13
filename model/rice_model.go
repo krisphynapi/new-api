@@ -76,40 +76,16 @@ func RiceAvailableModels() []string {
 	return out
 }
 
-const (
-	riceModelLimitsCacheTTL = 10 * time.Second
-	riceModelUsageCacheTTL  = 5 * time.Second
-)
+const riceModelLimitsCacheTTL = 10 * time.Second
 
 type riceModelLimitsCacheEntry struct {
 	limits    map[string]RiceModelLimit
 	expiresAt time.Time
 }
 
-type riceModelGlobalUsageKey struct {
-	db        *gorm.DB
-	date      int
-	modelName string
-}
-
-type riceModelUserUsageKey struct {
-	db        *gorm.DB
-	date      int
-	modelName string
-	userId    int64
-}
-
-type riceModelUsageCacheEntry struct {
-	used      int64
-	expiresAt time.Time
-}
-
 var (
-	riceModelLimitsCache      sync.Map
-	riceModelLimitsFlight     singleflight.Group
-	riceModelGlobalUsageCache sync.Map
-	riceModelUserUsageCache   sync.Map
-	riceModelUsageFlight      singleflight.Group
+	riceModelLimitsCache  sync.Map
+	riceModelLimitsFlight singleflight.Group
 )
 
 func riceLogDB() *gorm.DB {
@@ -395,107 +371,4 @@ func GetRiceModelUsageForUser(userId int64, limit int) ([]RiceModelUserRow, erro
 		out = out[:limit]
 	}
 	return out, nil
-}
-
-func riceModelGlobalUsedTodayCached(modelName string) (int64, error) {
-	date, midnight := riceToday()
-	logDB := riceLogDB()
-	key := riceModelGlobalUsageKey{db: logDB, date: date, modelName: modelName}
-	if v, ok := riceModelGlobalUsageCache.Load(key); ok {
-		entry := v.(riceModelUsageCacheEntry)
-		if time.Now().Before(entry.expiresAt) {
-			return entry.used, nil
-		}
-	}
-	res, err, _ := riceModelUsageFlight.Do(fmt.Sprintf("g:%p:%d:%s", logDB, date, modelName), func() (any, error) {
-		q := logDB.Model(&Log{}).
-			Where("type = ? AND created_at >= ? AND model_name = ?", LogTypeConsume, midnight, modelName)
-		if groups := operation_setting.GetRiceSetting().Groups; len(groups) > 0 {
-			q = q.Where(riceLogGroupCol()+" IN ?", groups)
-		}
-		var used int64
-		if err := q.Select("COALESCE(SUM(prompt_tokens + completion_tokens),0)").Scan(&used).Error; err != nil {
-			return int64(0), err
-		}
-		riceModelGlobalUsageCache.Store(key, riceModelUsageCacheEntry{
-			used:      used,
-			expiresAt: time.Now().Add(riceModelUsageCacheTTL),
-		})
-		return used, nil
-	})
-	if err != nil {
-		return 0, err
-	}
-	return res.(int64), nil
-}
-
-func riceModelUserUsedTodayCached(modelName string, userId int64) (int64, error) {
-	date, midnight := riceToday()
-	logDB := riceLogDB()
-	key := riceModelUserUsageKey{db: logDB, date: date, modelName: modelName, userId: userId}
-	if v, ok := riceModelUserUsageCache.Load(key); ok {
-		entry := v.(riceModelUsageCacheEntry)
-		if time.Now().Before(entry.expiresAt) {
-			return entry.used, nil
-		}
-	}
-	res, err, _ := riceModelUsageFlight.Do(fmt.Sprintf("u:%p:%d:%s:%d", logDB, date, modelName, userId), func() (any, error) {
-		q := logDB.Model(&Log{}).
-			Where("type = ? AND created_at >= ? AND model_name = ? AND user_id = ?", LogTypeConsume, midnight, modelName, userId)
-		if groups := operation_setting.GetRiceSetting().Groups; len(groups) > 0 {
-			q = q.Where(riceLogGroupCol()+" IN ?", groups)
-		}
-		var used int64
-		if err := q.Select("COALESCE(SUM(prompt_tokens + completion_tokens),0)").Scan(&used).Error; err != nil {
-			return int64(0), err
-		}
-		riceModelUserUsageCache.Store(key, riceModelUsageCacheEntry{
-			used:      used,
-			expiresAt: time.Now().Add(riceModelUsageCacheTTL),
-		})
-		return used, nil
-	})
-	if err != nil {
-		return 0, err
-	}
-	return res.(int64), nil
-}
-
-// CheckRiceModelQuota 在请求前校验模型级额度；amount 为预估 token。
-func CheckRiceModelQuota(userId int64, modelName string, amount int64) error {
-	if userId <= 0 || strings.TrimSpace(modelName) == "" || amount <= 0 {
-		return nil
-	}
-	limits, err := RiceModelLimits()
-	if err != nil {
-		return err
-	}
-	limit, ok := limits[modelName]
-	if !ok || (limit.UserLimitTokens <= 0 && limit.GlobalLimitTokens <= 0) {
-		return nil
-	}
-	if limit.UserLimitTokens > 0 {
-		userUsed, err := riceModelUserUsedTodayCached(modelName, userId)
-		if err != nil {
-			return err
-		}
-		if userUsed+amount > limit.UserLimitTokens {
-			return &RiceModelQuotaError{ModelName: modelName, Scope: "user", Limit: limit.UserLimitTokens, Used: userUsed}
-		}
-	}
-	if limit.GlobalLimitTokens > 0 {
-		globalUsed, err := riceModelGlobalUsedTodayCached(modelName)
-		if err != nil {
-			return err
-		}
-		if globalUsed+amount > limit.GlobalLimitTokens {
-			return &RiceModelQuotaError{ModelName: modelName, Scope: "global", Limit: limit.GlobalLimitTokens, Used: globalUsed}
-		}
-	}
-	return nil
-}
-
-// initRiceModelLimits 由 InitRiceTable 调用。
-func initRiceModelLimits() error {
-	return DB.AutoMigrate(&RiceModelLimit{})
 }

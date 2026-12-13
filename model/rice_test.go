@@ -29,7 +29,7 @@ func setupRiceTestDB(t *testing.T) {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
-	require.NoError(t, db.AutoMigrate(&RiceBalance{}))
+	require.NoError(t, db.AutoMigrate(&RiceBalance{}, &RiceDailyAdmission{}))
 	oldDB := DB
 	DB = db
 	t.Cleanup(func() { DB = oldDB })
@@ -58,8 +58,9 @@ func TestRiceQuotaConsumesTokensNotQuotaUnits(t *testing.T) {
 	require.NoError(t, err)
 	assert.EqualValues(t, 100_000_000, rb.DailyLimitTokens, "1 亿 tokens 的日额度不能变成 quota 单位")
 
-	require.NoError(t, TryConsumeRiceQuota(1, 60_000_000))
-	err = TryConsumeRiceQuota(1, 60_000_000)
+	_, err = ReserveRiceQuota(1, "", 60_000_000)
+	require.NoError(t, err)
+	_, err = ReserveRiceQuota(1, "", 60_000_000)
 	require.ErrorIs(t, err, ErrInsufficientRiceQuota)
 
 	rb, err = GetRiceBalanceReadOnly(1)
@@ -110,8 +111,9 @@ func TestRiceAdjustRefundsToDailyFirst(t *testing.T) {
 
 	rb, err := GetRiceBalance(1)
 	require.NoError(t, err)
-	require.NoError(t, TryConsumeRiceQuota(1, 10))
-	require.NoError(t, AdjustRiceQuota(1, -4))
+	r, err := ReserveRiceQuota(1, "", 10)
+	require.NoError(t, err)
+	require.NoError(t, r.Adjust(-4))
 
 	rb, err = GetRiceBalanceReadOnly(1)
 	require.NoError(t, err)

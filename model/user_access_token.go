@@ -326,12 +326,20 @@ func EnsureLegacyAccessTokenRetireAt(now int64) error {
 	if err := DB.Clauses(clause.OnConflict{DoNothing: true}).Create(&Option{Key: legacyAccessTokenRetireAtKey, Value: deadline}).Error; err != nil {
 		return err
 	}
+	return loadLegacyAccessTokenRetireAt()
+}
+
+// loadLegacyAccessTokenRetireAt reloads the shared deadline. Legacy tokens
+// remain disabled when the database has no valid deadline.
+func loadLegacyAccessTokenRetireAt() error {
 	var option Option
 	if err := DB.Where(&Option{Key: legacyAccessTokenRetireAtKey}).First(&option).Error; err != nil {
+		legacyAccessTokenRetireAt.Store(0)
 		return err
 	}
 	retireAt, err := strconv.ParseInt(strings.TrimSpace(option.Value), 10, 64)
 	if err != nil || retireAt <= 0 {
+		legacyAccessTokenRetireAt.Store(0)
 		return errors.New("invalid LegacyAccessTokenRetireAt option value")
 	}
 	legacyAccessTokenRetireAt.Store(retireAt)

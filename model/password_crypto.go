@@ -35,6 +35,10 @@ func InitPasswordEncryption() error {
 		return fmt.Errorf("read password encryption key: %w", queryErr)
 	}
 
+	if !common.IsMasterNode || *common.SkipMigrations {
+		return errors.New("shared password encryption key is missing: run migrations with password encryption enabled")
+	}
+
 	privateKeyPEM, err := common.GeneratePasswordEncryptionPrivateKey()
 	if err != nil {
 		return err

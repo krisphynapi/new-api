@@ -9,7 +9,7 @@
 | 通用后端 / 架构 / 数据库 / 计费门禁清单 | [`AGENTS.md`](AGENTS.md) |
 | 前端（React / TS / 组件 / 样式 / i18n） | [`web/AGENTS.md`](web/AGENTS.md) |
 | 计费、配额、价格、结算相关 | [`.agents/rules/billing.md`](.agents/rules/billing.md)，再按需读 `pkg/billingexpr/expr.md` |
-| JavaScript 任务插件 | `docs/plugin-api/v1.md` 与插件目录契约 |
+| JavaScript 任务插件 | `pluginkit/v1.md` 与插件目录契约 |
 | Issue / PR 模板 | [`.agents/github/ISSUE.md`](.agents/github/ISSUE.md)、[`.agents/github/PR.md`](.agents/github/PR.md) |
 
 ## 2. 分支模型
@@ -17,7 +17,7 @@
 - `main`：基线主线，受保护，只接受通过自检的合并。
 - 特性分支：`feat/<scope>`，例如 `feat/rice-quota`；修复分支：`fix/<scope>`，例如 `fix/billing-retry-group`。
 - 分支从 `main` 切出，完成后合回 `main`；不直接在 `main` 上提交工作改动。
-- 远端布局见 [`BASELINE.md`](BASELINE.md)：`origin` 为 Forgejo 基线镜像，`upstream` 为 GitCode 完整历史真源。
+- 远端布局见 [`BASELINE.md`](BASELINE.md)：`origin` 指向 GitHub `krisphynapi/new-api`，唯一主线为 `origin/main`。
 
 ## 3. 提交信息
 
@@ -39,10 +39,10 @@
 GOWORK=off GOMAXPROCS=2 go build -p 2 -o /tmp/new-api .
 
 # relaykit 必须独立构建通过
-cd relaykit && GOWORK=off go build ./...
+(cd relaykit && GOWORK=off go build ./...)
 
 # 前端
-cd web && ./node_modules/.bin/tsgo -b && ./node_modules/.bin/rsbuild build
+(cd web && bun run build)
 # 前端改动还需补齐七语言：bun run i18n:sync（en / zh / zh-TW / fr / ru / ja / vi）
 ```
 
@@ -60,17 +60,16 @@ cd web && ./node_modules/.bin/tsgo -b && ./node_modules/.bin/rsbuild build
 - 业务 JSON 一律走 `common/json.go` 包装函数；`relaykit/` 内走 `kitutil.*`，不反向依赖宿主模块。
 - 认证相关改动必须对照 OWASP ASVS 与 Cheat Sheet 落地服务端控制，前端校验不能替代服务端强制。
 - 项目归属信息（new-api / QuantumNous 品牌与版权标识）不得删除或替换。
-- 生产环境替换二进制、写库迁移、计费与权限改动，必须有明确授权；替换前备份二进制、记录 sha256，替换后核对 `/api/status` 与启动日志，并保留可回滚版本。
+- 生产变更需明确授权。保留上一版应用与 worker，核对两台的实际运行版本与健康检查。
 
 ## 6. 发布与标签
 
-- 每次发布给对应提交打日期标签：`release-YYYYMMDD`（小版本用 `release-YYYYMMDD.N`）。
-- 发布记录写入 `.monkeycode/docs/CURRENT-STATE-*.md`：提交、标签、二进制 sha256、部署时间、回滚备份路径。
-- 禁止从脏树编译上线；运行中的二进制必须能在提交历史里定位到干净构建点。
+- 仅从通过 GitHub 生产 CI 的 `main` 提交发布签名 `prod-*` 标签。按[发布手册](scripts/ci/README.md)记录提交、镜像摘要、标签对象和两台机器的校验结果。
+- 回滚恢复应用、流量和 worker，数据库只向前迁移。
 
 ## 7. 凭证纪律
 
-- 服务器、GitCode、数据库等凭证只存在本机受控凭证文件中（权限 600），不写进仓库、remote URL、脚本、日志、提交信息或聊天记录。
+- 服务器、GitHub、数据库等凭证只存在本机受控凭证文件中（权限 600），不写进仓库、remote URL、脚本、日志、提交信息或聊天记录。
 - Git 拉取走临时 `GIT_ASKPASS`，不把凭证持久化进 `.git/config`。
 
 ## 8. AI 辅助声明
