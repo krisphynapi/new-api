@@ -38,6 +38,8 @@ type tokenRequest struct {
 	AutoGroups tokenAutoGroupsInput `json:"auto_groups"`
 	// 指针区分“未传”和显式 false：新建时未传即开启，更新时未传则保留原值。
 	AllowUserQuotaQuery *bool `json:"allow_user_quota_query"`
+	// 指针区分“未传”和显式空串：更新时未传则保留原协议转换设置。
+	ProtocolConversion *string `json:"protocol_conversion"`
 }
 
 type tokenResponse struct {
@@ -315,6 +317,15 @@ func AddToken(c *gin.Context) {
 		common.ApiErrorT(c, "Token name is too long")
 		return
 	}
+	// 令牌级协议转换：只接受白名单取值，未知值直接拒绝；未传则视为不转换
+	protocolConversion := model.TokenProtocolConversionNone
+	if request.ProtocolConversion != nil {
+		if !model.IsValidTokenProtocolConversion(*request.ProtocolConversion) {
+			common.ApiErrorT(c, "Invalid protocol conversion option")
+			return
+		}
+		protocolConversion = *request.ProtocolConversion
+	}
 	params := tokenAuditParams(c)
 	params["name"] = token.Name
 	// 非无限额度时，检查额度值是否超出有效范围
@@ -372,6 +383,7 @@ func AddToken(c *gin.Context) {
 		Group:              token.Group,
 		CrossGroupRetry:    token.CrossGroupRetry,
 		AutoGroups:         token.AutoGroups,
+		ProtocolConversion: protocolConversion,
 	}
 	cleanToken.AllowUserQuotaQuery = request.AllowUserQuotaQuery == nil || *request.AllowUserQuotaQuery
 	err = cleanToken.Insert()
@@ -472,6 +484,13 @@ func UpdateToken(c *gin.Context) {
 		cleanToken.ModelLimitsEnabled = token.ModelLimitsEnabled
 		cleanToken.ModelLimits = token.ModelLimits
 		cleanToken.AllowIps = token.AllowIps
+		if request.ProtocolConversion != nil {
+			if !model.IsValidTokenProtocolConversion(*request.ProtocolConversion) {
+				common.ApiErrorT(c, "Invalid protocol conversion option")
+				return
+			}
+			cleanToken.ProtocolConversion = *request.ProtocolConversion
+		}
 		if request.AllowUserQuotaQuery != nil {
 			cleanToken.AllowUserQuotaQuery = *request.AllowUserQuotaQuery
 		}
@@ -509,6 +528,7 @@ func UpdateToken(c *gin.Context) {
 			{"allow_ips", (previous.AllowIps == nil) != (cleanToken.AllowIps == nil) ||
 				(previous.AllowIps != nil && cleanToken.AllowIps != nil && *previous.AllowIps != *cleanToken.AllowIps)},
 			{"allow_user_quota_query", previous.AllowUserQuotaQuery != cleanToken.AllowUserQuotaQuery},
+			{"protocol_conversion", previous.ProtocolConversion != cleanToken.ProtocolConversion},
 			{"group", previous.Group != cleanToken.Group},
 			{"cross_group_retry", previous.CrossGroupRetry != cleanToken.CrossGroupRetry},
 			{"auto_groups", previous.AutoGroups != cleanToken.AutoGroups},

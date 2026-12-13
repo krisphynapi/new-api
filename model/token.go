@@ -31,9 +31,28 @@ type Token struct {
 	AutoGroups         string         `json:"-" gorm:"type:text"`
 	DeletedAt          gorm.DeletedAt `gorm:"index"`
 	// 允许用此令牌查询所属用户的额度；新建令牌默认开启，已有令牌升级后保持关闭
-	AllowUserQuotaQuery bool   `json:"allow_user_quota_query"`
-	CacheExpiresAt      int64  `json:"-" gorm:"-"`
-	CacheMAC            string `json:"-" gorm:"-"`
+	AllowUserQuotaQuery bool `json:"allow_user_quota_query"`
+	// 令牌级协议转换：空串表示不转换；token_protocol_conversion_chat_to_responses 表示
+	// 该令牌发来的 /v1/chat/completions 请求会被转成 /v1/responses 上游请求。
+	// 只作用于这一个令牌，不影响全局策略与其他令牌。
+	ProtocolConversion string `json:"protocol_conversion" gorm:"default:''"`
+	CacheExpiresAt     int64  `json:"-" gorm:"-"`
+	CacheMAC           string `json:"-" gorm:"-"`
+}
+
+// 令牌级协议转换的可选值。
+const (
+	TokenProtocolConversionNone           = ""
+	TokenProtocolConversionChatToResponse = "chat_to_responses"
+)
+
+// IsValidTokenProtocolConversion 校验令牌协议转换取值。
+func IsValidTokenProtocolConversion(v string) bool {
+	switch v {
+	case TokenProtocolConversionNone, TokenProtocolConversionChatToResponse:
+		return true
+	}
+	return false
 }
 
 func (token *Token) GetAutoGroups() ([]string, error) {
@@ -341,7 +360,7 @@ func (token *Token) Update() (err error) {
 	}
 	return DB.Model(token).Select("name", "status", "expired_time", "remain_quota", "unlimited_quota",
 		"model_limits_enabled", "model_limits", "allow_ips", "group", "cross_group_retry", "auto_groups",
-		"allow_user_quota_query").Updates(token).Error
+		"allow_user_quota_query", "protocol_conversion").Updates(token).Error
 }
 
 func (token *Token) SelectUpdate() (err error) {
