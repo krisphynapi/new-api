@@ -10777,6 +10777,8 @@
     "Payment screenshot": "Capture du paiement",
     "Received at": "Date de réception",
     "Record receipt": "Enregistrer un paiement",
-    "{{count}} receipts outside orders": "Hors commandes · {{count}}"
+    "{{count}} receipts outside orders": "Hors commandes · {{count}}",
+    "{{count}} paid orders": "{{count}} commandes payées",
+    "Applies to revenue, composition and profit.": "S'applique aux revenus, à la composition et au calcul du bénéfice."
   }
 }

@@ -10777,6 +10777,8 @@
     "Payment screenshot": "Ảnh giao dịch",
     "Received at": "Thời gian nhận",
     "Record receipt": "Ghi nhận khoản thu",
-    "{{count}} receipts outside orders": "Ngoài đơn hàng · {{count}}"
+    "{{count}} receipts outside orders": "Ngoài đơn hàng · {{count}}",
+    "{{count}} paid orders": "{{count}} đơn đã thanh toán",
+    "Applies to revenue, composition and profit.": "Áp dụng cho doanh thu, cơ cấu và tính lợi nhuận."
   }
 }

@@ -10786,6 +10786,8 @@
     "Payment screenshot": "Payment screenshot",
     "Received at": "Received at",
     "Record receipt": "Record receipt",
-    "{{count}} receipts outside orders": "{{count}} receipts outside orders"
+    "{{count}} receipts outside orders": "{{count}} receipts outside orders",
+    "{{count}} paid orders": "{{count}} paid orders",
+    "Applies to revenue, composition and profit.": "Applies to revenue, composition and profit."
   }
 }
