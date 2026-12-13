@@ -41,6 +41,9 @@ type commerceProfitRow struct {
 	Margin    float64 `json:"margin"`
 	SellRatio float64 `json:"sell_ratio"`
 	CostRatio float64 `json:"cost_ratio"`
+	// CostConfigured 为 false 表示该渠道从未填写上游成本倍率，当前成本按 0
+	// 计算（收益即全部收入），需要管理员补配置。显式填写 0（上游免费）为 true。
+	CostConfigured bool `json:"cost_configured"`
 }
 
 type profitAccumulator struct {
@@ -162,8 +165,10 @@ func AdminGetCommerceProfit(c *gin.Context) {
 		}
 		base := revenue / groupRatio
 
+		// 未填写成本倍率的渠道没有真实成本可比，按 0 计；显式 0（上游免费）
+		// 同样是 0，但它是已配置状态，两者在成本上相同、在「要不要去配置」上不同。
 		costRatio := 0.0
-		if meta, ok := channelMeta[bucket.ChannelId]; ok {
+		if meta, ok := channelMeta[bucket.ChannelId]; ok && meta.CostConfigured {
 			costRatio = meta.UpstreamCost
 		}
 		cost := base * costRatio
@@ -209,12 +214,29 @@ func AdminGetCommerceProfit(c *gin.Context) {
 	}
 
 	channelRows := make([]commerceProfitRow, 0, len(byChannel))
+	unconfiguredRows := make([]commerceProfitRow, 0)
+	unconfiguredAcc := &profitAccumulator{}
 	for channelId, acc := range byChannel {
 		row := acc.toRow(strconv.Itoa(channelId), channelLabel(channelId))
 		row.ChannelId = channelId
+		meta, ok := channelMeta[channelId]
+		row.CostConfigured = ok && meta.CostConfigured
 		channelRows = append(channelRows, row)
+		if !row.CostConfigured {
+			unconfiguredRows = append(unconfiguredRows, row)
+			unconfiguredAcc.add(acc.requests, acc.tokens, acc.base, acc.revenue, acc.cost)
+		}
 	}
 	channelRows = normalizeProfitRows(channelRows)
+	unconfiguredRows = normalizeProfitRows(unconfiguredRows)
+	unconfiguredTotals := unconfiguredAcc.toRow("unconfigured", "")
+	unconfiguredTotals.Base = roundMoney(unconfiguredTotals.Base)
+	unconfiguredTotals.Revenue = roundMoney(unconfiguredTotals.Revenue)
+	unconfiguredTotals.Cost = roundMoney(unconfiguredTotals.Cost)
+	unconfiguredTotals.Profit = roundMoney(unconfiguredTotals.Profit)
+	unconfiguredTotals.Margin = roundRatio(unconfiguredTotals.Margin)
+	unconfiguredTotals.SellRatio = roundRatio(unconfiguredTotals.SellRatio)
+	unconfiguredTotals.CostRatio = roundRatio(unconfiguredTotals.CostRatio)
 
 	groupRows := make([]commerceProfitRow, 0, len(byGroup))
 	for group, acc := range byGroup {
@@ -248,7 +270,6 @@ func AdminGetCommerceProfit(c *gin.Context) {
 	totals.SellRatio = roundRatio(totals.SellRatio)
 	totals.CostRatio = roundRatio(totals.CostRatio)
 
-
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
@@ -261,6 +282,10 @@ func AdminGetCommerceProfit(c *gin.Context) {
 			"by_group":         groupRows,
 			"by_channel_group": crossRows,
 			"pricing_missing":  missing,
+			"unconfigured": gin.H{
+				"totals":     unconfiguredTotals,
+				"by_channel": unconfiguredRows,
+			},
 		},
 	})
 }

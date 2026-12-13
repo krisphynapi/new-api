@@ -295,13 +295,17 @@ func smartChannelScore(channel *Channel, snapshot ChannelHealthSnapshot, bestLat
 			speed = 1
 		}
 	}
-	// 价格分：成本越低越接近 1；未填成本(0)或基准缺失时中性 0.5。
+	// 价格分：成本越低越接近 1；未填成本或基准缺失时中性 0.5，
+	// 显式填写 0（上游免费）是最便宜的一端，直接给满分。
 	price := 0.5
-	cost := channel.GetSetting().UpstreamCostRatio
-	if cost > 0 && cheapestCost > 0 {
-		price = cheapestCost / cost
-		if price > 1 {
+	if ratio := channel.GetSetting().UpstreamCostRatio; ratio != nil {
+		if *ratio <= 0 {
 			price = 1
+		} else if cheapestCost > 0 {
+			price = cheapestCost / *ratio
+			if price > 1 {
+				price = 1
+			}
 		}
 	}
 	score := 0.40*health + 0.30*speed + 0.10*channelLoadFactor(GetChannelActiveCount(channel.Id)) + 0.20*price
@@ -331,10 +335,10 @@ func selectSmart(targetChannels []*Channel) *Channel {
 	for _, ch := range targetChannels {
 		snapshot := GetChannelHealthSnapshot(ch.Id, now)
 		snapshots[ch.Id] = snapshot
-		// 价格基准：候选里最低的正成本（未填成本不参与基准）
-		if cost := ch.GetSetting().UpstreamCostRatio; cost > 0 {
-			if cheapestCost == 0 || cost < cheapestCost {
-				cheapestCost = cost
+		// 价格基准：候选里最低的正成本（未填成本与免费渠道不参与基准）
+		if ratio := ch.GetSetting().UpstreamCostRatio; ratio != nil && *ratio > 0 {
+			if cheapestCost == 0 || *ratio < cheapestCost {
+				cheapestCost = *ratio
 			}
 		}
 		// 冷却中的渠道不参与“最快”基准，避免它把其他渠道的速度分全部拉低

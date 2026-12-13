@@ -50,10 +50,11 @@ type ChannelSettings struct {
 	// ModelFailureRemovals records the models this guard removed, so the
 	// scheduled restore survives a restart.
 	ModelFailureRemovals []ChannelModelFailureRemoval `json:"model_failure_removals,omitempty"`
-	// UpstreamCostRatio 是渠道的上游进货成本倍率（越低越便宜），仅用于
-	// smart 智能路由的价格评分，不影响实际计费扣费。0 表示未填写，评分时
-	// 按中性处理。
-	UpstreamCostRatio float64 `json:"upstream_cost_ratio,omitempty"`
+	// UpstreamCostRatio 是渠道的上游进货成本倍率（越低越便宜），用于 smart
+	// 智能路由的价格评分与利润核算，不影响实际计费扣费。
+	// nil 表示未填写：评分按中性处理，利润核算把这些渠道单列为「未配置」。
+	// 显式 0 表示上游免费：成本恒为 0，属于已配置状态。
+	UpstreamCostRatio *float64 `json:"upstream_cost_ratio,omitempty"`
 	// UpstreamBodyEncoding 控制转发到该渠道上游时是否压缩请求体，用于降低
 	// 上行带宽、缩短首字前的上传时间。可选值："none"/""（关闭）、"gzip"、
 	// "zstd"。只有上游确实解压 Content-Encoding 时才应开启。
