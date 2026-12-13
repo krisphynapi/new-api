@@ -10837,6 +10837,9 @@
     "Record receipt": "登记收款",
     "{{count}} receipts outside orders": "订单外收款 {{count}} 笔",
     "{{count}} paid orders": "{{count}} 笔已支付订单",
-    "Applies to revenue, composition and profit.": "收入、收入构成与利润核算均采用此区间。"
+    "Applies to revenue, composition and profit.": "收入、收入构成与利润核算均采用此区间。",
+    "{{count}} channel(s) without cost ratio": "{{count}} 个渠道未配置成本倍率",
+    "Counted as 0 cost:": "按 0 成本计入：",
+    "Leave empty for not configured: profit counts it as 0 cost and lists the channel for you to fix. 0 (or the Free button) means the upstream is free.": "留空表示未配置：利润核算按 0 成本计入，并在未配置分类里提示你去补填。填 0（或点「免费」）表示上游免费。"
   }
 }

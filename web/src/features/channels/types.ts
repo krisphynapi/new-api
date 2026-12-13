@@ -127,7 +127,7 @@ export interface ChannelSettings {
   model_failure_removal_enabled?: boolean
   model_failure_threshold?: number
   model_failure_removals?: ChannelModelFailureRemoval[]
-  upstream_cost_ratio?: number
+  upstream_cost_ratio?: number | null
   tls_insecure_skip_verify?: boolean
 }
 

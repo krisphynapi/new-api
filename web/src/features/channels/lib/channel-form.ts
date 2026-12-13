@@ -311,7 +311,7 @@ export const channelFormSchema = z
     http_protocol: z.enum(['auto', 'http1']).optional(),
     http2_connection_shards: z.number().int().optional(),
     upstream_body_encoding: z.enum(['none', 'gzip', 'zstd']).optional(),
-    upstream_cost_ratio: z.number().min(0).max(100).optional(),
+    upstream_cost_ratio: z.number().min(0).max(100).nullable().optional(),
     model_failure_removal_enabled: z.boolean().optional(),
     model_failure_threshold: z.number().int().min(2).max(100).optional(),
     tls_insecure_skip_verify: z.boolean().optional(),
@@ -536,7 +536,7 @@ export const CHANNEL_FORM_DEFAULT_VALUES: ChannelFormValues = {
   responses_websocket_enabled: false,
   system_prompt: '',
   system_prompt_override: false,
-  upstream_cost_ratio: 0,
+  upstream_cost_ratio: null,
   // Type-specific settings
   is_enterprise_account: false,
   vertex_key_type: 'json',
@@ -597,7 +597,7 @@ export function transformChannelToFormDefaults(
     system_prompt_override: false,
     model_failure_removal_enabled: false,
     model_failure_threshold: 5,
-    upstream_cost_ratio: 0,
+    upstream_cost_ratio: null,
   }
 
   if (channel.setting) {
@@ -630,7 +630,7 @@ export function transformChannelToFormDefaults(
         upstream_cost_ratio:
           typeof parsed.upstream_cost_ratio === 'number'
             ? parsed.upstream_cost_ratio
-            : 0,
+            : null,
         system_prompt: parsed.system_prompt || '',
         system_prompt_override: parsed.system_prompt_override || false,
         model_failure_removal_enabled:
@@ -884,10 +884,9 @@ export function buildSettingJSON(formData: ChannelFormValues): string {
         ? formData.upstream_body_encoding
         : undefined,
   }
-  if (
-    typeof formData.upstream_cost_ratio === 'number' &&
-    formData.upstream_cost_ratio > 0
-  ) {
+  // 三态语义：未填写（null/undefined）不落盘 = 未配置；显式 0 = 上游免费，
+  // 必须写进 setting，否则利润核算无法区分「免费」与「漏填」。
+  if (typeof formData.upstream_cost_ratio === 'number') {
     settingObj.upstream_cost_ratio = formData.upstream_cost_ratio
   }
 

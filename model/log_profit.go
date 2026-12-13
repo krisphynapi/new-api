@@ -41,10 +41,13 @@ func AggregateProfitBuckets(startTimestamp, endTimestamp int64) ([]ProfitBucket,
 
 // ChannelProfitMeta 渠道的展示信息与上游成本倍率。
 // 成本倍率来自渠道 Setting JSON 的 upstream_cost_ratio，只参与利润核算，不改计费。
+// CostConfigured 区分「显式填写 0（上游免费）」与「从未填写」：两者成本都是 0，
+// 但前者能直接算利润，后者需要管理员补配置。
 type ChannelProfitMeta struct {
-	Id           int
-	Name         string
-	UpstreamCost float64
+	Id             int
+	Name           string
+	UpstreamCost   float64
+	CostConfigured bool
 }
 
 func GetChannelProfitMeta() (map[int]ChannelProfitMeta, error) {
@@ -63,7 +66,10 @@ func GetChannelProfitMeta() (map[int]ChannelProfitMeta, error) {
 		if item.Setting != nil && *item.Setting != "" {
 			var settings dto.ChannelSettings
 			if err := common.Unmarshal([]byte(*item.Setting), &settings); err == nil {
-				meta.UpstreamCost = settings.UpstreamCostRatio
+				if settings.UpstreamCostRatio != nil {
+					meta.UpstreamCost = *settings.UpstreamCostRatio
+					meta.CostConfigured = true
+				}
 			}
 		}
 		metas[item.Id] = meta

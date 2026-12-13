@@ -10779,6 +10779,9 @@
     "Record receipt": "Enregistrer un paiement",
     "{{count}} receipts outside orders": "Hors commandes · {{count}}",
     "{{count}} paid orders": "{{count}} commandes payées",
-    "Applies to revenue, composition and profit.": "S'applique aux revenus, à la composition et au calcul du bénéfice."
+    "Applies to revenue, composition and profit.": "S'applique aux revenus, à la composition et au calcul du bénéfice.",
+    "{{count}} channel(s) without cost ratio": "{{count}} canal(aux) sans ratio de coût",
+    "Counted as 0 cost:": "Compté à 0 de coût :",
+    "Leave empty for not configured: profit counts it as 0 cost and lists the channel for you to fix. 0 (or the Free button) means the upstream is free.": "Laisser vide = non configuré : le calcul du bénéfice le compte à 0 de coût et liste le canal à corriger. 0 (ou le bouton Gratuit) signifie que l’amont est gratuit."
   }
 }

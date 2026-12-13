@@ -3209,10 +3209,20 @@ test('channel save persists upstream cost ratio in channel settings JSON', async
   )
   expect(saved.upstream_cost_ratio).toBe(0.37)
 
-  const neutral = JSON.parse(
+  // 显式 0 代表「上游免费」，是已配置状态，必须落盘；否则利润核算会把它
+  // 和「漏填」混成一类。
+  const free = JSON.parse(
     buildSettingJSON({ ...CHANNEL_FORM_DEFAULT_VALUES, upstream_cost_ratio: 0 })
   )
-  expect(neutral).not.toHaveProperty('upstream_cost_ratio')
+  expect(free.upstream_cost_ratio).toBe(0)
+
+  const unconfigured = JSON.parse(
+    buildSettingJSON({
+      ...CHANNEL_FORM_DEFAULT_VALUES,
+      upstream_cost_ratio: null,
+    })
+  )
+  expect(unconfigured).not.toHaveProperty('upstream_cost_ratio')
 })
 
 test('channel save keeps the model failure removals and the guard settings', async () => {

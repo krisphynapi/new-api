@@ -10779,6 +10779,9 @@
     "Record receipt": "Записать платёж",
     "{{count}} receipts outside orders": "Вне заказов · {{count}}",
     "{{count}} paid orders": "{{count}} оплаченных заказов",
-    "Applies to revenue, composition and profit.": "Применяется к выручке, структуре и расчёту прибыли."
+    "Applies to revenue, composition and profit.": "Применяется к выручке, структуре и расчёту прибыли.",
+    "{{count}} channel(s) without cost ratio": "Каналов без коэффициента затрат: {{count}}",
+    "Counted as 0 cost:": "Учтено с нулевой затратой:",
+    "Leave empty for not configured: profit counts it as 0 cost and lists the channel for you to fix. 0 (or the Free button) means the upstream is free.": "Пустое поле — не настроено: в расчёте прибыли затрата считается нулевой, а канал попадает в список на настройку. 0 (или кнопка «Бесплатно») означает, что апстрим бесплатный."
   }
 }
