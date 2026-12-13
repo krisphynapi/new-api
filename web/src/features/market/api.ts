@@ -140,8 +140,33 @@ export interface MarketStats {
   commission_total: number
   seller_payout: number
   commission_pct: number
+  manual_income_today: number
+  manual_expense_today: number
+  manual_income_all: number
+  manual_expense_all: number
   daily: Array<{ date: string; orders: number; quota: number }>
   top_products: Array<{ id: number; name: string; quantity: number; amount: number }>
+}
+
+export interface MarketLedgerEntry {
+  id: number
+  direction: number // 0=收入 1=支出
+  amount: number
+  note: string
+  created_by: number
+  created_by_name?: string
+  created_at: number
+}
+
+export interface MarketLedgerPage {
+  items: MarketLedgerEntry[]
+  total: number
+  page: number
+  page_size: number
+  income_all: number
+  expense_all: number
+  income_today: number
+  expense_today: number
 }
 
 export interface MarketSellerProduct {
@@ -824,6 +849,34 @@ export async function setMarketCommission(percent: number) {
   return unwrap(res)
 }
 
+export function useMarketLedger(enabled: boolean, page: number) {
+  return useQuery({
+    queryKey: ['market-ledger', page],
+    queryFn: async () => {
+      const res = await api.get<Envelope<MarketLedgerPage>>(
+        `/api/market/admin/ledger?p=${page}`
+      )
+      return unwrap(res)
+    },
+    enabled,
+    staleTime: 10_000,
+  })
+}
+
+export async function createMarketLedgerEntry(direction: number, amount: number, note: string) {
+  const res = await api.post<Envelope<{ id: number }>>('/api/market/admin/ledger', {
+    direction,
+    amount,
+    note,
+  })
+  return unwrap(res)
+}
+
+export async function deleteMarketLedgerEntry(id: number) {
+  const res = await api.delete<Envelope<{ ok: boolean }>>(`/api/market/admin/ledger/${id}`)
+  return unwrap(res)
+}
+
 export function useInvalidateMarket() {
   const client = useQueryClient()
   return () => {
@@ -845,6 +898,7 @@ export function useInvalidateMarket() {
     client.invalidateQueries({ queryKey: ['market-restock-requests'] })
     client.invalidateQueries({ queryKey: ['market-admin-restock-requests'] })
     client.invalidateQueries({ queryKey: ['market-seller-restock-requests'] })
+    client.invalidateQueries({ queryKey: ['market-ledger'] })
   }
 }
 

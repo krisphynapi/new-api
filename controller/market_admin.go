@@ -87,25 +87,25 @@ func isAllowedMarketImageURL(raw string) bool {
 
 type marketAdminProductView struct {
 	model.MarketProduct
-	FileKey       string `json:"file_key"`
+	FileKey        string `json:"file_key"`
 	DeliveryImages string `json:"delivery_images"`
 	DeliveryFiles  string `json:"delivery_files"`
 	DeliveryText   string `json:"delivery_text,omitempty"`
-	Remain  int    `json:"remain"`
-	Sold    int64  `json:"sold"`
-	SoldOut bool   `json:"sold_out"`
+	Remain         int    `json:"remain"`
+	Sold           int64  `json:"sold"`
+	SoldOut        bool   `json:"sold_out"`
 }
 
 func buildMarketAdminView(p model.MarketProduct) marketAdminProductView {
 	remain := model.MarketRemainStock(&p)
 	view := marketAdminProductView{
-		MarketProduct: p,
-		FileKey:       p.FileKey,
+		MarketProduct:  p,
+		FileKey:        p.FileKey,
 		DeliveryImages: p.DeliveryImages,
 		DeliveryFiles:  p.DeliveryFiles,
-		Remain:        remain,
-		Sold:          model.MarketSoldCount(p.Id),
-		SoldOut:       remain <= 0,
+		Remain:         remain,
+		Sold:           model.MarketSoldCount(p.Id),
+		SoldOut:        remain <= 0,
 	}
 	if p.DeliverType == model.MarketDeliverBundle && p.ContentCipher != "" {
 		if text, err := model.DecryptMarketContent(p.ContentCipher, p.ContentNonce); err == nil {
@@ -162,30 +162,30 @@ type marketFaqItem struct {
 }
 
 type marketProductPayload struct {
-	Name          string `json:"name"`
-	Subtitle      string `json:"subtitle"`
-	Description   string `json:"description"`
-	CoverUrl      string `json:"cover_url"`
-	Gallery       string `json:"gallery"`
-	Specs         string `json:"specs"`
-	Faq           string `json:"faq"`
-	PurchaseNotes string `json:"purchase_notes"`
-	Category      string `json:"category"`
-	PriceQuota    int    `json:"price_quota"`
-	DeliverType   string `json:"deliver_type"`
-	StockMode     string `json:"stock_mode"`
-	QuotaPerCode  int    `json:"quota_per_code"`
-	Content       string `json:"content"`
-	PurchaseLimit int    `json:"purchase_limit"`
-	VisibleGroups string `json:"visible_groups"`
-	SuccessTips   string `json:"success_tips"`
+	Name           string `json:"name"`
+	Subtitle       string `json:"subtitle"`
+	Description    string `json:"description"`
+	CoverUrl       string `json:"cover_url"`
+	Gallery        string `json:"gallery"`
+	Specs          string `json:"specs"`
+	Faq            string `json:"faq"`
+	PurchaseNotes  string `json:"purchase_notes"`
+	Category       string `json:"category"`
+	PriceQuota     int    `json:"price_quota"`
+	DeliverType    string `json:"deliver_type"`
+	StockMode      string `json:"stock_mode"`
+	QuotaPerCode   int    `json:"quota_per_code"`
+	Content        string `json:"content"`
+	PurchaseLimit  int    `json:"purchase_limit"`
+	VisibleGroups  string `json:"visible_groups"`
+	SuccessTips    string `json:"success_tips"`
 	FileKey        string `json:"file_key"`
 	FileName       string `json:"file_name"`
 	DeliveryImages string `json:"delivery_images"`
 	DeliveryFiles  string `json:"delivery_files"`
 	RemainStock    int    `json:"remain_stock"`
-	SortOrder     int    `json:"sort_order"`
-	Status        int    `json:"status"`
+	SortOrder      int    `json:"sort_order"`
+	Status         int    `json:"status"`
 	// TestContent 仅自售商品使用：审核时管理员核验的测试卡密，落库加密。
 	TestContent string `json:"test_content"`
 	// OfflineOnUpdate 卖家修改已上架商品时是否立即下架旧版。
@@ -352,7 +352,8 @@ func validateMarketProductPayload(p *marketProductPayload) error {
 		return err
 	}
 	if p.CoverUrl != "" && !isAllowedMarketImageURL(p.CoverUrl) {
-		return errors.New("封面地址不合法，请重新上传图片")	}
+		return errors.New("封面地址不合法，请重新上传图片")
+	}
 	if err := validateMarketGallery(p.Gallery); err != nil {
 		return err
 	}
@@ -407,34 +408,34 @@ func AdminCreateMarketProduct(c *gin.Context) {
 	}
 
 	p := model.MarketProduct{
-		Name:          payload.Name,
-		Subtitle:      payload.Subtitle,
-		Description:   payload.Description,
-		CoverUrl:      payload.CoverUrl,
-		Gallery:       payload.Gallery,
-		Specs:         payload.Specs,
-		Faq:           payload.Faq,
-		PurchaseNotes: payload.PurchaseNotes,
-		Category:      payload.Category,
-		PriceQuota:    payload.PriceQuota,
-		DeliverType:   payload.DeliverType,
-		StockMode:     payload.StockMode,
-		QuotaPerCode:  payload.QuotaPerCode,
-		RemainStock:   payload.RemainStock,
-		PurchaseLimit: payload.PurchaseLimit,
-		VisibleGroups: payload.VisibleGroups,
-		SuccessTips:   payload.SuccessTips,
-		FileKey:       payload.FileKey,
-		FileName:      payload.FileName,
+		Name:           payload.Name,
+		Subtitle:       payload.Subtitle,
+		Description:    payload.Description,
+		CoverUrl:       payload.CoverUrl,
+		Gallery:        payload.Gallery,
+		Specs:          payload.Specs,
+		Faq:            payload.Faq,
+		PurchaseNotes:  payload.PurchaseNotes,
+		Category:       payload.Category,
+		PriceQuota:     payload.PriceQuota,
+		DeliverType:    payload.DeliverType,
+		StockMode:      payload.StockMode,
+		QuotaPerCode:   payload.QuotaPerCode,
+		RemainStock:    payload.RemainStock,
+		PurchaseLimit:  payload.PurchaseLimit,
+		VisibleGroups:  payload.VisibleGroups,
+		SuccessTips:    payload.SuccessTips,
+		FileKey:        payload.FileKey,
+		FileName:       payload.FileName,
 		DeliveryImages: payload.DeliveryImages,
 		DeliveryFiles:  payload.DeliveryFiles,
-		SortOrder:     payload.SortOrder,
-		Status:        model.MarketStatusOn,
-		SellerUserId:  model.MarketOfficialSeller,
-		AuditStatus:   model.MarketAuditApproved,
-		CreatedBy:     actor,
-		CreatedAt:     common.GetTimestamp(),
-		UpdatedAt:     common.GetTimestamp(),
+		SortOrder:      payload.SortOrder,
+		Status:         model.MarketStatusOn,
+		SellerUserId:   model.MarketOfficialSeller,
+		AuditStatus:    model.MarketAuditApproved,
+		CreatedBy:      actor,
+		CreatedAt:      common.GetTimestamp(),
+		UpdatedAt:      common.GetTimestamp(),
 	}
 	switch p.DeliverType {
 	case model.MarketDeliverBundle:
@@ -511,22 +512,22 @@ func AdminUpdateMarketProduct(c *gin.Context) {
 	}
 
 	updates := map[string]any{
-		"name":           payload.Name,
-		"subtitle":       payload.Subtitle,
-		"description":    payload.Description,
-		"cover_url":      payload.CoverUrl,
-		"gallery":        payload.Gallery,
-		"specs":          payload.Specs,
-		"faq":            payload.Faq,
-		"purchase_notes": payload.PurchaseNotes,
-		"category":       payload.Category,
-		"price_quota":    payload.PriceQuota,
-		"deliver_type":   payload.DeliverType,
-		"stock_mode":     payload.StockMode,
-		"quota_per_code": payload.QuotaPerCode,
-		"purchase_limit": payload.PurchaseLimit,
-		"visible_groups": payload.VisibleGroups,
-		"success_tips":   payload.SuccessTips,
+		"name":            payload.Name,
+		"subtitle":        payload.Subtitle,
+		"description":     payload.Description,
+		"cover_url":       payload.CoverUrl,
+		"gallery":         payload.Gallery,
+		"specs":           payload.Specs,
+		"faq":             payload.Faq,
+		"purchase_notes":  payload.PurchaseNotes,
+		"category":        payload.Category,
+		"price_quota":     payload.PriceQuota,
+		"deliver_type":    payload.DeliverType,
+		"stock_mode":      payload.StockMode,
+		"quota_per_code":  payload.QuotaPerCode,
+		"purchase_limit":  payload.PurchaseLimit,
+		"visible_groups":  payload.VisibleGroups,
+		"success_tips":    payload.SuccessTips,
 		"file_key":        payload.FileKey,
 		"file_name":       payload.FileName,
 		"delivery_images": payload.DeliveryImages,
@@ -741,7 +742,6 @@ func AdminVoidMarketStock(c *gin.Context) {
 	model.WriteMarketAdminLog(actor, "stock.void", item.ProductId, 0, "item="+strconv.Itoa(id))
 	common.ApiSuccess(c, gin.H{"id": id})
 }
-
 
 // marketAdminOrderView 在订单行上补买家/卖家用户名，管理端不必再靠 id 认人。
 type marketAdminOrderView struct {
@@ -1005,19 +1005,35 @@ func AdminMarketStats(c *gin.Context) {
 		})
 	}
 
+	// 手动记账：支付回调之外的收入/支出，单列展示不混 GMV。
+	dayStartManual := start
+	var manualIncomeToday, manualExpenseToday, manualIncomeAll, manualExpenseAll int64
+	model.DB.Model(&model.MarketLedgerEntry{}).Where("direction = 0 AND created_at >= ?", dayStartManual).
+		Select("COALESCE(SUM(amount),0)").Scan(&manualIncomeToday)
+	model.DB.Model(&model.MarketLedgerEntry{}).Where("direction = 1 AND created_at >= ?", dayStartManual).
+		Select("COALESCE(SUM(amount),0)").Scan(&manualExpenseToday)
+	model.DB.Model(&model.MarketLedgerEntry{}).Where("direction = 0").
+		Select("COALESCE(SUM(amount),0)").Scan(&manualIncomeAll)
+	model.DB.Model(&model.MarketLedgerEntry{}).Where("direction = 1").
+		Select("COALESCE(SUM(amount),0)").Scan(&manualExpenseAll)
+
 	common.ApiSuccess(c, gin.H{
-		"today_orders":     todayOrders,
-		"today_quota":      todayQuota,
-		"total_orders":     totalOrders,
-		"total_quota":      totalQuota,
-		"stock_available":  stockAvailable + copyableRemain,
-		"low_stock":        lowStock,
-		"pending_audits":   pendingAudits,
-		"commission_total": commissionTotal,
-		"seller_payout":    sellerPayout,
-		"daily":            days,
-		"top_products":     topProducts,
-		"commission_pct":   model.MarketCommissionPercent(),
+		"today_orders":         todayOrders,
+		"today_quota":          todayQuota,
+		"total_orders":         totalOrders,
+		"total_quota":          totalQuota,
+		"stock_available":      stockAvailable + copyableRemain,
+		"low_stock":            lowStock,
+		"pending_audits":       pendingAudits,
+		"commission_total":     commissionTotal,
+		"seller_payout":        sellerPayout,
+		"daily":                days,
+		"top_products":         topProducts,
+		"commission_pct":       model.MarketCommissionPercent(),
+		"manual_income_today":  manualIncomeToday,
+		"manual_expense_today": manualExpenseToday,
+		"manual_income_all":    manualIncomeAll,
+		"manual_expense_all":   manualExpenseAll,
 	})
 }
 
@@ -1097,30 +1113,30 @@ func AdminListMarketAudits(c *gin.Context) {
 	for _, p := range rows {
 		view := buildMarketAdminView(p)
 		items = append(items, gin.H{
-			"id":             view.Id,
-			"name":           view.Name,
-			"subtitle":       view.Subtitle,
-			"description":    view.Description,
-			"cover_url":      view.CoverUrl,
-			"gallery":        view.Gallery,
-			"category":       view.Category,
-			"price_quota":    view.PriceQuota,
+			"id":              view.Id,
+			"name":            view.Name,
+			"subtitle":        view.Subtitle,
+			"description":     view.Description,
+			"cover_url":       view.CoverUrl,
+			"gallery":         view.Gallery,
+			"category":        view.Category,
+			"price_quota":     view.PriceQuota,
 			"deliver_type":    view.DeliverType,
 			"stock_mode":      view.StockMode,
 			"delivery_images": view.DeliveryImages,
 			"delivery_files":  view.DeliveryFiles,
 			"delivery_text":   view.DeliveryText,
 			"quota_per_code":  view.QuotaPerCode,
-			"remain_stock":   view.RemainStock,
-			"remain":         view.Remain,
-			"status":         view.Status,
-			"audit_status":   view.AuditStatus,
-			"audit_note":     view.AuditNote,
-			"seller_user_id": view.SellerUserId,
-			"pending_patch":  view.PendingPatch,
-			"pending_at":     view.PendingAt,
-			"created_at":     view.CreatedAt,
-			"updated_at":     view.UpdatedAt,
+			"remain_stock":    view.RemainStock,
+			"remain":          view.Remain,
+			"status":          view.Status,
+			"audit_status":    view.AuditStatus,
+			"audit_note":      view.AuditNote,
+			"seller_user_id":  view.SellerUserId,
+			"pending_patch":   view.PendingPatch,
+			"pending_at":      view.PendingAt,
+			"created_at":      view.CreatedAt,
+			"updated_at":      view.UpdatedAt,
 		})
 	}
 	common.ApiSuccess(c, gin.H{"items": items})
