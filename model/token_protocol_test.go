@@ -1,9 +1,9 @@
 package model
 
 import (
-	"encoding/json"
 	"testing"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -59,7 +59,7 @@ func TestParseTokenProtocolRulesLimit(t *testing.T) {
 		})
 	}
 	// 超过上限但包含重复源协议，先触发重复校验也返回错误
-	data, err := json.Marshal(rules)
+	data, err := common.Marshal(rules)
 	require.NoError(t, err)
 	_, perr := ParseTokenProtocolRules(string(data))
 	assert.Error(t, perr)
