@@ -102,7 +102,10 @@ func CheckSetup() {
 		// No setup record exists, check if we have a root user
 		if RootUserExists() {
 			common.SysLog(common.LogText("system is not initialized, but root user exists"))
-			// Create setup record
+			constant.Setup = true
+			if !common.IsMasterNode || *common.SkipMigrations {
+				return
+			}
 			newSetup := Setup{
 				Version:       common.Version,
 				InitializedAt: time.Now().Unix(),
@@ -111,7 +114,6 @@ func CheckSetup() {
 			if err != nil {
 				common.SysLog(common.LogText("failed to create setup record: %s", err.Error()))
 			}
-			constant.Setup = true
 		} else {
 			common.SysLog(common.LogText("system is not initialized and no root user exists"))
 			constant.Setup = false
@@ -221,7 +223,7 @@ func InitDB() (err error) {
 		if !common.IsMasterNode || *common.SkipMigrations {
 			// Only the master node migrates. A node that cannot read the deadline
 			// keeps rejecting legacy access tokens instead of refusing to start.
-			if err := EnsureLegacyAccessTokenRetireAt(common.GetTimestamp()); err != nil {
+			if err := loadLegacyAccessTokenRetireAt(); err != nil {
 				common.SysError(common.LogText("initialize legacy access token deadline: %s", err.Error()))
 			}
 			return nil
@@ -362,6 +364,7 @@ func migrateDB() error {
 		&ChannelSmartHealth{},
 		&RiceBalance{},
 		&RiceModelLimit{},
+		&RiceDailyAdmission{},
 		&QQBindCode{},
 		&Redemption{},
 		&Ability{},
@@ -431,6 +434,8 @@ func migrateDB() error {
 		&MarketOrderItem{},
 		&MarketAdminLog{},
 		&MarketSellerProfile{},
+		// Market 补货请求：商品详情页「补货」，官方商品只通知管理员。
+		&MarketRestockRequest{},
 		// Market 售后：买家发起，管理员统一处理回复。
 		&MarketAfterSale{},
 		// Rice 任务奖励领取记录（每个任务每人一次）。

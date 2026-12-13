@@ -16,7 +16,7 @@ import (
 func TestRiceBillingSettleUsesActualTokens(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
-	require.NoError(t, db.AutoMigrate(&model.RiceBalance{}))
+	require.NoError(t, db.AutoMigrate(&model.RiceBalance{}, &model.RiceDailyAdmission{}, &model.RiceModelLimit{}))
 	oldDB := model.DB
 	model.DB = db
 	t.Cleanup(func() { model.DB = oldDB })
@@ -30,11 +30,12 @@ func TestRiceBillingSettleUsesActualTokens(t *testing.T) {
 	t.Cleanup(func() { *s = old })
 
 	// 模拟会话创建时的 token 预扣。
-	require.NoError(t, model.TryConsumeRiceQuota(7, 1_000))
+	r, err := model.ReserveRiceQuota(7, "", 1_000)
+	require.NoError(t, err)
 	info := &relaycommon.RelayInfo{UserId: 7, UsingGroup: "Rice"}
 	session := &BillingSession{
 		relayInfo:         info,
-		funding:           &RiceFunding{userId: 7},
+		funding:           &RiceFunding{reservation: r},
 		preConsumedTokens: 1_000,
 	}
 	info.RiceBillableTokens = 1_000_000

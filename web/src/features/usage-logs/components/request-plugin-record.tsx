@@ -77,6 +77,16 @@ const FINDING_CATEGORY_LABELS: Record<string, string> = {
   api_key: 'API key',
   ipv4: 'IP address',
   custom: 'Custom rule',
+  keyword: 'Keyword',
+  rule: 'Rule',
+  flagged: 'Flagged',
+  toxicity: 'Toxicity',
+  severe_toxicity: 'Severe toxicity',
+  obscene: 'Obscene',
+  threat: 'Threat',
+  insult: 'Insult',
+  identity_attack: 'Identity attack',
+  sexual_explicit: 'Sexual content',
 }
 
 const IMAGE_FORMAT_NAMES: Record<string, string> = {
@@ -451,6 +461,12 @@ export function RequestPluginAdminSteps(props: {
             ].filter(Boolean)
           ),
         ]
+        const findingLabels = (step.findings ?? [])
+          .map((item) => {
+            const category = item.category ? FINDING_CATEGORY_LABELS[item.category] : undefined
+            return category ? t(category) : item.category
+          })
+          .filter(Boolean)
         const error = step.error_class || step.error
         return (
           <div
@@ -482,6 +498,9 @@ export function RequestPluginAdminSteps(props: {
             {error && <DetailRow label={t('Error')} value={error} mono />}
             {rules.length > 0 && (
               <DetailRow label={t('Rules')} value={rules.join(', ')} mono />
+            )}
+            {findingLabels.length > 0 && (
+              <DetailRow label={t('Findings')} value={findingLabels.join(', ')} />
             )}
           </div>
         )

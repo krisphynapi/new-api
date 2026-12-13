@@ -5,6 +5,7 @@ import (
 	"context"
 	"embed"
 	"errors"
+	"fmt"
 	"log"
 	"net"
 	"net/http"
@@ -128,12 +129,17 @@ func main() {
 		func() {
 			defer func() {
 				if r := recover(); r != nil {
+					if !common.IsMasterNode {
+						common.FatalLog(common.LogText("InitChannelCache failed: %s", fmt.Sprintf("%v; repair the shared channel cache on the master", r)))
+						return
+					}
 					common.SysLog(common.LogText("InitChannelCache panic: %v, retrying once", r))
-					// Retry once
 					_, _, fixErr := model.FixAbility()
 					if fixErr != nil {
 						common.FatalLog(common.LogText("InitChannelCache failed: %s", fixErr.Error()))
+						return
 					}
+					model.InitChannelCache()
 				}
 			}()
 			model.InitChannelCache()
@@ -406,6 +412,15 @@ func InitResources() error {
 		common.FatalLog(common.LogText("failed to initialize database: %s", err.Error()))
 		return err
 	}
+	if common.PasswordLoginEncryptionEnabled {
+		if err = model.InitPasswordEncryption(); err != nil {
+			common.FatalLog(common.LogText("failed to initialize password encryption: %s", err.Error()))
+			return err
+		}
+	}
+
+	model.CheckSetup()
+
 	if *common.MigrateOnly {
 		return model.InitLogDB()
 	}
@@ -419,15 +434,6 @@ func InitResources() error {
 		// The master rewrote the built-in role policies.
 		model.BumpSyncTopic(model.SyncTopicAuthz)
 	}
-	if common.PasswordLoginEncryptionEnabled {
-		if err = model.InitPasswordEncryption(); err != nil {
-			common.FatalLog(common.LogText("failed to initialize password encryption: %s", err.Error()))
-			return err
-		}
-	}
-
-	model.CheckSetup()
-
 	// Initialize options, should after model.InitDB()
 	if common.IsMasterNode {
 		if err := model.MigrateRetiredFrontendOptions(); err != nil {

@@ -2,15 +2,11 @@
 
 Keep replies to what the task needs; leave out unrequested asides and suggestions.
 
-## Source of Truth (baseline)
+## Source of Truth
 
-- The canonical source tree is this working copy on branch `merge/server-baseline`, which mirrors the
-  server tree `/opt/new-api-build/src` file-for-file (fused 2026-12-10: server rice-rework + rich-content
-  delivery + fingerprint queue line merged with the local market restock / third-party after-sales line).
-- Do NOT treat GitCode `feat/auto-key-rotation` (`d170c8f17`) as a baseline or reference; it is a drift
-  line (no market backend, old rice). See `BASELINE.md` for the full baseline/deployment record.
-- After code changes: build (`go build`, `web/` rsbuild), commit on this branch, then rsync the tree to
-  `/opt/new-api-build/src` and redeploy per the steps in `BASELINE.md`.
+- GitHub `krisphynapi/new-api` (`origin/main`) is the canonical repository. Start from the current GitHub main branch and send reviewed changes back through a pull request. Check active branches for fixes already running on a production node before releasing.
+- Build the backend and frontend, commit the changes, then follow [the production runbook](scripts/ci/README.md). Production uses a verified GitHub Actions image and a signed `prod-*` tag. Do not copy files into running containers.
+- Database migrations are forward-only. Rollback restores the previous application containers, routing and worker. See [BASELINE.md](BASELINE.md) for history.
 
 ## Overview
 

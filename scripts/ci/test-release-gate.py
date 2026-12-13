@@ -22,6 +22,37 @@ REVISION = "2" * 40
 IMAGE = "sha256:" + "3" * 64
 
 
+class CandidatePortTest(unittest.TestCase):
+    def test_skips_stale_names_and_unmanaged_bindings_without_removing_anything(self):
+        names = b"new-api-slot-3038\nnew-api-migration-3039\nunmanaged\n"
+        mappings = b'[true,false,{"80/tcp":[{"HostPort":"3040"}]},null]\n[false,true,null,{"81/tcp":[{"HostPort":"3041"}]}]\n'
+        with patch.object(gate, "run", side_effect=[Mock(stdout=names), Mock(stdout=mappings)]) as run:
+            with gate.socket.socket() as probe:
+                probe.bind(("127.0.0.1", 0))
+                free = probe.getsockname()[1]
+            config = {"min_available_kb": 0, "slot_ports": [3038, 3039, 3040, 3041, 3042, 3043, free]}
+            self.assertEqual(gate.candidate_port(config, 3042, 3043), free)
+            self.assertIn("-a", run.call_args_list[0].args[0])
+            self.assertIn("inspect", run.call_args_list[1].args[0])
+
+    def test_stopped_bootstrap_does_not_block_its_released_port(self):
+        with gate.socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            free = probe.getsockname()[1]
+        mapping = json.dumps([False, False, {"3000/tcp": [{"HostPort": str(free)}]}, None]).encode()
+        with patch.object(gate, "run", side_effect=[Mock(stdout=b"new-api-edge\n"), Mock(stdout=mapping)]):
+            config = {"min_available_kb": 0, "slot_ports": [free]}
+            self.assertEqual(gate.candidate_port(config, 3043, 3041), free)
+
+    def test_no_slot_when_loopback_is_in_use(self):
+        with gate.socket.socket() as listener, patch.object(gate, "run", return_value=Mock(stdout=b"")):
+            listener.bind(("127.0.0.1", 0))
+            listener.listen()
+            config = {"min_available_kb": 0, "slot_ports": [listener.getsockname()[1]]}
+            with self.assertRaisesRegex(gate.ReleaseError, "No free release slot"):
+                gate.candidate_port(config, 3042, None)
+
+
 class GitHubImageFetchTest(unittest.TestCase):
     def setUp(self):
         self.node = Mock(spec=gate.ReleaseNode)
@@ -177,7 +208,7 @@ class ClusterReleaseTest(unittest.TestCase):
     def test_distributes_once_then_migrates_and_promotes_edge_first(self):
         self.release()
         self.assertEqual(self.events, [
-            "edge-status", "primary-load", "edge-load", "migrate", "edge-switch", "edge:green",
+            "edge-status", "primary-load", "edge-load", "edge-status", "migrate", "edge-switch", "edge:green",
             "primary:green", "edge-verify", "worker:green",
         ])
         self.node.deploy.assert_called_once_with(TAG_ID, REVISION, IMAGE)
@@ -198,6 +229,14 @@ class ClusterReleaseTest(unittest.TestCase):
             self.release()
         self.assertEqual(self.events, [])
         self.assertFalse(self.pending.exists())
+
+    def test_slot_lost_during_image_transfer_stops_before_migration(self):
+        self.node.preflight.side_effect = [3041, gate.ReleaseError("No free release slot")]
+        with self.assertRaises(gate.ReleaseError):
+            self.release()
+        self.assertNotIn("migrate", self.events)
+        self.assertNotIn("edge-switch", self.events)
+        self.node.deploy.assert_not_called()
 
     def test_edge_failure_keeps_primary_on_blue(self):
         self.failure = "edge:green"

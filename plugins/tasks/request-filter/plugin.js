@@ -307,6 +307,7 @@ function compileRule(rule, id) {
   if (rule.type !== "regex") {
     return {
       id: id,
+      pattern: rule.pattern,
       keyword: caseSensitive ? rule.pattern : rule.pattern.toLowerCase(),
       caseSensitive: caseSensitive,
     };
@@ -318,7 +319,7 @@ function compileRule(rule, id) {
     insensitive = true;
   }
   try {
-    return { id: id, regex: new RegExp(source, insensitive ? "i" : "") };
+    return { id: id, pattern: rule.pattern, regex: new RegExp(source, insensitive ? "i" : "") };
   } catch (error) {
     throw new Error('Rule "' + id + '" has an invalid regular expression');
   }
@@ -346,14 +347,18 @@ function hasKeywords(config) {
   return isObject(config.keywords) && config.keywords.count > 0;
 }
 
-// firstMatch returns the id of the first rule that matches one of texts,
-// "keywords" when only the keyword list does, or "".
-function firstMatch(config, rules, texts) {
+// matchFirst returns the first hit: rule id, the text that triggered it, and
+// its category, or null when nothing matches. The matched keyword/pattern is
+// carried in findings so the audit detail shows what was rejected; a finding
+// holds at most 256 runes.
+function matchFirst(config, rules, texts) {
   if (rules.length > 0) {
     const lowered = texts.map((text) => text.toLowerCase());
     for (const rule of rules) {
       for (let i = 0; i < texts.length; i++) {
-        if (matches(rule, texts[i], lowered[i])) return rule.id;
+        if (matches(rule, texts[i], lowered[i])) {
+          return { id: rule.id, matched: findingText(rule.pattern), category: "rule" };
+        }
       }
     }
   }
@@ -361,9 +366,14 @@ function firstMatch(config, rules, texts) {
   // keyword that none of them holds.
   if (hasKeywords(config) && texts.length > 0) {
     const found = utils.keywords("keywords", texts.join("\n"), { caseSensitive: config.keywordsCaseSensitive === true });
-    if (found.length > 0) return "keywords";
+    if (found.length > 0) return { id: "keywords", matched: findingText(found[0]), category: "keyword" };
   }
-  return "";
+  return null;
+}
+
+function findingText(text) {
+  const runes = Array.from(text);
+  return runes.length > 256 ? runes.slice(0, 256).join("") : text;
 }
 
 // The text of the request's documents: text, PDF and DOCX files, as far as
@@ -385,10 +395,15 @@ function check(ctx, req, attachments) {
   const config = ctx.config || {};
   const rules = compileRules(config);
   if (rules.length === 0 && !hasKeywords(config)) return { action: "continue" };
-  let ruleId = firstMatch(config, rules, collectTexts(req.body, ctx.format));
-  if (ruleId === "" && attachments) ruleId = firstMatch(config, rules, attachmentTexts());
-  if (ruleId === "") return { action: "continue" };
-  const result = { action: "reject", code: "request_filtered", ruleId: ruleId };
+  let hit = matchFirst(config, rules, collectTexts(req.body, ctx.format));
+  if (!hit && attachments) hit = matchFirst(config, rules, attachmentTexts());
+  if (!hit) return { action: "continue" };
+  const result = {
+    action: "reject",
+    code: "request_filtered",
+    ruleId: hit.id,
+    findings: [{ rule: hit.matched, category: hit.category, count: 1 }],
+  };
   if (config.message) result.message = config.message;
   return result;
 }
@@ -430,9 +445,9 @@ export function reply(ctx, res) {
   if (rules.length === 0 && !hasKeywords(config)) return { action: "pass" };
   for (const output of res.outputs) {
     if (output.text === "") continue;
-    const ruleId = firstMatch(config, rules, [output.text]);
-    if (ruleId === "") continue;
-    const result = { action: "stop", code: "request_filtered", findings: [{ rule: ruleId, count: 1 }] };
+    const hit = matchFirst(config, rules, [output.text]);
+    if (!hit) continue;
+    const result = { action: "stop", code: "request_filtered", findings: [{ rule: hit.matched, category: hit.category, count: 1 }] };
     if (config.message) result.message = config.message;
     return result;
   }

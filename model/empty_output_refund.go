@@ -125,8 +125,34 @@ func RefundEmptyOutput(logRow Log) error {
 
 		switch source {
 		case "rice":
-			if err := adjustRiceQuota(tx, int64(logRow.UserId), -refundTokens); err != nil {
+			date, midnight := riceToday()
+			var metadata struct {
+				Admin struct {
+					Charge *riceCharge `json:"rice_charge"`
+				} `json:"admin_info"`
+			}
+			if err := common.UnmarshalJsonStr(logRow.Other, &metadata); err != nil {
 				return err
+			}
+			r := RiceReservation{UserID: int64(logRow.UserId), ModelName: logRow.ModelName, date: date}
+			if charge := metadata.Admin.Charge; charge != nil {
+				if charge.Tokens <= 0 || charge.Permanent < 0 || charge.Permanent > charge.Tokens || charge.Date <= 0 {
+					return errors.New("invalid Rice charge in consume log")
+				}
+				r.date, r.permanent, r.ModelName = charge.Date, charge.Permanent, charge.Model
+				refundTokens = min(refundTokens, charge.Tokens)
+				if r.date != date {
+					refundTokens = min(refundTokens, r.permanent)
+				}
+			} else if logRow.CreatedAt < midnight {
+				// Legacy logs have no proof of a permanent debit. Do not spend today's grant.
+				refundTokens = 0
+			}
+			if refundTokens > 0 {
+				r.scopes = []string{riceScope(r.ModelName, 0), riceScope(r.ModelName, r.UserID)}
+				if err := r.adjust(tx, -refundTokens); err != nil {
+					return err
+				}
 			}
 		case "subscription_metered":
 			var usage SubscriptionMeterUsage

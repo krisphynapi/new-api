@@ -24,7 +24,7 @@ func setupBillingRetryGroupTest(t *testing.T) *relaycommon.RelayInfo {
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	sqlDB.SetMaxOpenConns(1)
-	require.NoError(t, db.AutoMigrate(&model.User{}, &model.Token{}, &model.RiceBalance{}))
+	require.NoError(t, db.AutoMigrate(&model.User{}, &model.Token{}, &model.RiceBalance{}, &model.RiceDailyAdmission{}, &model.RiceModelLimit{}))
 	oldDB := model.DB
 	model.DB = db
 	oldCache, oldRedis := common.MemoryCacheEnabled, common.RedisEnabled

@@ -4,7 +4,6 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/QuantumNous/new-api/common"
 	"gorm.io/gorm"
 )
 
@@ -96,16 +95,20 @@ func AdjustRiceAdminQuota(userId int64, dailyLimitDelta, permanentDelta, dailyUs
 	}
 	var out RiceBalance
 	err := DB.Transaction(func(tx *gorm.DB) error {
-		date, _ := riceToday()
-		if err := tx.Where("user_id = ?", userId).First(&out).Error; err != nil {
-			if !errors.Is(err, gorm.ErrRecordNotFound) {
+		if RiceSiteCapTokens() > 0 && dailyUsedDelta != 0 {
+			if _, err := lockRiceScope(tx, "site"); err != nil {
 				return err
 			}
-			out = RiceBalance{
-				UserId:           userId,
-				DailyDate:        date,
-				DailyLimitTokens: RiceDailyLimitTokens(),
-			}
+		}
+		balance, err := loadRiceBalanceForUpdate(tx, userId)
+		if err != nil {
+			return err
+		}
+		out = *balance
+		date, _ := riceToday()
+		if out.DailyDate != date {
+			out.DailyDate, out.DailyLimitTokens = date, RiceDailyLimitTokens()
+			out.DailyUsedTokens, out.DailyTotalUsedTokens = 0, 0
 		}
 		out.DailyLimitTokens += dailyLimitDelta
 		if out.DailyLimitTokens < 0 {
@@ -123,11 +126,7 @@ func AdjustRiceAdminQuota(userId int64, dailyLimitDelta, permanentDelta, dailyUs
 		if out.DailyTotalUsedTokens < 0 {
 			out.DailyTotalUsedTokens = 0
 		}
-		out.UpdatedAt = common.GetTimestamp()
-		if out.ID == 0 {
-			return tx.Create(&out).Error
-		}
-		return tx.Save(&out).Error
+		return saveRiceBalance(tx, &out)
 	})
 	if err != nil {
 		return nil, err

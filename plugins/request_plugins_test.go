@@ -788,7 +788,7 @@ func TestRequestFilterReply(t *testing.T) {
 	assert.Equal(t, jsplugin.ReplyResult{Action: "pass"}, runReplyHook(t, "request-filter", `{"rules": [], "replies": true}`, true, false, "project falcon"))
 
 	result := runReplyHook(t, "request-filter", keywords, true, false, "The plan is PROJECT FALCON.")
-	assert.Equal(t, jsplugin.ReplyResult{Action: "stop", Code: "request_filtered", Message: "Not here", Findings: []jsplugin.TransformFinding{{Rule: "falcon", Count: 1}}}, result)
+	assert.Equal(t, jsplugin.ReplyResult{Action: "stop", Code: "request_filtered", Message: "Not here", Findings: []jsplugin.TransformFinding{{Rule: "Project Falcon", Category: "rule", Count: 1}}}, result)
 
 	// The hold covers the longest keyword; a regular expression gets a fixed
 	// hold.
@@ -1221,7 +1221,7 @@ func TestRequestFilterKeywords(t *testing.T) {
 
 	// Replies too, holding back the longest keyword.
 	replies := `{"keywords": "Forbidden\nab", "replies": true}`
-	assert.Equal(t, jsplugin.ReplyResult{Action: "stop", Code: "request_filtered", Findings: []jsplugin.TransformFinding{{Rule: "keywords", Count: 1}}},
+	assert.Equal(t, jsplugin.ReplyResult{Action: "stop", Code: "request_filtered", Findings: []jsplugin.TransformFinding{{Rule: "Forbidden", Category: "keyword", Count: 1}}},
 		runReplyHook(t, "request-filter", replies, true, false, "this is forbidden"))
 	assert.Equal(t, jsplugin.ReplyResult{Action: "continue", Hold: len("Forbidden") - 1}, runReplyHook(t, "request-filter", replies, true, false, "fine"))
 }

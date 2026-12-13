@@ -84,13 +84,13 @@ func (s *BillingSession) settleMeteredSubscription(actualQuota int) error {
 func (s *BillingSession) Settle(actualQuota int) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.settled {
+	if s.settled || s.refunded {
 		return nil
 	}
 	// Rice requests account in tokens, not quota. If this request began on Rice
 	// and later moved to a paid group, settle the paid session normally; the
 	// earlier Rice reservation has already been synchronously released.
-	if s.funding.Source() == BillingSourceRice {
+	if rice, ok := s.funding.(*RiceFunding); ok {
 		tokens := s.relayInfo.RiceBillableTokens
 		if tokens <= 0 {
 			// 上游没有返回 usage 时保留预扣量，避免失败请求被全额退回。
@@ -98,7 +98,7 @@ func (s *BillingSession) Settle(actualQuota int) error {
 		}
 		delta := tokens - s.preConsumedTokens
 		if delta != 0 {
-			if err := model.AdjustRiceQuota(int64(s.relayInfo.UserId), delta); err != nil {
+			if err := rice.reservation.Adjust(delta); err != nil {
 				return err
 			}
 			s.preConsumedTokens = tokens
@@ -143,7 +143,7 @@ func (s *BillingSession) Settle(actualQuota int) error {
 	return tokenErr
 }
 
-// Refund 退还所有预扣费，幂等安全，异步执行。
+// Refund 退还所有预扣费，幂等安全。Rice 同步释放，避免重试继续占用额度。
 func (s *BillingSession) Refund(c *gin.Context) {
 	s.mu.Lock()
 	if s.settled || s.refunded {
@@ -151,18 +151,13 @@ func (s *BillingSession) Refund(c *gin.Context) {
 		return
 	}
 	if s.funding.Source() == BillingSourceRice {
-		tokens := s.preConsumedTokens
+		defer s.mu.Unlock()
+		if err := s.funding.Refund(); err != nil {
+			common.SysError("error refunding Rice tokens: " + err.Error())
+			return
+		}
 		s.refunded = true
 		s.preConsumedTokens = 0
-		userId := s.relayInfo.UserId
-		s.mu.Unlock()
-		if tokens > 0 {
-			gopool.Go(func() {
-				if err := model.AdjustRiceQuota(int64(userId), -tokens); err != nil {
-					common.SysLog("error refunding Rice tokens: " + err.Error())
-				}
-			})
-		}
 		return
 	}
 	if s.funding.Source() == BillingSourceSubscriptionMetered {
@@ -238,11 +233,7 @@ func (s *BillingSession) ReleaseForRetry() error {
 
 	var refundErr error
 	switch s.funding.Source() {
-	case BillingSourceRice:
-		if s.preConsumedTokens > 0 {
-			refundErr = model.AdjustRiceQuota(int64(s.relayInfo.UserId), -s.preConsumedTokens)
-		}
-	case BillingSourceSubscriptionMetered:
+	case BillingSourceRice, BillingSourceSubscriptionMetered:
 		refundErr = s.funding.Refund()
 	default:
 		refundErr = s.funding.Refund()
@@ -289,7 +280,7 @@ func (s *BillingSession) needsRefundLocked() bool {
 		// fundingSettled 时资金来源已提交结算，不能再退预扣费
 		return false
 	}
-	if s.tokenConsumed > 0 {
+	if s.tokenConsumed > 0 || (s.funding.Source() == BillingSourceRice && s.preConsumedTokens > 0) {
 		return true
 	}
 	// 订阅可能在 tokenConsumed=0 时仍预扣了额度
