@@ -637,6 +637,9 @@ func SetApiRouter(router *gin.Engine) {
 			marketAdminRoute.POST("/after-sales/:id/close", middleware.RequirePermission(authz.MarketWrite), controller.AdminCloseMarketAfterSale)
 			marketAdminRoute.GET("/restock-requests", middleware.RequirePermission(authz.MarketRead), controller.AdminListMarketRestockRequests)
 			marketAdminRoute.POST("/restock-requests/:id/handle", middleware.RequirePermission(authz.MarketWrite), controller.AdminHandleMarketRestockRequest)
+			marketAdminRoute.GET("/ledger", middleware.RequirePermission(authz.MarketRead), controller.AdminListMarketLedger)
+			marketAdminRoute.POST("/ledger", middleware.RequirePermission(authz.MarketWrite), controller.AdminCreateMarketLedger)
+			marketAdminRoute.DELETE("/ledger/:id", middleware.RequirePermission(authz.MarketWrite), controller.AdminDeleteMarketLedger)
 			marketAdminRoute.POST("/image", middleware.UploadRateLimit(), middleware.RequirePermission(authz.MarketWrite), controller.UploadMarketImage)
 			marketAdminRoute.POST("/file", middleware.UploadRateLimit(), middleware.RequirePermission(authz.MarketWrite), controller.UploadMarketFile)
 		}

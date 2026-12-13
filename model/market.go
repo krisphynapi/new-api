@@ -141,8 +141,8 @@ type MarketProduct struct {
 	// 文件 key 只通过订单快照下发，商品公开接口不会序列化这两个字段。
 	DeliveryImages string `json:"-" gorm:"type:text"`
 	DeliveryFiles  string `json:"-" gorm:"type:text"`
-	SortOrder     int    `json:"sort_order" gorm:"default:0"`
-	Status        int    `json:"status" gorm:"not null;default:0"`
+	SortOrder      int    `json:"sort_order" gorm:"default:0"`
+	Status         int    `json:"status" gorm:"not null;default:0"`
 	// ForceOff=1 表示管理员强制下架：卖家不能自行重新上架，只能联系管理员放行。
 	ForceOff int `json:"force_off" gorm:"not null;default:0"`
 	// 自售：seller_user_id=0 表示官方商品；审核通过前 status 保持下架。
@@ -281,6 +281,22 @@ type MarketDeliveryFile struct {
 	Key  string `json:"key"`
 	Name string `json:"name"`
 	Size int64  `json:"size"`
+}
+
+// MarketLedgerEntry 是市场后台的手动记账条目：支付回调之外的收入/支出
+// （线下收款、采购成本等），统计页单列展示，不混入订单 GMV 口径。
+// Direction 0=收入 1=支出；Amount 为额度（quota），支出记正数。
+type MarketLedgerEntry struct {
+	Id        int    `json:"id" gorm:"primaryKey"`
+	Direction int    `json:"direction" gorm:"index;not null;default:0"`
+	Amount    int64  `json:"amount" gorm:"not null"`
+	Note      string `json:"note" gorm:"type:varchar(300)"`
+	CreatedBy int    `json:"created_by" gorm:"not null;default:0"`
+	CreatedAt int64  `json:"created_at" gorm:"bigint;index;not null;default:0"`
+}
+
+func (MarketLedgerEntry) TableName() string {
+	return "market_ledger_entries"
 }
 
 // MarketDeliverySnapshot 是下单时固化到订单明细里的发货快照。

@@ -52,6 +52,8 @@ import { grass, grassAmount, quotaFromGrass } from '../format'
 import { useAuthStore } from '@/stores/auth-store'
 
 import {
+  createMarketLedgerEntry,
+  deleteMarketLedgerEntry,
   deleteMarketProduct,
   getAdminPreviewProduct,
   refundMarketOrder,
@@ -64,6 +66,7 @@ import {
   useMarketAdminDeposit,
   useMarketAdminOrders,
   useMarketAdminProducts,
+  useMarketLedger,
   useMarketLogs,
   useMarketStats,
   type MarketAdminProduct,
@@ -342,6 +345,15 @@ export function AdminPanel() {
   const [revealOrder, setRevealOrder] = useState<number | null>(null)
   const [commissionOpen, setCommissionOpen] = useState(false)
   const [depositOpen, setDepositOpen] = useState(false)
+  // 手动记账：录入弹窗 + 流水分页
+  const [ledgerOpen, setLedgerOpen] = useState(false)
+  const [ledgerDirection, setLedgerDirection] = useState(0)
+  const [ledgerAmount, setLedgerAmount] = useState('')
+  const [ledgerNote, setLedgerNote] = useState('')
+  const [ledgerBusy, setLedgerBusy] = useState(false)
+  const [ledgerPage, setLedgerPage] = useState(1)
+  const [ledgerDeletingId, setLedgerDeletingId] = useState<number | null>(null)
+  const ledger = useMarketLedger(true, ledgerPage)
   const [depositValue, setDepositValue] = useState('')
   const [depositBusy, setDepositBusy] = useState(false)
   const depositSetting = useMarketAdminDeposit(true)
@@ -405,13 +417,57 @@ export function AdminPanel() {
     }
   }
 
+  const submitLedger = async () => {
+    const amount = Number(ledgerAmount || 0)
+    if (!(amount > 0)) {
+      toast.error(t('Amount must be greater than 0'))
+      return
+    }
+    setLedgerBusy(true)
+    try {
+      await createMarketLedgerEntry(ledgerDirection, quotaFromGrass(amount), ledgerNote.trim())
+      toast.success(t('Saved'))
+      setLedgerOpen(false)
+      setLedgerAmount('')
+      setLedgerNote('')
+      void invalidate()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t('Operation failed'))
+    } finally {
+      setLedgerBusy(false)
+    }
+  }
+
+  const removeLedger = async (id: number) => {
+    setLedgerDeletingId(id)
+    try {
+      await deleteMarketLedgerEntry(id)
+      toast.success(t('Deleted'))
+      void invalidate()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t('Operation failed'))
+    } finally {
+      setLedgerDeletingId(null)
+    }
+  }
+
   return (
     <div className='flex flex-col gap-3'>
-      <div className='market-card-enter grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7'>
+      <div className='market-card-enter grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-9'>
         <StatPill label={t('Today orders')} value={String(statsData?.today_orders ?? 0)} />
         <StatPill label={t('Today revenue')} value={grass(statsData?.today_quota ?? 0)} />
         <StatPill label={t('Total orders')} value={String(statsData?.total_orders ?? 0)} />
         <StatPill label={t('Total revenue')} value={grass(statsData?.total_quota ?? 0)} />
+        <StatPill
+          label={t('Manual income')}
+          value={grass(statsData?.manual_income_all ?? 0)}
+          hint={t('Today') + ' ' + grass(statsData?.manual_income_today ?? 0)}
+        />
+        <StatPill
+          label={t('Manual expense')}
+          value={grass(statsData?.manual_expense_all ?? 0)}
+          hint={t('Today') + ' ' + grass(statsData?.manual_expense_today ?? 0)}
+        />
         <StatPill label={t('Platform commission')} value={grass(statsData?.commission_total ?? 0)} />
         <StatPill label={t('Seller payout')} value={grass(statsData?.seller_payout ?? 0)} />
         <StatPill
@@ -480,6 +536,113 @@ export function AdminPanel() {
             })
           )}
         </div>
+      </div>
+
+      <div className='bg-card market-card-enter flex flex-col gap-2 rounded-lg border p-3'>
+        <div className='flex items-center justify-between'>
+          <span className='text-[11px] font-medium'>{t('Manual ledger')}</span>
+          {canWrite ? (
+            <Button
+              size='sm'
+              variant='outline'
+              className='h-7 gap-1.5 text-[11px]'
+              onClick={() => {
+                setLedgerDirection(0)
+                setLedgerAmount('')
+                setLedgerNote('')
+                setLedgerOpen(true)
+              }}
+            >
+              <Plus className='size-3' />
+              {t('Add entry')}
+            </Button>
+          ) : null}
+        </div>
+        {ledger.data && ledger.data.items.length > 0 ? (
+          <div className='flex flex-col gap-1.5'>
+            {ledger.data.items.map((entry) => (
+              <div
+                key={entry.id}
+                className='flex items-center justify-between gap-2 rounded border px-2 py-1.5 text-[11px]'
+              >
+                <div className='flex min-w-0 flex-col'>
+                  <span className='truncate'>
+                    <span
+                      className={
+                        entry.direction === 0
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : 'text-red-600 dark:text-red-400'
+                      }
+                    >
+                      {entry.direction === 0 ? t('Income') : t('Expense')}
+                    </span>
+                    {entry.note ? ` · ${entry.note}` : ''}
+                  </span>
+                  <span className='text-muted-foreground text-[10px]'>
+                    {new Date(entry.created_at * 1000).toLocaleString()}
+                    {entry.created_by_name ? ` · ${entry.created_by_name}` : ''}
+                  </span>
+                </div>
+                <div className='flex shrink-0 items-center gap-2'>
+                  <span
+                    className={
+                      entry.direction === 0
+                        ? 'font-mono text-emerald-600 dark:text-emerald-400'
+                        : 'font-mono text-red-600 dark:text-red-400'
+                    }
+                  >
+                    {entry.direction === 0 ? '+' : '−'}
+                    {grass(entry.amount)}
+                  </span>
+                  {canWrite ? (
+                    <Button
+                      variant='ghost'
+                      size='icon'
+                      className='size-6'
+                      disabled={ledgerDeletingId === entry.id}
+                      onClick={() => void removeLedger(entry.id)}
+                    >
+                      {ledgerDeletingId === entry.id ? (
+                        <Loader2 className='size-3 animate-spin' />
+                      ) : (
+                        <Trash2 className='size-3' />
+                      )}
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <span className='text-muted-foreground py-3 text-center text-[11px]'>
+            {t('No manual entries yet')}
+          </span>
+        )}
+        {ledger.data && ledger.data.total > ledger.data.page_size ? (
+          <div className='flex items-center justify-center gap-2 text-[11px]'>
+            <Button
+              variant='outline'
+              size='sm'
+              className='h-6 text-[10px]'
+              disabled={ledgerPage <= 1}
+              onClick={() => setLedgerPage((p) => Math.max(1, p - 1))}
+            >
+              {t('Previous')}
+            </Button>
+            <span className='text-muted-foreground'>
+              {ledgerPage}/{Math.max(1, Math.ceil(ledger.data.total / ledger.data.page_size))}
+            </span>
+            <Button
+              variant='outline'
+              size='sm'
+              className='h-6 text-[10px]'
+              disabled={ledgerPage >= Math.ceil(ledger.data.total / ledger.data.page_size)}
+              onClick={() => setLedgerPage((p) => p + 1)}
+            >
+              {t('Next')}
+            </Button>
+          </div>
+        ) : null}
       </div>
 
       <div className='flex flex-wrap items-center gap-2'>
@@ -1007,6 +1170,66 @@ export function AdminPanel() {
         onDone={() => void invalidate()}
       />
       <ContentDialog orderId={revealOrder} onClose={() => setRevealOrder(null)} />
+
+      <Dialog open={ledgerOpen} onOpenChange={setLedgerOpen}>
+        <DialogContent className='sm:max-w-sm'>
+          <DialogHeader>
+            <DialogTitle className='text-base'>{t('Manual ledger')}</DialogTitle>
+            <DialogDescription className='text-xs'>
+              {t('Record income or expense outside payment callbacks; shown separately from sales')}
+            </DialogDescription>
+          </DialogHeader>
+          <div className='flex gap-1.5'>
+            <button
+              type='button'
+              onClick={() => setLedgerDirection(0)}
+              className={
+                ledgerDirection === 0
+                  ? 'bg-emerald-600 text-white rounded-full border px-3 py-1 text-xs'
+                  : 'hover:bg-muted rounded-full border px-3 py-1 text-xs'
+              }
+            >
+              {t('Income')}
+            </button>
+            <button
+              type='button'
+              onClick={() => setLedgerDirection(1)}
+              className={
+                ledgerDirection === 1
+                  ? 'bg-red-600 text-white rounded-full border px-3 py-1 text-xs'
+                  : 'hover:bg-muted rounded-full border px-3 py-1 text-xs'
+              }
+            >
+              {t('Expense')}
+            </button>
+          </div>
+          <Input
+            value={ledgerAmount}
+            inputMode='decimal'
+            onChange={(e) => setLedgerAmount(e.target.value.replace(/[^0-9.]/g, ''))}
+            placeholder={t('Amount in 🍀')}
+          />
+          <Textarea
+            value={ledgerNote}
+            maxLength={300}
+            rows={2}
+            onChange={(e) => setLedgerNote(e.target.value)}
+            placeholder={t('Note (optional)')}
+          />
+          <div className='text-muted-foreground text-[11px]'>
+            {t('New')}: {grass(quotaFromGrass(Number(ledgerAmount || 0)))}
+          </div>
+          <DialogFooter className='gap-2'>
+            <Button variant='outline' onClick={() => setLedgerOpen(false)}>
+              {t('Cancel')}
+            </Button>
+            <Button className='gap-1.5' disabled={ledgerBusy} onClick={() => void submitLedger()}>
+              {ledgerBusy ? <Loader2 className='size-4 animate-spin' /> : null}
+              {t('Save')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={commissionOpen} onOpenChange={setCommissionOpen}>
         <DialogContent className='sm:max-w-sm'>

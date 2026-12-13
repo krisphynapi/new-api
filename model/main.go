@@ -433,6 +433,8 @@ func migrateDB() error {
 		&MarketSellerProfile{},
 		// Market 补货请求：商品详情页「补货」，官方商品只通知管理员。
 		&MarketRestockRequest{},
+		// Market 手动记账：支付回调之外的收入/支出，统计单列不混 GMV。
+		&MarketLedgerEntry{},
 		// Market 售后：买家发起，管理员统一处理回复。
 		&MarketAfterSale{},
 		// Rice 任务奖励领取记录（每个任务每人一次）。
