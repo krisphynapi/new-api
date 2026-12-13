@@ -38,6 +38,13 @@ import {
 import { MultiSelect } from '@/components/multi-select'
 import { Button } from '@/components/ui/button'
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
@@ -665,6 +672,42 @@ export function ApiKeysMutateDrawer({
                           </FormControl>
                           <FormDescription>
                             {t('Limit which models can be used with this key')}
+                          </FormDescription>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    <FormField
+                      control={form.control}
+                      name='protocol_conversion'
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>
+                            {t('Protocol Conversion')}
+                          </FormLabel>
+                          <FormControl>
+                            <Select
+                              value={field.value}
+                              onValueChange={field.onChange}
+                            >
+                              <SelectTrigger className='w-full'>
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value='none'>
+                                  {t('No conversion (default)')}
+                                </SelectItem>
+                                <SelectItem value='chat_to_responses'>
+                                  {t('Chat → Responses')}
+                                </SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </FormControl>
+                          <FormDescription>
+                            {t(
+                              'Convert matching requests to another protocol for this key only. Only requests already in the source protocol are converted; other protocols are left untouched.'
+                            )}
                           </FormDescription>
                           <FormMessage />
                         </FormItem>
