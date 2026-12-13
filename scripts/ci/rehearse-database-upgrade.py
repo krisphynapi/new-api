@@ -10,7 +10,7 @@ import sqlite3
 import subprocess
 import sys
 import time
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.request import ProxyHandler, Request, build_opener
 
 HTTP = build_opener(ProxyHandler({}))
@@ -75,6 +75,15 @@ def api(url, route, data=None, headers=None, method=None):
     return result
 
 
+def api_rejects(url, route, data, headers):
+    request = Request(url + route, data=json.dumps(data).encode(), headers={
+        "Content-Type": "application/json", **headers,
+    })
+    with HTTP.open(request, timeout=4) as response:
+        result = json.load(response)
+    assert not result.get("success"), f"{route} unexpectedly accepted {data}"
+
+
 def login(url):
     result = api(url, "/api/user/login", {"username": "ciadmin", "password": "CI-rehearsal-78-Password"})["data"]
     return {"Authorization": "Bearer " + result["access_token"], "New-Api-User": str(result["user"]["id"])}
@@ -126,10 +135,45 @@ def main():
             with application(candidate, work, {**env, "NODE_TYPE": "slave"}, "--skip-migrations") as web:
                 assert api(web, "/api/status")["success"]
             first = schema()
+            web_env = {**env, "PASSWORD_LOGIN_ENCRYPTION_ENABLED": "false", "NODE_TYPE": "slave"}
+            ledger = "/api/market/admin/ledger"
+            with application(candidate, work, web_env, "--skip-migrations") as web:
+                if mode == "fresh":
+                    api(web, "/api/setup", {"username": "ciadmin", "password": "CI-rehearsal-78-Password",
+                                            "confirmPassword": "CI-rehearsal-78-Password", "SelfUseModeEnabled": False})
+                try:
+                    api(web, ledger, {"direction": 0, "amount": 1})
+                except HTTPError as error:
+                    assert error.code == 401
+                else:
+                    raise RuntimeError("Anonymous ledger write was permitted")
+                auth = login(web)
+                if mode == "fresh":
+                    assert api(web, ledger, headers=auth)["data"]["items"] == []
+                api_rejects(web, ledger, {"direction": 2, "amount": 1234}, auth)
+                api_rejects(web, ledger, {"direction": 0, "amount": 9007199254740992}, auth)
+                income = api(web, ledger, {"direction": 0, "amount": 1234}, auth)["data"]["id"]
+                expense = api(web, ledger, {"direction": 1, "amount": 321}, auth)["data"]["id"]
+                assert income != expense
             with application(candidate, work, env, "--migrate-only"):
                 pass
             if first != schema():
                 raise RuntimeError(f"{engine}/{mode}: the second migration changed the schema")
+            with application(candidate, work, web_env, "--skip-migrations") as web:
+                auth = login(web)
+                data = api(web, ledger + "?p=99", headers=auth)["data"]
+                assert data["page"] == 1 and data["income_all"] == 1234 and data["expense_all"] == 321
+                assert {row["id"] for row in data["items"]} == {income, expense}
+                before = api(web, "/api/market/admin/stats", headers=auth)["data"]
+                assert before["manual_income_all"] == 1234 and before["manual_expense_all"] == 321
+                api(web, f"{ledger}/{expense}", headers=auth, method="DELETE")
+                after = api(web, "/api/market/admin/stats", headers=auth)["data"]
+                assert after["manual_income_all"] == 1234 and after["manual_expense_all"] == 0
+                assert after["total_quota"] == before["total_quota"]
+                logs = api(web, "/api/market/admin/logs", headers=auth)["data"]["items"]
+                ledger_logs = [row for row in logs if row["action"].startswith("ledger.")]
+                assert [row["action"] for row in ledger_logs[:3]] == ["ledger.delete", "ledger.create", "ledger.create"]
+                assert "direction=1 amount=321" in ledger_logs[0]["detail"]
             if mode == "upgrade":
                 verify_old_and_new(work, {**env, "PASSWORD_LOGIN_ENCRYPTION_ENABLED": "false"}, previous, candidate)
             print(f"{engine}/{mode}: migrations and schema checks passed", flush=True)
