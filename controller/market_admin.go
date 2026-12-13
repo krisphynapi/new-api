@@ -1006,16 +1006,11 @@ func AdminMarketStats(c *gin.Context) {
 	}
 
 	// 手动记账：支付回调之外的收入/支出，单列展示不混 GMV。
-	dayStartManual := start
-	var manualIncomeToday, manualExpenseToday, manualIncomeAll, manualExpenseAll int64
-	model.DB.Model(&model.MarketLedgerEntry{}).Where("direction = 0 AND created_at >= ?", dayStartManual).
-		Select("COALESCE(SUM(amount),0)").Scan(&manualIncomeToday)
-	model.DB.Model(&model.MarketLedgerEntry{}).Where("direction = 1 AND created_at >= ?", dayStartManual).
-		Select("COALESCE(SUM(amount),0)").Scan(&manualExpenseToday)
-	model.DB.Model(&model.MarketLedgerEntry{}).Where("direction = 0").
-		Select("COALESCE(SUM(amount),0)").Scan(&manualIncomeAll)
-	model.DB.Model(&model.MarketLedgerEntry{}).Where("direction = 1").
-		Select("COALESCE(SUM(amount),0)").Scan(&manualExpenseAll)
+	manual, err := readMarketLedgerTotals(start)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
 
 	common.ApiSuccess(c, gin.H{
 		"today_orders":         todayOrders,
@@ -1030,10 +1025,10 @@ func AdminMarketStats(c *gin.Context) {
 		"daily":                days,
 		"top_products":         topProducts,
 		"commission_pct":       model.MarketCommissionPercent(),
-		"manual_income_today":  manualIncomeToday,
-		"manual_expense_today": manualExpenseToday,
-		"manual_income_all":    manualIncomeAll,
-		"manual_expense_all":   manualExpenseAll,
+		"manual_income_today":  manual.IncomeToday,
+		"manual_expense_today": manual.ExpenseToday,
+		"manual_income_all":    manual.IncomeAll,
+		"manual_expense_all":   manual.ExpenseAll,
 	})
 }
 
