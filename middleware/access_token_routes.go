@@ -583,9 +583,13 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	"POST /api/user/qq/clear":                    accessTokenScopeRule(service.AccessTokenScopeOf(authz.QQBindingUnbind)),
 
 	// Ticket unread & commerce profit
-	"GET /api/ticket/unread":                      accessTokenSessionRule,
-	"GET /api/ticket/admin/unread":                accessTokenScopeRule("ticket:read"),
-	"GET /api/subscription/admin/commerce-profit": accessTokenScopeRule(service.AccessTokenScopeOf(authz.BillingOrderRead)),
+	"GET /api/ticket/unread":                         accessTokenSessionRule,
+	"GET /api/ticket/admin/unread":                   accessTokenScopeRule("ticket:read"),
+	"GET /api/subscription/admin/commerce-profit":    accessTokenScopeRule(service.AccessTokenScopeOf(authz.BillingOrderRead)),
+	"GET /api/subscription/admin/receipts":           accessTokenSessionRule,
+	"GET /api/subscription/admin/receipts/:id/image": accessTokenSessionRule,
+	"POST /api/subscription/admin/receipts":          accessTokenSessionRule,
+	"POST /api/subscription/admin/receipts/:id/void": accessTokenSessionRule,
 
 	// 录制与采样需要浏览器会话。
 	"GET /api/fingerprint/catalog":  accessTokenSessionRule,

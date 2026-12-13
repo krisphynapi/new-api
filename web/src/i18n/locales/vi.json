@@ -10765,6 +10765,18 @@
     "These products belong to the platform; manage them in Admin": "Các sản phẩm này thuộc nền tảng; quản lý trong «Quản trị»",
     "Go to admin": "Đến quản trị",
     "View delivery": "Xem nội dung giao",
-    "Live order": "Đơn chính thức"
+    "Live order": "Đơn chính thức",
+    "Enter 0.01 to 99,999,999.99 with at most two decimals.": "Nhập từ 0,01 đến 99.999.999,99 với tối đa hai chữ số thập phân.",
+    "Enter a valid time in the past.": "Nhập thời gian hợp lệ trong quá khứ.",
+    "Exclude {{amount}} from manual receipts and keep the record?": "Loại {{amount}} khỏi tổng thu thủ công và giữ lịch sử?",
+    "Invalid receipt image": "Chọn ảnh PNG hoặc JPEG tối đa 5 MB và 16 MP",
+    "Manual receipts": "Thu thủ công",
+    "Only record payments outside the order system. Wallet balances stay unchanged.": "Chỉ ghi khoản thu ngoài đơn hàng. Số dư không thay đổi.",
+    "Paid order amount": "Số tiền đơn đã thanh toán",
+    "Paid orders exclude wallet purchases and pending orders. Redemption usage covers all dates.": "Loại đơn trả bằng số dư và đơn chưa thanh toán. Tỷ lệ dùng mã tính cho mọi thời điểm.",
+    "Payment screenshot": "Ảnh giao dịch",
+    "Received at": "Thời gian nhận",
+    "Record receipt": "Ghi nhận khoản thu",
+    "{{count}} receipts outside orders": "Ngoài đơn hàng · {{count}}"
   }
 }

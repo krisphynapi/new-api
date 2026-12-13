@@ -10774,6 +10774,18 @@
     "These products belong to the platform; manage them in Admin": "These products belong to the platform; manage them in Admin",
     "Go to admin": "Go to admin",
     "View delivery": "View delivery",
-    "Live order": "Live order"
+    "Live order": "Live order",
+    "Enter 0.01 to 99,999,999.99 with at most two decimals.": "Enter 0.01 to 99,999,999.99 with at most two decimals.",
+    "Enter a valid time in the past.": "Enter a valid time in the past.",
+    "Exclude {{amount}} from manual receipts and keep the record?": "Exclude {{amount}} from manual receipts and keep the record?",
+    "Invalid receipt image": "Invalid receipt image",
+    "Manual receipts": "Manual receipts",
+    "Only record payments outside the order system. Wallet balances stay unchanged.": "Only record payments outside the order system. Wallet balances stay unchanged.",
+    "Paid order amount": "Paid order amount",
+    "Paid orders exclude wallet purchases and pending orders. Redemption usage covers all dates.": "Paid orders exclude wallet purchases and pending orders. Redemption usage covers all dates.",
+    "Payment screenshot": "Payment screenshot",
+    "Received at": "Received at",
+    "Record receipt": "Record receipt",
+    "{{count}} receipts outside orders": "{{count}} receipts outside orders"
   }
 }

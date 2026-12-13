@@ -39,7 +39,7 @@ import { StatCard } from '@/features/dashboard/components/ui/stat-card'
 import { cn } from '@/lib/utils'
 
 import { useCommerceProfit, type CommerceProfitRow } from '../api'
-import { getCalendarPeriodRange } from './commerce-stats-panel'
+import { getCalendarPeriodRange } from '../lib/calendar-period'
 
 type PeriodSelection = 'day' | 'week' | 'month'
 type ProfitView = 'channel' | 'group' | 'channel_group'
@@ -164,12 +164,9 @@ export function ProfitPanel() {
   const loading = query.isLoading
   const error = query.isError
 
-  const rows =
-    view === 'channel'
-      ? data?.by_channel ?? []
-      : view === 'group'
-        ? data?.by_group ?? []
-        : data?.by_channel_group ?? []
+  let rows = data?.by_channel_group ?? []
+  if (view === 'channel') rows = data?.by_channel ?? []
+  if (view === 'group') rows = data?.by_group ?? []
   const totals = data?.totals
   const missing = data?.pricing_missing ?? []
 
@@ -236,7 +233,7 @@ export function ProfitPanel() {
             <StatCard
               title={t('Revenue')}
               value={loading ? '—' : <CloverAmount value={totals?.revenue ?? 0} />}
-              description={t('Listed price') + ' ' + formatMoney(totals?.base ?? 0)}
+              description={`${t('Listed price')} ${formatMoney(totals?.base ?? 0)}`}
               icon={Coins}
               tone='accent-1'
               loading={loading}

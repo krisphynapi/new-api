@@ -10765,6 +10765,18 @@
     "These products belong to the platform; manage them in Admin": "これらはプラットフォームの商品です。「管理」で編集してください",
     "Go to admin": "管理へ",
     "View delivery": "納品内容を見る",
-    "Live order": "本番注文"
+    "Live order": "本番注文",
+    "Enter 0.01 to 99,999,999.99 with at most two decimals.": "0.01～99,999,999.99 を小数点以下 2 桁以内で入力してください。",
+    "Enter a valid time in the past.": "過去の有効な日時を入力してください。",
+    "Exclude {{amount}} from manual receipts and keep the record?": "手動入金から {{amount}} を除外して履歴を残しますか？",
+    "Invalid receipt image": "5 MB、1600 万画素以下の PNG または JPEG を選択してください",
+    "Manual receipts": "手動入金",
+    "Only record payments outside the order system. Wallet balances stay unchanged.": "注文外の入金のみを記録します。残高は変わりません。",
+    "Paid order amount": "支払済み注文額",
+    "Paid orders exclude wallet purchases and pending orders. Redemption usage covers all dates.": "残高購入と未払いは除外します。コード利用率は全期間が対象です。",
+    "Payment screenshot": "入金のスクリーンショット",
+    "Received at": "入金日時",
+    "Record receipt": "入金を記録",
+    "{{count}} receipts outside orders": "注文外 {{count}} 件"
   }
 }

@@ -18,7 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { describe, expect, it } from 'vitest'
 
-import { getCalendarPeriodRange } from '../components/commerce-stats-panel'
+import { getCalendarPeriodRange } from '../lib/calendar-period'
 
 const parts = (date: Date) => [
   date.getFullYear(),

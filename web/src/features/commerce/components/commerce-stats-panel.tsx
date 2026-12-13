@@ -31,48 +31,20 @@ import { StatCard } from '@/features/dashboard/components/ui/stat-card'
 import { cn } from '@/lib/utils'
 
 import { useCommerceStats, type CommerceStats } from '../api'
-
-type PeriodSelection = 'day' | 'week' | 'month'
+import {
+  getCalendarPeriodRange,
+  type PeriodSelection,
+} from '../lib/calendar-period'
+import { formatCny } from '../lib/receipt'
+import { ReceiptLedger } from './receipt-ledger'
 
 const PERIOD_OPTIONS: Array<{ value: PeriodSelection; label: string }> = [
   { value: 'day', label: 'Today' },
   { value: 'week', label: 'This week' },
-  { value: 'month', label: 'This month' },
+  { value: 'month', label: 'Month' },
 ]
 
-export function getCalendarPeriodRange(
-  period: PeriodSelection,
-  now = new Date()
-): { start: Date; end: Date } {
-  const start = new Date(now)
-  let end = new Date(now)
-  if (period === 'day') {
-    start.setHours(0, 0, 0, 0)
-    end.setHours(23, 59, 59, 999)
-  } else if (period === 'week') {
-    // Match dayjs().startOf('week'): Sunday through Saturday in local time.
-    const weekStart = new Date(now)
-    weekStart.setDate(weekStart.getDate() - weekStart.getDay())
-    weekStart.setHours(0, 0, 0, 0)
-    start.setTime(weekStart.getTime())
-    end = new Date(weekStart)
-    end.setDate(weekStart.getDate() + 6)
-    end.setHours(23, 59, 59, 999)
-  } else {
-    start.setDate(1)
-    start.setHours(0, 0, 0, 0)
-    end.setMonth(end.getMonth() + 1, 0)
-    end.setHours(23, 59, 59, 999)
-  }
-  return { start, end }
-}
-
-function formatMoney(value: number): string {
-  return `$${Number(value || 0).toLocaleString('en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`
-}
+const formatMoney = formatCny
 
 function formatPercent(rate: number): string {
   return `${(Number(rate || 0) * 100).toFixed(1)}%`
@@ -139,7 +111,7 @@ export function CommerceStatsPanel() {
     {
       // 总收入 = 订阅订单 + 钱包充值。之前概览只把订阅订单当作「收入」，
       // 而线上几乎全部收入来自充值，导致管理员误以为付款没被统计。
-      title: t('Total revenue'),
+      title: t('Paid order amount'),
       value: loading
         ? '—'
         : formatMoney(
@@ -235,7 +207,7 @@ export function CommerceStatsPanel() {
           </div>
         }
       >
-        <div className='grid grid-cols-2 gap-1.5 p-3 sm:grid-cols-4 sm:gap-3 sm:p-5'>
+        <div className='grid grid-cols-1 gap-2 p-3 min-[420px]:grid-cols-2 sm:gap-3 sm:p-5 md:grid-cols-3 xl:grid-cols-5'>
           {items.map((it) => (
             <div
               key={it.title}
@@ -256,6 +228,14 @@ export function CommerceStatsPanel() {
             </div>
           ))}
         </div>
+        <p className='text-muted-foreground px-3 pb-3 text-xs sm:px-5'>
+          {t(
+            'Paid orders exclude wallet purchases and pending orders. Redemption usage covers all dates.'
+          )}
+        </p>
+        {data?.receipts && (
+          <ReceiptLedger summary={data.receipts} range={statsParams} />
+        )}
       </PanelCard>
     </div>
   )
