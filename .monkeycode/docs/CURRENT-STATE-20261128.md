@@ -138,6 +138,20 @@
     需先 `chmod 755` 再 cp。两审核实例仍 **disabled**；注意 `rp_q3guard01` 当前 DB 配置
     `categories` 填了 5 个 OpenAI 风格类别名，与 BERT 适配层 7 标签不匹配，启用前需改回
     `categories: []`（模型判罚即拦），待用户确认。
+17. **蓝绿切换 + 手动记账/令牌协议转换一次上线（`9d451ef7d`，2026-12-13）**：生产被另一窗口
+    蓝绿发布切到 **`new-api-slot-3040`**（127.0.0.1:3040，nginx `01-newapi-upstream.conf`
+    upstream 指向 3040，旧 3038 退出）。`options` 全局策略
+    `global.chat_completions_to_responses_policy`（channel_ids:[289]）在 3040 重启两次后加载生效；
+    渠道 289 mh 的 chat→responses 转换已被真实流量验证（harness 客户端成功，出站 `/v1/responses`）。
+    注意：上游 api.mhenwa.cc 另有「仅支持编程客户端」白名单，按**请求体特征**识别（UA 伪装无效），
+    纯聊天客户端转换后仍会被上游 403——上游策略，非本站问题。随后把
+    `2012f7f9a`（市场手动记账）+ `1e8abd910`（令牌级协议转换：tokens.protocol_conversion 字段、
+    建 key 高级设置下拉、chat_to_responses 仅对该令牌生效）合并进 main（`9d451ef7d`），
+    构建部署到 3040：sha256 `5f692b46fe20100d…`（版本串 `-clean-9d451ef7d`）。
+    生产手工迁移：`tokens.protocol_conversion` 列 + `market_ledger_entries` 表（含 direction/created_at
+    索引）——生产 `--skip-migrations`，AutoMigrate 不跑。回滚备份
+    `/data/new-api-deploy-backups/20261213-tokenconv/new-api`（sha `e59f2bf3…`）。
+    main 已推 GitHub（`5ee046497→9d451ef7d`）+ GitCode（`8f0fc80fa→9d451ef7d`）。
 
 ## 6. 凭证与敏感信息（只记位置，不记内容）
 
