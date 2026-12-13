@@ -15,6 +15,7 @@ import (
 	"github.com/QuantumNous/new-api/relay/requestplugin"
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/QuantumNous/new-api/relaykit/types"
+	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting/config"
 	"github.com/QuantumNous/new-api/setting/model_setting"
 	"github.com/QuantumNous/new-api/setting/request_plugin_setting"
@@ -23,6 +24,50 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tidwall/gjson"
 )
+
+func TestResponsesTokenRuleUsesMappedModel(t *testing.T) {
+	service.InitHttpClient()
+	settings := model_setting.GetGlobalSettings()
+	previous := settings.PassThroughRequestEnabled
+	t.Cleanup(func() { settings.PassThroughRequestEnabled = previous })
+	settings.PassThroughRequestEnabled = false
+	models := make(chan string, 2)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/v1/chat/completions", r.URL.Path)
+		var chat dto.GeneralOpenAIRequest
+		if assert.NoError(t, common.DecodeJson(r.Body, &chat)) {
+			if assert.Len(t, chat.Messages, 1) {
+				assert.Equal(t, "hello", chat.Messages[0].StringContent())
+			}
+		}
+		models <- chat.Model
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusTooManyRequests)
+		_, _ = w.Write([]byte(`{"error":{"message":"busy","type":"rate_limit_error"}}`))
+	}))
+	defer server.Close()
+
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
+	c.Request.Header.Set("Content-Type", "application/json")
+	common.SetContextKey(c, constant.ContextKeyOriginalModel, "alias")
+	common.SetContextKey(c, constant.ContextKeyChannelType, constant.ChannelTypeOpenAI)
+	common.SetContextKey(c, constant.ContextKeyChannelBaseUrl, server.URL)
+	common.SetContextKey(c, constant.ContextKeyTokenProtocolConversion, `[{"from":"responses","to":"chat"}]`)
+	req := &dto.OpenAIResponsesRequest{Model: "alias", Input: []byte(`"hello"`)}
+	info := relaycommon.GenRelayInfoResponses(c, req)
+	for _, model := range []string{"gpt-4o", "gpt-4o-mini"} {
+		c.Set("model_mapping", `{"alias":"`+model+`"}`)
+		apiErr := ResponsesHelper(c, info)
+		require.NotNil(t, apiErr)
+		require.Equal(t, http.StatusTooManyRequests, apiErr.StatusCode, "%v", apiErr)
+		require.Len(t, models, 1)
+		assert.Equal(t, model, <-models)
+		assert.Equal(t, "alias", info.OriginModelName)
+		assert.JSONEq(t, `"hello"`, string(req.Input))
+		assert.Equal(t, "/v1/responses", info.RequestURLPath)
+	}
+}
 
 func TestPrepareResponsesRequestDeepSeekEffectiveReasoning(t *testing.T) {
 	settings := model_setting.GetGlobalSettings()

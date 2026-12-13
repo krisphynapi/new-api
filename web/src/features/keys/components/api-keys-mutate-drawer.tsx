@@ -183,15 +183,20 @@ function ProtocolConversionRulesField(props: {
         </p>
       ) : (
         value.map((rule, index) => (
-          <div key={`${rule.from}-${index}`} className='flex items-center gap-2'>
+          <div key={rule.from} className='flex items-center gap-2'>
             <ProtocolConversionRuleSelect
               value={rule.from}
+              disabledValues={[
+                rule.to,
+                ...usedSources.filter((source) => source !== rule.from),
+              ]}
               onChange={(from) => updateRule(index, { from })}
               placeholder={t('Source protocol')}
             />
             <span className='text-muted-foreground shrink-0 text-xs'>→</span>
             <ProtocolConversionRuleSelect
               value={rule.to}
+              disabledValues={[rule.from]}
               onChange={(to) => updateRule(index, { to })}
               placeholder={t('Target protocol')}
             />
@@ -222,6 +227,7 @@ function ProtocolConversionRulesField(props: {
         <span className='text-muted-foreground shrink-0 text-xs'>→</span>
         <ProtocolConversionRuleSelect
           value={newTo}
+          disabledValues={[newFrom]}
           onChange={setNewTo}
           placeholder={t('Target protocol')}
         />
