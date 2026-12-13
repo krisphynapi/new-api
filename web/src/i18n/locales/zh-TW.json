@@ -10814,6 +10814,18 @@
     "≥{{count}} independent signals": "≥{{count}} independent signals",
     "、": "、",
     "，": "，",
-    "，and ": "，並"
+    "，and ": "，並",
+    "Enter 0.01 to 99,999,999.99 with at most two decimals.": "請輸入 0.01 至 99,999,999.99 元，最多兩位小數。",
+    "Enter a valid time in the past.": "請輸入有效的收款時間，不可晚於現在。",
+    "Exclude {{amount}} from manual receipts and keep the record?": "從手動實收中扣除 {{amount}} 並保留作廢紀錄？",
+    "Invalid receipt image": "請使用有效的 PNG 或 JPEG 截圖，最大 5 MB、1600 萬像素",
+    "Manual receipts": "手動實收",
+    "Only record payments outside the order system. Wallet balances stay unchanged.": "僅登記訂單外的實際收款，不變更使用者餘額。",
+    "Paid order amount": "訂單支付金額",
+    "Paid orders exclude wallet purchases and pending orders. Redemption usage covers all dates.": "已支付金額按下單時間統計，排除餘額購買、重複及待付款訂單。兌換碼使用率涵蓋所有日期。",
+    "Payment screenshot": "收款截圖",
+    "Received at": "收款時間",
+    "Record receipt": "登記收款",
+    "{{count}} receipts outside orders": "訂單外收款 {{count}} 筆"
   }
 }

@@ -19,7 +19,10 @@ For commercial licensing, please contact support@quantumnous.com
 package controller
 
 import (
+	"bytes"
 	"encoding/json"
+	"image"
+	"image/png"
 	"net/http/httptest"
 	"strconv"
 	"testing"
@@ -44,6 +47,7 @@ func setupCommerceStatsTest(t *testing.T) {
 		&model.UserSubscription{},
 		&model.Redemption{},
 		&model.TopUp{},
+		&model.CommerceReceipt{},
 	))
 	model.DB = database
 	previousType := common.MainDatabaseType()
@@ -157,6 +161,11 @@ func TestCommerceStatsAggregation(t *testing.T) {
 
 	// 订阅订单统计不应被充值混入
 	assert.Equal(t, int64(4), stats2.Overview.TotalOrders)
+	require.NoError(t, model.DB.Create(&model.TopUp{UserId: 1, Money: 10, TradeNo: "t1", Status: "success", CreateTime: now}).Error)
+	require.NoError(t, model.DB.Create(&model.SubscriptionOrder{UserId: 1, Money: 8, TradeNo: "wallet1", PaymentProvider: "balance", Status: "success", CreateTime: now}).Error)
+	external := callCommerceStats(t, "30")
+	assert.Equal(t, 30.0, external.Overview.SuccessAmount)
+	assert.Equal(t, 150.0, external.Topup.Overview.SuccessAmount)
 }
 
 // spec 293：自定义时间区间过滤 + 按类型（订阅/充值）分类。
@@ -199,4 +208,62 @@ func TestCommerceStatsCustomRangeAndType(t *testing.T) {
 	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &payload))
 	assert.Equal(t, int64(2), payload.Data.Overview.SuccessOrders)
 	assert.InDelta(t, 109, payload.Data.Overview.SuccessAmount, 0.0001)
+}
+
+func TestCommerceManualReceipt(t *testing.T) {
+	setupCommerceStatsTest(t)
+	var imageBytes bytes.Buffer
+	require.NoError(t, png.Encode(&imageBytes, image.NewRGBA(image.Rect(0, 0, 2, 2))))
+	now := common.GetTimestamp()
+	input := gin.H{"method": "wechat", "amount_fen": 1234, "received_at": now, "image": imageBytes.Bytes(), "note": "private", "submission": "aaee4110-5994-4a4b-b109-9dc62274464e"}
+	request := func(handler gin.HandlerFunc, body gin.H, ok bool) string {
+		t.Helper()
+		b, err := common.Marshal(body)
+		require.NoError(t, err)
+		rec := httptest.NewRecorder()
+		ctx, _ := gin.CreateTestContext(rec)
+		ctx.Set("id", 12)
+		ctx.Params = gin.Params{{Key: "id", Value: "1"}}
+		ctx.Request = httptest.NewRequest("POST", "/", bytes.NewReader(b))
+		handler(ctx)
+		var response struct {
+			Success bool `json:"success"`
+		}
+		require.NoError(t, common.Unmarshal(rec.Body.Bytes(), &response))
+		require.Equal(t, ok, response.Success, rec.Body.String())
+		return rec.Body.String()
+	}
+	for k, v := range (gin.H{"method": "balance", "amount_fen": -1, "received_at": now + 3600, "image": []byte("<svg/>")}) {
+		original := input[k]
+		input[k] = v
+		request(AdminCreateReceipt, input, false)
+		input[k] = original
+	}
+	request(AdminCreateReceipt, input, true)
+	request(AdminCreateReceipt, input, true)
+	stats := callCommerceStats(t, "30")
+	assert.Equal(t, int64(1234), stats.Receipts.AmountFen)
+	assert.Equal(t, int64(1), stats.Receipts.Count)
+	assert.Zero(t, stats.Topup.Overview.TotalOrders)
+	assert.Zero(t, stats.Overview.TotalOrders)
+	list := request(AdminListReceipts, nil, true)
+	assert.Contains(t, list, `"has_image":true`)
+	assert.NotContains(t, list, "iVBOR")
+	assert.Contains(t, list, `"created_by":12`)
+	rec := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(rec)
+	ctx.Params = gin.Params{{Key: "id", Value: "1"}}
+	AdminReceiptImage(ctx)
+	assert.Equal(t, imageBytes.Bytes(), rec.Body.Bytes())
+	assert.Equal(t, "private, no-store", rec.Header().Get("Cache-Control"))
+	request(AdminVoidReceipt, nil, true)
+	request(AdminVoidReceipt, nil, false)
+	assert.Zero(t, callCommerceStats(t, "30").Receipts.AmountFen)
+	assert.Contains(t, request(AdminListReceipts, nil, true), `"voided_by":12`)
+	input["received_at"] = now - 45*86400
+	input["submission"] = "aaee4110-5994-4a4b-b109-9dc62274464f"
+	delete(input, "image")
+	request(AdminCreateReceipt, input, true)
+	assert.Zero(t, callCommerceStats(t, "30").Receipts.Count)
+	assert.Equal(t, int64(1234), callCommerceStats(t, "60").Receipts.AmountFen)
 }

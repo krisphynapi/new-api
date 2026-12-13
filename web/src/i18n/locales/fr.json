@@ -10765,6 +10765,18 @@
     "These products belong to the platform; manage them in Admin": "Ces produits appartiennent à la plateforme ; gérez-les dans Admin",
     "Go to admin": "Aller à l’admin",
     "View delivery": "Voir la livraison",
-    "Live order": "Commande réelle"
+    "Live order": "Commande réelle",
+    "Enter 0.01 to 99,999,999.99 with at most two decimals.": "Saisissez un montant entre 0,01 et 99 999 999,99 avec deux décimales maximum.",
+    "Enter a valid time in the past.": "Saisissez une date valide dans le passé.",
+    "Exclude {{amount}} from manual receipts and keep the record?": "Exclure {{amount}} du total manuel et conserver la trace ?",
+    "Invalid receipt image": "Utilisez une image PNG ou JPEG valide de 5 Mo et 16 Mpx maximum",
+    "Manual receipts": "Encaissements manuels",
+    "Only record payments outside the order system. Wallet balances stay unchanged.": "Encaissements hors commandes uniquement. Les soldes restent inchangés.",
+    "Paid order amount": "Montant des commandes payées",
+    "Paid orders exclude wallet purchases and pending orders. Redemption usage covers all dates.": "Hors achats sur solde et commandes en attente. Utilisation des codes sur toute la période.",
+    "Payment screenshot": "Capture du paiement",
+    "Received at": "Date de réception",
+    "Record receipt": "Enregistrer un paiement",
+    "{{count}} receipts outside orders": "Hors commandes · {{count}}"
   }
 }

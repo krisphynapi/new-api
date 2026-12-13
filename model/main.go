@@ -373,6 +373,7 @@ func migrateDB() error {
 		&ImageTask{},
 		&TTSJob{},
 		&TopUp{},
+		&CommerceReceipt{},
 		&RefundRequest{},
 		&EmptyOutputRefund{},
 		&ReferralRebate{},

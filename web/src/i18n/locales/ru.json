@@ -10765,6 +10765,18 @@
     "These products belong to the platform; manage them in Admin": "Эти товары принадлежат платформе; управляйте ими в разделе «Админ»",
     "Go to admin": "Перейти в админку",
     "View delivery": "Посмотреть выдачу",
-    "Live order": "Боевой заказ"
+    "Live order": "Боевой заказ",
+    "Enter 0.01 to 99,999,999.99 with at most two decimals.": "Укажите от 0,01 до 99 999 999,99 с точностью до сотых.",
+    "Enter a valid time in the past.": "Укажите корректное время в прошлом.",
+    "Exclude {{amount}} from manual receipts and keep the record?": "Исключить {{amount}} из суммы, сохранив запись?",
+    "Invalid receipt image": "Загрузите PNG или JPEG до 5 МБ и 16 Мп",
+    "Manual receipts": "Ручные поступления",
+    "Only record payments outside the order system. Wallet balances stay unchanged.": "Только платежи вне заказов. Баланс не изменится.",
+    "Paid order amount": "Сумма оплаченных заказов",
+    "Paid orders exclude wallet purchases and pending orders. Redemption usage covers all dates.": "Покупки с баланса и неоплаченные заказы исключены. Коды учитываются за всё время.",
+    "Payment screenshot": "Снимок платежа",
+    "Received at": "Время платежа",
+    "Record receipt": "Записать платёж",
+    "{{count}} receipts outside orders": "Вне заказов · {{count}}"
   }
 }

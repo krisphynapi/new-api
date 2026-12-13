@@ -10823,6 +10823,18 @@
     "≥{{count}} independent signals": "≥{{count}} 独立信号",
     "、": "、",
     "，": "，",
-    "，and ": "，并"
+    "，and ": "，并",
+    "Enter 0.01 to 99,999,999.99 with at most two decimals.": "请输入 0.01 至 99,999,999.99 元，最多两位小数。",
+    "Enter a valid time in the past.": "请输入有效的收款时间，不能晚于现在。",
+    "Exclude {{amount}} from manual receipts and keep the record?": "从手工实收中扣除 {{amount}} 并保留作废记录？",
+    "Invalid receipt image": "请使用有效的 PNG 或 JPEG 截图，最大 5 MB、1600 万像素",
+    "Manual receipts": "手工实收",
+    "Only record payments outside the order system. Wallet balances stay unchanged.": "仅登记订单外的实际收款，不变更用户余额。",
+    "Paid order amount": "订单支付金额",
+    "Paid orders exclude wallet purchases and pending orders. Redemption usage covers all dates.": "已支付金额按下单时间统计，扣除余额购买和重复账单，不含待支付订单。兑换码使用率按全部日期计算。",
+    "Payment screenshot": "收款截图",
+    "Received at": "收款时间",
+    "Record receipt": "登记收款",
+    "{{count}} receipts outside orders": "订单外收款 {{count}} 笔"
   }
 }

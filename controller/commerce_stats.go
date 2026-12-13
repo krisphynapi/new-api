@@ -100,6 +100,7 @@ type commerceTypeRow struct {
 }
 
 type commerceStatsResponse struct {
+	Receipts     receiptSummary             `json:"receipts"`
 	Range        int                        `json:"range_days"`
 	Start        int64                      `json:"start"`
 	End          int64                      `json:"end"`
@@ -190,8 +191,18 @@ func AdminGetCommerceStats(c *gin.Context) {
 	}
 
 	// ---- 订单明细（只保留窗口内）----
+	// 余额购买没有新增外部收款，支付回调写入的同单号充值镜像也不能再计一次。
+	if err := model.DB.Model(&model.CommerceReceipt{}).
+		Select("COUNT(*) AS count, COALESCE(SUM(amount_fen), 0) AS amount_fen").
+		Where("received_at BETWEEN ? AND ? AND voided_at = 0", winStart, winEnd).
+		Scan(&resp.Receipts).Error; err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	resp.Receipts.CanWrite = canWriteReceipts(c)
 	var orders []commerceOrderLite
 	if err := model.DB.Table("subscription_orders").
+		Where("create_time BETWEEN ? AND ? AND (payment_provider IS NULL OR payment_provider <> ?)", winStart, winEnd, model.PaymentProviderBalance).
 		Select("money, status, payment_provider AS provider, plan_id, create_time").
 		Scan(&orders).Error; err != nil {
 		common.ApiError(c, err)
@@ -377,6 +388,8 @@ func AdminGetCommerceStats(c *gin.Context) {
 	// ---- 钱包充值（top_ups，只保留窗口内）----
 	var topups []commerceOrderLite
 	if err := model.DB.Table("top_ups").
+		Where("create_time BETWEEN ? AND ?", winStart, winEnd).
+		Where("NOT EXISTS (?)", model.DB.Table("subscription_orders").Select("1").Where("subscription_orders.trade_no = top_ups.trade_no")).
 		Select("money, status, payment_provider AS provider, create_time").
 		Scan(&topups).Error; err != nil {
 		common.ApiError(c, err)

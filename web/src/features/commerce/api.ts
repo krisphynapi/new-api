@@ -57,6 +57,7 @@ export interface CommerceTypeRow {
 }
 
 export interface CommerceStats {
+  receipts: { amount_fen: number; count: number; can_write: boolean }
   range_days: number
   start: number
   end: number
