@@ -2264,28 +2264,63 @@ export function ChannelMutateDrawer({
     <FormField
       control={form.control}
       name='upstream_cost_ratio'
-      render={({ field }) => (
-        <FormItem>
-          <FormLabel>{t('Upstream Cost Ratio')}</FormLabel>
-          <FormControl>
-            <Input
-              type='number'
-              step='0.001'
-              min='0'
-              placeholder='0'
-              disabled={sensitiveLocked}
-              value={field.value ?? 0}
-              onChange={(e) => field.onChange(Number(e.target.value))}
-            />
-          </FormControl>
-          <FormDescription>
-            {t(
-              'Upstream purchase cost ratio of this channel (lower = cheaper). Used only by smart routing price scoring; 0 leaves it neutral. Does not affect billing.'
-            )}
-          </FormDescription>
-          <FormMessage />
-        </FormItem>
-      )}
+      render={({ field }) => {
+        // 三态：空 = 未配置（利润里单列、按 0 成本计）；0 = 上游免费（已配置）；>0 = 自定义倍率
+        const configured = typeof field.value === 'number'
+        const isFree = field.value === 0
+        return (
+          <FormItem>
+            <div className='flex flex-wrap items-center justify-between gap-2'>
+              <FormLabel>{t('Upstream Cost Ratio')}</FormLabel>
+              <div className='flex items-center gap-1.5'>
+                <Badge
+                  variant='outline'
+                  className={
+                    configured
+                      ? 'border-emerald-500/40 text-emerald-600 dark:text-emerald-400'
+                      : 'border-amber-500/40 text-amber-600 dark:text-amber-400'
+                  }
+                >
+                  {configured
+                    ? isFree
+                      ? t('Free')
+                      : t('Configured')
+                    : t('Not configured')}
+                </Badge>
+                <Button
+                  type='button'
+                  size='sm'
+                  variant={isFree ? 'default' : 'outline'}
+                  disabled={sensitiveLocked}
+                  onClick={() => field.onChange(0)}
+                >
+                  {t('Free')}
+                </Button>
+              </div>
+            </div>
+            <FormControl>
+              <Input
+                type='number'
+                step='0.001'
+                min='0'
+                placeholder={t('Not configured')}
+                disabled={sensitiveLocked}
+                value={field.value ?? ''}
+                onChange={(e) => {
+                  const raw = e.target.value
+                  field.onChange(raw === '' ? null : Number(raw))
+                }}
+              />
+            </FormControl>
+            <FormDescription>
+              {t(
+                'Leave empty for not configured: profit counts it as 0 cost and lists the channel for you to fix. 0 (or the Free button) means the upstream is free.'
+              )}
+            </FormDescription>
+            <FormMessage />
+          </FormItem>
+        )
+      }}
     />
   )
 

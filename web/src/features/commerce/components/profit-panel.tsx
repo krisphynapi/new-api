@@ -16,7 +16,9 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { Link } from '@tanstack/react-router'
 import {
+  AlertTriangle,
   Check,
   ChevronDown,
   Clover,
@@ -102,15 +104,23 @@ function ProfitRowItem(props: { row: CommerceProfitRow }) {
   const { t } = useTranslation()
   const row = props.row
   const positive = row.profit >= 0
+  const unconfigured = row.cost_configured === false
 
   return (
     <div className='border-border/60 bg-background/60 rounded-lg border px-3 py-2'>
       <div className='flex items-center justify-between gap-2'>
-        <span
-          className='min-w-0 truncate text-sm font-medium'
-          title={row.label}
-        >
-          {row.label}
+        <span className='flex min-w-0 items-center gap-1.5'>
+          <span
+            className='min-w-0 truncate text-sm font-medium'
+            title={row.label}
+          >
+            {row.label}
+          </span>
+          {unconfigured ? (
+            <span className='shrink-0 rounded-full border border-amber-500/40 px-1.5 py-0.5 text-[10px] text-amber-600 dark:text-amber-400'>
+              {t('Not configured')}
+            </span>
+          ) : null}
         </span>
         <span
           className={cn(
@@ -133,7 +143,7 @@ function ProfitRowItem(props: { row: CommerceProfitRow }) {
         <span>
           {t('Cost ratio')}{' '}
           <span className='text-foreground/80 font-mono'>
-            {formatRatio(row.cost_ratio)}
+            {unconfigured ? '—' : formatRatio(row.cost_ratio)}
           </span>
         </span>
         <span className='inline-flex items-center gap-1'>
@@ -173,6 +183,8 @@ export function ProfitPanel(props: { range: CommerceRange }) {
   if (view === 'group') rows = data?.by_group ?? []
   const totals = data?.totals
   const missing = data?.pricing_missing ?? []
+  const unconfiguredRows = data?.unconfigured?.by_channel ?? []
+  const unconfiguredTotals = data?.unconfigured?.totals
 
   return (
     <section className='bg-card overflow-hidden rounded-xl border shadow-xs'>
@@ -282,6 +294,58 @@ export function ProfitPanel(props: { range: CommerceRange }) {
             <span className='text-foreground/80 font-mono'>
               {missing.join(', ')}
             </span>
+          </div>
+        ) : null}
+
+        {unconfiguredRows.length > 0 ? (
+          <div className='rounded-lg border border-amber-500/40 bg-amber-500/5 px-3 py-2.5'>
+            <div className='flex flex-wrap items-center justify-between gap-2'>
+              <span className='inline-flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-400'>
+                <AlertTriangle className='size-3.5' />
+                {t('{{count}} channel(s) without cost ratio', {
+                  count: unconfiguredRows.length,
+                })}
+              </span>
+              <Link
+                to='/channels'
+                className='border-border bg-background hover:text-foreground inline-flex items-center rounded-full border px-3 py-1 text-[11px] transition-colors'
+              >
+                {t('Configure')}
+              </Link>
+            </div>
+            <div className='text-muted-foreground mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]'>
+              <span>{t('Counted as 0 cost:')}</span>
+              <span className='inline-flex items-center gap-1'>
+                {t('Revenue')}{' '}
+                <CloverAmount
+                  value={unconfiguredTotals?.revenue ?? 0}
+                  className='text-foreground/80'
+                />
+              </span>
+              <span className='inline-flex items-center gap-1'>
+                {t('Profit')}{' '}
+                <CloverAmount
+                  value={unconfiguredTotals?.profit ?? 0}
+                  className='text-foreground/80'
+                />
+              </span>
+            </div>
+            <div className='mt-2 flex flex-wrap gap-1.5'>
+              {unconfiguredRows.map((row) => (
+                <span
+                  key={`unconfigured-${row.key}`}
+                  className='bg-background/80 inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px]'
+                >
+                  <span className='max-w-40 truncate' title={row.label}>
+                    {row.label}
+                  </span>
+                  <CloverAmount
+                    value={row.profit}
+                    className='text-foreground/70'
+                  />
+                </span>
+              ))}
+            </div>
           </div>
         ) : null}
 

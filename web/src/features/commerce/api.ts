@@ -157,6 +157,9 @@ export interface CommerceProfitRow {
   profit: number
   margin: number
   sell_ratio: number
+  /** 渠道上游成本倍率是否已配置：false 表示未填写，成本按 0 计入 */
+  cost_configured: boolean
+  /** 实际使用的成本倍率（未配置时为 0） */
   cost_ratio: number
 }
 
@@ -168,6 +171,11 @@ export interface CommerceProfitStats {
   by_group: CommerceProfitRow[]
   /** 渠道 × 分组交叉明细：同一渠道服务多个分组时利润分别计算 */
   by_channel_group: CommerceProfitRow[]
+  /** 未填写上游成本倍率的渠道：按 0 成本参与合计，但需要管理员补配置 */
+  unconfigured: {
+    totals: CommerceProfitRow
+    by_channel: CommerceProfitRow[]
+  }
   /** 模型倍率未配置、按默认倍率计价的模型名 */
   pricing_missing: string[]
   quota_per_unit: number
