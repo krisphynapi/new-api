@@ -47,16 +47,15 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *
 		)
 	}
 
-	// 令牌级协议转换规则组：命中"源协议=responses"的规则时按目标协议出站
-	if !model_setting.GetGlobalSettings().PassThroughRequestEnabled &&
+	adaptor, request, apiErr := prepareResponsesChannel(c, info, responsesReq)
+	if apiErr != nil {
+		return apiErr
+	}
+	if info.RelayMode == relayconstant.RelayModeResponses &&
+		!model_setting.GetGlobalSettings().PassThroughRequestEnabled &&
 		!info.ChannelSetting.PassThroughBodyEnabled {
 		if tokenTarget, tokenMatch := matchTokenProtocolRule(info, types.RelayFormatOpenAIResponses); tokenMatch {
-			adaptor := GetAdaptor(info.ApiType)
-			if adaptor == nil {
-				return types.NewError(fmt.Errorf("invalid api type: %d", info.ApiType), types.ErrorCodeInvalidApiType, types.ErrOptionWithSkipRetry())
-			}
-			adaptor.Init(info)
-			usage, apiErr := relayRequestViaTokenProtocol(c, info, adaptor, responsesReq, tokenTarget)
+			usage, apiErr := relayRequestViaTokenProtocol(c, info, adaptor, request, tokenTarget)
 			if apiErr != nil {
 				return apiErr
 			}
@@ -65,7 +64,7 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *
 		}
 	}
 
-	adaptor, requestBody, closer, apiErr := PrepareResponsesRequest(c, info, responsesReq)
+	_, requestBody, closer, apiErr := prepareResponsesBody(c, info, adaptor, request)
 	if apiErr != nil {
 		return apiErr
 	}

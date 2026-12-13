@@ -153,47 +153,20 @@
     `/data/new-api-deploy-backups/20261213-tokenconv/new-api`（sha `e59f2bf3…`）。
     main 已推 GitHub（`5ee046497→9d451ef7d`）+ GitCode（`8f0fc80fa→9d451ef7d`）。
 
-18. **令牌协议转换 v2：源/目标规则组上线（`b17d3e719`，2026-12-13）**：`tokens.protocol_conversion`
-    升级为 JSON 规则数组 `[{"from":"chat","to":"responses"},...]`（chat/responses/claude/gemini 四协议，
-    首条命中生效，from==to/重复源/非法协议拒绝，上限 8 条；legacy `chat_to_responses` 仍兼容）。
-    新文件 `relay/token_protocol.go`：target=responses 走已验证 `textRequestViaResponses`；
-    target=chat/claude/gemini 用协议族基础适配器（openai/claude/gemini.Adaptor）强制出站，
-    wire 只由 target 决定；responses 客户端 + chat 目标特判 `OaiChatToResponses*Handler`。
-    四入口 hook：compatible/claude/gemini/responses_handler。前端 keys 抽屉改规则组 UI
-    （源协议→目标协议，增删行，上限 8），i18n 7 语言。合并另一条线的 GitHub main
-    （PR#5 market ledger，`7590fe8db`）后 HEAD=`e85fc3479`，修复 gemini 强制目标 RelayMode
-    bug 后 `b17d3e719`，双远端已推。**部署撞车**：另一条自动线（release-worker-<sha> 蓝绿，
-    3041，nginx 已切 3041）与我们同时操作，3040 曾被其 SIGTERM 停止；最终 v2 二进制
-    （sha `5c1f89b4…`，版本串 `-clean-e85fc347b`）同时装入 3040 与 3041 双槽热备，3041 原私有构建
-    备份 `/data/new-api-deploy-backups/new-api.prev-e2b4ad8`。**风险**：那条线构建自私有 commit
-    `e2b4ad8…`（不在 GitHub main），再部署会冲掉 v2——需用户协调两线。生产验证（Rice 组 grok-4.5，
-    测试令牌 5000）：chat→responses、chat→gemini、多规则组、gemini→chat（响应转回 gemini 格式）、
-    未命中不转换、legacy、清空全部通过。
-## 6. 凭证与敏感信息（只记位置，不记内容）
-
-- 服务器 SSH + GitCode：`/home/harness/.local/share/host-credentials/krisphyn.cc.json`（600，明文）。
-- GitHub PAT：`/home/harness/.local/share/host-credentials/github-credentials`（600，credential.helper store）。
-- DeepSeek Harness 已于 2026-11-29 整体删除（单元、npm 包、`~/.dsh`、`/opt/dsh`），原先以 `Environment=` 明文写在单元里的模型 Key 建议视为已泄露并轮换。
-- 纪律：凭证不进仓库、不进脚本、不进日志、不进提交历史。
-
-## 7. 工作区与目录规范
-
-| 路径 | 角色 | 规则 |
-|---|---|---|
-| `/home/harness/New-api` | **唯一代码检出**（分支 `feat/auto-key-rotation`） | 改动只在这里做；结束必须干净 |
-| `/home/harness/KrisphynAPI` | 已删除（原 dsh workspace 软链）；源码只用 `/home/harness/New-api` 一个路径 | 不要再建别名 |
-| `/home/harness/workspace` | 空目录（dsh 遗留测试文件已清） | 不放业务文件 |
-| `/home/harness/.local/toolchains/go` | Go 工具链 | 用绝对路径调用 |
-| `/home/harness/.local/share/host-credentials/` | 凭证（明文 600） | 只在运行时读取 |
-| `/data/new-api-krisphyn-1.5.3-src` | 服务器源码检出（只读参考） | 只 fast-forward，不在此构建 |
-
-约定：文档跟着代码走，不散落在 home 根目录；临时产物放 `/tmp` 或专用构建目录，用完清理；
-会话转录、审计类材料归档到项目目录，不回灌进仓库。
-
-## 8. 接手验收建议顺序
-
-1. 读本文件 + `DEV-WORKFLOW.md` + `AGENTS.md`（计费改动另读 `.agents/rules/billing.md`）。
-2. 只读核对三个域名与 `3037/3039` 健康，确认 `3039` 共库事实。
-3. 决定「测试环境是否要独立库」——这是共库漂移的唯一结构性出路。
-4. 按授权决定运行二进制重建与备份清理。
-5. 处理 §5 第 1 条追缴，落库前先备份 `users.quota` 与对应 `rice_balances`。
+18. **令牌协议转换 v2：源/目标规则组（代码已在 GitHub main，尚未正式发布）**：
+    `tokens.protocol_conversion` 升级为 JSON 规则数组 `[{"from":"chat","to":"responses"},...]`
+    （chat/responses/claude/gemini 四协议，首条命中生效，from==to/重复源/非法协议拒绝，上限 8 条；
+    legacy `chat_to_responses` 仍兼容）。`relay/token_protocol.go` 强制目标派发：target=responses 走
+    `textRequestViaResponses`；chat/claude/gemini 用协议族基础适配器出站；responses 客户端 + chat 目标
+    特判 `OaiChatToResponses*Handler`；gemini 目标不得设 RelayModeGemini（原生 TextGeneration 处理器
+    不转回格式，`b17d3e719` 修复）。前端 keys 抽屉规则组 UI + 七语言 i18n。
+    **部署事故与整改（2026-12-13）**：本线曾以 SFTP+docker cp 方式把手工构建装入 3040/3041，违反
+    AGENTS.md「Do not copy files into running containers」与发布手册，并与正式发布系统
+    （production-release 蓝绿，当前 release=7590fe8db，活动槽 3041，回滚槽 3040）撞车。
+    已恢复：3041=`new-api.prev-e2b4ad8`（签名镜像原文件 sha d0990c32…），3040=`/data/new-api-9d451ef7d`
+    并保持停止；主站/api 双 200，发布账目（`/var/lib/new-api-release/node-e2b4ad8*.json`）与容器一致。
+    v2 上线必须走：GitHub main 手动 `New API production CI`（previous_revision=当前活动 revision）→
+    本地 SSH 签名 `prod-*` tag（消息 `deploy sha256:<config-digest>`，值=image_id）→ 触发
+    `New API production release` 双节点发布。GitCode 远端已停用（BASELINE.md），只推 GitHub。
+    生产功能验证记录（当时临时构建，Rice 组 grok-4.5）：chat→responses、chat→gemini、多规则组、
+    gemini→chat、未命中不转换、legacy、清空全部通过；正式发布后需复验。

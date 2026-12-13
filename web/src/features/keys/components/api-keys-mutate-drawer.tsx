@@ -108,28 +108,28 @@ type ApiKeyMutateDrawerProps = {
   currentRow?: ApiKey
 }
 
-function ProtocolConversionRuleSelect({
-  value,
-  onChange,
-  placeholder,
-  disabledValues,
-}: {
+function ProtocolConversionRuleSelect(props: {
   value: string
   onChange: (value: string) => void
   placeholder: string
   disabledValues?: string[]
 }) {
   return (
-    <Select value={value} onValueChange={onChange}>
+    <Select
+      value={props.value}
+      onValueChange={(value) => {
+        if (value !== null) props.onChange(value)
+      }}
+    >
       <SelectTrigger className='w-full'>
-        <SelectValue placeholder={placeholder} />
+        <SelectValue placeholder={props.placeholder} />
       </SelectTrigger>
       <SelectContent>
         {PROTOCOL_RULE_OPTIONS.map((option) => (
           <SelectItem
             key={option.value}
             value={option.value}
-            disabled={disabledValues?.includes(option.value)}
+            disabled={props.disabledValues?.includes(option.value)}
           >
             {option.label}
           </SelectItem>
@@ -139,16 +139,15 @@ function ProtocolConversionRuleSelect({
   )
 }
 
-function ProtocolConversionRulesField({
-  value,
-  onChange,
-}: {
+function ProtocolConversionRulesField(props: {
   value: ProtocolConversionRule[]
   onChange: (rules: ProtocolConversionRule[]) => void
 }) {
   const { t } = useTranslation()
   const [newFrom, setNewFrom] = useState('')
   const [newTo, setNewTo] = useState('')
+  const value = props.value
+  const onChange = props.onChange
 
   const usedSources = value.map((rule) => rule.from)
   const canAdd =
@@ -184,15 +183,20 @@ function ProtocolConversionRulesField({
         </p>
       ) : (
         value.map((rule, index) => (
-          <div key={`${rule.from}-${index}`} className='flex items-center gap-2'>
+          <div key={rule.from} className='flex items-center gap-2'>
             <ProtocolConversionRuleSelect
               value={rule.from}
+              disabledValues={[
+                rule.to,
+                ...usedSources.filter((source) => source !== rule.from),
+              ]}
               onChange={(from) => updateRule(index, { from })}
               placeholder={t('Source protocol')}
             />
             <span className='text-muted-foreground shrink-0 text-xs'>→</span>
             <ProtocolConversionRuleSelect
               value={rule.to}
+              disabledValues={[rule.from]}
               onChange={(to) => updateRule(index, { to })}
               placeholder={t('Target protocol')}
             />
@@ -223,6 +227,7 @@ function ProtocolConversionRulesField({
         <span className='text-muted-foreground shrink-0 text-xs'>→</span>
         <ProtocolConversionRuleSelect
           value={newTo}
+          disabledValues={[newFrom]}
           onChange={setNewTo}
           placeholder={t('Target protocol')}
         />

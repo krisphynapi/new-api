@@ -1,7 +1,6 @@
 package model
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -89,7 +88,7 @@ func ParseTokenProtocolRules(v string) ([]TokenProtocolRule, error) {
 		return nil, fmt.Errorf("invalid token protocol conversion config")
 	}
 	var rules []TokenProtocolRule
-	if err := json.Unmarshal([]byte(trimmed), &rules); err != nil {
+	if err := common.Unmarshal([]byte(trimmed), &rules); err != nil {
 		return nil, fmt.Errorf("invalid token protocol conversion rules: %w", err)
 	}
 	if len(rules) == 0 {
