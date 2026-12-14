@@ -20,7 +20,6 @@ import { ChevronDown, RotateCcw } from 'lucide-react'
 import { memo, useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { CacheHitRate } from '@/components/cache-hit-rate'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -47,8 +46,6 @@ type FilterOption = {
   count?: number
   suffix?: string
   icon?: ReactNode
-  cacheHitRate?: number | null
-  showCacheHitRate?: boolean
 }
 
 type FilterSectionProps = {
@@ -72,7 +69,6 @@ export interface PricingSidebarProps {
   vendors: PricingVendor[]
   groups: string[]
   groupRatios?: Record<string, number>
-  groupCacheHitRates?: Record<string, number | null>
   tags: string[]
   models: PricingModel[]
   hasActiveFilters: boolean
@@ -107,9 +103,6 @@ function FilterChip(props: {
         <span className='shrink-0'>{props.option.icon}</span>
       )}
       <span className='truncate'>{props.option.label}</span>
-      {props.option.showCacheHitRate && (
-        <CacheHitRate value={props.option.cacheHitRate} />
-      )}
       {(props.option.suffix || props.option.count != null) && (
         <span
           className={cn(
@@ -211,8 +204,6 @@ export const PricingSidebar = memo(function PricingSidebar(
       value: group,
       label: group,
       suffix: formatGroupRatio(props.groupRatios?.[group]),
-      showCacheHitRate: true,
-      cacheHitRate: props.groupCacheHitRates?.[group],
     })),
   ]
 

@@ -20,7 +20,6 @@ import { ArrowDown, ArrowUp } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { CacheHitRate } from '@/components/cache-hit-rate'
 import { MultiSelect } from '@/components/multi-select'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -135,7 +134,6 @@ export function ApiKeyGroupsSelector(props: ApiKeyGroupsSelectorProps) {
           return (
             <span className='ml-auto flex items-center gap-2'>
               <GroupRatioBadge ratio={option?.ratio} />
-              <CacheHitRate value={option?.cacheHitRate} />
             </span>
           )
         }}

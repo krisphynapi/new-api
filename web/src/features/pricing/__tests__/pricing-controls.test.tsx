@@ -53,7 +53,6 @@ function toolbarProps(): PricingToolbarProps {
     vendors: [],
     groups: ['default', 'premium'],
     groupRatios: { default: 1, premium: 3 },
-    groupCacheHitRates: { default: 80, premium: 64 },
     tags: [],
     models: [],
     hasActiveFilters: false,
@@ -63,17 +62,6 @@ function toolbarProps(): PricingToolbarProps {
 }
 
 describe('pricing controls', () => {
-  it('shows colored group cache rates in desktop filters', () => {
-    const props = toolbarProps()
-    render(<PricingSidebar {...props} />)
-    expect(
-      screen.getByRole('button', { name: /default.*80% cache/ })
-    ).toBeVisible()
-    expect(
-      screen.getByRole('button', { name: /premium.*64% cache/ })
-    ).toBeVisible()
-  })
-
   it.each<{
     name: string
     pricing: Partial<PricingModel>
