@@ -27,6 +27,9 @@ vi.mock('@/stores/auth-store', () => ({
     selector({ auth: { user: { id: 1, role: 100 } } }),
 }))
 
+vi.mock('../components/receipt-ledger', () => ({
+  ReceiptLedger: () => <section aria-label='Monthly ledger' />,
+}))
 const stats = {
   range_days: 30,
   start: 0,
@@ -100,17 +103,12 @@ const stats = {
 
 const apiCalls = vi.hoisted(() => ({
   stats: [] as Array<{ start?: number; end?: number }>,
-  profit: [] as Array<{ start?: number; end?: number }>,
 }))
 
 vi.mock('../api', () => ({
   useCommerceStats: (params: { start?: number; end?: number }) => {
     apiCalls.stats.push(params)
     return { data: stats }
-  },
-  useCommerceProfit: (params: { start?: number; end?: number }) => {
-    apiCalls.profit.push(params)
-    return { data: null }
   },
 }))
 
@@ -155,6 +153,7 @@ describe('Commerce fused page', () => {
     const user = userEvent.setup()
     render(<Commerce />)
 
+    await user.click(screen.getByText('Order statistics'))
     const breakdown = screen.getByRole('combobox')
     expect(breakdown).toHaveTextContent('Revenue by business type')
     await user.click(breakdown)
@@ -175,35 +174,18 @@ describe('Commerce fused page', () => {
     expect(screen.getByTestId('redemptions-table')).toBeVisible()
   })
 
-  it('labels business types with readable names instead of raw keys', () => {
+  it('labels business types with readable names instead of raw keys', async () => {
     render(<Commerce />)
 
+    await userEvent.click(screen.getByText('Order statistics'))
     expect(screen.getByText('Top-up records')).toBeInTheDocument()
     expect(screen.getByText('Subscription orders')).toBeInTheDocument()
   })
 
-  it('collapses the revenue card into one total with a subscription/top-up split', () => {
+  it('keeps the monthly ledger separate from order statistics', () => {
     render(<Commerce />)
-
-    // 卡片标题是「收入」，主数字是订阅 + 充值的总额（80 + 20）。
-    expect(screen.getByText('Total revenue')).toBeVisible()
-    expect(screen.getByText('¥100.00')).toBeVisible()
-    expect(screen.getByText('Subscription revenue')).toBeVisible()
-    expect(screen.getByText('Top-up revenue')).toBeVisible()
-    // 待支付与兑换码使用率不再作为收入指标出现。
-    expect(screen.queryByText('Awaiting payment')).not.toBeInTheDocument()
-  })
-
-  it('drives revenue and profit from the single page-level time range', () => {
-    apiCalls.stats.length = 0
-    apiCalls.profit.length = 0
-
-    render(<Commerce />)
-
-    expect(screen.getByText('Time range')).toBeVisible()
-    const statsRange = apiCalls.stats.at(-1)
-    const profitRange = apiCalls.profit.at(-1)
-    expect(statsRange).toEqual(profitRange)
-    expect(statsRange?.start).toBeLessThan(statsRange?.end ?? 0)
+    expect(screen.getByRole('region', { name: 'Monthly ledger' })).toBeVisible()
+    expect(screen.queryByText('Total revenue')).toBeNull()
+    expect(screen.queryByText('Profit')).toBeNull()
   })
 })

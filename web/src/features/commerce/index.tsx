@@ -50,18 +50,14 @@ import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
 import { useCommerceStats } from './api'
-import { CommerceStatsPanel } from './components/commerce-stats-panel'
 import { OrdersTab } from './components/orders-tab'
-import { ProfitPanel } from './components/profit-panel'
+import { ReceiptLedger } from './components/receipt-ledger'
 import { RefundRequestsTab } from './components/refund-requests-tab'
 import {
   getCalendarPeriodRange,
   type CommerceRange,
 } from './lib/calendar-period'
-
-function formatMoney(value: number): string {
-  return `¥${value.toFixed(2)}`
-}
+import { formatCny } from './lib/receipt'
 
 function toUnixSeconds(date: Date): number {
   return Math.floor(date.getTime() / 1000)
@@ -73,10 +69,6 @@ function defaultRange(): CommerceRange {
   return { start: toUnixSeconds(start), end: toUnixSeconds(end) }
 }
 
-/**
- * 页面级时间范围：整页只有一个时间选择器，收入、收入构成与利润核算共用，
- * 切换后三块同时刷新，避免各卡片各自计时导致对不上账。
- */
 function CommerceRangeBar(props: {
   range: CommerceRange
   onChange: (range: CommerceRange) => void
@@ -184,7 +176,7 @@ function CompositionCard(props: {
                 <div className='flex items-baseline justify-between gap-2 text-[11px]'>
                   <span className='truncate'>{row.label}</span>
                   <span className='text-muted-foreground shrink-0 tabular-nums'>
-                    {row.countOnly ? `${row.value}` : formatMoney(row.value)}
+                    {row.countOnly ? `${row.value}` : formatCny(row.value)}
                     {row.hint ? ` · ${row.hint}` : ''}
                   </span>
                 </div>
@@ -224,16 +216,6 @@ function PlansSection() {
 
 type CommerceTab = 'orders' | 'refunds' | 'plans' | 'redemptions'
 
-/**
- * 商品与支付（融合页）
- *
- * 组织逻辑「钱从哪来 → 卖什么 → 逐笔交易」：
- *   ⓪ 时间范围：页面顶部唯一的区间选择器，收入、收入构成与利润核算共用
- *   ① 收入卡（复用 CommerceStatsPanel）：总收入 + 订阅/充值两格明细
- *   ② 收入构成：单卡 + 下拉维度切换（业务类型 / 支付渠道 / 套餐 / 兑换码），极省空间
- *   ③ 交易工作台：订单 / 套餐 / 兑换码 三个**平级**分区用顶部标签切换，
- *      每块都是带图标徽章的独立卡片、操作按钮常驻头部——不再折叠到页面底部。
- */
 export function Commerce() {
   const { t } = useTranslation()
   const currentUser = useAuthStore((state) => state.auth.user)
@@ -308,23 +290,23 @@ export function Commerce() {
       </SectionPageLayout.Title>
       <SectionPageLayout.Content>
         <div className='flex flex-col gap-3 sm:gap-4'>
-          <CommerceRangeBar range={range} onChange={setRange} />
-
-          <CommerceStatsPanel range={range} />
-
-          <ProfitPanel range={range} />
-
-          <CompositionCard
-            rowsByDim={{
-              type: typeRows,
-              provider: providerRows,
-              plan: planRows,
-              activeSub: activeSubRows,
-              topupProvider: topupProviderRows,
-              redemption: redemptionRows,
-            }}
-          />
-
+          <ReceiptLedger />
+          <details className='space-y-3'>
+            <summary className='cursor-pointer py-1 text-sm font-medium'>
+              {t('Order statistics')}
+            </summary>
+            <CommerceRangeBar range={range} onChange={setRange} />
+            <CompositionCard
+              rowsByDim={{
+                type: typeRows,
+                provider: providerRows,
+                plan: planRows,
+                activeSub: activeSubRows,
+                topupProvider: topupProviderRows,
+                redemption: redemptionRows,
+              }}
+            />
+          </details>
           <Tabs
             value={tab}
             onValueChange={(value) => setTab(value as CommerceTab)}

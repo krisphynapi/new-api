@@ -10,6 +10,8 @@ import sqlite3
 import subprocess
 import sys
 import time
+import uuid
+from datetime import datetime, timedelta, timezone
 from urllib.error import HTTPError, URLError
 from urllib.request import ProxyHandler, Request, build_opener
 
@@ -128,6 +130,22 @@ def main():
                 with application(previous, work, {**env, "NODE_TYPE": "slave"}, "--skip-migrations") as old:
                     api(old, "/api/setup", {"username": "ciadmin", "password": "CI-rehearsal-78-Password",
                                             "confirmPassword": "CI-rehearsal-78-Password", "SelfUseModeEnabled": False})
+                    # Newer baselines no longer allow writes to the archive.
+                    old_auth = login(old)
+                    try:
+                        api(old, "/api/subscription/admin/ledger", headers=old_auth)
+                        seed_archive = False
+                    except HTTPError as error:
+                        if error.code != 404:
+                            raise
+                        seed_archive = True
+                    if seed_archive:
+                        archive_time = int(time.time()) - 120
+                        api(old, "/api/subscription/admin/receipts", {
+                            "method": "wechat", "amount_fen": 789, "received_at": archive_time,
+                            "submission": str(uuid.uuid4()), "note": "archived",
+                            "image": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+                        }, old_auth)
             # A new Web replica must be able to load the shared key before a worker starts.
             env["PASSWORD_LOGIN_ENCRYPTION_ENABLED"] = "true"
             with application(candidate, work, env, "--migrate-only"):
@@ -155,12 +173,44 @@ def main():
                 income = api(web, ledger, {"direction": 0, "amount": 1234}, auth)["data"]["id"]
                 expense = api(web, ledger, {"direction": 1, "amount": 321}, auth)["data"]["id"]
                 assert income != expense
+                monthly = "/api/subscription/admin/ledger"
+                current = api(web, monthly, headers=auth)["data"]
+                assert current["can_write"] and current["items"] == []
+                zone = timezone(timedelta(hours=8))
+                stamp = datetime.fromtimestamp(current["opening"], zone)
+                start = stamp.replace(day=1, hour=0, minute=0, second=0)
+                manual = {"kind": "alipay", "amount_fen": 1200, "occurred_at": int(stamp.timestamp()),
+                          "submission": str(uuid.uuid4())}
+                receipt = api(web, monthly, manual, auth)["data"]
+                assert api(web, monthly, manual, auth)["data"] == receipt
+                costs = {"kind": "cost", "amount_fen": 100, "server_fen": 0,
+                         "occurred_at": int(start.timestamp()), "submission": str(uuid.uuid4())}
+                cost_id = api(web, monthly, costs, auth)["data"]
+                costs.update(submission=str(uuid.uuid4()), amount_fen=200, id=cost_id)
+                api(web, monthly, costs, auth)
+                api_rejects(web, monthly, {**costs, "submission": str(uuid.uuid4())}, auth)
             with application(candidate, work, env, "--migrate-only"):
                 pass
             if first != schema():
                 raise RuntimeError(f"{engine}/{mode}: the second migration changed the schema")
             with application(candidate, work, web_env, "--skip-migrations") as web:
                 auth = login(web)
+                month = monthly + "?month=" + current["month"]
+                snapshot = api(web, month, headers=auth)["data"]
+                assert snapshot["opening"] == current["opening"]
+                assert snapshot["totals"] == {"epay": 0, "private": 1200, "upstream": 200, "server": 0,
+                                              "adjustments": 0, "settled": 1}
+                api(web, monthly, {"id": receipt, "void": True, "submission": str(uuid.uuid4())}, auth)
+                assert api(web, month, headers=auth)["data"]["totals"]["private"] == 0
+                assert len(api(web, f"{monthly}/{receipt}/history", headers=auth)["data"]) == 2
+                if mode == "upgrade" and seed_archive:
+                    period = datetime.fromtimestamp(archive_time, zone).strftime("%Y-%m")
+                    archived = api(web, monthly + "?filter=archive&month=" + period, headers=auth)["data"]
+                    assert not archived["can_write"] and archived["totals"]["private"] == 789
+                    assert archived["items"][0]["has_image"]
+                    proof = "/api/subscription/admin/receipts/" + str(archived["items"][0]["id"]) + "/image"
+                    with HTTP.open(Request(web + proof, headers=auth), timeout=4) as image:
+                        assert image.read().startswith(b"\x89PNG")
                 data = api(web, ledger + "?p=99", headers=auth)["data"]
                 assert data["page"] == 1 and data["income_all"] == 1234 and data["expense_all"] == 321
                 assert {row["id"] for row in data["items"]} == {income, expense}

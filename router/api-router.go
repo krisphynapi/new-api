@@ -536,8 +536,11 @@ func SetApiRouter(router *gin.Engine) {
 			subscriptionAdminRoute.GET("/commerce-stats", middleware.RequirePermission(authz.BillingOrderRead), controller.AdminGetCommerceStats)
 			subscriptionAdminRoute.GET("/receipts", middleware.RequirePermission(authz.BillingOrderRead), middleware.DisableCache(), controller.AdminListReceipts)
 			subscriptionAdminRoute.GET("/receipts/:id/image", middleware.RequirePermission(authz.BillingOrderRead), middleware.DisableCache(), controller.AdminReceiptImage)
-			subscriptionAdminRoute.POST("/receipts", middleware.RequirePermission(authz.BillingOrderRead), middleware.RequirePermission(authz.BillingOrderWrite), controller.AdminCreateReceipt)
-			subscriptionAdminRoute.POST("/receipts/:id/void", middleware.RequirePermission(authz.BillingOrderRead), middleware.RequirePermission(authz.BillingOrderWrite), controller.AdminVoidReceipt)
+
+			subscriptionAdminRoute.GET("/ledger", middleware.RequirePermission(authz.BillingOrderRead), middleware.DisableCache(), controller.AdminLedger)
+			subscriptionAdminRoute.GET("/ledger/:id/image", middleware.RequirePermission(authz.BillingOrderRead), middleware.DisableCache(), controller.AdminLedgerImage)
+			subscriptionAdminRoute.GET("/ledger/:id/history", middleware.RequirePermission(authz.BillingOrderRead), middleware.DisableCache(), controller.AdminLedgerHistory)
+			subscriptionAdminRoute.POST("/ledger", middleware.RequirePermission(authz.BillingOrderRead), middleware.RequirePermission(authz.BillingOrderWrite), middleware.DisableCache(), controller.AdminSaveLedger)
 			subscriptionAdminRoute.GET("/commerce-profit", middleware.RequirePermission(authz.BillingOrderRead), controller.AdminGetCommerceProfit)
 			subscriptionAdminRoute.GET("/plans", middleware.RequirePermission(authz.BillingPlanRead), controller.AdminListSubscriptionPlans)
 			subscriptionAdminRoute.POST("/plans", middleware.RequirePermission(authz.BillingPlanWrite), controller.AdminCreateSubscriptionPlan)

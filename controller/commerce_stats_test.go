@@ -26,11 +26,13 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -210,60 +212,114 @@ func TestCommerceStatsCustomRangeAndType(t *testing.T) {
 	assert.InDelta(t, 109, payload.Data.Overview.SuccessAmount, 0.0001)
 }
 
-func TestCommerceManualReceipt(t *testing.T) {
+func TestCommerceMonthlyLedger(t *testing.T) {
 	setupCommerceStatsTest(t)
-	var imageBytes bytes.Buffer
-	require.NoError(t, png.Encode(&imageBytes, image.NewRGBA(image.Rect(0, 0, 2, 2))))
-	now := common.GetTimestamp()
-	input := gin.H{"method": "wechat", "amount_fen": 1234, "received_at": now, "image": imageBytes.Bytes(), "note": "private", "submission": "aaee4110-5994-4a4b-b109-9dc62274464e"}
-	request := func(handler gin.HandlerFunc, body gin.H, ok bool) string {
-		t.Helper()
-		b, err := common.Marshal(body)
-		require.NoError(t, err)
-		rec := httptest.NewRecorder()
-		ctx, _ := gin.CreateTestContext(rec)
-		ctx.Set("id", 12)
-		ctx.Params = gin.Params{{Key: "id", Value: "1"}}
-		ctx.Request = httptest.NewRequest("POST", "/", bytes.NewReader(b))
-		handler(ctx)
-		var response struct {
-			Success bool `json:"success"`
+	db := model.DB
+	var version string
+	require.NoError(t, db.Raw("SELECT sqlite_version()").Scan(&version).Error)
+	t.Logf("SQLite %s", version)
+	require.NoError(t, db.AutoMigrate(&model.LedgerOpening{}, &model.LedgerEntry{}))
+	start := time.Date(2025, 2, 1, 0, 0, 0, 0, model.LedgerZone).Unix()
+	require.NoError(t, db.Create(&model.LedgerOpening{ID: 1, OpenedAt: start - 60}).Error)
+	require.NoError(t, model.EnsureLedgerOpening(db))
+	var img bytes.Buffer
+	require.NoError(t, png.Encode(&img, image.NewRGBA(image.Rect(0, 0, 2, 2))))
+	require.NoError(t, db.Create(&model.CommerceReceipt{Submission: uuid.NewString(), AmountFen: 500, Method: "wechat", ReceivedAt: start - 90, HasImage: true, Image: img.Bytes()}).Error)
+	for i, order := range []model.TopUp{
+		{Money: 9.99, CompleteTime: start - 61}, {Money: 0.01, CompleteTime: start - 1}, {Money: 12.34, CompleteTime: start}, {Money: 90, CompleteTime: start, PaymentProvider: "stripe"}, {Money: 10, CompleteTime: start, Status: "pending"}, {Money: 100, CompleteTime: start},
+	} {
+		order.TradeNo = strconv.Itoa(i + 1)
+		if order.Status == "" {
+			order.Status = "success"
 		}
-		require.NoError(t, common.Unmarshal(rec.Body.Bytes(), &response))
-		require.Equal(t, ok, response.Success, rec.Body.String())
-		return rec.Body.String()
+		if order.PaymentProvider == "" {
+			order.PaymentProvider = "epay"
+		}
+		order.CreateTime = start - 3600
+		require.NoError(t, db.Create(&order).Error)
 	}
-	for k, v := range (gin.H{"method": "balance", "amount_fen": -1, "received_at": now + 3600, "image": []byte("<svg/>")}) {
-		original := input[k]
+	require.NoError(t, db.Create(&model.SubscriptionOrder{TradeNo: "6", UserId: 1, PlanId: 1}).Error)
+	read := func(query string) ledgerResponse {
+		t.Helper()
+		w := httptest.NewRecorder()
+		ctx, _ := gin.CreateTestContext(w)
+		ctx.Request = httptest.NewRequest("GET", "/?month=2025-"+query, nil)
+		AdminLedger(ctx)
+		var payload struct {
+			Success bool
+			Data    ledgerResponse
+		}
+		require.NoError(t, common.Unmarshal(w.Body.Bytes(), &payload))
+		require.True(t, payload.Success, w.Body.String())
+		return payload.Data
+	}
+	write := func(input gin.H, ok bool) int {
+		t.Helper()
+		b, err := common.Marshal(input)
+		require.NoError(t, err)
+		w := httptest.NewRecorder()
+		ctx, _ := gin.CreateTestContext(w)
+		ctx.Set("id", 12)
+		ctx.Request = httptest.NewRequest("POST", "/", bytes.NewReader(b))
+		AdminSaveLedger(ctx)
+		var response struct {
+			Success bool
+			Data    int
+		}
+		require.NoError(t, common.Unmarshal(w.Body.Bytes(), &response))
+		require.Equal(t, ok, response.Success, w.Body.String())
+		return response.Data
+	}
+	archived := read("01&filter=archive")
+	assert.False(t, archived.CanWrite)
+	assert.Equal(t, ledgerTotals{Private: 500, Epay: 999}, archived.Totals)
+	assert.Equal(t, ledgerTotals{Epay: 1}, read("01").Totals)
+	assert.Equal(t, ledgerTotals{Epay: 1234}, read("02").Totals)
+	input := gin.H{"kind": "wechat", "amount_fen": 1234, "occurred_at": start, "image": img.Bytes(), "note": "private", "submission": uuid.NewString()}
+	for k, v := range (gin.H{"kind": "epay", "amount_fen": -1, "occurred_at": start - 40*86400, "image": []byte("<svg/>")}) {
+		orig := input[k]
 		input[k] = v
-		request(AdminCreateReceipt, input, false)
-		input[k] = original
+		write(input, false)
+		input[k] = orig
 	}
-	request(AdminCreateReceipt, input, true)
-	request(AdminCreateReceipt, input, true)
-	stats := callCommerceStats(t, "30")
-	assert.Equal(t, int64(1234), stats.Receipts.AmountFen)
-	assert.Equal(t, int64(1), stats.Receipts.Count)
-	assert.Zero(t, stats.Topup.Overview.TotalOrders)
-	assert.Zero(t, stats.Overview.TotalOrders)
-	list := request(AdminListReceipts, nil, true)
-	assert.Contains(t, list, `"has_image":true`)
-	assert.NotContains(t, list, "iVBOR")
-	assert.Contains(t, list, `"created_by":12`)
-	rec := httptest.NewRecorder()
-	ctx, _ := gin.CreateTestContext(rec)
-	ctx.Params = gin.Params{{Key: "id", Value: "1"}}
-	AdminReceiptImage(ctx)
-	assert.Equal(t, imageBytes.Bytes(), rec.Body.Bytes())
-	assert.Equal(t, "private, no-store", rec.Header().Get("Cache-Control"))
-	request(AdminVoidReceipt, nil, true)
-	request(AdminVoidReceipt, nil, false)
-	assert.Zero(t, callCommerceStats(t, "30").Receipts.AmountFen)
-	assert.Contains(t, request(AdminListReceipts, nil, true), `"voided_by":12`)
-	input["received_at"] = now - 45*86400
-	input["submission"] = "aaee4110-5994-4a4b-b109-9dc62274464f"
+	id := write(input, true)
+	assert.Equal(t, id, write(input, true))
+	assert.Equal(t, ledgerTotals{Epay: 1235, Private: 1234}, read("02").Year)
+	input["amount_fen"] = 1200
+	write(input, false)
+	input["submission"] = uuid.NewString()
+	input["id"] = id
 	delete(input, "image")
-	request(AdminCreateReceipt, input, true)
-	assert.Zero(t, callCommerceStats(t, "30").Receipts.Count)
-	assert.Equal(t, int64(1234), callCommerceStats(t, "60").Receipts.AmountFen)
+	edited := write(input, true)
+	input["submission"] = uuid.NewString()
+	write(input, false)
+	assert.Equal(t, int64(1200), read("02").Totals.Private)
+	for _, tc := range []struct {
+		handler gin.HandlerFunc
+		id      int
+	}{{AdminLedgerImage, edited}, {AdminReceiptImage, 1}} {
+		w := httptest.NewRecorder()
+		ctx, _ := gin.CreateTestContext(w)
+		ctx.Params = gin.Params{{Key: "id", Value: strconv.Itoa(tc.id)}}
+		tc.handler(ctx)
+		assert.Equal(t, img.Bytes(), w.Body.Bytes())
+		assert.Equal(t, "private, no-store", w.Header().Get("Cache-Control"))
+	}
+	write(gin.H{"id": edited, "void": true, "submission": uuid.NewString()}, true)
+	assert.Zero(t, read("02").Totals.Private)
+	require.Len(t, read("02&filter=void").Items, 1)
+	cost := gin.H{"kind": "cost", "occurred_at": start, "amount_fen": 5000, "server_fen": 0, "submission": uuid.NewString()}
+	costID := write(cost, true)
+	cost["submission"] = uuid.NewString()
+	write(cost, false)
+	cost["id"] = costID
+	cost["amount_fen"] = 300
+	write(cost, true)
+	write(gin.H{"kind": "fee", "occurred_at": start, "amount_fen": 20, "submission": uuid.NewString()}, true)
+	assert.Equal(t, ledgerTotals{Epay: 1234, Adjustments: 20, Settled: 1, Upstream: 300}, read("02").Totals)
+	assert.Len(t, read("02&filter=expense").Items, 2)
+	assert.Equal(t, archived.Totals, read("01&filter=archive").Totals)
+	var count int64
+	require.NoError(t, db.Model(&model.CommerceReceipt{}).Count(&count).Error)
+	assert.Equal(t, int64(1), count)
 }

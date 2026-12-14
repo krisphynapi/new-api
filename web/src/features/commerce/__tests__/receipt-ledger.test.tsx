@@ -20,28 +20,102 @@ afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
 })
-function show(write: boolean) {
+
+const item = {
+  id: 9,
+  kind: 'wechat',
+  amount_fen: 1234,
+  server_fen: 0,
+  voided: false,
+  actor: 1,
+  occurred_at: 1740000000,
+  has_image: true,
+  note: 'test payment',
+}
+function response(write: boolean, items: unknown[] = [], settled = 0) {
+  const totals = {
+    epay: 100000,
+    private: 1234,
+    adjustments: 10,
+    upstream: 20000,
+    server: 3000,
+    settled,
+  }
+  return {
+    data: {
+      success: true,
+      data: {
+        opening: 1700000000,
+        can_write: write,
+        totals,
+        year: totals,
+        items,
+        more: false,
+      },
+    },
+  }
+}
+function show() {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
   render(
     <QueryClientProvider client={client}>
-      <ReceiptLedger
-        summary={{ amount_fen: 1234, count: 1, can_write: write }}
-        range={{ start: 1, end: 2 }}
-      />
+      <ReceiptLedger />
     </QueryClientProvider>
   )
   return userEvent.setup()
 }
-it('keeps receipt entry unavailable to readers and shows an empty period', async () => {
-  vi.spyOn(api, 'get').mockResolvedValue({
-    data: { success: true, data: { items: [], more: false } },
-  })
-  const user = show(false)
-  expect(screen.queryByRole('button', { name: 'Record receipt' })).toBeNull()
-  await user.click(screen.getByRole('button', { name: 'Details' }))
+it('keeps entry unavailable to readers and distinguishes unsettled costs from zero', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue(response(false))
+  show()
   expect(await screen.findByText('No records')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Ledger entry' })).toBeNull()
+  expect(screen.getByText('Pending settlement')).toBeTruthy()
+  expect(screen.getByText('¥1,012.34')).toBeTruthy()
+})
+it('saves both monthly costs including zero and filters expenses without changing totals', async () => {
+  const get = vi.spyOn(api, 'get').mockResolvedValue(response(true, [], 1))
+  const post = vi
+    .spyOn(api, 'post')
+    .mockResolvedValue({ data: { success: true } })
+  const user = show()
+  expect(await screen.findByText('¥782.24')).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: 'Expenses' }))
+  await waitFor(() =>
+    expect((get.mock.lastCall?.[1]?.params as { filter: string })?.filter).toBe(
+      'expense'
+    )
+  )
+  await user.click(await screen.findByRole('button', { name: 'Monthly costs' }))
+  await user.type(screen.getByLabelText('Upstream costs'), '12.34')
+  await user.type(screen.getByLabelText('Server costs'), '0')
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() =>
+    expect(post.mock.calls[0]?.[1]).toMatchObject({
+      kind: 'cost',
+      amount_fen: 1234,
+      server_fen: 0,
+    })
+  )
+})
+it('changes months and switches to a read-only archive', async () => {
+  const get = vi.spyOn(api, 'get').mockResolvedValue(response(true, [item]))
+  const user = show()
+  await screen.findByText('test payment')
+  const month = screen.getByLabelText('Month') as HTMLInputElement
+  const before = month.value
+  await user.click(screen.getByLabelText('Previous month'))
+  expect(month.value).not.toBe(before)
+  await user.click(screen.getByRole('button', { name: 'Archived ledger' }))
+  await waitFor(() =>
+    expect((get.mock.lastCall?.[1]?.params as { filter: string })?.filter).toBe(
+      'archive'
+    )
+  )
+  expect(await screen.findByText('test payment')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Ledger entry' })).toBeNull()
 })
 it('rejects excess precision and keeps the amount after a rejected save, then records cents once', async () => {
   const post = vi
@@ -50,8 +124,9 @@ it('rejects excess precision and keeps the amount after a rejected save, then re
       data: { success: false, message: 'Failed to save' },
     })
     .mockResolvedValue({ data: { success: true, data: 1 } })
-  const user = show(true)
-  await user.click(screen.getByRole('button', { name: 'Record receipt' }))
+  vi.spyOn(api, 'get').mockResolvedValue(response(true))
+  const user = show()
+  await user.click(await screen.findByRole('button', { name: 'Ledger entry' }))
   const amount = screen.getByLabelText('Amount (CNY)')
   await user.type(amount, '12.345')
   const save = screen.getByRole('button', { name: 'Save' })
@@ -71,41 +146,24 @@ it('rejects excess precision and keeps the amount after a rejected save, then re
   )
   expect(post.mock.calls[1][1]).toEqual(post.mock.calls[0][1])
   expect(post.mock.calls[1][1]).toMatchObject({
-    method: 'alipay',
+    kind: 'alipay',
     amount_fen: 1234,
   })
 })
 
 it('opens private proof on demand and only voids after confirmation', async () => {
-  const item = {
-    id: 9,
-    method: 'wechat',
-    amount_fen: 1234,
-    voided_at: 0,
-    created_by: 1,
-    received_at: 1,
-    has_image: true,
-    note: 'test payment',
-  }
   const get = vi
     .spyOn(api, 'get')
-    .mockResolvedValueOnce({
-      data: { success: true, data: { items: [item], more: false } },
-    })
+    .mockResolvedValueOnce(response(true, [item]))
     .mockResolvedValueOnce({ data: new Blob(['proof'], { type: 'image/png' }) })
-    .mockResolvedValue({
-      data: {
-        success: true,
-        data: { items: [{ ...item, voided_at: 2, voided_by: 1 }], more: false },
-      },
-    })
+    .mockResolvedValue(response(true))
   const post = vi
     .spyOn(api, 'post')
     .mockResolvedValue({ data: { success: true, data: 9 } })
-  const user = show(true)
+  const user = show()
   vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:proof')
   vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
-  await user.click(screen.getByRole('button', { name: 'Details' }))
+
   await screen.findByText('test payment')
   expect(get).toHaveBeenCalledTimes(1)
   await user.click(screen.getByRole('button', { name: 'Payment screenshot' }))
@@ -119,5 +177,6 @@ it('opens private proof on demand and only voids after confirmation', async () =
   expect(post).not.toHaveBeenCalled()
   const dialog = await screen.findByRole('alertdialog')
   await user.click(within(dialog).getByRole('button', { name: 'Void' }))
-  expect(await screen.findByText(/Voided/)).toBeTruthy()
+  expect(await screen.findByText('No records')).toBeTruthy()
+  expect(post.mock.calls[0][1]).toMatchObject({ id: 9, void: true })
 })
