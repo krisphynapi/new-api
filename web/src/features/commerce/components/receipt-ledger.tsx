@@ -478,11 +478,11 @@ export function ReceiptLedger() {
           </>
         )
       )}
-      {form && (
+      {form && data && (
         <ReceiptFormDialog
           {...form}
           month={month}
-          opening={opening}
+          opening={data.opening}
           close={() => setForm(undefined)}
           saved={refresh}
         />
