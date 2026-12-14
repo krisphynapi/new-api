@@ -20,7 +20,6 @@ import { Check, ChevronsUpDown } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { CacheHitRate } from '@/components/cache-hit-rate'
 import { Button } from '@/components/ui/button'
 import {
   Command,
@@ -49,7 +48,6 @@ export type ApiKeyGroupOption = {
   label: string
   desc?: string
   ratio?: number | string
-  cacheHitRate?: number | null
 }
 
 type ApiKeyGroupComboboxProps = {
@@ -125,7 +123,6 @@ export function ApiKeyGroupCombobox({
             <span className='block truncate font-medium'>
               {selectedOption?.label || placeholder || t('Select a group')}
             </span>
-            <CacheHitRate value={selectedOption?.cacheHitRate} />
           </span>
           <span>
             <GroupRatioBadge
@@ -189,7 +186,6 @@ export function ApiKeyGroupCombobox({
                       <span className='block truncate font-medium'>
                         {option.label}
                       </span>
-                      <CacheHitRate value={option.cacheHitRate} />
                     </span>
                     <GroupRatioBadge
                       ratio={option.ratio}
