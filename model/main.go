@@ -374,6 +374,8 @@ func migrateDB() error {
 		&TTSJob{},
 		&TopUp{},
 		&CommerceReceipt{},
+		&LedgerOpening{},
+		&LedgerEntry{},
 		&RefundRequest{},
 		&EmptyOutputRefund{},
 		&ReferralRebate{},
@@ -476,7 +478,7 @@ func migrateDB() error {
 			return err
 		}
 	}
-	return nil
+	return EnsureLedgerOpening(DB)
 }
 
 func migrateLOGDB() error {

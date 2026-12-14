@@ -1,6 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation } from '@tanstack/react-query'
-import dayjs from 'dayjs'
 import { Save } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
@@ -11,9 +10,20 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 
-import { receiptSchema, saveReceipt, type ReceiptForm } from '../lib/receipt'
+import {
+  receiptSchema,
+  saveReceipt,
+  type ReceiptForm,
+  type Entry,
+  shanghai,
+  monthOf,
+} from '../lib/receipt'
 
 export function ReceiptFormDialog(props: {
+  month: string
+  entry?: Entry
+  costs: boolean
+  opening: string
   close: () => void
   saved: () => void
 }) {
@@ -32,17 +42,38 @@ export function ReceiptFormDialog(props: {
     setPreview(url)
     return () => URL.revokeObjectURL(url)
   }, [file])
+  const [removed, setRemoved] = useState(false)
+  const entry = props.entry?.voided ? undefined : props.entry
+  const kind = entry?.kind
+  const initialDate =
+    props.month === monthOf() ? shanghai() : `${props.month}-01T00:00`
+  function pick(picked?: File) {
+    const bad =
+      !!picked &&
+      (!['image/jpeg', 'image/png'].includes(picked.type) ||
+        !picked.size ||
+        picked.size > 5242880)
+    setInvalid(bad)
+    setFile(bad ? undefined : picked)
+  }
+  let methodDefault: ReceiptForm['method'] = 'wechat'
+  if (kind === 'alipay' || kind === 'refund' || kind === 'fee') {
+    methodDefault = kind
+  }
+  const dateDefault = entry ? shanghai(entry.occurred_at) : initialDate
   const form = useForm<ReceiptForm>({
     resolver: zodResolver(receiptSchema),
     defaultValues: {
-      method: 'wechat',
-      received: dayjs().format('YYYY-MM-DDTHH:mm'),
-      note: '',
-      amount: '',
+      method: props.costs ? 'cost' : methodDefault,
+      received: props.costs ? `${props.month}-01T00:00` : dateDefault,
+      note: entry?.note ?? '',
+      amount: entry ? (entry.amount_fen / 100).toFixed(2) : '',
+      server: entry ? (entry.server_fen / 100).toFixed(2) : '',
     },
   })
   const save = useMutation({
-    mutationFn: (data: ReceiptForm) => saveReceipt(data, submission, file),
+    mutationFn: (data: ReceiptForm) =>
+      saveReceipt(data, submission, props.entry?.id, file, removed),
     onSuccess: props.saved,
   })
   const errors = form.formState.errors
@@ -53,21 +84,36 @@ export function ReceiptFormDialog(props: {
       onOpenChange={(open) => {
         if (!open && !save.isPending) props.close()
       }}
-      title={t('Record receipt')}
-      description={t(
-        'Only record payments outside the order system. Wallet balances stay unchanged.'
-      )}
+      title={
+        props.costs
+          ? `${t('Monthly costs')} · ${props.month}`
+          : t('Ledger entry')
+      }
       contentClassName='sm:max-w-md'
     >
       <form
+        onPaste={(event) => {
+          const pasted = event.clipboardData.files[0]
+          if (pasted) {
+            event.preventDefault()
+            if (input.current) input.current.value = ''
+            pick(pasted)
+          }
+        }}
         onSubmit={form.handleSubmit((data) => {
+          if (data.received.slice(0, 7) < props.opening) {
+            form.setError('received', { type: 'min' })
+            return
+          }
           if (!invalid) save.mutate(data)
         })}
         noValidate
       >
         <fieldset disabled={save.isPending} className='grid min-w-0 gap-4'>
           <div className='grid gap-2'>
-            <Label htmlFor='receipt-amount'>{t('Amount (CNY)')}</Label>
+            <Label htmlFor='receipt-amount'>
+              {props.costs ? t('Upstream costs') : t('Amount (CNY)')}
+            </Label>
             <Input
               id='receipt-amount'
               inputMode='decimal'
@@ -77,40 +123,69 @@ export function ReceiptFormDialog(props: {
             />
             {errors.amount && (
               <p role='alert' className='text-destructive text-xs'>
-                {t('Enter 0.01 to 99,999,999.99 with at most two decimals.')}
+                {props.costs
+                  ? t('Invalid amount')
+                  : t('Enter 0.01 to 99,999,999.99 with at most two decimals.')}
               </p>
             )}
           </div>
-          <fieldset className='flex flex-wrap gap-2'>
-            <legend className='mb-2 text-sm font-medium'>
-              {t('Payment method')}
-            </legend>
-            {(['wechat', 'alipay', 'other'] as const).map((m, i) => (
-              <Button
-                key={m}
-                type='button'
-                variant={method === m ? 'default' : 'outline'}
-                aria-pressed={method === m}
-                onClick={() => form.setValue('method', m)}
-              >
-                {[t('WeChat Pay'), t('Alipay'), t('Other')][i]}
-              </Button>
-            ))}
-          </fieldset>
-          <div className='grid gap-2'>
-            <Label htmlFor='receipt-date'>{t('Received at')}</Label>
-            <Input
-              id='receipt-date'
-              type='datetime-local'
-              aria-invalid={!!errors.received}
-              {...form.register('received')}
-            />
-            {errors.received && (
-              <p role='alert' className='text-destructive text-xs'>
-                {t('Enter a valid time in the past.')}
-              </p>
-            )}
-          </div>
+          {props.costs ? (
+            <div className='grid gap-2'>
+              <Label htmlFor='ledger-server'>{t('Server costs')}</Label>
+              <Input
+                id='ledger-server'
+                inputMode='decimal'
+                placeholder='0.00'
+                aria-invalid={!!errors.server}
+                {...form.register('server')}
+              />
+              {errors.server && <p role='alert'>{t('Invalid amount')}</p>}
+            </div>
+          ) : (
+            <>
+              <fieldset className='flex flex-wrap gap-2'>
+                <legend className='mb-2 text-sm font-medium'>
+                  {t('Category')}
+                </legend>
+                {(['wechat', 'alipay', 'refund', 'fee'] as const).map(
+                  (m, i) => (
+                    <Button
+                      key={m}
+                      type='button'
+                      variant={method === m ? 'default' : 'outline'}
+                      aria-pressed={method === m}
+                      onClick={() => form.setValue('method', m)}
+                    >
+                      {
+                        [
+                          t('WeChat Pay'),
+                          t('Alipay'),
+                          t('Refund'),
+                          t('Processing fee'),
+                        ][i]
+                      }
+                    </Button>
+                  )
+                )}
+              </fieldset>
+              <div className='grid gap-2'>
+                <Label htmlFor='receipt-date'>{t('Transaction time')}</Label>
+                <Input
+                  id='receipt-date'
+                  type='datetime-local'
+                  min={`${props.opening}-01T00:00`}
+                  max={shanghai()}
+                  aria-invalid={!!errors.received}
+                  {...form.register('received')}
+                />
+                {errors.received && (
+                  <p role='alert' className='text-destructive text-xs'>
+                    {t('Enter a valid time in the past.')}
+                  </p>
+                )}
+              </div>
+            </>
+          )}
           <div className='grid gap-2'>
             <Label htmlFor='receipt-note'>{t('Note')}</Label>
             <Input
@@ -121,7 +196,7 @@ export function ReceiptFormDialog(props: {
           </div>
           <div className='grid gap-2'>
             <Label htmlFor='receipt-image'>
-              {t('Payment screenshot')} · PNG / JPEG ≤ 5 MB
+              {t('Payment screenshot')} · PNG / JPEG ≤ 5 MB · {t('Paste image')}
             </Label>
             <Input
               ref={input}
@@ -129,21 +204,21 @@ export function ReceiptFormDialog(props: {
               type='file'
               accept='image/png,image/jpeg'
               aria-invalid={invalid}
-              onChange={(e) => {
-                const picked = e.target.files?.[0]
-                const bad =
-                  !!picked &&
-                  (!['image/jpeg', 'image/png'].includes(picked.type) ||
-                    !picked.size ||
-                    picked.size > 5242880)
-                setInvalid(bad)
-                setFile(bad ? undefined : picked)
-              }}
+              onChange={(e) => pick(e.target.files?.[0])}
             />
             {invalid && (
               <p role='alert' className='text-destructive text-xs'>
                 {t('Invalid receipt image')}
               </p>
+            )}
+            {entry?.has_image && !preview && !removed && (
+              <Button
+                type='button'
+                variant='outline'
+                onClick={() => setRemoved(true)}
+              >
+                {t('Remove image')}
+              </Button>
             )}
             {preview && (
               <div className='flex items-center justify-between'>

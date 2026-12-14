@@ -199,7 +199,7 @@ func AdminGetCommerceStats(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
-	resp.Receipts.CanWrite = canWriteReceipts(c)
+	resp.Receipts.CanWrite = false // Archived receipts are read-only.
 	var orders []commerceOrderLite
 	if err := model.DB.Table("subscription_orders").
 		Where("create_time BETWEEN ? AND ? AND (payment_provider IS NULL OR payment_provider <> ?)", winStart, winEnd, model.PaymentProviderBalance).

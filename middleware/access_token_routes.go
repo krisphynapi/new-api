@@ -588,8 +588,11 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	"GET /api/subscription/admin/commerce-profit":    accessTokenScopeRule(service.AccessTokenScopeOf(authz.BillingOrderRead)),
 	"GET /api/subscription/admin/receipts":           accessTokenSessionRule,
 	"GET /api/subscription/admin/receipts/:id/image": accessTokenSessionRule,
-	"POST /api/subscription/admin/receipts":          accessTokenSessionRule,
-	"POST /api/subscription/admin/receipts/:id/void": accessTokenSessionRule,
+
+	"GET /api/subscription/admin/ledger":             accessTokenSessionRule,
+	"GET /api/subscription/admin/ledger/:id/image":   accessTokenSessionRule,
+	"GET /api/subscription/admin/ledger/:id/history": accessTokenSessionRule,
+	"POST /api/subscription/admin/ledger":            accessTokenSessionRule,
 
 	// 录制与采样需要浏览器会话；删记录是管理员动作，同样只接受浏览器会话。
 	"GET /api/fingerprint/catalog":      accessTokenSessionRule,

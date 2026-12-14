@@ -9,46 +9,96 @@ export const formatCny = new Intl.NumberFormat('zh-CN', {
   currency: 'CNY',
 }).format
 
-export const receiptPath = '/api/subscription/admin/receipts'
-export const receiptSchema = z.object({
-  amount: z
-    .string()
-    .regex(/^\d{1,8}(?:\.\d{1,2})?$/)
-    .refine((v) => Number(v) > 0),
-  method: z.enum(['wechat', 'alipay', 'other']),
-  received: z
-    .string()
-    .refine((v) => Date.parse(v) > 0 && Date.parse(v) <= Date.now()),
-  note: z.string().max(300),
-})
+export const ledgerPath = '/api/subscription/admin/ledger'
+export const archivePath = '/api/subscription/admin/receipts'
+export const shanghai = (seconds = Date.now() / 1000) =>
+  new Date((seconds + 8 * 3600) * 1000).toISOString().slice(0, 16)
+export const monthOf = (seconds?: number) => shanghai(seconds).slice(0, 7)
+export const localTime = (stamp: string) =>
+  Math.floor(Date.parse(`${stamp}+08:00`) / 1000)
+export const money = (fen: number) => formatCny(fen / 100)
+
+const amount = z.string().regex(/^\d{1,8}(?:\.\d{1,2})?$/)
+export const receiptSchema = z
+  .object({
+    amount,
+    server: z.string(),
+    method: z.enum(['wechat', 'alipay', 'refund', 'fee', 'cost']),
+    received: z
+      .string()
+      .refine((v) => localTime(v) > 0 && localTime(v) <= Date.now() / 1000),
+    note: z.string().max(300),
+  })
+  .superRefine((data, ctx) => {
+    if (data.method === 'cost') {
+      if (!amount.safeParse(data.server).success) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['server'],
+          message: 'Invalid amount',
+        })
+      }
+    } else if (Number(data.amount) <= 0) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['amount'],
+        message: 'Invalid amount',
+      })
+    }
+  })
 export type ReceiptForm = z.infer<typeof receiptSchema>
-export type Receipt = {
+export type Entry = {
   id: number
+  kind: ReceiptForm['method'] | 'epay' | 'other'
+  occurred_at: number
   amount_fen: number
-  method: ReceiptForm['method']
-  received_at: number
+  server_fen: number
   note: string
-  created_by: number
-  voided_by: number
-  voided_at: number
+  actor: number
+  voided: boolean
   has_image: boolean
+  created_at: number
+  revision: number
 }
-export async function listReceipts(params: {
-  start?: number
-  end?: number
+export type Totals = {
+  epay: number
+  private: number
+  adjustments: number
+  upstream: number
+  server: number
+  settled: number
+}
+export type Ledger = {
+  month: string
+  opening: number
+  can_write: boolean
+  totals: Totals
+  year: Totals
+  costs: Entry | null
+  items: Entry[]
+  more: boolean
+}
+export type Filter = 'all' | 'income' | 'expense' | 'void' | 'archive'
+export async function getLedger(params: {
+  month: string
+  filter: Filter
   p: number
 }) {
-  const res = await api.get<{
-    success: boolean
-    data: { items: Receipt[]; more: boolean }
-  }>(receiptPath, { params })
+  const res = await api.get<{ success: boolean; data: Ledger }>(ledgerPath, {
+    params,
+  })
   return requireServerSuccess(res.data).data
 }
-
+function cents(value: string) {
+  const [yuan, fen = ''] = value.split('.')
+  return Number(yuan) * 100 + Number(fen.padEnd(2, '0'))
+}
 export async function saveReceipt(
   values: ReceiptForm,
   submission: string,
-  file?: File
+  id?: number,
+  file?: File,
+  removeImage?: boolean
 ) {
   let image: string | undefined
   if (file) {
@@ -61,14 +111,17 @@ export async function saveReceipt(
       reader.readAsDataURL(file)
     })
   }
-  const [yuan, fen = ''] = values.amount.split('.')
-  const res = await api.post(receiptPath, {
+
+  const res = await api.post(ledgerPath, {
     submission,
-    method: values.method,
-    amount_fen: Number(yuan) * 100 + Number(fen.padEnd(2, '0')),
-    received_at: Math.floor(Date.parse(values.received) / 1000),
+    id,
+    kind: values.method,
+    amount_fen: cents(values.amount),
+    server_fen: values.method === 'cost' ? cents(values.server) : undefined,
+    occurred_at: localTime(values.received),
     note: values.note,
     image,
+    remove_image: removeImage,
   })
   requireServerSuccess(res.data)
 }
