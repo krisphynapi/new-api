@@ -319,6 +319,14 @@ func TestCommerceMonthlyLedger(t *testing.T) {
 	assert.Equal(t, ledgerTotals{Epay: 1234, Adjustments: 20, Settled: 1, Upstream: 300}, read("02").Totals)
 	assert.Len(t, read("02&filter=expense").Items, 2)
 	assert.Equal(t, archived.Totals, read("01&filter=archive").Totals)
+	for _, kind := range []string{"alipay", "wechat", "refund", "fee"} {
+		write(gin.H{"kind": kind, "occurred_at": start - 61, "amount_fen": 10, "submission": uuid.NewString()}, false)
+	}
+	first := write(gin.H{"kind": "wechat", "occurred_at": start - 60, "amount_fen": 25, "submission": uuid.NewString()}, true)
+	write(gin.H{"id": first, "kind": "wechat", "occurred_at": start - 61, "amount_fen": 25, "submission": uuid.NewString()}, false)
+	january := time.Date(2025, 1, 1, 0, 0, 0, 0, model.LedgerZone)
+	write(gin.H{"kind": "cost", "occurred_at": january.Unix(), "amount_fen": 100, "server_fen": 0, "submission": uuid.NewString()}, true)
+	assert.Equal(t, ledgerTotals{Private: 25, Epay: 1, Upstream: 100, Settled: 1}, read("01").Totals)
 	var count int64
 	require.NoError(t, db.Model(&model.CommerceReceipt{}).Count(&count).Error)
 	assert.Equal(t, int64(1), count)

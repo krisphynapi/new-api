@@ -12,7 +12,7 @@ export const formatCny = new Intl.NumberFormat('zh-CN', {
 export const ledgerPath = '/api/subscription/admin/ledger'
 export const archivePath = '/api/subscription/admin/receipts'
 export const shanghai = (seconds = Date.now() / 1000) =>
-  new Date((seconds + 8 * 3600) * 1000).toISOString().slice(0, 16)
+  new Date((seconds + 8 * 3600) * 1000).toISOString().slice(0, 19)
 export const monthOf = (seconds?: number) => shanghai(seconds).slice(0, 7)
 export const localTime = (stamp: string) =>
   Math.floor(Date.parse(`${stamp}+08:00`) / 1000)

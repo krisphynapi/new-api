@@ -217,7 +217,15 @@ func AdminSaveLedger(c *gin.Context) {
 		}
 		stamp := time.Unix(in.At, 0).In(model.LedgerZone)
 		month := stamp.Format("2006-01")
-		if !slices.Contains([]string{"wechat", "alipay", "refund", "fee", "cost"}, in.Kind) || in.Amount == nil || *in.Amount < 0 || *in.Amount > 9999999999 || in.At <= 0 || in.At > now || month < time.Unix(opening.OpenedAt, 0).In(model.LedgerZone).Format("2006-01") || utf8.RuneCountInString(entry.Note) > 300 || strings.ContainsRune(entry.Note, 0) {
+		earliest := opening.OpenedAt
+		if in.Kind == "cost" {
+			// Costs use the first instant of the accounting month, even for a partial month.
+			opened := time.Unix(earliest, 0).In(model.LedgerZone)
+			earliest = time.Date(opened.Year(), opened.Month(), 1, 0, 0, 0, 0, model.LedgerZone).Unix()
+		}
+		if !slices.Contains([]string{"wechat", "alipay", "refund", "fee", "cost"}, in.Kind) ||
+			in.Amount == nil || *in.Amount < 0 || *in.Amount > 9999999999 ||
+			in.At < earliest || in.At > now || utf8.RuneCountInString(entry.Note) > 300 || strings.ContainsRune(entry.Note, 0) {
 			common.ApiErrorT(c, "Invalid parameters")
 			return
 		}

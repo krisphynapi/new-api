@@ -17,13 +17,14 @@ import {
   type Entry,
   shanghai,
   monthOf,
+  localTime,
 } from '../lib/receipt'
 
 export function ReceiptFormDialog(props: {
   month: string
   entry?: Entry
   costs: boolean
-  opening: string
+  opening: number
   close: () => void
   saved: () => void
 }) {
@@ -60,7 +61,10 @@ export function ReceiptFormDialog(props: {
   if (kind === 'alipay' || kind === 'refund' || kind === 'fee') {
     methodDefault = kind
   }
-  const dateDefault = entry ? shanghai(entry.occurred_at) : initialDate
+  const earliest = shanghai(props.opening)
+  const dateDefault = entry
+    ? shanghai(entry.occurred_at)
+    : shanghai(Math.max(props.opening, localTime(initialDate)))
   const form = useForm<ReceiptForm>({
     resolver: zodResolver(receiptSchema),
     defaultValues: {
@@ -101,7 +105,7 @@ export function ReceiptFormDialog(props: {
           }
         }}
         onSubmit={form.handleSubmit((data) => {
-          if (data.received.slice(0, 7) < props.opening) {
+          if (!props.costs && localTime(data.received) < props.opening) {
             form.setError('received', { type: 'min' })
             return
           }
@@ -173,14 +177,17 @@ export function ReceiptFormDialog(props: {
                 <Input
                   id='receipt-date'
                   type='datetime-local'
-                  min={`${props.opening}-01T00:00`}
+                  step={1}
+                  min={earliest}
                   max={shanghai()}
                   aria-invalid={!!errors.received}
                   {...form.register('received')}
                 />
                 {errors.received && (
                   <p role='alert' className='text-destructive text-xs'>
-                    {t('Enter a valid time in the past.')}
+                    {errors.received.type === 'min'
+                      ? `${t('Ledger opened')} · ${earliest.replace('T', ' ')} UTC+8`
+                      : t('Enter a valid time in the past.')}
                   </p>
                 )}
               </div>

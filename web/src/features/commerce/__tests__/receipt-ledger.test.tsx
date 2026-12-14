@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
   within,
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -149,6 +150,29 @@ it('rejects excess precision and keeps the amount after a rejected save, then re
     kind: 'alipay',
     amount_fen: 1234,
   })
+})
+
+it('rejects the second before opening and keeps the first valid second', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue(response(true))
+  const post = vi
+    .spyOn(api, 'post')
+    .mockResolvedValue({ data: { success: true } })
+  const user = show()
+  await user.click(await screen.findByRole('button', { name: 'Ledger entry' }))
+  await user.type(screen.getByLabelText('Amount (CNY)'), '1')
+  const input = screen.getByLabelText('Transaction time')
+  const save = screen.getByRole('button', { name: 'Save' })
+  fireEvent.change(input, { target: { value: '2023-11-15T06:13:19' } })
+  await user.click(save)
+  expect(post).not.toHaveBeenCalled()
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    '2023-11-15 06:13:20'
+  )
+  fireEvent.change(input, { target: { value: '2023-11-15T06:13:20' } })
+  await user.click(save)
+  await waitFor(() =>
+    expect(post.mock.calls[0]?.[1]).toMatchObject({ occurred_at: 1700000000 })
+  )
 })
 
 it('opens private proof on demand and only voids after confirmation', async () => {
