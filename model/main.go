@@ -376,6 +376,7 @@ func migrateDB() error {
 		&CommerceReceipt{},
 		&LedgerOpening{},
 		&LedgerEntry{},
+		&LedgerPeriod{},
 		&RefundRequest{},
 		&EmptyOutputRefund{},
 		&ReferralRebate{},
@@ -478,7 +479,10 @@ func migrateDB() error {
 			return err
 		}
 	}
-	return EnsureLedgerOpening(DB)
+	if err := EnsureLedgerOpening(DB); err != nil {
+		return err
+	}
+	return EnsureLedgerPeriod(DB)
 }
 
 func migrateLOGDB() error {

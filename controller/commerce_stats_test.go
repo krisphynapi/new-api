@@ -218,15 +218,17 @@ func TestCommerceMonthlyLedger(t *testing.T) {
 	var version string
 	require.NoError(t, db.Raw("SELECT sqlite_version()").Scan(&version).Error)
 	t.Logf("SQLite %s", version)
-	require.NoError(t, db.AutoMigrate(&model.LedgerOpening{}, &model.LedgerEntry{}))
-	start := time.Date(2025, 2, 1, 0, 0, 0, 0, model.LedgerZone).Unix()
+	require.NoError(t, db.AutoMigrate(&model.LedgerOpening{}, &model.LedgerEntry{}, &model.LedgerPeriod{}))
+	start := time.Date(2025, 2, 15, 0, 0, 0, 0, model.LedgerZone).Unix()
+	archiveAt := time.Date(2025, 1, 31, 23, 59, 0, 0, model.LedgerZone).Unix()
 	require.NoError(t, db.Create(&model.LedgerOpening{ID: 1, OpenedAt: start - 60}).Error)
 	require.NoError(t, model.EnsureLedgerOpening(db))
+	require.NoError(t, model.EnsureLedgerPeriod(db))
 	var img bytes.Buffer
 	require.NoError(t, png.Encode(&img, image.NewRGBA(image.Rect(0, 0, 2, 2))))
-	require.NoError(t, db.Create(&model.CommerceReceipt{Submission: uuid.NewString(), AmountFen: 500, Method: "wechat", ReceivedAt: start - 90, HasImage: true, Image: img.Bytes()}).Error)
+	require.NoError(t, db.Create(&model.CommerceReceipt{Submission: uuid.NewString(), AmountFen: 500, Method: "wechat", ReceivedAt: archiveAt, HasImage: true, Image: img.Bytes()}).Error)
 	for i, order := range []model.TopUp{
-		{Money: 9.99, CompleteTime: start - 61}, {Money: 0.01, CompleteTime: start - 1}, {Money: 12.34, CompleteTime: start}, {Money: 90, CompleteTime: start, PaymentProvider: "stripe"}, {Money: 10, CompleteTime: start, Status: "pending"}, {Money: 100, CompleteTime: start},
+		{Money: 9.99, CompleteTime: archiveAt + 1}, {Money: 0.01, CompleteTime: start - 1}, {Money: 12.34, CompleteTime: start}, {Money: 90, CompleteTime: start, PaymentProvider: "stripe"}, {Money: 10, CompleteTime: start, Status: "pending"}, {Money: 100, CompleteTime: start},
 	} {
 		order.TradeNo = strconv.Itoa(i + 1)
 		if order.Status == "" {
@@ -239,11 +241,19 @@ func TestCommerceMonthlyLedger(t *testing.T) {
 		require.NoError(t, db.Create(&order).Error)
 	}
 	require.NoError(t, db.Create(&model.SubscriptionOrder{TradeNo: "6", UserId: 1, PlanId: 1}).Error)
-	read := func(query string) ledgerResponse {
+	read := func(filter string, selected ...int) ledgerResponse {
 		t.Helper()
 		w := httptest.NewRecorder()
 		ctx, _ := gin.CreateTestContext(w)
-		ctx.Request = httptest.NewRequest("GET", "/?month=2025-"+query, nil)
+		periodID := 1
+		if len(selected) > 0 {
+			periodID = selected[0]
+		}
+		path := "/?period_id=" + strconv.Itoa(periodID) + "&filter=" + filter
+		if filter == "archive" {
+			path = "/?month=2025-01&filter=archive"
+		}
+		ctx.Request = httptest.NewRequest("GET", path, nil)
 		AdminLedger(ctx)
 		var payload struct {
 			Success bool
@@ -270,11 +280,19 @@ func TestCommerceMonthlyLedger(t *testing.T) {
 		require.Equal(t, ok, response.Success, w.Body.String())
 		return response.Data
 	}
-	archived := read("01&filter=archive")
+	archived := read("archive")
 	assert.False(t, archived.CanWrite)
 	assert.Equal(t, ledgerTotals{Private: 500, Epay: 999}, archived.Totals)
-	assert.Equal(t, ledgerTotals{Epay: 1}, read("01").Totals)
-	assert.Equal(t, ledgerTotals{Epay: 1234}, read("02").Totals)
+	assert.Equal(t, ledgerTotals{Epay: 1235}, read("all").Totals)
+	legacyCostAt := time.Date(2025, 2, 1, 0, 0, 0, 0, model.LedgerZone).Unix()
+	legacyCost := gin.H{"kind": "cost", "occurred_at": legacyCostAt, "amount_fen": 5000, "server_fen": 100, "submission": uuid.NewString()}
+	legacyCostID := write(legacyCost, true)
+	legacyCost["id"] = legacyCostID
+	legacyCost["submission"] = uuid.NewString()
+	legacyCost["amount_fen"] = 700
+	legacyCost["server_fen"] = 80
+	write(legacyCost, true)
+	assert.Equal(t, ledgerTotals{Epay: 1235, Upstream: 700, Server: 80, Settled: 1}, read("all").Totals)
 	input := gin.H{"kind": "wechat", "amount_fen": 1234, "occurred_at": start, "image": img.Bytes(), "note": "private", "submission": uuid.NewString()}
 	for k, v := range (gin.H{"kind": "epay", "amount_fen": -1, "occurred_at": start - 40*86400, "image": []byte("<svg/>")}) {
 		orig := input[k]
@@ -284,7 +302,7 @@ func TestCommerceMonthlyLedger(t *testing.T) {
 	}
 	id := write(input, true)
 	assert.Equal(t, id, write(input, true))
-	assert.Equal(t, ledgerTotals{Epay: 1235, Private: 1234}, read("02").Year)
+	assert.Equal(t, ledgerTotals{Epay: 1235, Private: 1234, Upstream: 700, Server: 80, Settled: 1}, read("all").Totals)
 	input["amount_fen"] = 1200
 	write(input, false)
 	input["submission"] = uuid.NewString()
@@ -293,7 +311,7 @@ func TestCommerceMonthlyLedger(t *testing.T) {
 	edited := write(input, true)
 	input["submission"] = uuid.NewString()
 	write(input, false)
-	assert.Equal(t, int64(1200), read("02").Totals.Private)
+	assert.Equal(t, int64(1200), read("all").Totals.Private)
 	for _, tc := range []struct {
 		handler gin.HandlerFunc
 		id      int
@@ -306,27 +324,56 @@ func TestCommerceMonthlyLedger(t *testing.T) {
 		assert.Equal(t, "private, no-store", w.Header().Get("Cache-Control"))
 	}
 	write(gin.H{"id": edited, "void": true, "submission": uuid.NewString()}, true)
-	assert.Zero(t, read("02").Totals.Private)
-	require.Len(t, read("02&filter=void").Items, 1)
-	cost := gin.H{"kind": "cost", "occurred_at": start, "amount_fen": 5000, "server_fen": 0, "submission": uuid.NewString()}
-	costID := write(cost, true)
-	cost["submission"] = uuid.NewString()
-	write(cost, false)
-	cost["id"] = costID
-	cost["amount_fen"] = 300
-	write(cost, true)
+	assert.Zero(t, read("all").Totals.Private)
+	require.Len(t, read("void").Items, 1)
+	upstream := gin.H{"kind": "upstream", "occurred_at": start, "amount_fen": 5000, "submission": uuid.NewString()}
+	upstreamID := write(upstream, true)
+	upstream["submission"] = uuid.NewString()
+	write(upstream, true)
+	upstream["id"] = upstreamID
+	upstream["amount_fen"] = 300
+	upstream["submission"] = uuid.NewString()
+	write(upstream, true)
 	write(gin.H{"kind": "fee", "occurred_at": start, "amount_fen": 20, "submission": uuid.NewString()}, true)
-	assert.Equal(t, ledgerTotals{Epay: 1234, Adjustments: 20, Settled: 1, Upstream: 300}, read("02").Totals)
-	assert.Len(t, read("02&filter=expense").Items, 2)
-	assert.Equal(t, archived.Totals, read("01&filter=archive").Totals)
-	for _, kind := range []string{"alipay", "wechat", "refund", "fee"} {
+	assert.Equal(t, ledgerTotals{Epay: 1235, Adjustments: 20, Upstream: 6000, Server: 80, Settled: 3}, read("all").Totals)
+	assert.Len(t, read("expense").Items, 4)
+	assert.Equal(t, archived.Totals, read("archive").Totals)
+	for _, kind := range []string{"alipay", "wechat", "refund", "fee", "upstream", "server", "promotion", "other_expense"} {
 		write(gin.H{"kind": kind, "occurred_at": start - 61, "amount_fen": 10, "submission": uuid.NewString()}, false)
 	}
 	first := write(gin.H{"kind": "wechat", "occurred_at": start - 60, "amount_fen": 25, "submission": uuid.NewString()}, true)
 	write(gin.H{"id": first, "kind": "wechat", "occurred_at": start - 61, "amount_fen": 25, "submission": uuid.NewString()}, false)
-	january := time.Date(2025, 1, 1, 0, 0, 0, 0, model.LedgerZone)
-	write(gin.H{"kind": "cost", "occurred_at": january.Unix(), "amount_fen": 100, "server_fen": 0, "submission": uuid.NewString()}, true)
-	assert.Equal(t, ledgerTotals{Private: 25, Epay: 1, Upstream: 100, Settled: 1}, read("01").Totals)
+	write(gin.H{"kind": "server", "occurred_at": start, "amount_fen": 100, "submission": uuid.NewString()}, true)
+	assert.Equal(t, ledgerTotals{Private: 25, Epay: 1235, Upstream: 6000, Server: 180, Adjustments: 20, Settled: 3}, read("all").Totals)
+	closeSubmission := uuid.NewString()
+	closeInput, err := common.Marshal(gin.H{"submission": closeSubmission, "note": "mid-cycle close"})
+	require.NoError(t, err)
+	closePeriod := func() bool {
+		t.Helper()
+		w := httptest.NewRecorder()
+		ctx, _ := gin.CreateTestContext(w)
+		ctx.Set("id", 12)
+		ctx.Request = httptest.NewRequest("POST", "/", bytes.NewReader(closeInput))
+		AdminCloseLedger(ctx)
+		var payload struct{ Success bool }
+		require.NoError(t, common.Unmarshal(w.Body.Bytes(), &payload))
+		return payload.Success
+	}
+	assert.True(t, closePeriod())
+	assert.True(t, closePeriod(), "retrying the same close request must be idempotent")
+	closed := read("all")
+	assert.True(t, closed.Closed)
+	assert.Equal(t, "mid-cycle close", closed.CloseNote)
+	assert.Equal(t, ledgerTotals{Private: 25, Epay: 1235, Upstream: 6000, Server: 180, Adjustments: 20, Settled: 3}, closed.Totals)
+	current := read("all", 0)
+	assert.Equal(t, 2, current.PeriodID)
+	assert.Zero(t, current.Totals)
+	assert.False(t, closed.CanWrite)
+	var hasEpayEntry bool
+	for _, item := range closed.Items {
+		hasEpayEntry = hasEpayEntry || item.Kind == "epay"
+	}
+	assert.True(t, hasEpayEntry, "closing a period persists its automatic top-up entries")
 	var count int64
 	require.NoError(t, db.Model(&model.CommerceReceipt{}).Count(&count).Error)
 	assert.Equal(t, int64(1), count)

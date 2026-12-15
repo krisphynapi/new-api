@@ -184,7 +184,7 @@ def main():
                 receipt = api(web, monthly, manual, auth)["data"]
                 assert api(web, monthly, manual, auth)["data"] == receipt
                 costs = {"kind": "cost", "amount_fen": 100, "server_fen": 0,
-                         "occurred_at": int(start.timestamp()), "submission": str(uuid.uuid4())}
+                         "occurred_at": int(stamp.timestamp()), "submission": str(uuid.uuid4())}
                 cost_id = api(web, monthly, costs, auth)["data"]
                 costs.update(submission=str(uuid.uuid4()), amount_fen=200, id=cost_id)
                 api(web, monthly, costs, auth)
@@ -199,7 +199,7 @@ def main():
                 snapshot = api(web, month, headers=auth)["data"]
                 assert snapshot["opening"] == current["opening"]
                 assert snapshot["totals"] == {"epay": 0, "private": 1200, "upstream": 200, "server": 0,
-                                              "adjustments": 0, "settled": 1}
+                                              "promotion": 0, "other": 0, "adjustments": 0, "settled": 1}
                 api(web, monthly, {"id": receipt, "void": True, "submission": str(uuid.uuid4())}, auth)
                 assert api(web, month, headers=auth)["data"]["totals"]["private"] == 0
                 assert len(api(web, f"{monthly}/{receipt}/history", headers=auth)["data"]) == 2
