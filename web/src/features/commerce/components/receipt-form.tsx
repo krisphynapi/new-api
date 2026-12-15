@@ -9,6 +9,7 @@ import { Dialog } from '@/components/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
 
 import {
   receiptSchema,
@@ -24,6 +25,7 @@ export function ReceiptFormDialog(props: {
   month: string
   entry?: Entry
   costs: boolean
+  direction?: 'income' | 'expense'
   opening: number
   close: () => void
   saved: () => void
@@ -57,10 +59,9 @@ export function ReceiptFormDialog(props: {
     setInvalid(bad)
     setFile(bad ? undefined : picked)
   }
-  let methodDefault: ReceiptForm['method'] = 'wechat'
-  if (kind === 'alipay' || kind === 'refund' || kind === 'fee') {
-    methodDefault = kind
-  }
+  let methodDefault: ReceiptForm['method'] =
+    props.direction === 'expense' ? 'upstream' : 'wechat'
+  if (kind && kind !== 'cost' && kind !== 'epay') methodDefault = kind
   const earliest = shanghai(props.opening)
   const dateDefault = entry
     ? shanghai(entry.occurred_at)
@@ -122,6 +123,11 @@ export function ReceiptFormDialog(props: {
               id='receipt-amount'
               inputMode='decimal'
               placeholder='0.00'
+              className={
+                props.costs
+                  ? undefined
+                  : 'h-14 text-3xl font-semibold tabular-nums'
+              }
               aria-invalid={!!errors.amount}
               {...form.register('amount')}
             />
@@ -151,26 +157,44 @@ export function ReceiptFormDialog(props: {
                 <legend className='mb-2 text-sm font-medium'>
                   {t('Category')}
                 </legend>
-                {(['wechat', 'alipay', 'refund', 'fee'] as const).map(
-                  (m, i) => (
+                {(props.direction === 'expense'
+                  ? ([
+                      'upstream',
+                      'server',
+                      'promotion',
+                      'refund',
+                      'fee',
+                      'other_expense',
+                    ] as const)
+                  : (['wechat', 'alipay', 'other'] as const)
+                ).map((m) => {
+                  const labels: Record<ReceiptForm['method'], string> = {
+                    wechat: t('WeChat Pay'),
+                    alipay: t('Alipay'),
+                    other: t('Other'),
+                    refund: t('Refund'),
+                    fee: t('Processing fee'),
+                    upstream: t('Upstream costs'),
+                    server: t('Server costs'),
+                    promotion: t('Promotional expenses'),
+                    other_expense: t('Other expense'),
+                    cost: t('Monthly costs'),
+                  }
+                  return (
                     <Button
                       key={m}
                       type='button'
                       variant={method === m ? 'default' : 'outline'}
                       aria-pressed={method === m}
-                      onClick={() => form.setValue('method', m)}
-                    >
-                      {
-                        [
-                          t('WeChat Pay'),
-                          t('Alipay'),
-                          t('Refund'),
-                          t('Processing fee'),
-                        ][i]
+                      className='min-h-11'
+                      onClick={() =>
+                        form.setValue('method', m, { shouldValidate: true })
                       }
+                    >
+                      {labels[m]}
                     </Button>
                   )
-                )}
+                })}
               </fieldset>
               <div className='grid gap-2'>
                 <Label htmlFor='receipt-date'>{t('Transaction time')}</Label>
@@ -195,9 +219,10 @@ export function ReceiptFormDialog(props: {
           )}
           <div className='grid gap-2'>
             <Label htmlFor='receipt-note'>{t('Note')}</Label>
-            <Input
+            <Textarea
               id='receipt-note'
               maxLength={300}
+              rows={3}
               {...form.register('note')}
             />
           </div>

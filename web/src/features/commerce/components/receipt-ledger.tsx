@@ -1,13 +1,31 @@
+/*
+Copyright (C) 2023-2026 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+For commercial licensing, please contact support@quantumnous.com
+*/
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Archive,
-  CalendarDays,
-  ChevronLeft,
-  ChevronRight,
+  ArrowDownLeft,
+  ArrowUpRight,
+  CalendarClock,
   History,
   ImageIcon,
+  LockKeyhole,
   PenLine,
-  Plus,
   ReceiptText,
   Undo2,
 } from 'lucide-react'
@@ -17,13 +35,24 @@ import { toast } from 'sonner'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Dialog } from '@/components/dialog'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { Textarea } from '@/components/ui/textarea'
 import { api } from '@/lib/api'
 import { requireServerSuccess } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
 
 import {
+  closeLedgerPeriod,
   getLedger,
   monthOf,
   shanghai,
@@ -33,93 +62,112 @@ import {
   type Totals,
   type Entry,
   type Filter,
+  type Period,
 } from '../lib/receipt'
 import { ReceiptFormDialog } from './receipt-form'
 
+const incomeKinds = new Set(['epay', 'wechat', 'alipay', 'other'])
 const green = 'text-emerald-700 dark:text-emerald-400'
-const red = 'text-red-700 dark:text-red-400'
+const red = 'text-rose-700 dark:text-rose-400'
 
-function Overview(props: {
-  value: Totals
-  archive: boolean
-  year: boolean
-  months: number
-}) {
-  const { t } = useTranslation()
-  const v = props.value
-  const revenue = v.epay + v.private
-  const costs = v.upstream + v.server + v.adjustments
-  const net = revenue - costs
-  const ready = v.settled >= props.months
-  return (
-    <div className='grid min-w-0 gap-4 border-y py-4 tabular-nums md:grid-cols-3 md:gap-8'>
-      {!props.archive && (
-        <div className='grid content-start gap-2'>
-          <span className='text-muted-foreground'>
-            {props.year ? t('Annual surplus') : t('Monthly surplus')}
-          </span>
-          <strong
-            className={cn('wrap-anywhere text-2xl', ready && net < 0 && red)}
-          >
-            {ready ? money(net) : t('Pending settlement')}
-          </strong>
-          {ready && revenue > 0 && (
-            <span className='text-muted-foreground text-xs'>
-              {t('Surplus rate')} · {((net * 100) / revenue).toFixed(2)}%
-            </span>
-          )}
-        </div>
-      )}
-      <div className='grid content-start gap-2'>
-        <div className='flex flex-wrap justify-between gap-1 font-medium'>
-          {t('Total income')}
-          <strong className={cn(green, 'ml-auto text-right text-lg')}>
-            {money(revenue)}
-          </strong>
-        </div>
-        <div className='flex flex-wrap justify-between gap-1'>
-          {t('Epay order amount')}
-          <span className='ml-auto'>{money(v.epay)}</span>
-        </div>
-        <div className='flex flex-wrap justify-between gap-1'>
-          {t('Manual receipts')}
-          <span className='ml-auto'>{money(v.private)}</span>
-        </div>
-      </div>
-      {!props.archive && (
-        <div className='grid content-start gap-2'>
-          <div className='flex flex-wrap justify-between gap-1 font-medium'>
-            {t('Total expenses')}
-            <strong className={cn(red, 'ml-auto text-lg')}>
-              {ready ? money(costs) : '—'}
-            </strong>
-          </div>
-          <div className='flex flex-wrap justify-between gap-1'>
-            {t('Upstream costs')}
-            <span className='ml-auto'>
-              {v.settled ? money(v.upstream) : '—'}
-            </span>
-          </div>
-          <div className='flex flex-wrap justify-between gap-1'>
-            {t('Server costs')}
-            <span className='ml-auto'>{v.settled ? money(v.server) : '—'}</span>
-          </div>
-          {v.adjustments > 0 && (
-            <div className='flex flex-wrap justify-between gap-1'>
-              {t('Refunds and fees')}
-              <span className='ml-auto'>{money(v.adjustments)}</span>
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  )
+function periodRange(period: Period, currentLabel: string) {
+  const start = shanghai(period.started_at).replace('T', ' ').slice(0, 16)
+  const end = period.closed_at
+    ? shanghai(period.closed_at).replace('T', ' ').slice(0, 16)
+    : currentLabel
+  return `${start} — ${end}`
 }
 
-function shift(month: string, offset: number) {
-  const date = new Date(`${month}-01T00:00:00Z`)
-  date.setUTCMonth(date.getUTCMonth() + offset)
-  return date.toISOString().slice(0, 7)
+function Overview(props: { value: Totals; closed: boolean }) {
+  const { t } = useTranslation()
+  const v = props.value
+  const income = v.epay + v.private
+  const expenses = v.upstream + v.server + v.promotion + v.adjustments + v.other
+  const net = income - expenses
+  const breakdown = [
+    { label: t('Epay'), value: v.epay, income: true },
+    { label: t('Manual income'), value: v.private, income: true },
+    { label: t('Upstream costs'), value: v.upstream },
+    { label: t('Server costs'), value: v.server },
+    { label: t('Promotional expenses'), value: v.promotion },
+    { label: t('Refunds and fees'), value: v.adjustments },
+    { label: t('Other expense'), value: v.other },
+  ].filter((row) => row.value > 0)
+  return (
+    <div className='space-y-3'>
+      <div className='grid gap-3 lg:grid-cols-3'>
+        <Card className='gap-2 border-emerald-600/20 bg-emerald-500/[0.035] py-5'>
+          <CardHeader className='gap-1 pb-0'>
+            <CardTitle className='text-muted-foreground text-sm font-medium'>
+              {t('Total income')}
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <strong
+              className={cn('text-3xl tracking-tight tabular-nums', green)}
+            >
+              {money(income)}
+            </strong>
+          </CardContent>
+        </Card>
+        <Card className='gap-2 border-rose-600/20 bg-rose-500/[0.035] py-5'>
+          <CardHeader className='gap-1 pb-0'>
+            <CardTitle className='text-muted-foreground text-sm font-medium'>
+              {t('Total expenses')}
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <strong className={cn('text-3xl tracking-tight tabular-nums', red)}>
+              {money(expenses)}
+            </strong>
+          </CardContent>
+        </Card>
+        <Card className='gap-2 py-5'>
+          <CardHeader className='gap-1 pb-0'>
+            <CardTitle className='text-muted-foreground text-sm font-medium'>
+              {props.closed ? t('Net income') : t('Estimated net income')}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className='flex flex-wrap items-end justify-between gap-2'>
+            <strong
+              className={cn(
+                'text-3xl tracking-tight tabular-nums',
+                net < 0 && red
+              )}
+            >
+              {money(net)}
+            </strong>
+            {income > 0 && (
+              <span className='text-muted-foreground pb-1 text-xs tabular-nums'>
+                {t('Surplus rate')} · {((net * 100) / income).toFixed(2)}%
+              </span>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+      <div className='grid gap-x-6 gap-y-2 rounded-lg border px-4 py-3 sm:grid-cols-2 xl:grid-cols-4'>
+        {breakdown.map((row) => (
+          <div key={row.label} className='flex justify-between gap-3 text-sm'>
+            <span className='text-muted-foreground'>{row.label}</span>
+            <span
+              className={cn(
+                'shrink-0 font-medium tabular-nums',
+                row.income ? green : red
+              )}
+            >
+              {row.income ? '+' : '−'}
+              {money(row.value)}
+            </span>
+          </div>
+        ))}
+        {breakdown.length === 0 && (
+          <span className='text-muted-foreground text-sm'>
+            {t('No records')}
+          </span>
+        )}
+      </div>
+    </div>
+  )
 }
 
 export function ReceiptLedger() {
@@ -127,22 +175,34 @@ export function ReceiptLedger() {
   const client = useQueryClient()
   const today = monthOf()
   const [month, setMonth] = useState(today)
+  const [periodID, setPeriodID] = useState<number>()
   const [filter, setFilter] = useState<Filter>('all')
   const [page, setPage] = useState(1)
-  const [form, setForm] = useState<{ entry?: Entry; costs: boolean }>()
+  const [form, setForm] = useState<{
+    entry?: Entry
+    direction: 'income' | 'expense'
+  }>()
   const [target, setTarget] = useState<Entry>()
   const [image, setImage] = useState('')
   const [history, setHistory] = useState<number>()
-  const [annual, setAnnual] = useState(false)
+  const [closeOpen, setCloseOpen] = useState(false)
+  const [closeNote, setCloseNote] = useState('')
   const archive = filter === 'archive'
-  const params = { month, filter, p: page }
+  const params = {
+    period_id: periodID ?? 0,
+    filter,
+    p: page,
+    ...(archive ? { month } : {}),
+  }
   const query = useQuery({
     queryKey: ['commerce-ledger', params],
     queryFn: () => getLedger(params),
     gcTime: 0,
   })
   const data = query.data
-  const opening = data ? monthOf(data.opening) : ''
+  const selectedPeriod = data?.periods?.find(
+    (period) => period.id === data.period_id
+  )
   const log = useQuery({
     queryKey: ['commerce-ledger', 'history', history],
     enabled: !!history,
@@ -157,10 +217,17 @@ export function ReceiptLedger() {
   function refresh() {
     setForm(undefined)
     setTarget(undefined)
+    setCloseOpen(false)
+    setCloseNote('')
+    setPeriodID(undefined)
     setPage(1)
     void client.invalidateQueries({ queryKey: ['commerce-ledger'] })
     toast.success(t('Saved'))
   }
+  const closePeriod = useMutation({
+    mutationFn: () => closeLedgerPeriod(closeNote.trim(), crypto.randomUUID()),
+    onSuccess: refresh,
+  })
   const cancel = useMutation({
     mutationFn: async (id: number) =>
       requireServerSuccess(
@@ -194,13 +261,17 @@ export function ReceiptLedger() {
     },
     [image]
   )
-  const names = {
+  const names: Record<Entry['kind'], string> = {
     wechat: t('WeChat Pay'),
     alipay: t('Alipay'),
     other: t('Other'),
     refund: t('Refund'),
     fee: t('Processing fee'),
-    epay: t('Epay order amount'),
+    epay: t('Epay'),
+    upstream: t('Upstream costs'),
+    server: t('Server costs'),
+    promotion: t('Promotional expenses'),
+    other_expense: t('Other expense'),
     cost: t('Monthly costs'),
   }
   const filters = {
@@ -210,41 +281,35 @@ export function ReceiptLedger() {
     void: t('Voided'),
   }
   function changeMonth(next: string) {
-    if (
-      /^\d{4}-\d\d$/.test(next) &&
-      next <= today &&
-      next >= (archive ? '1970-01' : opening)
-    ) {
+    if (/^\d{4}-\d\d$/.test(next) && next <= today) {
       setMonth(next)
       setPage(1)
     }
   }
   function row(item: Entry, audit: boolean) {
-    const expense = ['cost', 'refund', 'fee'].includes(item.kind)
+    const income = incomeKinds.has(item.kind)
     const writable =
       !audit && data?.can_write && !archive && item.kind !== 'epay'
     const stamp = shanghai(item.occurred_at).replace('T', ' ')
     return (
       <li
-        key={item.kind + item.id}
-        className='flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2 py-3'
+        key={`${item.kind}-${item.id}`}
+        className='hover:bg-muted/30 grid min-w-0 gap-3 py-4 transition-colors duration-200 motion-reduce:transition-none sm:grid-cols-[minmax(0,1fr)_minmax(130px,180px)_auto] sm:items-center sm:px-3'
       >
-        <div className='min-w-0 flex-1 basis-40 space-y-1'>
+        <div className='min-w-0 space-y-1'>
           <div className='flex flex-wrap items-center gap-2 font-medium'>
-            {names[item.kind]}
-            {item.voided && (
-              <span className='text-destructive'>{t('Voided')}</span>
+            <span>{names[item.kind]}</span>
+            {item.voided && <Badge variant='destructive'>{t('Voided')}</Badge>}
+            {item.kind === 'epay' && (
+              <Badge variant='secondary'>{t('Automatic')}</Badge>
             )}
           </div>
           <div className='text-muted-foreground text-xs tabular-nums'>
             {item.kind === 'cost' ? stamp.slice(0, 7) : stamp}
             {item.actor > 0 && ` · ${t('Admin')} #${item.actor}`}
+            {audit &&
+              ` · #${item.revision} · ${shanghai(item.created_at).replace('T', ' ')}`}
           </div>
-          {audit && (
-            <div className='text-muted-foreground text-xs'>
-              #{item.revision} · {shanghai(item.created_at).replace('T', ' ')}
-            </div>
-          )}
           {item.kind === 'cost' && (
             <div className='text-muted-foreground text-xs'>
               {t('Upstream costs')} {money(item.amount_fen)} ·{' '}
@@ -252,21 +317,21 @@ export function ReceiptLedger() {
             </div>
           )}
           {item.note && (
-            <div className='text-xs wrap-anywhere'>{item.note}</div>
+            <div className='text-sm wrap-anywhere'>{item.note}</div>
           )}
         </div>
         <strong
           className={cn(
-            'ml-auto text-right tabular-nums',
-            expense ? red : green,
+            'text-right text-lg tabular-nums sm:text-base',
+            income ? green : red,
             item.voided && 'line-through'
           )}
         >
-          {expense ? '−' : '+'}
+          {income ? '+' : '−'}
           {money(item.amount_fen + item.server_fen)}
         </strong>
         {(writable || item.has_image) && (
-          <div className='flex flex-wrap justify-end gap-1 max-sm:w-full'>
+          <div className='flex flex-wrap justify-end gap-1'>
             {item.has_image && (
               <Button
                 variant='outline'
@@ -284,7 +349,10 @@ export function ReceiptLedger() {
                   size='sm'
                   variant='ghost'
                   onClick={() =>
-                    setForm({ entry: item, costs: item.kind === 'cost' })
+                    setForm({
+                      entry: item,
+                      direction: income ? 'income' : 'expense',
+                    })
                   }
                 >
                   <PenLine />
@@ -314,79 +382,97 @@ export function ReceiptLedger() {
       </li>
     )
   }
-  const year = month.slice(0, 4)
-  const months =
-    (today.startsWith(year) ? Number(today.slice(5)) : 12) -
-    (opening.startsWith(year) ? Number(opening.slice(5)) - 1 : 0)
+  const totalIncome = (data?.totals.epay ?? 0) + (data?.totals.private ?? 0)
+  const totalExpense = data
+    ? data.totals.upstream +
+      data.totals.server +
+      data.totals.promotion +
+      data.totals.adjustments +
+      data.totals.other
+    : 0
+  const net = totalIncome - totalExpense
+  const activePeriod = data?.periods?.find(
+    (period) => period.id === data.current_period_id
+  )
   return (
-    <section className='bg-background min-w-0 space-y-4 rounded-lg border p-4 text-sm sm:p-5'>
-      <div className='flex flex-wrap items-center justify-between gap-3'>
-        <h2 className='text-base font-semibold'>
-          {archive ? t('Archived ledger') : t('Monthly ledger')}
-        </h2>
-        <div className='flex items-center gap-1'>
-          <Button
-            variant='ghost'
-            size='icon'
-            aria-label={t('Previous month')}
-            disabled={!archive && month <= opening}
-            onClick={() => changeMonth(shift(month, -1))}
-          >
-            <ChevronLeft />
-          </Button>
-          <Input
-            type='month'
-            aria-label={t('Month')}
-            className='w-40'
-            min={archive ? '1970-01' : opening}
-            max={today}
-            value={month}
-            onChange={(e) => changeMonth(e.target.value)}
-          />
-          <Button
-            variant='ghost'
-            size='icon'
-            aria-label={t('Next month')}
-            disabled={month >= today}
-            onClick={() => changeMonth(shift(month, 1))}
-          >
-            <ChevronRight />
-          </Button>
+    <section className='bg-background min-w-0 space-y-5 rounded-xl border p-4 text-sm shadow-sm sm:p-6 lg:p-7'>
+      <div className='flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between'>
+        <div className='space-y-1'>
+          <div className='flex flex-wrap items-center gap-2'>
+            <h2 className='text-xl font-semibold tracking-tight'>
+              {archive ? t('Archived ledger') : t('Manual ledger')}
+            </h2>
+            {!archive && activePeriod && (
+              <Badge variant='outline' className='gap-1.5 font-normal'>
+                <span className='size-1.5 rounded-full bg-emerald-500' />
+                {t('Open period')}
+              </Badge>
+            )}
+          </div>
+          {!archive && selectedPeriod && (
+            <p className='text-muted-foreground flex items-center gap-1.5 text-xs tabular-nums'>
+              <CalendarClock className='size-3.5' />
+              {periodRange(selectedPeriod, t('Present'))}
+            </p>
+          )}
         </div>
-        <div className='flex flex-wrap gap-2'>
+        <div className='flex flex-wrap items-center gap-2'>
+          {archive ? (
+            <Input
+              type='month'
+              aria-label={t('Month')}
+              className='w-40'
+              max={today}
+              value={month}
+              onChange={(event) => changeMonth(event.target.value)}
+            />
+          ) : (
+            data?.periods && (
+              <Select
+                value={String(data.period_id)}
+                onValueChange={(value) => {
+                  if (value) {
+                    setPeriodID(Number(value))
+                    setPage(1)
+                  }
+                }}
+              >
+                <SelectTrigger
+                  aria-label={t('Accounting period')}
+                  className='min-w-64'
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {data.periods.map((period) => (
+                    <SelectItem key={period.id} value={String(period.id)}>
+                      {period.closed_at
+                        ? t('Closed period')
+                        : t('Current period')}{' '}
+                      · {periodRange(period, t('Present'))}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )
+          )}
           <Button
-            variant='ghost'
+            variant='outline'
             onClick={() => {
               setFilter(archive ? 'all' : 'archive')
-              setMonth(archive ? today : opening || today)
+              setPeriodID(undefined)
+              setMonth(archive ? today : monthOf(data?.opening))
               setPage(1)
             }}
           >
             {archive ? <Undo2 /> : <Archive />}
-            {archive ? t('Monthly ledger') : t('Archived ledger')}
+            {archive ? t('Manual ledger') : t('Archived ledger')}
           </Button>
-          {!archive && data && (
-            <Button variant='outline' onClick={() => setAnnual(true)}>
-              <CalendarDays />
-              {t('Annual summary')}
-            </Button>
-          )}
           {!archive && data?.can_write && (
-            <>
-              <Button
-                variant='outline'
-                onClick={() =>
-                  setForm({ costs: true, entry: data.costs ?? undefined })
-                }
-              >
-                <ReceiptText />
-                {t('Monthly costs')}
-              </Button>
-              <Button onClick={() => setForm({ costs: false })}>
-                <Plus />
-                {t('Ledger entry')}
-              </Button>
-            </>
+            <Button variant='destructive' onClick={() => setCloseOpen(true)}>
+              <LockKeyhole />
+              {t('Close period')}
+            </Button>
           )}
         </div>
       </div>
@@ -398,91 +484,148 @@ export function ReceiptLedger() {
       ) : (
         data && (
           <>
-            {(archive || month === opening) && (
-              <p className='text-muted-foreground text-xs'>
-                {t('Ledger opened')} ·{' '}
-                {shanghai(data.opening).replace('T', ' ')} UTC+8
-              </p>
-            )}
-            <Overview
-              value={data.totals}
-              archive={archive}
-              year={false}
-              months={1}
-            />
-            <div className='flex flex-wrap items-center justify-between gap-2'>
-              <h3 className='font-medium'>{t('Transactions')}</h3>
-              {!archive && (
-                <div className='bg-muted flex flex-wrap gap-1 rounded-md p-1'>
-                  {(Object.keys(filters) as (keyof typeof filters)[]).map(
-                    (key) => (
-                      <Button
-                        key={key}
-                        variant={filter === key ? 'outline' : 'ghost'}
-                        size='sm'
-                        aria-pressed={filter === key}
-                        onClick={() => {
-                          setFilter(key)
-                          setPage(1)
-                        }}
-                      >
-                        {filters[key]}
-                      </Button>
-                    )
+            {archive ? (
+              <div className='rounded-lg border border-dashed px-4 py-3 text-sm'>
+                <span className='text-muted-foreground'>
+                  {month} · {t('Read-only archive')}
+                </span>
+              </div>
+            ) : (
+              selectedPeriod && (
+                <div className='bg-muted/20 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-4 py-3'>
+                  <div className='flex items-center gap-2'>
+                    {data.closed ? (
+                      <LockKeyhole className='text-muted-foreground size-4' />
+                    ) : (
+                      <CalendarClock className='text-primary size-4' />
+                    )}
+                    <span className='font-medium'>
+                      {data.closed ? t('Closed period') : t('Current period')}
+                    </span>
+                    <span className='text-muted-foreground hidden text-xs sm:inline'>
+                      {periodRange(selectedPeriod, t('Present'))}
+                    </span>
+                  </div>
+                  {data.closed && data.close_note && (
+                    <span className='text-muted-foreground text-xs'>
+                      {data.close_note}
+                    </span>
                   )}
                 </div>
-              )}
-            </div>
-            {data.items.length === 0 && (
-              <p className='text-muted-foreground py-5 text-center'>
-                {t('No records')}
-              </p>
+              )
             )}
-            <ul className='divide-y'>
-              {data.items.map((item) => row(item, false))}
-            </ul>
-            {(page > 1 || data.more) && (
-              <div className='flex items-center justify-end gap-3'>
+            {!archive && <Overview value={data.totals} closed={data.closed} />}
+            {!archive && data.can_write && (
+              <div className='grid gap-3 sm:grid-cols-2'>
                 <Button
                   variant='outline'
-                  disabled={page === 1}
-                  onClick={() => setPage(page - 1)}
+                  className='h-auto min-h-28 justify-start gap-4 border-emerald-600/30 bg-emerald-500/[0.035] p-5 text-left transition-all duration-200 hover:border-emerald-600/60 hover:bg-emerald-500/[0.08] motion-reduce:transition-none sm:min-h-32 sm:p-6'
+                  onClick={() => setForm({ direction: 'income' })}
                 >
-                  {t('Previous')}
+                  <span className='grid size-12 shrink-0 place-items-center rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'>
+                    <ArrowDownLeft className='size-6' />
+                  </span>
+                  <span className='grid gap-1'>
+                    <span className='text-foreground text-lg font-semibold'>
+                      {t('Record income')}
+                    </span>
+                    <span className='text-muted-foreground text-xs font-normal'>
+                      {t('WeChat Pay, Alipay and other received payments')}
+                    </span>
+                  </span>
                 </Button>
-                {page}
                 <Button
                   variant='outline'
-                  disabled={!data.more}
-                  onClick={() => setPage(page + 1)}
+                  className='h-auto min-h-28 justify-start gap-4 border-rose-600/30 bg-rose-500/[0.035] p-5 text-left transition-all duration-200 hover:border-rose-600/60 hover:bg-rose-500/[0.08] motion-reduce:transition-none sm:min-h-32 sm:p-6'
+                  onClick={() => setForm({ direction: 'expense' })}
                 >
-                  {t('Next')}
+                  <span className='grid size-12 shrink-0 place-items-center rounded-xl bg-rose-500/10 text-rose-700 dark:text-rose-400'>
+                    <ArrowUpRight className='size-6' />
+                  </span>
+                  <span className='grid gap-1'>
+                    <span className='text-foreground text-lg font-semibold'>
+                      {t('Record expense')}
+                    </span>
+                    <span className='text-muted-foreground text-xs font-normal'>
+                      {t('Upstream, server, promotion and other costs')}
+                    </span>
+                  </span>
                 </Button>
               </div>
             )}
-            {annual && (
-              <Dialog
-                open
-                onOpenChange={setAnnual}
-                title={`${year} · ${t('Annual summary')}`}
-                contentClassName='sm:max-w-4xl'
-              >
-                <Overview
-                  value={data.year}
-                  year
-                  archive={false}
-                  months={months}
-                />
-              </Dialog>
-            )}
+            <div className='space-y-3'>
+              <div className='flex flex-wrap items-center justify-between gap-3 border-b pb-3'>
+                <div className='flex items-center gap-2'>
+                  <ReceiptText className='text-muted-foreground size-4' />
+                  <h3 className='text-base font-semibold'>
+                    {t('Ledger transactions')}
+                  </h3>
+                  <span className='text-muted-foreground text-xs'>
+                    {t('Showing page')} {page}
+                  </span>
+                </div>
+                {!archive && (
+                  <div className='bg-muted flex flex-wrap gap-1 rounded-md p-1'>
+                    {(Object.keys(filters) as (keyof typeof filters)[]).map(
+                      (key) => (
+                        <Button
+                          key={key}
+                          variant={filter === key ? 'outline' : 'ghost'}
+                          size='sm'
+                          aria-pressed={filter === key}
+                          onClick={() => {
+                            setFilter(key)
+                            setPage(1)
+                          }}
+                        >
+                          {filters[key]}
+                        </Button>
+                      )
+                    )}
+                  </div>
+                )}
+              </div>
+              {data.items.length === 0 && (
+                <div className='text-muted-foreground flex min-h-32 flex-col items-center justify-center gap-2 rounded-lg border border-dashed text-center'>
+                  <ReceiptText className='size-5 opacity-60' />
+                  <span>{t('No records')}</span>
+                </div>
+              )}
+              <ul className='divide-y rounded-lg border px-3 sm:px-4'>
+                {data.items.map((item) => row(item, false))}
+              </ul>
+              {(page > 1 || data.more) && (
+                <div className='flex items-center justify-end gap-3 pt-2'>
+                  <Button
+                    variant='outline'
+                    disabled={page === 1}
+                    onClick={() => setPage(page - 1)}
+                  >
+                    {t('Previous')}
+                  </Button>
+                  <span className='text-muted-foreground tabular-nums'>
+                    {page}
+                  </span>
+                  <Button
+                    variant='outline'
+                    disabled={!data.more}
+                    onClick={() => setPage(page + 1)}
+                  >
+                    {t('Next')}
+                  </Button>
+                </div>
+              )}
+            </div>
           </>
         )
       )}
       {form && data && (
         <ReceiptFormDialog
-          {...form}
-          month={month}
-          opening={data.opening}
+          entry={form.entry}
+          costs={form.entry?.kind === 'cost'}
+          direction={form.direction}
+          month={data.month}
+          opening={data.period_start}
           close={() => setForm(undefined)}
           saved={refresh}
         />
@@ -494,14 +637,53 @@ export function ReceiptLedger() {
             if (!open) setTarget(undefined)
           }}
           title={t('Void')}
-          desc={`${names[target.kind]} · ${money(
-            target.amount_fen + target.server_fen
-          )}`}
+          desc={`${names[target.kind]} · ${money(target.amount_fen + target.server_fen)}`}
           destructive
           confirmText={t('Void')}
           isLoading={cancel.isPending}
           handleConfirm={() => cancel.mutate(target.id)}
         />
+      )}
+      {closeOpen && data && (
+        <ConfirmDialog
+          open
+          onOpenChange={(open) => {
+            if (!open && !closePeriod.isPending) setCloseOpen(false)
+          }}
+          title={t('Confirm period close')}
+          desc={t(
+            'Closing this period saves its totals and starts a new period.'
+          )}
+          confirmText={t('Close and start new period')}
+          isLoading={closePeriod.isPending}
+          handleConfirm={() => closePeriod.mutate()}
+        >
+          <div className='bg-muted/20 grid gap-3 rounded-lg border p-4'>
+            <div className='flex justify-between gap-3'>
+              <span>{t('Total income')}</span>
+              <strong className={green}>{money(totalIncome)}</strong>
+            </div>
+            <div className='flex justify-between gap-3'>
+              <span>{t('Total expenses')}</span>
+              <strong className={red}>{money(totalExpense)}</strong>
+            </div>
+            <div className='flex justify-between gap-3 border-t pt-3'>
+              <span className='font-medium'>{t('Net income')}</span>
+              <strong className={cn('text-lg tabular-nums', net < 0 && red)}>
+                {money(net)}
+              </strong>
+            </div>
+            <label className='grid gap-2 text-sm font-medium'>
+              {t('Period note')}
+              <Textarea
+                value={closeNote}
+                maxLength={300}
+                rows={2}
+                onChange={(event) => setCloseNote(event.target.value)}
+              />
+            </label>
+          </div>
+        </ConfirmDialog>
       )}
       {history && (
         <Dialog

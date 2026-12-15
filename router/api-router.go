@@ -541,6 +541,7 @@ func SetApiRouter(router *gin.Engine) {
 			subscriptionAdminRoute.GET("/ledger/:id/image", middleware.RequirePermission(authz.BillingOrderRead), middleware.DisableCache(), controller.AdminLedgerImage)
 			subscriptionAdminRoute.GET("/ledger/:id/history", middleware.RequirePermission(authz.BillingOrderRead), middleware.DisableCache(), controller.AdminLedgerHistory)
 			subscriptionAdminRoute.POST("/ledger", middleware.RequirePermission(authz.BillingOrderRead), middleware.RequirePermission(authz.BillingOrderWrite), middleware.DisableCache(), controller.AdminSaveLedger)
+			subscriptionAdminRoute.POST("/ledger/close", middleware.RequirePermission(authz.BillingOrderRead), middleware.RequirePermission(authz.BillingOrderWrite), middleware.DisableCache(), controller.AdminCloseLedger)
 			subscriptionAdminRoute.GET("/commerce-profit", middleware.RequirePermission(authz.BillingOrderRead), controller.AdminGetCommerceProfit)
 			subscriptionAdminRoute.GET("/plans", middleware.RequirePermission(authz.BillingPlanRead), controller.AdminListSubscriptionPlans)
 			subscriptionAdminRoute.POST("/plans", middleware.RequirePermission(authz.BillingPlanWrite), controller.AdminCreateSubscriptionPlan)

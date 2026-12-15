@@ -23,7 +23,18 @@ export const receiptSchema = z
   .object({
     amount,
     server: z.string(),
-    method: z.enum(['wechat', 'alipay', 'refund', 'fee', 'cost']),
+    method: z.enum([
+      'wechat',
+      'alipay',
+      'other',
+      'refund',
+      'fee',
+      'upstream',
+      'server',
+      'promotion',
+      'other_expense',
+      'cost',
+    ]),
     received: z
       .string()
       .refine((v) => localTime(v) > 0 && localTime(v) <= Date.now() / 1000),
@@ -66,11 +77,34 @@ export type Totals = {
   adjustments: number
   upstream: number
   server: number
+  promotion: number
+  other: number
   settled: number
+}
+export type Period = {
+  id: number
+  started_at: number
+  closed_at: number
+  close_note: string
+  closed_by: number
+  epay_fen: number
+  private_fen: number
+  upstream_fen: number
+  server_fen: number
+  promotion_fen: number
+  other_expense_fen: number
+  adjustment_fen: number
 }
 export type Ledger = {
   month: string
   opening: number
+  period_id: number
+  current_period_id: number
+  period_start: number
+  period_end: number
+  closed: boolean
+  close_note: string
+  periods: Period[]
   can_write: boolean
   totals: Totals
   year: Totals
@@ -80,14 +114,19 @@ export type Ledger = {
 }
 export type Filter = 'all' | 'income' | 'expense' | 'void' | 'archive'
 export async function getLedger(params: {
-  month: string
+  period_id: number
   filter: Filter
   p: number
+  month?: string
 }) {
   const res = await api.get<{ success: boolean; data: Ledger }>(ledgerPath, {
     params,
   })
   return requireServerSuccess(res.data).data
+}
+export async function closeLedgerPeriod(note: string, submission: string) {
+  const res = await api.post(`${ledgerPath}/close`, { note, submission })
+  requireServerSuccess(res.data)
 }
 function cents(value: string) {
   const [yuan, fen = ''] = value.split('.')

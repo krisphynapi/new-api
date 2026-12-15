@@ -13,6 +13,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { api } from '@/lib/api'
 
 import { ReceiptLedger } from '../components/receipt-ledger'
+import { monthOf } from '../lib/receipt'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -40,6 +41,8 @@ function response(write: boolean, items: unknown[] = [], settled = 0) {
     adjustments: 10,
     upstream: 20000,
     server: 3000,
+    promotion: 0,
+    other: 0,
     settled,
   }
   return {
@@ -47,6 +50,22 @@ function response(write: boolean, items: unknown[] = [], settled = 0) {
       success: true,
       data: {
         opening: 1700000000,
+        month: monthOf(),
+        period_id: 2,
+        current_period_id: 2,
+        period_start: 1700000000,
+        period_end: 0,
+        closed: false,
+        close_note: '',
+        periods: [
+          { id: 2, started_at: 1700000000, closed_at: 0, close_note: '' },
+          {
+            id: 1,
+            started_at: 1690000000,
+            closed_at: 1700000000,
+            close_note: '',
+          },
+        ],
         can_write: write,
         totals,
         year: totals,
@@ -67,15 +86,16 @@ function show() {
   )
   return userEvent.setup()
 }
-it('keeps entry unavailable to readers and distinguishes unsettled costs from zero', async () => {
+it('keeps ledger actions unavailable to readers and shows the current net estimate', async () => {
   vi.spyOn(api, 'get').mockResolvedValue(response(false))
   show()
   expect(await screen.findByText('No records')).toBeTruthy()
-  expect(screen.queryByRole('button', { name: 'Ledger entry' })).toBeNull()
-  expect(screen.getByText('Pending settlement')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Record income' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Record expense' })).toBeNull()
+  expect(screen.getByText('Estimated net income')).toBeTruthy()
   expect(screen.getByText('¥1,012.34')).toBeTruthy()
 })
-it('saves both monthly costs including zero and filters expenses without changing totals', async () => {
+it('records an individual expense and keeps it in the selected ledger period', async () => {
   const get = vi.spyOn(api, 'get').mockResolvedValue(response(true, [], 1))
   const post = vi
     .spyOn(api, 'post')
@@ -88,35 +108,62 @@ it('saves both monthly costs including zero and filters expenses without changin
       'expense'
     )
   )
-  await user.click(await screen.findByRole('button', { name: 'Monthly costs' }))
-  await user.type(screen.getByLabelText('Upstream costs'), '12.34')
-  await user.type(screen.getByLabelText('Server costs'), '0')
+  await user.click(
+    await screen.findByRole('button', { name: /Record expense/ })
+  )
+  await user.type(screen.getByLabelText('Amount (CNY)'), '12.34')
+  await user.click(screen.getByRole('button', { name: 'Upstream costs' }))
   await user.click(screen.getByRole('button', { name: 'Save' }))
   await waitFor(() =>
     expect(post.mock.calls[0]?.[1]).toMatchObject({
-      kind: 'cost',
+      kind: 'upstream',
       amount_fen: 1234,
-      server_fen: 0,
     })
   )
 })
-it('changes months and switches to a read-only archive', async () => {
+it('confirms a manual close with a note before starting the next period', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue(response(true))
+  const post = vi
+    .spyOn(api, 'post')
+    .mockResolvedValue({ data: { success: true } })
+  const user = show()
+  await user.click(await screen.findByRole('button', { name: 'Close period' }))
+  const dialog = await screen.findByRole('alertdialog')
+  await user.type(
+    within(dialog).getByLabelText('Period note'),
+    'Mid-cycle review'
+  )
+  await user.click(
+    within(dialog).getByRole('button', { name: 'Close and start new period' })
+  )
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+  expect(post.mock.calls[0]?.[0]).toBe('/api/subscription/admin/ledger/close')
+  expect(post.mock.calls[0]?.[1]).toMatchObject({ note: 'Mid-cycle review' })
+  expect(post.mock.calls[0]?.[1]).toHaveProperty('submission')
+})
+it('selects a closed period and switches to the read-only archive', async () => {
   const get = vi.spyOn(api, 'get').mockResolvedValue(response(true, [item]))
   const user = show()
   await screen.findByText('test payment')
-  const month = screen.getByLabelText('Month') as HTMLInputElement
-  const before = month.value
-  await user.click(screen.getByLabelText('Previous month'))
-  expect(month.value).not.toBe(before)
+  await user.click(screen.getByRole('combobox', { name: 'Accounting period' }))
+  await user.click(await screen.findByText(/Closed period/))
+  await waitFor(() =>
+    expect(
+      (get.mock.lastCall?.[1]?.params as { period_id: number })?.period_id
+    ).toBe(1)
+  )
   await user.click(screen.getByRole('button', { name: 'Archived ledger' }))
   await waitFor(() =>
     expect((get.mock.lastCall?.[1]?.params as { filter: string })?.filter).toBe(
       'archive'
     )
   )
+  expect(
+    (screen.getByLabelText('Month') as HTMLInputElement).value
+  ).toBeTruthy()
   expect(await screen.findByText('test payment')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
-  expect(screen.queryByRole('button', { name: 'Ledger entry' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Record income' })).toBeNull()
 })
 it('rejects excess precision and keeps the amount after a rejected save, then records cents once', async () => {
   const post = vi
@@ -127,7 +174,7 @@ it('rejects excess precision and keeps the amount after a rejected save, then re
     .mockResolvedValue({ data: { success: true, data: 1 } })
   vi.spyOn(api, 'get').mockResolvedValue(response(true))
   const user = show()
-  await user.click(await screen.findByRole('button', { name: 'Ledger entry' }))
+  await user.click(await screen.findByRole('button', { name: /Record income/ }))
   const amount = screen.getByLabelText('Amount (CNY)')
   await user.type(amount, '12.345')
   const save = screen.getByRole('button', { name: 'Save' })
@@ -158,7 +205,7 @@ it('rejects the second before opening and keeps the first valid second', async (
     .spyOn(api, 'post')
     .mockResolvedValue({ data: { success: true } })
   const user = show()
-  await user.click(await screen.findByRole('button', { name: 'Ledger entry' }))
+  await user.click(await screen.findByRole('button', { name: /Record income/ }))
   await user.type(screen.getByLabelText('Amount (CNY)'), '1')
   const input = screen.getByLabelText('Transaction time')
   const save = screen.getByRole('button', { name: 'Save' })
