@@ -16,10 +16,11 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { t } from 'i18next'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useTranslation } from 'react-i18next'
 
 import { handleServerError } from '@/lib/handle-server-error'
+import { usePlaygroundStore } from '@/stores/playground-store'
 
 import { sendChatCompletion } from '../api'
 import { ERROR_MESSAGES } from '../constants'
@@ -32,26 +33,23 @@ import {
   applyChatCompletionResponse,
   completeAssistantMessage,
   hasChatCompletionChoice,
-  isAssistantMessageFinal,
   isAssistantMessagePending,
 } from '../lib'
-import type { Message, PlaygroundConfig, ParameterEnabled } from '../types'
-import { useStreamRequest } from './use-stream-request'
+import type {
+  ChatCompletionRequest,
+  Message,
+  PlaygroundConfig,
+  ParameterEnabled,
+} from '../types'
+import { createPlaygroundStreamController } from './use-stream-request'
 
 interface UseChatHandlerOptions {
   config: PlaygroundConfig
   parameterEnabled: ParameterEnabled
-  onMessageUpdate: (updater: (prev: Message[]) => Message[]) => void
 }
 
 const KNOWN_ERROR_MESSAGES = new Set<string>(Object.values(ERROR_MESSAGES))
 const STREAM_UPDATE_FLUSH_MS = 50
-
-type PendingStreamChunks = {
-  generation: number
-  content: string
-  reasoning: string
-}
 
 function mergePendingStreamChunk(
   currentChunk: string,
@@ -64,329 +62,197 @@ function mergePendingStreamChunk(
   return nextChunk
 }
 
-/**
- * Hook for handling chat message sending and receiving
- */
+function reportChatError(
+  messages: Message[],
+  error: string,
+  errorCode?: string
+): Message[] {
+  let displayError = error
+  if (KNOWN_ERROR_MESSAGES.has(error)) {
+    displayError = t(error)
+  } else if (error.endsWith(`: ${ERROR_MESSAGES.CONNECTION_CLOSED}`)) {
+    displayError =
+      error.slice(0, -ERROR_MESSAGES.CONNECTION_CLOSED.length) +
+      t(ERROR_MESSAGES.CONNECTION_CLOSED)
+  }
+
+  handleServerError(new Error(displayError))
+  return updateAssistantMessageWithError(
+    messages,
+    displayError,
+    errorCode,
+    t(ERROR_MESSAGES.API_REQUEST_ERROR)
+  )
+}
+
+function completePendingMessage(messages: Message[]): Message[] {
+  return updateLastAssistantMessage(messages, (message) =>
+    isAssistantMessagePending(message)
+      ? completeAssistantMessage(message)
+      : message
+  )
+}
+
+// Request callbacks belong to the conversation, never to a mounted React view.
+function startStreamingChat(
+  messages: Message[],
+  payload: ChatCompletionRequest
+): void {
+  const controller = createPlaygroundStreamController()
+  const pending = { content: '', reasoning: '' }
+  let timer: number | undefined
+
+  function drain(current: Message[]): Message[] {
+    window.clearTimeout(timer)
+    timer = undefined
+    const { content, reasoning } = pending
+    if (!content && !reasoning) return current
+
+    pending.content = ''
+    pending.reasoning = ''
+    return updateLastAssistantMessage(current, (message) => {
+      const updated = reasoning
+        ? applyStreamingChunk(message, 'reasoning', reasoning)
+        : message
+      return content
+        ? applyStreamingChunk(updated, 'content', content)
+        : updated
+    })
+  }
+
+  function flush(): void {
+    usePlaygroundStore.getState().updateMessages(drain, stream)
+  }
+
+  function complete(): void {
+    const session = usePlaygroundStore.getState()
+    if (session.stream === stream) {
+      session.finishStream(completePendingMessage(drain(session.messages)))
+    }
+  }
+
+  const stream = {
+    stop() {
+      controller.stop()
+      complete()
+    },
+    dispose() {
+      window.clearTimeout(timer)
+      controller.dispose()
+    },
+  }
+
+  usePlaygroundStore.getState().beginStream(messages, stream)
+  void controller.send(payload, {
+    onUpdate(type, chunk) {
+      pending[type] = mergePendingStreamChunk(pending[type], chunk)
+      timer ??= window.setTimeout(flush, STREAM_UPDATE_FLUSH_MS)
+    },
+    onComplete: complete,
+    onError(error, code) {
+      const session = usePlaygroundStore.getState()
+      if (session.stream === stream) {
+        session.finishStream(
+          reportChatError(drain(session.messages), error, code)
+        )
+      }
+    },
+  })
+}
+
 export function useChatHandler({
   config,
   parameterEnabled,
-  onMessageUpdate,
 }: UseChatHandlerOptions) {
-  const { t } = useTranslation()
-  const { sendStreamRequest, stopStream, isStreaming } = useStreamRequest()
+  const isStreaming = usePlaygroundStore((state) => state.stream !== null)
   const [isRequesting, setIsRequesting] = useState(false)
   const abortControllerRef = useRef<AbortController | null>(null)
-  const requestGenerationRef = useRef(0)
-  const pendingStreamChunksRef = useRef<PendingStreamChunks>({
-    generation: 0,
-    content: '',
-    reasoning: '',
-  })
-  const streamFlushTimerRef = useRef<number | null>(null)
 
-  const discardPendingStreamUpdates = useCallback((generation: number) => {
-    if (streamFlushTimerRef.current !== null) {
-      window.clearTimeout(streamFlushTimerRef.current)
-      streamFlushTimerRef.current = null
-    }
-    pendingStreamChunksRef.current = {
-      generation,
-      content: '',
-      reasoning: '',
-    }
-  }, [])
-
-  const flushStreamUpdates = useCallback(
-    (generation: number) => {
-      if (generation !== requestGenerationRef.current) return
-      if (streamFlushTimerRef.current !== null) {
-        window.clearTimeout(streamFlushTimerRef.current)
-        streamFlushTimerRef.current = null
-      }
-
-      const pendingChunks = pendingStreamChunksRef.current
-      if (pendingChunks.generation !== generation) return
-      if (!pendingChunks.reasoning && !pendingChunks.content) {
-        return
-      }
-
-      pendingStreamChunksRef.current = {
-        generation,
-        content: '',
-        reasoning: '',
-      }
-      onMessageUpdate((prev) => {
-        if (generation !== requestGenerationRef.current) return prev
-        return updateLastAssistantMessage(prev, (message) => {
-          let updatedMessage = message
-
-          if (pendingChunks.reasoning) {
-            updatedMessage = applyStreamingChunk(
-              updatedMessage,
-              'reasoning',
-              pendingChunks.reasoning
-            )
-          }
-
-          if (pendingChunks.content) {
-            updatedMessage = applyStreamingChunk(
-              updatedMessage,
-              'content',
-              pendingChunks.content
-            )
-          }
-
-          return updatedMessage
-        })
-      })
-    },
-    [onMessageUpdate]
-  )
-
-  const scheduleStreamFlush = useCallback(
-    (generation: number) => {
-      if (generation !== requestGenerationRef.current) return
-      if (streamFlushTimerRef.current !== null) {
-        return
-      }
-
-      streamFlushTimerRef.current = window.setTimeout(() => {
-        flushStreamUpdates(generation)
-      }, STREAM_UPDATE_FLUSH_MS)
-    },
-    [flushStreamUpdates]
-  )
-
+  // Only non-streaming requests are scoped to the mounted page.
   useEffect(
     () => () => {
-      requestGenerationRef.current += 1
-      if (streamFlushTimerRef.current !== null) {
-        window.clearTimeout(streamFlushTimerRef.current)
-      }
       abortControllerRef.current?.abort()
       abortControllerRef.current = null
     },
     []
   )
 
-  const getDisplayError = useCallback(
-    (error: string) => {
-      if (KNOWN_ERROR_MESSAGES.has(error)) {
-        return t(error)
-      }
-
-      const connectionClosedSuffix = `: ${ERROR_MESSAGES.CONNECTION_CLOSED}`
-      if (error.endsWith(connectionClosedSuffix)) {
-        return `${error.slice(0, -ERROR_MESSAGES.CONNECTION_CLOSED.length)}${t(
-          ERROR_MESSAGES.CONNECTION_CLOSED
-        )}`
-      }
-
-      return error
-    },
-    [t]
-  )
-
-  // Handle stream update
-  const handleStreamUpdate = useCallback(
-    (generation: number, type: 'reasoning' | 'content', chunk: string) => {
-      if (generation !== requestGenerationRef.current) return
-      if (pendingStreamChunksRef.current.generation !== generation) return
-      pendingStreamChunksRef.current[type] = mergePendingStreamChunk(
-        pendingStreamChunksRef.current[type],
-        chunk
-      )
-      scheduleStreamFlush(generation)
-    },
-    [scheduleStreamFlush]
-  )
-
-  // Handle stream complete
-  const handleStreamComplete = useCallback(
-    (generation: number) => {
-      if (generation !== requestGenerationRef.current) return
-      flushStreamUpdates(generation)
-      setIsRequesting(false)
-      onMessageUpdate((prev) => {
-        if (generation !== requestGenerationRef.current) return prev
-        return updateLastAssistantMessage(prev, (message) =>
-          isAssistantMessageFinal(message)
-            ? message
-            : completeAssistantMessage(message)
-        )
-      })
-    },
-    [flushStreamUpdates, onMessageUpdate]
-  )
-
-  // Handle stream error
-  const handleStreamError = useCallback(
-    (generation: number, error: string, errorCode?: string) => {
-      if (generation !== requestGenerationRef.current) return
-      flushStreamUpdates(generation)
-      setIsRequesting(false)
-      const displayError = getDisplayError(error)
-      handleServerError(new Error(displayError))
-      const errorTitle = t(ERROR_MESSAGES.API_REQUEST_ERROR)
-      onMessageUpdate((prev) => {
-        if (generation !== requestGenerationRef.current) return prev
-        return updateAssistantMessageWithError(
-          prev,
-          displayError,
-          errorCode,
-          errorTitle
-        )
-      })
-    },
-    [flushStreamUpdates, getDisplayError, onMessageUpdate, t]
-  )
-
-  // Send streaming chat request
-  const sendStreamingChat = useCallback(
-    (messages: Message[]) => {
-      const generation = requestGenerationRef.current + 1
-      requestGenerationRef.current = generation
-      abortControllerRef.current?.abort()
-      abortControllerRef.current = null
-      discardPendingStreamUpdates(generation)
-      setIsRequesting(true)
-      const payload = buildChatCompletionPayload(
-        messages,
-        config,
-        parameterEnabled
-      )
-      void sendStreamRequest(
-        payload,
-        (type, chunk) => handleStreamUpdate(generation, type, chunk),
-        () => handleStreamComplete(generation),
-        (error, errorCode) => handleStreamError(generation, error, errorCode)
-      )
-    },
-    [
-      config,
-      parameterEnabled,
-      sendStreamRequest,
-      discardPendingStreamUpdates,
-      handleStreamUpdate,
-      handleStreamComplete,
-      handleStreamError,
-    ]
-  )
-
-  // Send non-streaming chat request
-  const sendNonStreamingChat = useCallback(
+  const sendChat = useCallback(
     async (messages: Message[]) => {
+      const session = usePlaygroundStore.getState()
+      // Claim the turn before awaiting headers or publishing a second pair.
+      if (
+        session.isLoadingMessages ||
+        session.stream ||
+        abortControllerRef.current
+      ) {
+        return
+      }
+
       const payload = buildChatCompletionPayload(
         messages,
         config,
         parameterEnabled
       )
-      const generation = requestGenerationRef.current + 1
-      const abortController = new AbortController()
+      if (config.stream) {
+        startStreamingChat(messages, payload)
+        return
+      }
 
-      requestGenerationRef.current = generation
-      stopStream()
-      discardPendingStreamUpdates(generation)
-      abortControllerRef.current?.abort()
-      abortControllerRef.current = abortController
+      const controller = new AbortController()
+      abortControllerRef.current = controller
+      setIsRequesting(true)
+      session.updateMessages(messages)
 
       try {
-        setIsRequesting(true)
-        const response = await sendChatCompletion(
-          payload,
-          abortController.signal
-        )
-        if (
-          abortController.signal.aborted ||
-          requestGenerationRef.current !== generation
-        ) {
-          return
-        }
-
+        const response = await sendChatCompletion(payload, controller.signal)
+        if (controller.signal.aborted) return
         if (!hasChatCompletionChoice(response)) {
-          handleStreamError(generation, ERROR_MESSAGES.API_REQUEST_ERROR)
+          session.updateMessages((prev) =>
+            reportChatError(prev, ERROR_MESSAGES.API_REQUEST_ERROR)
+          )
           return
         }
 
-        onMessageUpdate((prev) => {
-          if (requestGenerationRef.current !== generation) return prev
-          return updateLastAssistantMessage(prev, (message) => {
-            const updatedMessage = applyChatCompletionResponse(
-              message,
-              response
-            )
-
-            return updatedMessage ?? message
-          })
-        })
+        session.updateMessages((prev) =>
+          updateLastAssistantMessage(
+            prev,
+            (message) =>
+              applyChatCompletionResponse(message, response) ?? message
+          )
+        )
       } catch (error: unknown) {
-        if (
-          abortController.signal.aborted ||
-          requestGenerationRef.current !== generation
-        ) {
-          return
-        }
-
+        if (controller.signal.aborted) return
         const { errorCode, errorMessage } = parseRequestErrorDetails(error)
-        handleStreamError(generation, errorMessage, errorCode)
+        session.updateMessages((prev) =>
+          reportChatError(prev, errorMessage, errorCode)
+        )
       } finally {
-        if (requestGenerationRef.current === generation) {
+        if (abortControllerRef.current === controller) {
           abortControllerRef.current = null
           setIsRequesting(false)
         }
       }
     },
-    [
-      config,
-      parameterEnabled,
-      stopStream,
-      discardPendingStreamUpdates,
-      onMessageUpdate,
-      handleStreamError,
-    ]
+    [config, parameterEnabled]
   )
 
-  // Send chat request (stream or non-stream based on config)
-  const sendChat = useCallback(
-    (messages: Message[]) => {
-      if (config.stream) {
-        sendStreamingChat(messages)
-      } else {
-        sendNonStreamingChat(messages)
-      }
-    },
-    [config.stream, sendStreamingChat, sendNonStreamingChat]
-  )
-
-  // Stop generation
   const stopGeneration = useCallback(() => {
-    const stoppedGeneration = requestGenerationRef.current
-    flushStreamUpdates(stoppedGeneration)
-    const idleGeneration = stoppedGeneration + 1
-    requestGenerationRef.current = idleGeneration
-    discardPendingStreamUpdates(idleGeneration)
-    stopStream()
+    const session = usePlaygroundStore.getState()
+    if (session.stream) {
+      session.stream.stop()
+      return
+    }
     abortControllerRef.current?.abort()
     abortControllerRef.current = null
     setIsRequesting(false)
-    onMessageUpdate((prev) => {
-      if (requestGenerationRef.current !== idleGeneration) return prev
-      return updateLastAssistantMessage(prev, (message) =>
-        isAssistantMessagePending(message)
-          ? completeAssistantMessage(message)
-          : message
-      )
-    })
-  }, [
-    stopStream,
-    flushStreamUpdates,
-    discardPendingStreamUpdates,
-    onMessageUpdate,
-  ])
+    session.updateMessages(completePendingMessage)
+  }, [])
 
   return {
     sendChat,
     stopGeneration,
+    isStreaming,
     isGenerating: isStreaming || isRequesting,
   }
 }

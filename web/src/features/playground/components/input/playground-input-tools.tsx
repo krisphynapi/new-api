@@ -163,7 +163,7 @@ export function PlaygroundInputTools({
               <PromptInputButton
                 aria-label={t('Clear chat history')}
                 className='text-muted-foreground hover:text-destructive hover:bg-destructive/10 font-medium'
-                disabled={disabled || !hasMessages || !onClearMessages}
+                disabled={!hasMessages || !onClearMessages}
                 onClick={() => setClearConfirmOpen(true)}
                 variant='ghost'
               >

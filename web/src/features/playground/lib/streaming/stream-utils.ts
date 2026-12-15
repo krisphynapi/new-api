@@ -64,8 +64,19 @@ export function parseStreamErrorDetails(data?: string): StreamErrorDetails {
   }
 }
 
-export function parseStreamMessageUpdates(data: string): StreamMessageUpdate[] {
-  const chunk = JSON.parse(data) as ChatCompletionChunk
+export function parseStreamMessageUpdates(
+  data: string,
+  onError?: (message: string, code?: string) => void
+): StreamMessageUpdate[] {
+  const chunk = JSON.parse(data) as ChatCompletionChunk & StreamErrorPayload
+  // Once headers are sent, an upstream failure can arrive as a data frame.
+  if (chunk.error) {
+    onError?.(
+      chunk.error.message || ERROR_MESSAGES.API_REQUEST_ERROR,
+      chunk.error.code
+    )
+    return []
+  }
   const delta = chunk.choices?.[0]?.delta
 
   if (!delta) {

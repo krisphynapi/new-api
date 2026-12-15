@@ -16,6 +16,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { BicycleIcon, CandyIcon } from '@hugeicons/core-free-icons'
+import { HugeiconsIcon } from '@hugeicons/react'
 import {
   BarChartIcon,
   CodeSquareIcon,
@@ -25,11 +27,16 @@ import {
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
+import { usePromptInputController } from '@/components/ai-elements/prompt-input'
 import { Button } from '@/components/ui/button'
 
 type PlaygroundEmptyStateProps = {
   onSelectPrompt: (prompt: string) => void
+  showChallenges?: boolean
 }
+
+const promptButtonClass =
+  'h-auto min-h-11 min-w-0 justify-start gap-2 px-3 py-2.5 text-left whitespace-normal'
 
 const starterPrompts = [
   { icon: BarChartIcon, text: 'Analyze data' },
@@ -38,8 +45,72 @@ const starterPrompts = [
   { icon: GraduationCapIcon, text: 'Get advice' },
 ]
 
+function ModelChallenges() {
+  const { t } = useTranslation()
+  const { textInput } = usePromptInputController()
+  const challenges = [
+    {
+      icon: CandyIcon,
+      label: t('Candy puzzle'),
+      prompt: [
+        t(
+          'A black bag contains three flavors of candy. Each flavor comes in two shapes, round and five-pointed star, which you can tell apart by touch. The table shows how many candies there are of each kind.'
+        ),
+        '',
+        `| ${t('Shape')} | ${t('Apple')} | ${t('Peach')} | ${t('Watermelon')} |`,
+        '| --- | --- | --- | --- |',
+        `| ${t('Round')} | 7 | 9 | 8 |`,
+        `| ${t('Five-pointed star')} | 7 | 6 | 4 |`,
+        '',
+        t(
+          'Before the game starts, you must decide how many candies to draw. What is the smallest number that guarantees an apple candy and a peach candy of different shapes? Either a round apple candy and a peach star or a round peach candy and an apple star counts.'
+        ),
+      ].join('\n'),
+    },
+    {
+      icon: BicycleIcon,
+      label: t('Pelican SVG (Chinese)'),
+      prompt: t('Generate an SVG of a pelican riding a bicycle', {
+        lng: 'zhCN',
+      }),
+    },
+    {
+      icon: BicycleIcon,
+      label: t('Pelican SVG (English)'),
+      prompt: t('Generate an SVG of a pelican riding a bicycle', { lng: 'en' }),
+    },
+  ]
+
+  return (
+    <section className='grid gap-2 text-left'>
+      <h3 className='text-muted-foreground text-sm font-medium'>
+        {t('Model challenges')}
+      </h3>
+      <div className='grid gap-2 sm:grid-cols-3'>
+        {challenges.map((challenge) => (
+          <Button
+            className={promptButtonClass}
+            key={challenge.label}
+            onClick={() => textInput.setInput(challenge.prompt)}
+            variant='outline'
+          >
+            <HugeiconsIcon
+              aria-hidden='true'
+              className='text-muted-foreground'
+              data-icon='inline-start'
+              icon={challenge.icon}
+            />
+            <span>{challenge.label}</span>
+          </Button>
+        ))}
+      </div>
+    </section>
+  )
+}
+
 export function PlaygroundEmptyState({
   onSelectPrompt,
+  showChallenges,
 }: PlaygroundEmptyStateProps) {
   const { t } = useTranslation()
 
@@ -67,17 +138,22 @@ export function PlaygroundEmptyState({
 
             return (
               <Button
-                className='h-auto min-h-11 justify-start gap-2 px-3 py-2.5 text-left whitespace-normal'
+                className={promptButtonClass}
                 key={text}
                 onClick={() => onSelectPrompt(prompt)}
                 variant='outline'
               >
-                <Icon className='text-muted-foreground size-4' />
+                <Icon
+                  aria-hidden='true'
+                  className='text-muted-foreground'
+                  data-icon='inline-start'
+                />
                 <span>{prompt}</span>
               </Button>
             )
           })}
         </div>
+        {showChallenges && <ModelChallenges />}
       </div>
     </div>
   )
