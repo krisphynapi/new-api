@@ -78,6 +78,7 @@ export type MonitorGroupModel = {
   avg_latency_ms: number
   avg_ttft_ms: number
   avg_tps: number
+  recent_success_series?: Array<{ ts: number; success_rate: number }>
 }
 
 /** 后端 groups：分组口径汇总，只含该分组真实发生的调用。 */

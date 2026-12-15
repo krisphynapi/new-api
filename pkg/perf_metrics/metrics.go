@@ -541,11 +541,13 @@ func buildSummaryGroups(
 		var total counters
 		for modelName, buckets := range models {
 			var modelTotal counters
+			modelWindowBuckets := make(map[int64]counters, len(buckets))
 			for ts, value := range buckets {
 				if ts < startTs {
 					continue
 				}
 				addCounters(&modelTotal, value)
+				modelWindowBuckets[ts] = value
 				mergeBucketCounters(groupBuckets, ts, value)
 			}
 			if modelTotal.requestCount == 0 {
@@ -553,12 +555,13 @@ func buildSummaryGroups(
 			}
 			addCounters(&total, modelTotal)
 			members = append(members, GroupModelSummary{
-				ModelName:    modelName,
-				RequestCount: modelTotal.requestCount,
-				SuccessRate:  math.Round(successRate(modelTotal)*100) / 100,
-				AvgLatencyMs: avg(modelTotal.totalLatencyMs, modelTotal.requestCount),
-				AvgTtftMs:    avg(modelTotal.ttftSumMs, modelTotal.ttftCount),
-				AvgTps:       math.Round(avgTps(modelTotal)*100) / 100,
+				ModelName:           modelName,
+				RequestCount:        modelTotal.requestCount,
+				SuccessRate:         math.Round(successRate(modelTotal)*100) / 100,
+				AvgLatencyMs:        avg(modelTotal.totalLatencyMs, modelTotal.requestCount),
+				AvgTtftMs:           avg(modelTotal.ttftSumMs, modelTotal.ttftCount),
+				AvgTps:              math.Round(avgTps(modelTotal)*100) / 100,
+				RecentSuccessSeries: recentSuccessSeries(modelWindowBuckets),
 			})
 		}
 		if total.requestCount == 0 {

@@ -257,6 +257,123 @@ describe('model cards', () => {
     expect(within(idle).getByText('—t/s')).toBeVisible()
   })
 
+  it('shows the selected group metrics and status samples on model cards', async () => {
+    vi.spyOn(api, 'get').mockResolvedValue({
+      data: {
+        success: true,
+        data: {
+          models: [
+            {
+              model_name: 'shared-model',
+              avg_latency_ms: 1000,
+              avg_tps: 10,
+              success_rate: 100,
+              request_count: 10,
+              recent_success_series: [{ ts: 3600, success_rate: 100 }],
+            },
+          ],
+          groups: [
+            {
+              group: 'premium',
+              model_count: 1,
+              request_count: 10,
+              success_rate: 20,
+              avg_latency_ms: 3000,
+              avg_ttft_ms: 500,
+              avg_tps: 30,
+              models: [
+                {
+                  model_name: 'shared-model',
+                  request_count: 10,
+                  success_rate: 20,
+                  avg_latency_ms: 3000,
+                  avg_ttft_ms: 500,
+                  avg_tps: 30,
+                  recent_success_series: [
+                    { ts: 3600, success_rate: 0 },
+                    { ts: 7200, success_rate: 40 },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      },
+    })
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ModelCardGrid
+          models={[pricingModel({ model_name: 'shared-model' })]}
+          onModelClick={vi.fn()}
+          selectedGroup='premium'
+        />
+      </QueryClientProvider>
+    )
+
+    const metrics = screen.getByLabelText(
+      'Performance metrics for the last 24 hours'
+    )
+    expect(await within(metrics).findByText('20.00%')).toBeVisible()
+    expect(within(metrics).getByText('3.00s')).toBeVisible()
+    expect(within(metrics).getByText('30.0t/s')).toBeVisible()
+    expect(within(metrics).queryByText('100.00%')).not.toBeInTheDocument()
+    const samples = within(metrics).getByRole('img', {
+      name: 'Success rate',
+    }).children
+    expect(samples).toHaveLength(2)
+    expect(samples[0]).toHaveClass('bg-red-500')
+    expect(samples[1]).toHaveClass('bg-red-500')
+  })
+
+  it('keeps selected group metrics empty when that group has no model data', async () => {
+    vi.spyOn(api, 'get').mockResolvedValue({
+      data: {
+        success: true,
+        data: {
+          models: [
+            {
+              model_name: 'shared-model',
+              avg_latency_ms: 1000,
+              avg_tps: 10,
+              success_rate: 100,
+              request_count: 10,
+              recent_success_series: [{ ts: 3600, success_rate: 100 }],
+            },
+          ],
+          groups: [],
+        },
+      },
+    })
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ModelCardGrid
+          models={[pricingModel({ model_name: 'shared-model' })]}
+          onModelClick={vi.fn()}
+          selectedGroup='premium'
+        />
+      </QueryClientProvider>
+    )
+
+    await waitFor(() =>
+      expect(
+        queryClient.getQueryData(['perf-metrics-summary', 24, ['shared-model']])
+      ).toBeDefined()
+    )
+    const metrics = screen.getByLabelText(
+      'Performance metrics for the last 24 hours'
+    )
+    expect(within(metrics).getAllByText('—')).toHaveLength(2)
+    expect(within(metrics).getByText('—s')).toBeVisible()
+    expect(within(metrics).getByText('—t/s')).toBeVisible()
+    const statusStrip = within(metrics).getByRole('img', {
+      name: 'No performance data available',
+    })
+    expect(statusStrip).toHaveTextContent('—')
+    expect(statusStrip.querySelectorAll('[aria-hidden]')).toHaveLength(0)
+  })
+
   it('keeps group, endpoint and tag overflow counts with their own metadata', () => {
     const groups = ['default-with-a-long-group-name', 'premium', 'internal']
     const endpoints = ['openai-response', 'openai', 'claude', 'gemini', 'jina']
@@ -321,8 +438,18 @@ describe('model cards', () => {
 
   it.each([
     { success_rate: 0, request_count: 120, expected: '0.00%', enough: true },
-    { success_rate: 99.8, request_count: 120, expected: '99.80%', enough: true },
-    { success_rate: Number.NaN, request_count: 120, expected: '—', enough: true },
+    {
+      success_rate: 99.8,
+      request_count: 120,
+      expected: '99.80%',
+      enough: true,
+    },
+    {
+      success_rate: Number.NaN,
+      request_count: 120,
+      expected: '—',
+      enough: true,
+    },
     // 门槛是 5 条：4 条仍然不够，5 条开始出数。
     { success_rate: 0, request_count: 3, expected: '—', enough: false },
     { success_rate: 80, request_count: 4, expected: '—', enough: false },
@@ -334,7 +461,12 @@ describe('model cards', () => {
         <ModelCard
           model={pricingModel()}
           onClick={vi.fn()}
-          perf={{ avg_latency_ms: 1200, avg_tps: 42, success_rate, request_count }}
+          perf={{
+            avg_latency_ms: 1200,
+            avg_tps: 42,
+            success_rate,
+            request_count,
+          }}
         />
       )
       const metrics = screen.getByLabelText(

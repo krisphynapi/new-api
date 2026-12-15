@@ -25,7 +25,11 @@ import { Button } from '@/components/ui/button'
 import { getPerfMetricsSummary } from '@/features/performance-metrics/api'
 import { requireServerSuccess } from '@/lib/server-error-message'
 
-import { DEFAULT_PRICING_PAGE_SIZE, DEFAULT_TOKEN_UNIT } from '../constants'
+import {
+  DEFAULT_PRICING_PAGE_SIZE,
+  DEFAULT_TOKEN_UNIT,
+  FILTER_ALL,
+} from '../constants'
 import type { PricingModel, TokenUnit } from '../types'
 import { ModelCard } from './model-card'
 import type { ModelPerfBadgeData } from './model-perf-badge'
@@ -66,6 +70,23 @@ export const ModelCardGrid = memo(function ModelCardGrid(
 
   const perfMap = useMemo(() => {
     const map = new Map<string, ModelPerfBadgeData>()
+    const selectedGroup =
+      props.selectedGroup && props.selectedGroup !== FILTER_ALL
+        ? perfQuery.data?.data.groups?.find(
+            (group) => group.group === props.selectedGroup
+          )
+        : undefined
+    if (props.selectedGroup && props.selectedGroup !== FILTER_ALL) {
+      for (const model of selectedGroup?.models ?? []) {
+        map.set(model.model_name, {
+          ...model,
+          window_start: perfQuery.data?.data.window_start,
+          window_end: perfQuery.data?.data.window_end,
+        })
+      }
+      return map
+    }
+
     for (const model of perfQuery.data?.data?.models ?? []) {
       map.set(model.model_name, {
         ...model,
@@ -85,7 +106,7 @@ export const ModelCardGrid = memo(function ModelCardGrid(
       })
     }
     return map
-  }, [perfQuery.data])
+  }, [perfQuery.data, props.selectedGroup])
 
   if (props.models.length === 0) {
     return null

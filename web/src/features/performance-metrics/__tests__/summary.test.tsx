@@ -86,7 +86,7 @@ const groups = [
 ]
 
 function renderModelDetails() {
-  client.setQueryData(['perf-metrics', 'test-model'], {
+  client.setQueryData(['perf-metrics', 'test-model', 'all'], {
     success: true,
     data: {
       model_name: 'test-model',
@@ -172,6 +172,60 @@ describe('server performance summaries', () => {
     renderModelDetails()
     expect(screen.getByText('100.00%')).toBeVisible()
     expect(screen.getByText('0.00%')).toBeVisible()
+  })
+
+  it('requests and displays only the selected group performance summary', async () => {
+    const request = vi.spyOn(api, 'get').mockResolvedValue({
+      data: {
+        success: true,
+        data: {
+          model_name: 'test-model',
+          summary: { success_rate: 25, avg_latency_ms: 3000, avg_tps: 30 },
+          series: [
+            {
+              ts: windowStart,
+              avg_ttft_ms: 500,
+              avg_latency_ms: 3000,
+              success_rate: 25,
+              avg_tps: 30,
+            },
+          ],
+          groups: [
+            {
+              group: 'b',
+              success_rate: 25,
+              avg_latency_ms: 3000,
+              avg_ttft_ms: 500,
+              avg_tps: 30,
+              series: [],
+            },
+          ],
+        },
+      },
+    })
+
+    render(
+      <QueryClientProvider client={client}>
+        <ModelDetailsPerformance
+          model={{
+            id: 1,
+            model_name: 'test-model',
+            quota_type: 0,
+            model_ratio: 1,
+            completion_ratio: 1,
+            enable_groups: ['a', 'b'],
+          }}
+          selectedGroup='b'
+        />
+      </QueryClientProvider>
+    )
+
+    expect(await screen.findByText('25.00%')).toBeVisible()
+    expect(await screen.findAllByText('3.00s')).toHaveLength(2)
+    expect(screen.queryByText('99.01%')).not.toBeInTheDocument()
+    expect(request).toHaveBeenCalledWith('/api/perf-metrics', {
+      params: { model: 'test-model', hours: 24, group: 'b' },
+    })
   })
 
   it('displays the supplied group summary instead of averaging hourly percentages', () => {

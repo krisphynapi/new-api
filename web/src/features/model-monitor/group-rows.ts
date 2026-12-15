@@ -243,8 +243,7 @@ export function groupRowsScoped(
     excludedGroups.map((group) => group.trim()).filter(Boolean)
   )
   const visible = options.visibleModels
-  const typeOf =
-    options.typeOf ?? (() => 'chat' as MonitorRankRow['type'])
+  const typeOf = options.typeOf ?? (() => 'chat' as MonitorRankRow['type'])
   const summaries: GroupSummary[] = []
 
   for (const raw of groups) {
@@ -280,7 +279,7 @@ export function groupRowsScoped(
           ),
           probe: probeOf(level),
           level,
-          spark: [],
+          spark: m.recent_success_series ?? [],
         }
       })
       .sort((a, b) =>

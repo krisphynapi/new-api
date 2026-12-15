@@ -161,6 +161,9 @@ func TestPerfMetricsSummaryGroupsUseGroupScopedTraffic(t *testing.T) {
 	assert.Equal(t, float64(3), groups["vip"]["request_count"], "分组口径不能用模型级合计")
 	assert.Equal(t, float64(100), groups["default"]["success_rate"])
 	assert.Equal(t, float64(0), groups["vip"]["success_rate"])
+	hour := bucket - bucket%3600
+	assert.Equal(t, []any{map[string]any{"ts": float64(hour), "success_rate": float64(100)}}, groups["default"]["spark"])
+	assert.Equal(t, []any{map[string]any{"ts": float64(hour), "success_rate": float64(0)}}, groups["vip"]["spark"])
 
 	members, ok := groups["vip"]["models"].([]any)
 	require.True(t, ok)
@@ -168,4 +171,11 @@ func TestPerfMetricsSummaryGroupsUseGroupScopedTraffic(t *testing.T) {
 	member, ok := members[0].(map[string]any)
 	require.True(t, ok)
 	assert.Equal(t, float64(3), member["request_count"], "组内模型行也只统计该分组的调用")
+	assert.Equal(t, float64(0), member["success_rate"])
+	series, ok := member["recent_success_series"].([]any)
+	require.True(t, ok)
+	require.Len(t, series, 1)
+	point, ok := series[0].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, float64(0), point["success_rate"], "组内状态时序不能混入其他分组成功调用")
 }
