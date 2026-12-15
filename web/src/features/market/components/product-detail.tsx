@@ -136,7 +136,7 @@ function keyedRows<T>(rows: T[]) {
   })
 }
 
-function SpecsTable(props: { specs: SpecItem[] }) {
+function SpecsTable(props: { specs: SpecItem[]; previewMode: boolean }) {
   if (props.specs.length === 0) return null
   return (
     <div className='overflow-hidden rounded-lg border'>
@@ -144,12 +144,15 @@ function SpecsTable(props: { specs: SpecItem[] }) {
         <div
           key={key}
           className={cn(
-            'grid grid-cols-[110px_1fr] gap-2 px-3 py-2 text-xs sm:grid-cols-[160px_1fr]',
+            'grid min-w-0 grid-cols-[minmax(0,110px)_minmax(0,1fr)] gap-2 px-3 py-2 text-xs',
+            props.previewMode
+              ? '@sm:grid-cols-[minmax(0,160px)_minmax(0,1fr)]'
+              : 'sm:grid-cols-[minmax(0,160px)_minmax(0,1fr)]',
             i % 2 === 0 ? 'bg-muted/30' : ''
           )}
         >
-          <span className='text-muted-foreground'>{s.k}</span>
-          <span className='break-all'>{s.v}</span>
+          <span className='text-muted-foreground min-w-0 [overflow-wrap:anywhere]'>{s.k}</span>
+          <span className='min-w-0 [overflow-wrap:anywhere]'>{s.v}</span>
         </div>
       ))}
     </div>
@@ -591,6 +594,7 @@ export function ProductDetailPage(props: {
     <div
       className={cn(
         'flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto px-3 pt-3 sm:px-4',
+        previewMode && '@container/market-preview',
         previewMode ? 'pb-4' : 'pb-24 lg:pb-6'
       )}
     >
@@ -606,7 +610,9 @@ export function ProductDetailPage(props: {
       <div
         className={cn(
           'grid min-w-0 grid-cols-1 gap-4',
-          !previewMode && 'lg:grid-cols-[minmax(0,1fr)_320px]'
+          previewMode
+            ? '@2xl:grid-cols-[minmax(0,1fr)_320px]'
+            : 'lg:grid-cols-[minmax(0,1fr)_320px]'
         )}
       >
         <div className='flex min-w-0 flex-col gap-4'>
@@ -637,30 +643,34 @@ export function ProductDetailPage(props: {
               {product.name}
             </h1>
             {product.subtitle ? (
-              <p className='text-muted-foreground text-xs'>{marketText(product.subtitle)}</p>
+              <p className='text-muted-foreground min-w-0 text-xs [overflow-wrap:anywhere]'>
+                {marketText(product.subtitle)}
+              </p>
             ) : null}
           </div>
 
           {previewMode ? (
-            <ProductPurchaseCard
-              product={product}
-              previewMode={previewMode}
-              onBuy={() => setBuyOpen(true)}
-              onRestock={() => setRestockOpen(true)}
-            />
+            <div className='@2xl:hidden'>
+              <ProductPurchaseCard
+                product={product}
+                previewMode={previewMode}
+                onBuy={() => setBuyOpen(true)}
+                onRestock={() => setRestockOpen(true)}
+              />
+            </div>
           ) : null}
 
           {specs.length > 0 ? (
             <section className='flex flex-col gap-2'>
               <h2 className='text-sm font-semibold'>{t('Specifications')}</h2>
-              <SpecsTable specs={specs} />
+              <SpecsTable specs={specs} previewMode={previewMode} />
             </section>
           ) : null}
 
           <section className='flex flex-col gap-2'>
             <h2 className='text-sm font-semibold'>{t('Product description')}</h2>
             {product.description ? (
-              <div className='overflow-hidden rounded-lg border px-3 py-2'>
+              <div className='min-w-0 overflow-hidden rounded-lg border px-3 py-2 [overflow-wrap:anywhere]'>
                 <Markdown>{marketText(product.description)}</Markdown>
               </div>
             ) : (
@@ -673,7 +683,7 @@ export function ProductDetailPage(props: {
           <section className='flex flex-col gap-2'>
             <h2 className='text-sm font-semibold'>{t('Purchase notes')}</h2>
             {product.purchase_notes ? (
-              <div className='rounded-lg border px-3 py-2 text-xs leading-relaxed whitespace-pre-wrap'>
+              <div className='min-w-0 rounded-lg border px-3 py-2 text-xs leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]'>
                 {marketText(product.purchase_notes)}
               </div>
             ) : (
@@ -693,7 +703,12 @@ export function ProductDetailPage(props: {
           {gallery.length > 0 ? (
             <section className='flex flex-col gap-2'>
               <h2 className='text-sm font-semibold'>{t('Gallery')}</h2>
-              <div className='grid grid-cols-2 gap-2 sm:grid-cols-3'>
+              <div
+                className={cn(
+                  'grid min-w-0 grid-cols-2 gap-2',
+                  previewMode ? '@sm:grid-cols-3' : 'sm:grid-cols-3'
+                )}
+              >
                 {keyedRows(gallery).map(({ row: g, key }) => (
                   <figure key={key} className='flex flex-col gap-1'>
                     <img
@@ -714,7 +729,16 @@ export function ProductDetailPage(props: {
           ) : null}
         </div>
 
-        {!previewMode ? (
+        {previewMode ? (
+          <div className='hidden min-w-0 @2xl:block'>
+            <ProductPurchaseCard
+              product={product}
+              previewMode={previewMode}
+              onBuy={() => setBuyOpen(true)}
+              onRestock={() => setRestockOpen(true)}
+            />
+          </div>
+        ) : (
           <div className='hidden min-w-0 lg:block'>
             <ProductPurchaseCard
               product={product}
@@ -723,7 +747,7 @@ export function ProductDetailPage(props: {
               onRestock={() => setRestockOpen(true)}
             />
           </div>
-        ) : null}
+        )}
       </div>
 
       {!previewMode ? (
