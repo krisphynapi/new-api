@@ -20,6 +20,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { PromptInputProvider } from '@/components/ai-elements/prompt-input'
 import {
   Dialog,
   DialogContent,
@@ -33,6 +34,7 @@ import {
   getMediaGroups,
 } from '@/features/image-generator/api'
 import { AudioProcessingPanel } from '@/features/image-generator/audio'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { PlaygroundChat } from './components/chat/playground-chat'
 import { PlaygroundInput } from './components/input/playground-input'
@@ -46,6 +48,15 @@ import {
 import type { GroupOption, ModelOption } from './types'
 
 export function Playground() {
+  const userId = useAuthStore((state) => state.auth.user?.id)
+  return (
+    <PromptInputProvider key={userId}>
+      <PlaygroundSession />
+    </PromptInputProvider>
+  )
+}
+
+function PlaygroundSession() {
   const { t } = useTranslation()
   const {
     config,
@@ -62,11 +73,11 @@ export function Playground() {
     clearMessages,
   } = usePlaygroundState()
 
-  const { sendChat, stopGeneration, isGenerating } = useChatHandler({
-    config,
-    parameterEnabled,
-    onMessageUpdate: updateMessages,
-  })
+  const { sendChat, stopGeneration, isGenerating, isStreaming } =
+    useChatHandler({
+      config,
+      parameterEnabled,
+    })
 
   const { sendMedia, stopMedia, isMediaGenerating } = useMediaGeneration({
     config,
@@ -215,6 +226,7 @@ export function Playground() {
           onEditMessage={handleEditMessage}
           onDeleteMessage={handleDeleteMessage}
           onSelectPrompt={handleSubmit}
+          showChallenges={mode === 'chat'}
           isGenerating={isGenerating || isMediaGenerating}
           editingKey={editingMessageKey}
           onCancelEdit={handleEditOpenChange}
@@ -227,7 +239,7 @@ export function Playground() {
       <div className='mx-auto w-full max-w-4xl'>
         <PlaygroundInput
           config={config}
-          disabled={isGenerating || isMediaGenerating}
+          disabled={isLoadingMessages || isGenerating || isMediaGenerating}
           groups={activeGroups}
           groupValue={config.group}
           isGenerating={isGenerating || isMediaGenerating}
@@ -237,7 +249,11 @@ export function Playground() {
           modeVoices={mediaVoiceOptions}
           onGroupChange={(value) => updateConfig('group', value)}
           onConfigChange={updateConfig}
-          onClearMessages={handleClearMessages}
+          onClearMessages={
+            isMediaGenerating || (isGenerating && !isStreaming)
+              ? undefined
+              : handleClearMessages
+          }
           onModeChange={(value) => updateConfig('mode', value)}
           onModelChange={(value) => updateConfig('model', value)}
           onOpenAudioPanel={

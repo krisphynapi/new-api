@@ -96,12 +96,13 @@ export function PlaygroundMobileSettingsSheet(
   }
 
   const isParameters = props.section === 'parameters'
+  const canClear = props.hasMessages && Boolean(props.onClearMessages)
   const label = isParameters ? t('Parameter settings') : t('Tools')
   const trigger = (
     <PromptInputButton
       aria-label={label}
       className='text-muted-foreground hover:text-foreground hover:bg-muted/70 font-medium'
-      disabled={props.disabled}
+      disabled={props.disabled && (isParameters || !canClear)}
       variant='ghost'
     >
       {isParameters ? (
@@ -164,9 +165,7 @@ export function PlaygroundMobileSettingsSheet(
               </button>
               <button
                 className='text-destructive hover:bg-destructive/10 flex min-w-0 items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13px] transition-colors disabled:opacity-50'
-                disabled={
-                  props.disabled || !props.hasMessages || !props.onClearMessages
-                }
+                disabled={!canClear}
                 onClick={() => setClearConfirmOpen(true)}
                 type='button'
               >

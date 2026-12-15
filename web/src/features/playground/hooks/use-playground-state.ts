@@ -16,30 +16,23 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+
+import { usePlaygroundStore } from '@/stores/playground-store'
 
 import { DEFAULT_CONFIG, DEFAULT_PARAMETER_ENABLED } from '../constants'
 import {
-  clearMediaAssets,
-  getMediaAsset,
   saveConfig,
   saveParameterEnabled,
-  saveMessages,
-  applyMessageStateUpdate,
   getInitialParameterEnabled,
   getInitialPlaygroundConfig,
-  loadMessages,
-  type MessageStateUpdater,
 } from '../lib'
 import type {
-  Message,
   PlaygroundConfig,
   ParameterEnabled,
   ModelOption,
   GroupOption,
 } from '../types'
-
-const MESSAGE_SAVE_DEBOUNCE_MS = 500
 
 /**
  * Main state management hook for playground
@@ -54,92 +47,17 @@ export function usePlaygroundState() {
     getInitialParameterEnabled
   )
 
-  const [messages, setMessages] = useState<Message[]>([])
-  const [isLoadingMessages, setIsLoadingMessages] = useState(true)
-  const messagesSaveTimerRef = useRef<number | null>(null)
-  const objectUrlsRef = useRef<string[]>([])
-  const persistMessagesRef = useRef<((messages: Message[]) => void) | null>(null)
-  const latestMessagesRef = useRef<Message[]>(messages)
-  const hasLoadedMessagesRef = useRef(false)
+  const messages = usePlaygroundStore((state) => state.messages)
+  const isLoadingMessages = usePlaygroundStore(
+    (state) => state.isLoadingMessages
+  )
+  const updateMessages = usePlaygroundStore((state) => state.updateMessages)
+  const clearMessages = usePlaygroundStore((state) => state.clearMessages)
+  const attach = usePlaygroundStore((state) => state.attach)
+  useEffect(attach, [attach])
 
   const [models, setModels] = useState<ModelOption[]>([])
   const [groups, setGroups] = useState<GroupOption[]>([])
-
-  const persistMessages = useCallback((messagesToSave: Message[]) => {
-    latestMessagesRef.current = messagesToSave
-
-    if (!hasLoadedMessagesRef.current) {
-      return
-    }
-
-    if (messagesSaveTimerRef.current !== null) {
-      window.clearTimeout(messagesSaveTimerRef.current)
-    }
-
-    messagesSaveTimerRef.current = window.setTimeout(() => {
-      messagesSaveTimerRef.current = null
-      saveMessages(latestMessagesRef.current)
-    }, MESSAGE_SAVE_DEBOUNCE_MS)
-  }, [])
-
-  useEffect(() => {
-    let cancelled = false
-
-    window.setTimeout(() => {
-      const loadedMessages = loadMessages() ?? []
-      if (cancelled) {
-        return
-      }
-
-      latestMessagesRef.current = loadedMessages
-      hasLoadedMessagesRef.current = true
-      setMessages(loadedMessages)
-      setIsLoadingMessages(false)
-
-      // spec 220：二进制媒体存在 IndexedDB，重新进入页面时按 assetKey 还原。
-      void (async () => {
-        const restored = await Promise.all(
-          loadedMessages.map(async (message) => {
-            const media = message.media
-            if (!media?.assetKey || media.url) return message
-            const blob = await getMediaAsset(media.assetKey)
-            if (!blob) return message
-            const url = URL.createObjectURL(blob)
-            objectUrlsRef.current.push(url)
-            return { ...message, media: { ...media, url } }
-          })
-        )
-        if (cancelled) return
-        const changed = restored.some(
-          (message, index) => message !== loadedMessages[index]
-        )
-        if (!changed) return
-        latestMessagesRef.current = restored
-        setMessages(restored)
-        persistMessagesRef.current?.(restored)
-      })()
-    }, 0)
-
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
-  useEffect(
-    () => () => {
-      if (messagesSaveTimerRef.current !== null) {
-        window.clearTimeout(messagesSaveTimerRef.current)
-        saveMessages(latestMessagesRef.current)
-      }
-      for (const url of objectUrlsRef.current) {
-        URL.revokeObjectURL(url)
-      }
-      objectUrlsRef.current = []
-    },
-    []
-  )
-
-  persistMessagesRef.current = persistMessages
 
   // Update config with automatic save
   const updateConfig = useCallback(
@@ -164,24 +82,6 @@ export function usePlaygroundState() {
     },
     []
   )
-
-  // Update messages with automatic save
-  const updateMessages = useCallback(
-    (updater: MessageStateUpdater) => {
-      setMessages((prev) => {
-        const newMessages = applyMessageStateUpdate(prev, updater)
-        persistMessages(newMessages)
-        return newMessages
-      })
-    },
-    [persistMessages]
-  )
-
-  // Clear all messages
-  const clearMessages = useCallback(() => {
-    updateMessages([])
-    void clearMediaAssets()
-  }, [updateMessages])
 
   // Reset config to defaults
   const resetConfig = useCallback(() => {

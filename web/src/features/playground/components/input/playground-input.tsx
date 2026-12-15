@@ -16,13 +16,13 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import {
   PromptInput,
   PromptInputFooter,
   PromptInputTextarea,
+  usePromptInputController,
   type PromptInputMessage,
 } from '@/components/ai-elements/prompt-input'
 
@@ -101,14 +101,13 @@ export function PlaygroundInput({
   parameterEnabled,
 }: PlaygroundInputProps) {
   const { t } = useTranslation()
-  const [text, setText] = useState('')
+  const { textInput } = usePromptInputController()
 
   const handleSubmit = (message: PromptInputMessage) => {
     const submittableText = getSubmittableInputText(message, disabled)
 
     if (!submittableText) return
     onSubmit(submittableText)
-    setText('')
   }
 
   return (
@@ -125,9 +124,7 @@ export function PlaygroundInput({
           spellCheck={false}
           className='min-h-20 px-5 pt-4 pb-3 leading-7 md:min-h-24 md:text-base'
           disabled={disabled}
-          onChange={(event) => setText(event.target.value)}
           placeholder={getModePlaceholder(config.mode, t)}
-          value={text}
         />
 
         <PromptInputFooter className='border-border/60 bg-muted/20 dark:bg-muted/10 border-t px-3 py-2.5 backdrop-blur'>
@@ -152,7 +149,7 @@ export function PlaygroundInput({
             onParameterEnabledChange={onParameterEnabledChange}
             onStop={onStop}
             parameterEnabled={parameterEnabled}
-            text={text}
+            text={textInput.value}
             tools={
               <PlaygroundInputTools
                 config={config}

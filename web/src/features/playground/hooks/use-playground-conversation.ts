@@ -31,7 +31,7 @@ type UsePlaygroundConversationOptions = {
   updateMessages: (
     updater: Message[] | ((prev: Message[]) => Message[])
   ) => void
-  sendChat: (messages: Message[]) => void
+  sendChat: (messages: Message[]) => Promise<void>
 }
 
 export function usePlaygroundConversation({
@@ -45,11 +45,9 @@ export function usePlaygroundConversation({
 
   const handleSendMessage = useCallback(
     (text: string) => {
-      const nextMessages = appendUserMessagePair(messages, text)
-      updateMessages(nextMessages)
-      sendChat(nextMessages)
+      void sendChat(appendUserMessagePair(messages, text))
     },
-    [messages, updateMessages, sendChat]
+    [messages, sendChat]
   )
 
   const handleRegenerateMessage = useCallback(
@@ -57,10 +55,9 @@ export function usePlaygroundConversation({
       const nextMessages = createRegeneratedMessages(messages, message.key)
       if (!nextMessages) return
 
-      updateMessages(nextMessages)
-      sendChat(nextMessages)
+      void sendChat(nextMessages)
     },
-    [messages, updateMessages, sendChat]
+    [messages, sendChat]
   )
 
   const handleEditMessage = useCallback((message: Message) => {
@@ -86,11 +83,11 @@ export function usePlaygroundConversation({
       if (!editResult) return
 
       setEditingMessageKey(null)
-      updateMessages(editResult.messages)
-
       if (editResult.shouldSend) {
-        sendChat(editResult.messages)
+        void sendChat(editResult.messages)
+        return
       }
+      updateMessages(editResult.messages)
     },
     [editingMessageKey, messages, updateMessages, sendChat]
   )

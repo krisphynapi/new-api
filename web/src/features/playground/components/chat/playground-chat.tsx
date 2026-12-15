@@ -53,6 +53,7 @@ interface PlaygroundChatProps {
   onEditMessage?: (message: MessageType) => void
   onDeleteMessage?: (message: MessageType) => void
   onSelectPrompt?: (prompt: string) => void
+  showChallenges?: boolean
   isGenerating?: boolean
   isLoadingMessages?: boolean
   editingKey?: string | null
@@ -69,6 +70,7 @@ export function PlaygroundChat({
   onEditMessage,
   onDeleteMessage,
   onSelectPrompt,
+  showChallenges,
   isGenerating = false,
   isLoadingMessages = false,
   editingKey,
@@ -195,7 +197,11 @@ export function PlaygroundChat({
 
   if (visibleMessages.length === 0 && onSelectPrompt) {
     chatContent = [
-      <PlaygroundEmptyState key='empty' onSelectPrompt={onSelectPrompt} />,
+      <PlaygroundEmptyState
+        key='empty'
+        onSelectPrompt={onSelectPrompt}
+        showChallenges={showChallenges}
+      />,
     ]
   }
 

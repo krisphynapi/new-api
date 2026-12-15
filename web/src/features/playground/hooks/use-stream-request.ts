@@ -16,7 +16,6 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useCallback, useEffect, useRef, useState } from 'react'
 import { SSE } from 'sse.js'
 
 import { getFreshAuthHeaders } from '@/lib/api'
@@ -53,7 +52,7 @@ interface StreamRequestControllerRuntime {
     payload: ChatCompletionRequest,
     headers: Record<string, string>
   ) => StreamEventSource
-  setStreaming: (streaming: boolean) => void
+  setStreaming?: (streaming: boolean) => void
 }
 
 export function createStreamRequestController(
@@ -66,7 +65,7 @@ export function createStreamRequestController(
     target.close()
     if (source === target) {
       source = null
-      runtime.setStreaming(false)
+      runtime.setStreaming?.(false)
     }
   }
 
@@ -79,7 +78,7 @@ export function createStreamRequestController(
     const previousSource = source
     source = null
     previousSource?.close()
-    runtime.setStreaming(false)
+    runtime.setStreaming?.(false)
 
     let headers: Record<string, string>
     try {
@@ -95,9 +94,15 @@ export function createStreamRequestController(
     }
     if (generation !== requestGeneration) return
 
-    const nextSource = runtime.createSource(payload, headers)
+    let nextSource: StreamEventSource
+    try {
+      nextSource = runtime.createSource(payload, headers)
+    } catch {
+      callbacks.onError(ERROR_MESSAGES.STREAM_START_ERROR)
+      return
+    }
     source = nextSource
-    runtime.setStreaming(true)
+    runtime.setStreaming?.(true)
     let completed = false
 
     const isCurrent = () =>
@@ -106,8 +111,8 @@ export function createStreamRequestController(
     const handleError = (errorMessage: string, errorCode?: string) => {
       if (!isCurrent() || completed) return
       completed = true
-      callbacks.onError(errorMessage, errorCode)
       closeActiveSource(nextSource)
+      callbacks.onError(errorMessage, errorCode)
     }
 
     nextSource.addEventListener('message', (event) => {
@@ -121,7 +126,7 @@ export function createStreamRequestController(
       }
 
       try {
-        const updates = parseStreamMessageUpdates(data)
+        const updates = parseStreamMessageUpdates(data, handleError)
 
         for (const update of updates) {
           callbacks.onUpdate(update.type, update.chunk)
@@ -135,12 +140,8 @@ export function createStreamRequestController(
 
     nextSource.addEventListener('error', (event) => {
       if (!isCurrent() || completed) return
-      if (!isStreamClosedReadyState(nextSource.readyState)) {
-        // eslint-disable-next-line no-console
-        console.error('SSE Error:', event)
-        const { errorCode, errorMessage } = parseStreamErrorDetails(event.data)
-        handleError(errorMessage, errorCode)
-      }
+      const { errorCode, errorMessage } = parseStreamErrorDetails(event.data)
+      handleError(errorMessage, errorCode)
     })
 
     nextSource.addEventListener('readystatechange', (event) => {
@@ -150,8 +151,9 @@ export function createStreamRequestController(
         nextSource
       )
 
-      if (errorMessage) {
-        handleError(errorMessage)
+      if (errorMessage || isStreamClosedReadyState(event.readyState)) {
+        // An EOF without [DONE] must not leave a detached stream running forever.
+        handleError(errorMessage ?? ERROR_MESSAGES.CONNECTION_CLOSED)
       }
     })
 
@@ -171,7 +173,7 @@ export function createStreamRequestController(
     const activeSource = source
     source = null
     activeSource?.close()
-    if (notify) runtime.setStreaming(false)
+    if (notify) runtime.setStreaming?.(false)
   }
 
   const stop = () => cancel(true)
@@ -180,56 +182,17 @@ export function createStreamRequestController(
   return { send, stop, dispose }
 }
 
-/**
- * Hook for handling streaming chat completion requests
- */
-export function useStreamRequest() {
-  const [isStreaming, setIsStreaming] = useState(false)
-  const controllerRef = useRef<ReturnType<
-    typeof createStreamRequestController
-  > | null>(null)
-  if (!controllerRef.current) {
-    controllerRef.current = createStreamRequestController({
-      getHeaders: getFreshAuthHeaders,
-      createSource: (payload, headers) =>
-        new SSE(API_ENDPOINTS.CHAT_COMPLETIONS, {
-          headers,
-          method: 'POST',
-          payload: JSON.stringify(payload),
-        }) as StreamEventSource,
-      setStreaming: setIsStreaming,
-    })
-  }
-
-  const sendStreamRequest = useCallback(
-    (
-      payload: ChatCompletionRequest,
-      onUpdate: (type: 'reasoning' | 'content', chunk: string) => void,
-      onComplete: () => void,
-      onError: (error: string, errorCode?: string) => void
-    ) =>
-      controllerRef.current?.send(payload, {
-        onUpdate,
-        onComplete,
-        onError,
-      }),
-    []
-  )
-
-  const stopStream = useCallback(() => {
-    controllerRef.current?.stop()
-  }, [])
-
-  useEffect(
-    () => () => {
-      controllerRef.current?.dispose()
-    },
-    []
-  )
-
-  return {
-    sendStreamRequest,
-    stopStream,
-    isStreaming,
-  }
+export function createPlaygroundStreamController() {
+  return createStreamRequestController({
+    getHeaders: getFreshAuthHeaders,
+    createSource: (payload, headers) =>
+      new SSE(API_ENDPOINTS.CHAT_COMPLETIONS, {
+        headers,
+        method: 'POST',
+        payload: JSON.stringify(payload),
+        // Install listeners before the controller starts the only POST.
+        start: false,
+        autoReconnect: false,
+      }) as StreamEventSource,
+  })
 }

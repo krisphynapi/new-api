@@ -16,7 +16,9 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
+
+import { usePlaygroundStore } from '@/stores/playground-store'
 
 import type { ChatCompletionRequest } from '../types'
 import { createStreamRequestController } from './use-stream-request'
@@ -196,4 +198,27 @@ describe('latest-wins stream request coordination', () => {
 
     expect(updates).toEqual(['current'])
   })
+})
+
+test('route changes preserve the same stream and reject stale updates after clearing', () => {
+  const session = usePlaygroundStore.getState
+  const leave = session().attach()
+  const stream = { stop: vi.fn(), dispose: vi.fn() }
+  session().beginStream([], stream)
+  leave()
+  expect(stream.dispose).not.toHaveBeenCalled()
+  const reply = {
+    key: 'reply',
+    from: 'assistant' as const,
+    versions: [{ id: 'v1', content: 'received while away' }],
+  }
+  session().updateMessages([reply], stream)
+  const detach = session().attach()
+  expect(session().stream).toBe(stream)
+  expect(session().messages).toEqual([reply])
+  session().clearMessages()
+  expect(stream.dispose).toHaveBeenCalledOnce()
+  session().updateMessages([reply], stream)
+  expect(session().messages).toEqual([])
+  detach()
 })
