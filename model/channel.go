@@ -883,8 +883,9 @@ func UpdateChannelStatus(channelId int, usingKey string, status int, reason stri
 	pollingLock.Lock()
 	defer pollingLock.Unlock()
 
+	var channelCache *Channel
 	if common.MemoryCacheEnabled {
-		channelCache, _ := CacheGetChannel(channelId)
+		channelCache, _ = CacheGetChannel(channelId)
 		if channelCache == nil {
 			return false
 		}
@@ -893,33 +894,13 @@ func UpdateChannelStatus(channelId int, usingKey string, status int, reason stri
 		if status == common.ChannelStatusAutoDisabled && channelCache.Status == common.ChannelStatusManuallyDisabled {
 			return false
 		}
-		if channelCache.ChannelInfo.IsMultiKey {
-			beforeStatus := channelCache.Status
-			// 如果是多Key模式，更新缓存中的状态
-			handlerMultiKeyUpdate(channelCache, usingKey, status, reason)
-			if beforeStatus != channelCache.Status {
-				CacheUpdateChannelStatus(channelId, channelCache.Status)
-			}
-			//CacheUpdateChannel(channelCache)
-			//return true
-		} else {
-			// 如果缓存渠道存在，且状态已是目标状态，直接返回
-			if channelCache.Status == status {
-				return false
-			}
-			CacheUpdateChannelStatus(channelId, status)
+		if !channelCache.ChannelInfo.IsMultiKey && channelCache.Status == status {
+			return false
 		}
 	}
 
 	shouldUpdateAbilities := false
-	defer func() {
-		if shouldUpdateAbilities {
-			err := UpdateAbilityStatus(channelId, status == common.ChannelStatusEnabled)
-			if err != nil {
-				common.SysLog(common.LogText("failed to update ability status: channel_id=%d, error=%v", channelId, err))
-			}
-		}
-	}()
+	var updatedChannel Channel
 	// The status, the key statuses and the status reason are written from the
 	// stored row, keeping what another writer stores in other_info meanwhile.
 	written, err := UpdateChannelOtherInfo(channelId, func(channel *Channel) (map[string]any, error) {
@@ -938,7 +919,8 @@ func UpdateChannelStatus(channelId int, usingKey string, status int, reason stri
 		overridesKeyExhaustion := channel.ChannelInfo.IsMultiKey && usingKey == "" &&
 			status == common.ChannelStatusManuallyDisabled && reason != ChannelStatusReasonAllKeysDisabled &&
 			channel.GetOtherInfo()["status_reason"] == ChannelStatusReasonAllKeysDisabled
-		if channel.Status == status && !overridesKeyExhaustion {
+		if channel.Status == status && !overridesKeyExhaustion &&
+			(!channel.ChannelInfo.IsMultiKey || usingKey == "") {
 			return nil, nil
 		}
 
@@ -954,6 +936,7 @@ func UpdateChannelStatus(channelId int, usingKey string, status int, reason stri
 			channel.Status = status
 			shouldUpdateAbilities = true
 		}
+		updatedChannel = *channel
 		updates := map[string]any{"status": channel.Status}
 		if channel.ChannelInfo.IsMultiKey {
 			updates["channel_info"] = channel.ChannelInfo
@@ -963,6 +946,20 @@ func UpdateChannelStatus(channelId int, usingKey string, status int, reason stri
 	shouldUpdateAbilities = shouldUpdateAbilities && written
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		common.SysLog(common.LogText("failed to update channel status: channel_id=%d, status=%d, error=%v", channelId, status, err))
+	}
+	if !written {
+		return false
+	}
+	if shouldUpdateAbilities {
+		enabled := updatedChannel.Status == common.ChannelStatusEnabled
+		if err := UpdateAbilityStatus(channelId, enabled); err != nil {
+			common.SysLog(common.LogText("failed to update ability status: channel_id=%d, error=%v", channelId, err))
+		} else {
+			CacheUpdateChannelAbilitiesStatus(channelId, enabled)
+		}
+	}
+	if common.MemoryCacheEnabled {
+		CacheUpdateChannelStatusAndInfo(channelId, updatedChannel.Status, updatedChannel.ChannelInfo)
 	}
 	return written
 }

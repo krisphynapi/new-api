@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync/atomic"
+	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
@@ -56,6 +58,13 @@ type RetryParam struct {
 	Retry        *int
 	resetNextTry bool
 }
+
+const (
+	channelSelectDiagnosticInterval = 30 * time.Second
+	channelSelectDiagnosticMaxBytes = 8192
+)
+
+var channelSelectDiagnosticLastLog atomic.Int64
 
 func (p *RetryParam) GetRetry() int {
 	if p.Retry == nil {
@@ -146,11 +155,13 @@ func smartRetryExclusion(param *RetryParam, group string) map[int]bool {
 func CacheGetRandomSatisfiedChannel(param *RetryParam) (*model.Channel, string, error) {
 	filters := GetChannelConstraints(param.Ctx).Filters
 	affinityRetryOffset := param.Ctx.GetInt(ginKeyChannelAffinityRetryOffset)
+	requestRetry := param.GetRetry()
 
 	if param.TokenGroup == "auto" {
 		userGroup := common.GetContextKeyString(param.Ctx, constant.ContextKeyUserGroup)
 		autoGroups := GetRequestAutoGroups(param.Ctx, userGroup)
 		if len(autoGroups) == 0 {
+			logNoChannelSelectionDiagnostic(param, nil, requestRetry, filters)
 			return nil, param.TokenGroup, errors.New("auto groups is not enabled")
 		}
 
@@ -227,6 +238,7 @@ func CacheGetRandomSatisfiedChannel(param *RetryParam) (*model.Channel, string, 
 			}
 			return candidate, autoGroup, nil
 		}
+		logNoChannelSelectionDiagnostic(param, autoGroups, requestRetry, filters)
 		return nil, param.TokenGroup, lookupErr
 	}
 
@@ -238,9 +250,56 @@ func CacheGetRandomSatisfiedChannel(param *RetryParam) (*model.Channel, string, 
 		smartRetryExclusion(param, param.TokenGroup),
 	)
 	if err != nil {
+		if channel == nil {
+			logNoChannelSelectionDiagnostic(param, []string{param.TokenGroup}, requestRetry, filters)
+		}
 		return nil, param.TokenGroup, err
 	}
+	if channel == nil {
+		logNoChannelSelectionDiagnostic(param, []string{param.TokenGroup}, requestRetry, filters)
+	}
 	return channel, param.TokenGroup, nil
+}
+
+func logNoChannelSelectionDiagnostic(param *RetryParam, groups []string, retry int, filters []dto.ChannelFilter) {
+	if param == nil || param.Ctx == nil {
+		return
+	}
+	now := time.Now()
+	nowUnix := now.UnixNano()
+	lastUnix := channelSelectDiagnosticLastLog.Load()
+	if lastUnix != 0 && nowUnix-lastUnix < int64(channelSelectDiagnosticInterval) {
+		return
+	}
+	if !channelSelectDiagnosticLastLog.CompareAndSwap(lastUnix, nowUnix) {
+		return
+	}
+
+	excluded := make(map[int]bool)
+	for _, channelID := range param.Ctx.GetStringSlice("use_channel") {
+		if id, err := strconv.Atoi(channelID); err == nil {
+			excluded[id] = true
+		}
+	}
+	diagnostic, err := model.DiagnoseChannelSelection(groups, param.ModelName, retry, filters, excluded, now)
+	if err != nil {
+		diagnostic.DatabaseQueryFailed = true
+	}
+	payload, marshalErr := common.Marshal(diagnostic)
+	if marshalErr != nil {
+		logger.LogWarn(param.Ctx, "channel_selection_no_candidate diagnostic serialization failed")
+		return
+	}
+	if len(payload) > channelSelectDiagnosticMaxBytes {
+		diagnostic.Abilities = nil
+		diagnostic.Truncated = true
+		payload, marshalErr = common.Marshal(diagnostic)
+		if marshalErr != nil || len(payload) > channelSelectDiagnosticMaxBytes {
+			logger.LogWarn(param.Ctx, "channel_selection_no_candidate diagnostic exceeded size limit")
+			return
+		}
+	}
+	logger.LogInfo(param.Ctx, "channel_selection_no_candidate "+string(payload))
 }
 
 func pinnedTaskPluginIdentities(c *gin.Context, expected string) ([]int, []string) {
