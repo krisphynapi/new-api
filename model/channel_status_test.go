@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
@@ -111,6 +112,85 @@ func TestBatchSetChannelTagDatabaseMatrix(t *testing.T) {
 					}
 				})
 			}
+		})
+	}
+}
+
+func TestChannelSelectionDiagnosticDatabaseMatrix(t *testing.T) {
+	for _, dialect := range []string{"sqlite", "mysql", "postgres"} {
+		t.Run(dialect, func(t *testing.T) {
+			var driver gorm.Dialector
+			switch dialect {
+			case "sqlite":
+				driver = sqlite.Open(filepath.Join(t.TempDir(), "channel-diagnostic.db"))
+			case "mysql":
+				dsn := os.Getenv("TEST_MYSQL_DSN")
+				if dsn == "" {
+					t.Skip("TEST_MYSQL_DSN is not configured")
+				}
+				driver = mysql.Open(dsn)
+			case "postgres":
+				dsn := os.Getenv("TEST_POSTGRES_DSN")
+				if dsn == "" {
+					t.Skip("TEST_POSTGRES_DSN is not configured")
+				}
+				driver = postgres.Open(dsn)
+			}
+			db, err := gorm.Open(driver, &gorm.Config{NamingStrategy: schema.NamingStrategy{TablePrefix: "channel_diagnostic_test_"}})
+			require.NoError(t, err)
+			sqlDB, err := db.DB()
+			require.NoError(t, err)
+			sqlDB.SetMaxOpenConns(2)
+			previousDB, previousType := DB, common.MainDatabaseType()
+			DB = db
+			common.SetMainDatabaseType(common.DatabaseType(dialect))
+			initCol()
+			t.Cleanup(func() {
+				DB = previousDB
+				common.SetMainDatabaseType(previousType)
+				initCol()
+				assert.NoError(t, db.Migrator().DropTable(&Ability{}, &Channel{}))
+				assert.NoError(t, sqlDB.Close())
+			})
+			require.NoError(t, db.AutoMigrate(&Channel{}, &Ability{}))
+
+			channel := Channel{
+				Name:   "diagnostic-test-channel",
+				Status: common.ChannelStatusEnabled,
+				Models: "diagnostic-test-model",
+				Group:  "diagnostic-test-group",
+			}
+			require.NoError(t, db.Create(&channel).Error)
+			require.NoError(t, db.Create(&Ability{
+				Group:     channel.Group,
+				Model:     channel.Models,
+				ChannelId: channel.Id,
+				Enabled:   true,
+			}).Error)
+
+			channelSyncLock.Lock()
+			previousRoutingCache, previousChannels := group2model2channels, channelsIDM
+			group2model2channels = map[string]map[string][]int{
+				channel.Group: {channel.Models: {channel.Id}},
+			}
+			channelsIDM = map[int]*Channel{channel.Id: &channel}
+			channelSyncLock.Unlock()
+			t.Cleanup(func() {
+				channelSyncLock.Lock()
+				group2model2channels, channelsIDM = previousRoutingCache, previousChannels
+				channelSyncLock.Unlock()
+			})
+
+			diagnostic, err := DiagnoseChannelSelection(
+				[]string{channel.Group}, channel.Models, 0, nil, nil, time.Now(),
+			)
+			require.NoError(t, err)
+			assert.False(t, diagnostic.DatabaseQueryFailed)
+			assert.True(t, diagnostic.HasRequestedScopeAbilities)
+			require.Len(t, diagnostic.Abilities, 1)
+			assert.Equal(t, channel.Id, diagnostic.Abilities[0].ChannelID)
+			assert.True(t, diagnostic.Abilities[0].Cached)
+			assert.Empty(t, diagnostic.CacheStaleIDs)
 		})
 	}
 }
@@ -319,6 +399,63 @@ func TestAutoDisableKeepsManualDisable(t *testing.T) {
 			})
 		}
 	}
+}
+
+func TestChannelStatusRestoreUsesEnabledAbilityScopes(t *testing.T) {
+	setupChannelStatusTest(t)
+	previousCache := common.MemoryCacheEnabled
+	common.MemoryCacheEnabled = true
+	t.Cleanup(func() { common.MemoryCacheEnabled = previousCache; InitChannelCache() })
+	priorityHigh, priorityLow := int64(10), int64(2)
+	weight := uint(1)
+	channels := []Channel{
+		{Id: 981001, Name: "high", Key: "high", Status: common.ChannelStatusEnabled, Models: "shared,exact", Group: "default,second", Priority: &priorityHigh, Weight: &weight},
+		{Id: 981002, Name: "restored", Key: "a\nb", Status: common.ChannelStatusAutoDisabled, Models: "shared,exact", Group: "default,second", Priority: &priorityLow, Weight: &weight,
+			ChannelInfo: ChannelInfo{IsMultiKey: true, MultiKeySize: 2, MultiKeyMode: constant.MultiKeyModePolling, MultiKeyPollingIndex: 1}},
+	}
+	for i := range channels {
+		require.NoError(t, DB.Create(&channels[i]).Error)
+		require.NoError(t, channels[i].AddAbilities(DB))
+	}
+	// An explicitly disabled ability must remain absent after channel recovery.
+	require.NoError(t, DB.Model(&Ability{}).Where("channel_id = ? AND "+commonGroupCol+" = ? AND model = ?", channels[1].Id, "second", "exact").Update("enabled", true).Error)
+	InitChannelCache()
+
+	for _, modelName := range []string{"shared", "exact"} {
+		ids := routingIDs(t, "default", modelName)
+		assert.Equal(t, []int{channels[0].Id}, ids)
+	}
+	assert.Equal(t, []int{channels[0].Id}, routingIDs(t, "second", "exact"))
+	assert.Equal(t, []int{channels[0].Id}, routingIDs(t, "second", "shared"))
+
+	CacheUpdateChannelStatus(channels[1].Id, common.ChannelStatusEnabled)
+	assert.Equal(t, []int{channels[0].Id}, routingIDs(t, "default", "shared"), "status alone cannot restore an ability disabled in the database")
+	assert.Equal(t, []int{channels[0].Id, channels[1].Id}, routingIDs(t, "second", "exact"), "only a persisted enabled ability scope returns")
+	InitChannelCache()
+	require.True(t, UpdateChannelStatus(channels[1].Id, "a", common.ChannelStatusEnabled, "recovered"))
+	assert.Equal(t, []int{channels[0].Id, channels[1].Id}, routingIDs(t, "default", "shared"))
+	assert.Equal(t, []int{channels[0].Id, channels[1].Id}, routingIDs(t, "second", "shared"))
+	assert.Equal(t, []int{channels[0].Id, channels[1].Id}, routingIDs(t, "default", "exact"))
+	assert.Equal(t, []int{channels[0].Id, channels[1].Id}, routingIDs(t, "second", "exact"))
+	cached, err := CacheGetChannel(channels[1].Id)
+	require.NoError(t, err)
+	assert.Equal(t, 1, cached.ChannelInfo.MultiKeyPollingIndex)
+	var abilities []Ability
+	require.NoError(t, DB.Where("channel_id = ?", channels[1].Id).Find(&abilities).Error)
+	for _, ability := range abilities {
+		assert.True(t, ability.Enabled)
+	}
+
+	// A repeated enable is idempotent and never duplicates an ID.
+	CacheUpdateChannelStatus(channels[1].Id, common.ChannelStatusEnabled)
+	assert.Equal(t, []int{channels[0].Id, channels[1].Id}, routingIDs(t, "default", "shared"))
+}
+
+func routingIDs(t *testing.T, group, modelName string) []int {
+	t.Helper()
+	channelSyncLock.RLock()
+	defer channelSyncLock.RUnlock()
+	return append([]int(nil), group2model2channels[group][modelName]...)
 }
 
 // A status set by hand reaches every node at once through the channels topic.

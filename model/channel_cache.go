@@ -3,8 +3,8 @@ package model
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
-	"strings"
 	"sync"
 	"time"
 
@@ -18,6 +18,14 @@ import (
 
 var group2model2channels map[string]map[string][]int // enabled channel
 var channelsIDM map[int]*Channel                     // all channels include disabled
+var channel2abilityScopes map[int][]channelAbilityScope
+
+type channelAbilityScope struct {
+	group   string
+	model   string
+	enabled bool
+}
+
 // channel2advancedCustomConfig caches parsed Advanced Custom (type 58) configs so
 // path-aware selection avoids re-parsing JSON per request. Refreshed on full sync.
 var channel2advancedCustomConfig map[int]*kitdto.AdvancedCustomConfig
@@ -35,7 +43,12 @@ func InitChannelCache() {
 		rebuildTaskAliasView()
 		return
 	}
+	// Keep a reload from publishing a database snapshot read before an in-flight
+	// status transition finished persisting its channel and ability rows.
+	channelStatusLock.Lock()
+	defer channelStatusLock.Unlock()
 	newChannelId2channel := make(map[int]*Channel)
+	newChannel2abilityScopes := make(map[int][]channelAbilityScope)
 	newChannel2advancedCustomConfig := make(map[int]*kitdto.AdvancedCustomConfig)
 	var channels []*Channel
 	DB.Find(&channels)
@@ -49,35 +62,38 @@ func InitChannelCache() {
 	}
 	var abilities []*Ability
 	DB.Find(&abilities)
-	groups := make(map[string]bool)
-	for _, ability := range abilities {
-		groups[ability.Group] = true
-	}
 	newGroup2model2channels := make(map[string]map[string][]int)
-	for group := range groups {
-		newGroup2model2channels[group] = make(map[string][]int)
-	}
-	for _, channel := range channels {
-		if channel.Status != common.ChannelStatusEnabled {
-			continue // skip disabled channels
+	for _, ability := range abilities {
+		channel, ok := newChannelId2channel[ability.ChannelId]
+		if !ok || channel == nil {
+			continue
 		}
-		groups := strings.SplitSeq(channel.Group, ",")
-		for group := range groups {
-			models := channel.GetModels()
-			for _, model := range models {
-				if _, ok := newGroup2model2channels[group][model]; !ok {
-					newGroup2model2channels[group][model] = make([]int, 0)
-				}
-				newGroup2model2channels[group][model] = append(newGroup2model2channels[group][model], channel.Id)
-			}
+		scope := channelAbilityScope{group: ability.Group, model: ability.Model, enabled: ability.Enabled}
+		newChannel2abilityScopes[ability.ChannelId] = append(newChannel2abilityScopes[ability.ChannelId], scope)
+		model2channels, ok := newGroup2model2channels[ability.Group]
+		if !ok {
+			model2channels = make(map[string][]int)
+			newGroup2model2channels[ability.Group] = model2channels
+		}
+		channels := model2channels[ability.Model]
+		if channels == nil {
+			channels = make([]int, 0)
+			model2channels[ability.Model] = channels
+		}
+		if ability.Enabled && channel.Status == common.ChannelStatusEnabled && !slices.Contains(channels, ability.ChannelId) {
+			model2channels[ability.Model] = append(channels, ability.ChannelId)
 		}
 	}
 
 	// sort by priority
 	for group, model2channels := range newGroup2model2channels {
 		for model, channels := range model2channels {
-			sort.Slice(channels, func(i, j int) bool {
-				return newChannelId2channel[channels[i]].GetPriority() > newChannelId2channel[channels[j]].GetPriority()
+			sort.SliceStable(channels, func(i, j int) bool {
+				left, right := newChannelId2channel[channels[i]], newChannelId2channel[channels[j]]
+				if left.GetPriority() == right.GetPriority() {
+					return left.Id < right.Id
+				}
+				return left.GetPriority() > right.GetPriority()
 			})
 			newGroup2model2channels[group][model] = channels
 		}
@@ -85,6 +101,7 @@ func InitChannelCache() {
 
 	channelSyncLock.Lock()
 	group2model2channels = newGroup2model2channels
+	channel2abilityScopes = newChannel2abilityScopes
 	//channelsIDM = newChannelId2channel
 	for i, channel := range newChannelId2channel {
 		if channel.ChannelInfo.IsMultiKey {
@@ -311,27 +328,127 @@ func CacheGetChannelInfo(id int) (*ChannelInfo, error) {
 }
 
 func CacheUpdateChannelStatus(id int, status int) {
+	updateCachedChannelState(id, &status, nil, nil)
+}
+
+// CacheUpdateChannelStatusAndInfo publishes persisted status and multi-key
+// state without replacing unrelated cached channel fields.
+func CacheUpdateChannelStatusAndInfo(id int, status int, info ChannelInfo) {
+	updateCachedChannelState(id, &status, &info, nil)
+}
+
+func CacheUpdateChannelDetails(id int, info ChannelInfo, otherInfo string) {
+	updateCachedChannelState(id, nil, &info, &otherInfo)
+}
+
+// CacheUpdateChannelAbilitiesStatus publishes a persisted ability status for
+// every group/model scope belonging to a channel.
+func CacheUpdateChannelAbilitiesStatus(id int, enabled bool) {
+	if !common.MemoryCacheEnabled {
+		return
+	}
+	channelSyncLock.Lock()
+	defer channelSyncLock.Unlock()
+	for i, scope := range channel2abilityScopes[id] {
+		scope.enabled = enabled
+		channel2abilityScopes[id][i] = scope
+		if enabled {
+			if channel := channelsIDM[id]; channel != nil && channel.Status == common.ChannelStatusEnabled {
+				addChannelAbilityScopeLocked(channel, scope)
+			}
+			continue
+		}
+		removeChannelAbilityScopeLocked(id, scope)
+	}
+}
+
+func updateCachedChannelState(id int, status *int, info *ChannelInfo, otherInfo *string) {
 	if !common.MemoryCacheEnabled {
 		return
 	}
 	channelSyncLock.Lock()
 	defer channelSyncLock.Unlock()
 	if channel, ok := channelsIDM[id]; ok {
-		channel.Status = status
+		if info != nil {
+			channel.ChannelInfo = *info
+		}
+		if otherInfo != nil {
+			channel.OtherInfo = *otherInfo
+		}
+		if status != nil {
+			channel.Status = *status
+		}
 	}
-	if status != common.ChannelStatusEnabled {
+	if status == nil {
+		return
+	}
+	if *status != common.ChannelStatusEnabled {
 		// delete the channel from group2model2channels
 		for group, model2channels := range group2model2channels {
 			for model, channels := range model2channels {
-				for i, channelId := range channels {
-					if channelId == id {
-						// remove the channel from the slice
-						group2model2channels[group][model] = append(channels[:i], channels[i+1:]...)
-						break
+				kept := channels[:0]
+				for _, channelId := range channels {
+					if channelId != id {
+						kept = append(kept, channelId)
 					}
 				}
+				group2model2channels[group][model] = kept
 			}
 		}
+		return
+	}
+	if channel, ok := channelsIDM[id]; ok && channel != nil {
+		addChannelToRoutingCacheLocked(channel)
+	}
+}
+
+// addChannelToRoutingCacheLocked restores an enabled channel within the same
+// group/model scope used by InitChannelCache. The caller holds channelSyncLock.
+func addChannelToRoutingCacheLocked(channel *Channel) {
+	for _, scope := range channel2abilityScopes[channel.Id] {
+		if scope.enabled {
+			addChannelAbilityScopeLocked(channel, scope)
+		}
+	}
+}
+
+// addChannelAbilityScopeLocked inserts one enabled scope with the same stable
+// priority ordering used by a full cache reload. The caller holds the write lock.
+func addChannelAbilityScopeLocked(channel *Channel, scope channelAbilityScope) {
+	if !scope.enabled || channel == nil || channel.Status != common.ChannelStatusEnabled {
+		return
+	}
+	model2channels, ok := group2model2channels[scope.group]
+	if !ok {
+		return
+	}
+	channels, ok := model2channels[scope.model]
+	if !ok || slices.Contains(channels, channel.Id) {
+		return
+	}
+	channels = append(channels, channel.Id)
+	sort.SliceStable(channels, func(i, j int) bool {
+		left, right := channelsIDM[channels[i]], channelsIDM[channels[j]]
+		if left.GetPriority() == right.GetPriority() {
+			return left.Id < right.Id
+		}
+		return left.GetPriority() > right.GetPriority()
+	})
+	model2channels[scope.model] = channels
+}
+
+// removeChannelAbilityScopeLocked removes the channel from one routing scope.
+// The caller holds the write lock.
+func removeChannelAbilityScopeLocked(channelID int, scope channelAbilityScope) {
+	if model2channels := group2model2channels[scope.group]; model2channels != nil {
+		channels := model2channels[scope.model]
+		kept := channels[:0]
+		for _, id := range channels {
+			if id != channelID {
+				kept = append(kept, id)
+			}
+		}
+		model2channels[scope.model] = kept
 	}
 }
 
