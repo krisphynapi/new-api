@@ -75,6 +75,7 @@ import {
   type MarketOrder,
   type MarketProduct,
 } from '../api'
+import { getOrderFinancials } from '../order-financials'
 import { AuditPanel } from './audit-panel'
 import { AfterSaleAdminPanel } from './after-sale-admin-panel'
 import { ProductDetailPage } from './product-detail'
@@ -886,6 +887,7 @@ export function AdminPanel() {
                   <th className='px-2 py-2 text-right font-medium'>{t('Amount')}</th>
                   <th className='px-2 py-2 text-right font-medium'>{t('Commission')}</th>
                   <th className='px-2 py-2 text-right font-medium'>{t('Seller income')}</th>
+                  <th className='px-2 py-2 text-right font-medium'>{t('Site revenue')}</th>
                   <th className='px-2 py-2 text-left font-medium'>{t('Status')}</th>
                   <th className='px-2 py-2 text-right font-medium'>{t('Actions')}</th>
                 </tr>
@@ -893,16 +895,13 @@ export function AdminPanel() {
               <tbody className='divide-y'>
                 {orderRows.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className='text-muted-foreground px-2 py-8 text-center'>
+                    <td colSpan={10} className='text-muted-foreground px-2 py-8 text-center'>
                       {orders.isLoading ? t('Loading...') : t('No orders yet')}
                     </td>
                   </tr>
                 ) : (
                   orderRows.map((order) => {
-                    const pct =
-                      order.total_price > 0
-                        ? Math.round(((order.commission ?? 0) / order.total_price) * 100)
-                        : 0
+                    const financials = getOrderFinancials(order)
                     return (
                       <tr key={order.id} className='hover:bg-muted/30 align-top'>
                         <td className='px-2 py-2 font-mono text-[10px]'>
@@ -945,11 +944,20 @@ export function AdminPanel() {
                           </div>
                         </td>
                         <td className='px-2 py-2 text-right'>
-                          <div className='font-mono'>{grass(order.commission ?? 0)}</div>
-                          <div className='text-muted-foreground font-mono text-[10px]'>{pct}%</div>
+                          <div className='font-mono'>
+                            {financials.commissionAmount}
+                          </div>
+                          {financials.commissionPercent !== null ? (
+                            <div className='text-muted-foreground font-mono text-[10px]'>
+                              {financials.commissionPercent}%
+                            </div>
+                          ) : null}
                         </td>
                         <td className='px-2 py-2 text-right font-mono'>
-                          {grass(order.seller_income ?? 0)}
+                          {financials.sellerIncome}
+                        </td>
+                        <td className='px-2 py-2 text-right font-mono'>
+                          {financials.siteRevenue}
                         </td>
                         <td className='px-2 py-2'>
                           <OrderStatusBadge status={order.status} />
@@ -981,10 +989,7 @@ export function AdminPanel() {
               </div>
             ) : (
               orderRows.map((order) => {
-                const pct =
-                  order.total_price > 0
-                    ? Math.round(((order.commission ?? 0) / order.total_price) * 100)
-                    : 0
+                const financials = getOrderFinancials(order)
                 return (
                   <div key={order.id} className='bg-card rounded-lg border p-3'>
                     <div className='flex items-start justify-between gap-2'>
@@ -1014,12 +1019,21 @@ export function AdminPanel() {
                       <div>
                         <span className='text-muted-foreground'>{t('Commission')} </span>
                         <span className='font-mono'>
-                          {grass(order.commission ?? 0)} ({pct}%)
+                          {financials.commissionAmount}
+                          {financials.commissionPercent !== null
+                            ? ` (${financials.commissionPercent}%)`
+                            : ''}
                         </span>
                       </div>
                       <div>
                         <span className='text-muted-foreground'>{t('Seller income')} </span>
-                        <span className='font-mono'>{grass(order.seller_income ?? 0)}</span>
+                        <span className='font-mono'>
+                          {financials.sellerIncome}
+                        </span>
+                      </div>
+                      <div>
+                        <span className='text-muted-foreground'>{t('Site revenue')} </span>
+                        <span className='font-mono'>{financials.siteRevenue}</span>
                       </div>
                       <div className='text-muted-foreground text-[10px]'>
                         {new Date(order.created_at * 1000).toLocaleString()}
