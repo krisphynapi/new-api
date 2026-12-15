@@ -89,12 +89,13 @@ type ModelSummary struct {
 // 分组卡片必须用它渲染：模型级合计混着别的分组的流量，直接复用会把
 // 「管房」这种只跑了 9 次的分组显示成 1.2 万次（spec 181）。
 type GroupModelSummary struct {
-	ModelName    string  `json:"model_name"`
-	RequestCount int64   `json:"request_count"`
-	SuccessRate  float64 `json:"success_rate"`
-	AvgLatencyMs int64   `json:"avg_latency_ms"`
-	AvgTtftMs    int64   `json:"avg_ttft_ms"`
-	AvgTps       float64 `json:"avg_tps"`
+	ModelName           string             `json:"model_name"`
+	RequestCount        int64              `json:"request_count"`
+	SuccessRate         float64            `json:"success_rate"`
+	AvgLatencyMs        int64              `json:"avg_latency_ms"`
+	AvgTtftMs           int64              `json:"avg_ttft_ms"`
+	AvgTps              float64            `json:"avg_tps"`
+	RecentSuccessSeries []SuccessRatePoint `json:"recent_success_series,omitempty"`
 }
 
 // SummaryGroup 是分组口径的聚合结果：请求量、成功率、延迟、吞吐都只统计

@@ -19,7 +19,12 @@ For commercial licensing, please contact support@quantumnous.com
 import { describe, expect, test } from 'vitest'
 
 import { toneOf } from '../config'
-import { groupRows, groupRowsScoped, sortGroups, UNGROUPED_KEY } from '../group-rows'
+import {
+  groupRows,
+  groupRowsScoped,
+  sortGroups,
+  UNGROUPED_KEY,
+} from '../group-rows'
 import type { MonitorRankRow } from '../types'
 
 function row(
@@ -53,7 +58,10 @@ describe('groupRows', () => {
     const byName = new Map(groups.map((g) => [g.group, g]))
 
     expect([...byName.keys()]).toEqual(['free', 'vip'])
-    expect(byName.get('free')?.rows.map((r) => r.model_name)).toEqual(['m1', 'm2'])
+    expect(byName.get('free')?.rows.map((r) => r.model_name)).toEqual([
+      'm1',
+      'm2',
+    ])
     expect(byName.get('vip')?.rows.map((r) => r.model_name)).toEqual(['m1'])
   })
 
@@ -76,7 +84,10 @@ describe('groupRows', () => {
   })
 
   test('derives the group probe from the weighted success rate', () => {
-    const healthy = groupRows([row('a', ['free'], 0.99), row('b', ['free'], 0.98)])
+    const healthy = groupRows([
+      row('a', ['free'], 0.99),
+      row('b', ['free'], 0.98),
+    ])
     expect(healthy[0].probe).toBe('ok')
 
     const broken = groupRows([row('a', ['free'], 0.1)])
@@ -88,7 +99,6 @@ describe('groupRows', () => {
     expect(groups.map((g) => g.group)).toEqual(['alpha', 'zeta'])
   })
 })
-
 
 describe('groupRows with exclusions (spec 180)', () => {
   test('drops excluded groups entirely', () => {
@@ -234,6 +244,77 @@ describe('toneOf scale normalization (spec 182)', () => {
 })
 
 describe('groupRowsScoped', () => {
+  test('keeps member status series and group health weighted by actual requests', () => {
+    const groups = groupRowsScoped([
+      {
+        group: 'vip',
+        model_count: 2,
+        request_count: 10,
+        success_rate: 90,
+        avg_latency_ms: 1000,
+        avg_ttft_ms: 500,
+        avg_tps: 20,
+        spark: [{ ts: 3600, success_rate: 90 }],
+        models: [
+          {
+            model_name: 'heavy',
+            request_count: 9,
+            success_rate: 100,
+            avg_latency_ms: 1000,
+            avg_ttft_ms: 500,
+            avg_tps: 20,
+            recent_success_series: [{ ts: 3600, success_rate: 100 }],
+          },
+          {
+            model_name: 'light',
+            request_count: 1,
+            success_rate: 0,
+            avg_latency_ms: 1000,
+            avg_ttft_ms: 500,
+            avg_tps: 20,
+            recent_success_series: [{ ts: 3600, success_rate: 0 }],
+          },
+        ],
+      },
+    ])
+
+    expect(groups[0].avgSuccessRate).toBe(90)
+    expect(groups[0].spark).toEqual([{ ts: 3600, success_rate: 90 }])
+    expect(groups[0].rows.map((row) => row.spark)).toEqual([
+      [{ ts: 3600, success_rate: 100 }],
+      [{ ts: 3600, success_rate: 0 }],
+    ])
+  })
+
+  test('keeps groups with no requests unknown and uncolored', () => {
+    const groups = groupRowsScoped([
+      {
+        group: 'idle',
+        model_count: 1,
+        request_count: 0,
+        success_rate: 0,
+        avg_latency_ms: 0,
+        avg_ttft_ms: 0,
+        avg_tps: 0,
+        models: [
+          {
+            model_name: 'idle-model',
+            request_count: 0,
+            success_rate: 0,
+            avg_latency_ms: 0,
+            avg_ttft_ms: 0,
+            avg_tps: 0,
+          },
+        ],
+      },
+    ])
+
+    expect(groups[0].probe).toBe('unknown')
+    expect(Number.isNaN(groups[0].avgSuccessRate)).toBe(true)
+    expect(Number.isNaN(groups[0].rows[0].success_rate)).toBe(true)
+    expect(groups[0].rows[0].level).toBe('unknown')
+  })
+
   const scoped = [
     {
       group: 'Deepseek 管房',
@@ -286,7 +367,9 @@ describe('groupRowsScoped', () => {
   })
 
   test('drops groups whose members are filtered out by search/type', () => {
-    expect(groupRowsScoped(scoped, [], { visibleModels: new Set() })).toHaveLength(0)
+    expect(
+      groupRowsScoped(scoped, [], { visibleModels: new Set() })
+    ).toHaveLength(0)
     const onlyOne = groupRowsScoped(scoped, [], {
       visibleModels: new Set(['deepseek-v4.1-flash']),
     })

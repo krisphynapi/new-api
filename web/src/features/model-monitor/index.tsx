@@ -1252,6 +1252,19 @@ function GroupProbeSection(props: {
                 {t('Insufficient samples')}
               </Badge>
             ) : null}
+            {summary.probe === 'degraded' ? (
+              <Badge
+                variant='outline'
+                className='shrink-0 border-amber-500/40 text-[10px] text-amber-700 dark:text-amber-400'
+              >
+                {t('Degraded')}
+              </Badge>
+            ) : null}
+            {summary.probe === 'down' ? (
+              <Badge variant='destructive' className='shrink-0 text-[10px]'>
+                {t('Down')}
+              </Badge>
+            ) : null}
           </div>
           <ChevronDown
             className={cn(

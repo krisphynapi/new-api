@@ -63,6 +63,7 @@ export type PerfGroupModelSummary = {
   avg_latency_ms: number
   avg_ttft_ms: number
   avg_tps: number
+  recent_success_series?: SuccessRatePoint[]
 }
 
 /** spec 181：分组口径汇总。分组卡片不再复用模型级合计。 */
