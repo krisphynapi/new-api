@@ -16,19 +16,27 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
 import {
   Archive,
   ArrowDownLeft,
   ArrowUpRight,
   CalendarClock,
+  ChevronDown,
   History,
   ImageIcon,
+  Loader2,
   LockKeyhole,
   PenLine,
   ReceiptText,
   Undo2,
 } from 'lucide-react'
+import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -48,6 +56,7 @@ import {
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { api } from '@/lib/api'
+import { MOTION_TRANSITION } from '@/lib/motion'
 import { requireServerSuccess } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
 
@@ -187,6 +196,8 @@ export function ReceiptLedger() {
   const [history, setHistory] = useState<number>()
   const [closeOpen, setCloseOpen] = useState(false)
   const [closeNote, setCloseNote] = useState('')
+  const [open, setOpen] = useState(true)
+  const [transactionsOpen, setTransactionsOpen] = useState(true)
   const archive = filter === 'archive'
   const params = {
     period_id: periodID ?? 0,
@@ -197,11 +208,12 @@ export function ReceiptLedger() {
   const query = useQuery({
     queryKey: ['commerce-ledger', params],
     queryFn: () => getLedger(params),
-    gcTime: 0,
+    placeholderData: keepPreviousData,
   })
   const data = query.data
+  const activePeriodID = periodID ?? data?.period_id
   const selectedPeriod = data?.periods?.find(
-    (period) => period.id === data.period_id
+    (period) => period.id === activePeriodID
   )
   const log = useQuery({
     queryKey: ['commerce-ledger', 'history', history],
@@ -394,10 +406,21 @@ export function ReceiptLedger() {
   const activePeriod = data?.periods?.find(
     (period) => period.id === data.current_period_id
   )
+  const periodOptions = (data?.periods ?? []).map((period) => ({
+    value: String(period.id),
+    label: `${period.closed_at ? t('Closed period') : t('Current period')} · ${periodRange(period, t('Present'))}`,
+  }))
+  const selectedPeriodLabel = periodOptions.find(
+    (option) => option.value === String(activePeriodID ?? '')
+  )?.label
+  const switching = query.isFetching && !!data
   return (
-    <section className='bg-background min-w-0 space-y-5 rounded-xl border p-4 text-sm shadow-sm sm:p-6 lg:p-7'>
+    <section
+      aria-label={archive ? t('Archived ledger') : t('Manual ledger')}
+      className='bg-background min-w-0 rounded-xl border p-4 text-sm shadow-sm sm:p-6 lg:p-7'
+    >
       <div className='flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between'>
-        <div className='space-y-1'>
+        <div className='min-w-0 space-y-1'>
           <div className='flex flex-wrap items-center gap-2'>
             <h2 className='text-xl font-semibold tracking-tight'>
               {archive ? t('Archived ledger') : t('Manual ledger')}
@@ -408,10 +431,21 @@ export function ReceiptLedger() {
                 {t('Open period')}
               </Badge>
             )}
+            {archive && (
+              <Badge variant='outline' className='font-normal'>
+                {month} · {t('Read-only archive')}
+              </Badge>
+            )}
+            {switching && (
+              <Loader2
+                className='text-muted-foreground size-3.5 animate-spin'
+                aria-hidden='true'
+              />
+            )}
           </div>
           {!archive && selectedPeriod && (
             <p className='text-muted-foreground flex items-center gap-1.5 text-xs tabular-nums'>
-              <CalendarClock className='size-3.5' />
+              <CalendarClock className='size-3.5 shrink-0' />
               {periodRange(selectedPeriod, t('Present'))}
             </p>
           )}
@@ -421,15 +455,16 @@ export function ReceiptLedger() {
             <Input
               type='month'
               aria-label={t('Month')}
-              className='w-40'
+              className='h-8 w-40'
               max={today}
               value={month}
               onChange={(event) => changeMonth(event.target.value)}
             />
           ) : (
-            data?.periods && (
+            periodOptions.length > 0 && (
               <Select
-                value={String(data.period_id)}
+                items={periodOptions}
+                value={activePeriodID ? String(activePeriodID) : undefined}
                 onValueChange={(value) => {
                   if (value) {
                     setPeriodID(Number(value))
@@ -439,17 +474,20 @@ export function ReceiptLedger() {
               >
                 <SelectTrigger
                   aria-label={t('Accounting period')}
-                  className='min-w-64'
+                  className='w-full max-w-full sm:w-auto sm:min-w-64'
                 >
-                  <SelectValue />
+                  <SelectValue placeholder={t('Accounting period')}>
+                    {selectedPeriodLabel}
+                  </SelectValue>
                 </SelectTrigger>
-                <SelectContent>
-                  {data.periods.map((period) => (
-                    <SelectItem key={period.id} value={String(period.id)}>
-                      {period.closed_at
-                        ? t('Closed period')
-                        : t('Current period')}{' '}
-                      · {periodRange(period, t('Present'))}
+                <SelectContent
+                  align='start'
+                  alignItemWithTrigger={false}
+                  className='w-auto max-w-[calc(100vw-2rem)] min-w-(--anchor-width)'
+                >
+                  {periodOptions.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -474,151 +512,240 @@ export function ReceiptLedger() {
               {t('Close period')}
             </Button>
           )}
+          <Button
+            type='button'
+            variant='ghost'
+            size='icon-sm'
+            aria-expanded={open}
+            aria-label={open ? t('Collapse') : t('Expand')}
+            onClick={() => setOpen((value) => !value)}
+          >
+            <ChevronDown
+              className={cn(
+                'size-4 transition-transform duration-200',
+                open && 'rotate-180'
+              )}
+            />
+          </Button>
         </div>
       </div>
-      {query.isLoading && <p role='status'>{t('Loading...')}</p>}
-      {query.isError ? (
-        <Button variant='outline' onClick={() => void query.refetch()}>
-          {t('Retry')}
-        </Button>
-      ) : (
-        data && (
-          <>
-            {archive ? (
-              <div className='rounded-lg border border-dashed px-4 py-3 text-sm'>
-                <span className='text-muted-foreground'>
-                  {month} · {t('Read-only archive')}
-                </span>
-              </div>
-            ) : (
-              selectedPeriod && (
-                <div className='bg-muted/20 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-4 py-3'>
-                  <div className='flex items-center gap-2'>
-                    {data.closed ? (
-                      <LockKeyhole className='text-muted-foreground size-4' />
-                    ) : (
-                      <CalendarClock className='text-primary size-4' />
-                    )}
-                    <span className='font-medium'>
-                      {data.closed ? t('Closed period') : t('Current period')}
-                    </span>
-                    <span className='text-muted-foreground hidden text-xs sm:inline'>
-                      {periodRange(selectedPeriod, t('Present'))}
-                    </span>
-                  </div>
-                  {data.closed && data.close_note && (
-                    <span className='text-muted-foreground text-xs'>
-                      {data.close_note}
-                    </span>
-                  )}
-                </div>
-              )
-            )}
-            {!archive && <Overview value={data.totals} closed={data.closed} />}
-            {!archive && data.can_write && (
-              <div className='grid gap-3 sm:grid-cols-2'>
-                <Button
-                  variant='outline'
-                  className='h-auto min-h-28 justify-start gap-4 border-emerald-600/30 bg-emerald-500/[0.035] p-5 text-left transition-all duration-200 hover:border-emerald-600/60 hover:bg-emerald-500/[0.08] motion-reduce:transition-none sm:min-h-32 sm:p-6'
-                  onClick={() => setForm({ direction: 'income' })}
-                >
-                  <span className='grid size-12 shrink-0 place-items-center rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'>
-                    <ArrowDownLeft className='size-6' />
-                  </span>
-                  <span className='grid gap-1'>
-                    <span className='text-foreground text-lg font-semibold'>
-                      {t('Record income')}
-                    </span>
-                    <span className='text-muted-foreground text-xs font-normal'>
-                      {t('WeChat Pay, Alipay and other received payments')}
-                    </span>
-                  </span>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={MOTION_TRANSITION.fast}
+            className='overflow-hidden'
+          >
+            <div className='space-y-5 pt-5'>
+              {query.isLoading && !data && (
+                <p role='status'>{t('Loading...')}</p>
+              )}
+              {query.isError && !data && (
+                <Button variant='outline' onClick={() => void query.refetch()}>
+                  {t('Retry')}
                 </Button>
-                <Button
-                  variant='outline'
-                  className='h-auto min-h-28 justify-start gap-4 border-rose-600/30 bg-rose-500/[0.035] p-5 text-left transition-all duration-200 hover:border-rose-600/60 hover:bg-rose-500/[0.08] motion-reduce:transition-none sm:min-h-32 sm:p-6'
-                  onClick={() => setForm({ direction: 'expense' })}
-                >
-                  <span className='grid size-12 shrink-0 place-items-center rounded-xl bg-rose-500/10 text-rose-700 dark:text-rose-400'>
-                    <ArrowUpRight className='size-6' />
+              )}
+              {query.isError && data && (
+                <div className='border-destructive/30 bg-destructive/5 flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-xs'>
+                  <span className='text-destructive'>
+                    {t('Failed to load')}
                   </span>
-                  <span className='grid gap-1'>
-                    <span className='text-foreground text-lg font-semibold'>
-                      {t('Record expense')}
-                    </span>
-                    <span className='text-muted-foreground text-xs font-normal'>
-                      {t('Upstream, server, promotion and other costs')}
-                    </span>
-                  </span>
-                </Button>
-              </div>
-            )}
-            <div className='space-y-3'>
-              <div className='flex flex-wrap items-center justify-between gap-3 border-b pb-3'>
-                <div className='flex items-center gap-2'>
-                  <ReceiptText className='text-muted-foreground size-4' />
-                  <h3 className='text-base font-semibold'>
-                    {t('Ledger transactions')}
-                  </h3>
-                  <span className='text-muted-foreground text-xs'>
-                    {t('Showing page')} {page}
-                  </span>
-                </div>
-                {!archive && (
-                  <div className='bg-muted flex flex-wrap gap-1 rounded-md p-1'>
-                    {(Object.keys(filters) as (keyof typeof filters)[]).map(
-                      (key) => (
-                        <Button
-                          key={key}
-                          variant={filter === key ? 'outline' : 'ghost'}
-                          size='sm'
-                          aria-pressed={filter === key}
-                          onClick={() => {
-                            setFilter(key)
-                            setPage(1)
-                          }}
-                        >
-                          {filters[key]}
-                        </Button>
-                      )
-                    )}
-                  </div>
-                )}
-              </div>
-              {data.items.length === 0 && (
-                <div className='text-muted-foreground flex min-h-32 flex-col items-center justify-center gap-2 rounded-lg border border-dashed text-center'>
-                  <ReceiptText className='size-5 opacity-60' />
-                  <span>{t('No records')}</span>
+                  <Button
+                    size='sm'
+                    variant='outline'
+                    onClick={() => void query.refetch()}
+                  >
+                    {t('Retry')}
+                  </Button>
                 </div>
               )}
-              <ul className='divide-y rounded-lg border px-3 sm:px-4'>
-                {data.items.map((item) => row(item, false))}
-              </ul>
-              {(page > 1 || data.more) && (
-                <div className='flex items-center justify-end gap-3 pt-2'>
-                  <Button
-                    variant='outline'
-                    disabled={page === 1}
-                    onClick={() => setPage(page - 1)}
-                  >
-                    {t('Previous')}
-                  </Button>
-                  <span className='text-muted-foreground tabular-nums'>
-                    {page}
-                  </span>
-                  <Button
-                    variant='outline'
-                    disabled={!data.more}
-                    onClick={() => setPage(page + 1)}
-                  >
-                    {t('Next')}
-                  </Button>
+              {data && (
+                <div
+                  className={cn(
+                    'space-y-5 transition-opacity duration-150 motion-reduce:transition-none',
+                    query.isPlaceholderData && 'opacity-60'
+                  )}
+                >
+                  {archive ? (
+                    <div className='rounded-lg border border-dashed px-4 py-3 text-sm'>
+                      <span className='text-muted-foreground'>
+                        {month} · {t('Read-only archive')}
+                      </span>
+                    </div>
+                  ) : (
+                    selectedPeriod && (
+                      <div className='bg-muted/20 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-4 py-3'>
+                        <div className='flex items-center gap-2'>
+                          {data.closed ? (
+                            <LockKeyhole className='text-muted-foreground size-4' />
+                          ) : (
+                            <CalendarClock className='text-primary size-4' />
+                          )}
+                          <span className='font-medium'>
+                            {data.closed
+                              ? t('Closed period')
+                              : t('Current period')}
+                          </span>
+                          <span className='text-muted-foreground hidden text-xs sm:inline'>
+                            {periodRange(selectedPeriod, t('Present'))}
+                          </span>
+                        </div>
+                        {data.closed && data.close_note && (
+                          <span className='text-muted-foreground text-xs'>
+                            {data.close_note}
+                          </span>
+                        )}
+                      </div>
+                    )
+                  )}
+                  {!archive && (
+                    <Overview value={data.totals} closed={data.closed} />
+                  )}
+                  {!archive && data.can_write && (
+                    <div className='grid gap-3 sm:grid-cols-2'>
+                      <Button
+                        variant='outline'
+                        className='h-auto min-h-28 justify-start gap-4 border-emerald-600/30 bg-emerald-500/[0.035] p-5 text-left transition-all duration-200 hover:border-emerald-600/60 hover:bg-emerald-500/[0.08] motion-reduce:transition-none sm:min-h-32 sm:p-6'
+                        onClick={() => setForm({ direction: 'income' })}
+                      >
+                        <span className='grid size-12 shrink-0 place-items-center rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'>
+                          <ArrowDownLeft className='size-6' />
+                        </span>
+                        <span className='grid gap-1'>
+                          <span className='text-foreground text-lg font-semibold'>
+                            {t('Record income')}
+                          </span>
+                          <span className='text-muted-foreground text-xs font-normal'>
+                            {t(
+                              'WeChat Pay, Alipay and other received payments'
+                            )}
+                          </span>
+                        </span>
+                      </Button>
+                      <Button
+                        variant='outline'
+                        className='h-auto min-h-28 justify-start gap-4 border-rose-600/30 bg-rose-500/[0.035] p-5 text-left transition-all duration-200 hover:border-rose-600/60 hover:bg-rose-500/[0.08] motion-reduce:transition-none sm:min-h-32 sm:p-6'
+                        onClick={() => setForm({ direction: 'expense' })}
+                      >
+                        <span className='grid size-12 shrink-0 place-items-center rounded-xl bg-rose-500/10 text-rose-700 dark:text-rose-400'>
+                          <ArrowUpRight className='size-6' />
+                        </span>
+                        <span className='grid gap-1'>
+                          <span className='text-foreground text-lg font-semibold'>
+                            {t('Record expense')}
+                          </span>
+                          <span className='text-muted-foreground text-xs font-normal'>
+                            {t('Upstream, server, promotion and other costs')}
+                          </span>
+                        </span>
+                      </Button>
+                    </div>
+                  )}
+                  <div className='space-y-3'>
+                    <div className='flex flex-wrap items-center justify-between gap-3 border-b pb-3'>
+                      <div className='flex items-center gap-2'>
+                        <ReceiptText className='text-muted-foreground size-4' />
+                        <h3 className='text-base font-semibold'>
+                          {t('Ledger transactions')}
+                        </h3>
+                        <span className='text-muted-foreground text-xs'>
+                          {t('Showing page')} {page}
+                        </span>
+                        <Button
+                          type='button'
+                          variant='ghost'
+                          size='icon-xs'
+                          aria-expanded={transactionsOpen}
+                          aria-label={`${transactionsOpen ? t('Collapse') : t('Expand')} ${t('Ledger transactions')}`}
+                          onClick={() => setTransactionsOpen((value) => !value)}
+                        >
+                          <ChevronDown
+                            className={cn(
+                              'size-3.5 transition-transform duration-200',
+                              transactionsOpen && 'rotate-180'
+                            )}
+                          />
+                        </Button>
+                      </div>
+                      {!archive && (
+                        <div className='bg-muted flex flex-wrap gap-1 rounded-lg p-1'>
+                          {(
+                            Object.keys(filters) as (keyof typeof filters)[]
+                          ).map((key) => (
+                            <Button
+                              key={key}
+                              variant='ghost'
+                              size='sm'
+                              aria-pressed={filter === key}
+                              className={cn(
+                                filter === key &&
+                                  'bg-background text-foreground hover:bg-background dark:bg-input/30 shadow-xs'
+                              )}
+                              onClick={() => {
+                                setFilter(key)
+                                setPage(1)
+                              }}
+                            >
+                              {filters[key]}
+                            </Button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <AnimatePresence initial={false}>
+                      {transactionsOpen && (
+                        <motion.div
+                          initial={{ height: 0, opacity: 0 }}
+                          animate={{ height: 'auto', opacity: 1 }}
+                          exit={{ height: 0, opacity: 0 }}
+                          transition={MOTION_TRANSITION.fast}
+                          className='overflow-hidden'
+                        >
+                          <div className='space-y-3'>
+                            {data.items.length === 0 ? (
+                              <div className='text-muted-foreground flex min-h-32 flex-col items-center justify-center gap-2 rounded-lg border border-dashed text-center'>
+                                <ReceiptText className='size-5 opacity-60' />
+                                <span>{t('No records')}</span>
+                              </div>
+                            ) : (
+                              <ul className='max-h-[540px] divide-y overflow-y-auto rounded-lg border px-3 sm:px-4'>
+                                {data.items.map((item) => row(item, false))}
+                              </ul>
+                            )}
+                            {(page > 1 || data.more) && (
+                              <div className='flex items-center justify-end gap-3 pt-2'>
+                                <Button
+                                  variant='outline'
+                                  disabled={page === 1}
+                                  onClick={() => setPage(page - 1)}
+                                >
+                                  {t('Previous')}
+                                </Button>
+                                <span className='text-muted-foreground tabular-nums'>
+                                  {page}
+                                </span>
+                                <Button
+                                  variant='outline'
+                                  disabled={!data.more}
+                                  onClick={() => setPage(page + 1)}
+                                >
+                                  {t('Next')}
+                                </Button>
+                              </div>
+                            )}
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
                 </div>
               )}
             </div>
-          </>
-        )
-      )}
+          </motion.div>
+        )}
+      </AnimatePresence>
       {form && data && (
         <ReceiptFormDialog
           entry={form.entry}

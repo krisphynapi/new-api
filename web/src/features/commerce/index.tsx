@@ -20,6 +20,7 @@ import { CalendarRange, ReceiptText, TicketPercent, Wallet } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { CollapsibleCard } from '@/components/collapsible-card'
 import { SectionPageLayout } from '@/components/layout'
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
@@ -291,22 +292,21 @@ export function Commerce() {
       <SectionPageLayout.Content>
         <div className='flex flex-col gap-3 sm:gap-4'>
           <ReceiptLedger />
-          <details className='space-y-3'>
-            <summary className='cursor-pointer py-1 text-sm font-medium'>
-              {t('Order statistics')}
-            </summary>
-            <CommerceRangeBar range={range} onChange={setRange} />
-            <CompositionCard
-              rowsByDim={{
-                type: typeRows,
-                provider: providerRows,
-                plan: planRows,
-                activeSub: activeSubRows,
-                topupProvider: topupProviderRows,
-                redemption: redemptionRows,
-              }}
-            />
-          </details>
+          <CollapsibleCard title={t('Order statistics')}>
+            <div className='space-y-3'>
+              <CommerceRangeBar range={range} onChange={setRange} />
+              <CompositionCard
+                rowsByDim={{
+                  type: typeRows,
+                  provider: providerRows,
+                  plan: planRows,
+                  activeSub: activeSubRows,
+                  topupProvider: topupProviderRows,
+                  redemption: redemptionRows,
+                }}
+              />
+            </div>
+          </CollapsibleCard>
           <Tabs
             value={tab}
             onValueChange={(value) => setTab(value as CommerceTab)}
