@@ -251,3 +251,67 @@ it('opens private proof on demand and only voids after confirmation', async () =
   expect(await screen.findByText('No records')).toBeTruthy()
   expect(post.mock.calls[0][1]).toMatchObject({ id: 9, void: true })
 })
+
+it('shows readable period label in a non-overlapping dropdown and keeps content mounted while switching', async () => {
+  let resolveNext!: (value: ReturnType<typeof response>) => void
+  const pending = new Promise<ReturnType<typeof response>>((resolve) => {
+    resolveNext = resolve
+  })
+  vi.spyOn(api, 'get')
+    .mockResolvedValueOnce(response(true, [item]))
+    .mockReturnValueOnce(pending)
+
+  const user = show()
+  await screen.findByText('test payment')
+
+  const combobox = screen.getByRole('combobox', { name: 'Accounting period' })
+  expect(combobox).toHaveTextContent(/Current period/)
+  expect(combobox).not.toHaveTextContent(/^2$/)
+
+  await user.click(combobox)
+  const option = await screen.findByRole('option', { name: /Closed period/ })
+  expect(option.closest('[data-slot="select-content"]')).toHaveAttribute(
+    'data-align-trigger',
+    'false'
+  )
+
+  await user.click(option)
+  expect(combobox).toHaveTextContent(/Closed period/)
+  expect(screen.getByText('test payment')).toBeVisible()
+  expect(screen.queryByText('Loading...')).toBeNull()
+
+  resolveNext(response(true, []))
+  expect(await screen.findByText('No records')).toBeVisible()
+})
+
+it('collapses and expands the ledger panel and transaction list smoothly', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue(response(true, [item]))
+  const user = show()
+  await screen.findByText('test payment')
+
+  const ledgerToggle = screen.getByRole('button', { name: 'Collapse' })
+  expect(ledgerToggle).toHaveAttribute('aria-expanded', 'true')
+  await user.click(ledgerToggle)
+  await waitFor(() =>
+    expect(screen.queryByText('Estimated net income')).toBeNull()
+  )
+  const expandLedger = screen.getByRole('button', { name: 'Expand' })
+  expect(expandLedger).toHaveAttribute('aria-expanded', 'false')
+
+  await user.click(expandLedger)
+  expect(await screen.findByText('Estimated net income')).toBeVisible()
+  expect(await screen.findByText('test payment')).toBeVisible()
+
+  const txToggle = screen.getByRole('button', {
+    name: 'Collapse Ledger transactions',
+  })
+  expect(txToggle).toHaveAttribute('aria-expanded', 'true')
+  await user.click(txToggle)
+  await waitFor(() => expect(screen.queryByText('test payment')).toBeNull())
+  expect(screen.getByText('Estimated net income')).toBeVisible()
+
+  await user.click(
+    screen.getByRole('button', { name: 'Expand Ledger transactions' })
+  )
+  expect(await screen.findByText('test payment')).toBeVisible()
+})

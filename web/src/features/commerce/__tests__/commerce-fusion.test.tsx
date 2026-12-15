@@ -182,10 +182,16 @@ describe('Commerce fused page', () => {
     expect(screen.getByText('Subscription orders')).toBeInTheDocument()
   })
 
-  it('keeps the monthly ledger separate from order statistics', () => {
+  it('keeps the monthly ledger separate from order statistics and toggles statistics smoothly', async () => {
+    const user = userEvent.setup()
     render(<Commerce />)
     expect(screen.getByRole('region', { name: 'Monthly ledger' })).toBeVisible()
     expect(screen.queryByText('Total revenue')).toBeNull()
     expect(screen.queryByText('Profit')).toBeNull()
+
+    const statsToggle = screen.getByRole('button', { name: 'Order statistics' })
+    expect(statsToggle).toHaveAttribute('aria-expanded', 'false')
+    await user.click(statsToggle)
+    expect(statsToggle).toHaveAttribute('aria-expanded', 'true')
   })
 })
