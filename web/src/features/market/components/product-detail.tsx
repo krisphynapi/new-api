@@ -78,7 +78,7 @@ function Gallery(props: { product: MarketProduct }) {
   const cover = toCover(props.product)
   const thumbs = useMemo(() => {
     const all = [cover, ...gallery.map((g) => g.url)].filter(Boolean)
-    return Array.from(new Set(all))
+    return [...new Set(all)]
   }, [cover, gallery])
   const [active, setActive] = useState(cover)
   const [zoom, setZoom] = useState(false)
@@ -125,20 +125,34 @@ function Gallery(props: { product: MarketProduct }) {
   )
 }
 
-function SpecsTable(props: { specs: SpecItem[] }) {
+// Imported products can contain identical rows without server-side IDs.
+function keyedRows<T>(rows: T[]) {
+  const counts = new Map<string, number>()
+  return rows.map((row) => {
+    const value = JSON.stringify(row)
+    const occurrence = counts.get(value) ?? 0
+    counts.set(value, occurrence + 1)
+    return { row, key: `${value}:${occurrence}` }
+  })
+}
+
+function SpecsTable(props: { specs: SpecItem[]; previewMode: boolean }) {
   if (props.specs.length === 0) return null
   return (
     <div className='overflow-hidden rounded-lg border'>
-      {props.specs.map((s, i) => (
+      {keyedRows(props.specs).map(({ row: s, key }, i) => (
         <div
-          key={`${s.k}-${i}`}
+          key={key}
           className={cn(
-            'grid grid-cols-[110px_1fr] gap-2 px-3 py-2 text-xs sm:grid-cols-[160px_1fr]',
+            'grid min-w-0 grid-cols-[minmax(0,110px)_minmax(0,1fr)] gap-2 px-3 py-2 text-xs',
+            props.previewMode
+              ? '@sm:grid-cols-[minmax(0,160px)_minmax(0,1fr)]'
+              : 'sm:grid-cols-[minmax(0,160px)_minmax(0,1fr)]',
             i % 2 === 0 ? 'bg-muted/30' : ''
           )}
         >
-          <span className='text-muted-foreground'>{s.k}</span>
-          <span className='break-all'>{s.v}</span>
+          <span className='text-muted-foreground min-w-0 [overflow-wrap:anywhere]'>{s.k}</span>
+          <span className='min-w-0 [overflow-wrap:anywhere]'>{s.v}</span>
         </div>
       ))}
     </div>
@@ -150,8 +164,8 @@ function FaqList(props: { faq: FaqItem[] }) {
   if (props.faq.length === 0) return null
   return (
     <div className='divide-border overflow-hidden rounded-lg border'>
-      {props.faq.map((f, i) => (
-        <div key={`${f.q}-${i}`} className='border-b last:border-b-0'>
+      {keyedRows(props.faq).map(({ row: f, key }, i) => (
+        <div key={key} className='border-b last:border-b-0'>
           <button
             type='button'
             aria-expanded={openIndex === i}
@@ -169,6 +183,65 @@ function FaqList(props: { faq: FaqItem[] }) {
         </div>
       ))}
     </div>
+  )
+}
+
+function ProductPurchaseCard(props: {
+  product: MarketProduct
+  previewMode: boolean
+  onBuy: () => void
+  onRestock: () => void
+}) {
+  const { t } = useTranslation()
+  let buyButtonLabel = t('Buy with balance')
+
+  if (props.previewMode) {
+    buyButtonLabel = t('Preview mode · buying disabled')
+  } else if (props.product.sold_out) {
+    buyButtonLabel = t('Sold out')
+  }
+
+  return (
+    <Card className={cn('gap-3 p-4', !props.previewMode && 'sticky top-3')}>
+      <div className='flex flex-col gap-1'>
+        <span className='text-primary font-mono text-xl font-semibold tabular-nums'>
+          {grass(props.product.price_quota)}
+        </span>
+        <span className='text-muted-foreground text-[11px]'>
+          {t('Remaining {{n}}', { n: props.product.remain })} ·{' '}
+          {t('Sold {{n}}', { n: props.product.sold })}
+        </span>
+      </div>
+      <Button
+        className='w-full'
+        disabled={props.product.sold_out || props.previewMode}
+        onClick={props.onBuy}
+      >
+        {buyButtonLabel}
+      </Button>
+      <Button
+        variant='outline'
+        className='w-full gap-1.5'
+        disabled={props.previewMode}
+        onClick={props.onRestock}
+      >
+        <PackagePlus className='size-3.5' />
+        {t('Request restock')}
+      </Button>
+      {props.product.purchase_limit > 0 ? (
+        <p className='text-muted-foreground text-[11px]'>
+          {t('Limit {{n}} per user', { n: props.product.purchase_limit })}
+        </p>
+      ) : null}
+      {props.product.deliver_type === 'file' ? (
+        <p className='text-muted-foreground text-[11px]'>{t('Digital file delivery')}</p>
+      ) : null}
+      {props.product.deliver_type === 'bundle' ? (
+        <p className='text-muted-foreground text-[11px]'>
+          {t('Text + images + files delivery')}
+        </p>
+      ) : null}
+    </Card>
   )
 }
 
@@ -263,9 +336,9 @@ function BuyDialog(props: {
                   </div>
                 ))
               ) : (
-                result.content.map((line, i) => (
+                keyedRows(result.content).map(({ row: line, key }) => (
                   <div
-                    key={i}
+                    key={key}
                     className='bg-muted/40 flex items-start justify-between gap-2 rounded-md border px-2.5 py-2'
                   >
                     <span className='font-mono text-xs break-all whitespace-pre-wrap'>{line}</span>
@@ -518,7 +591,13 @@ export function ProductDetailPage(props: {
   const gallery = parseJsonArray<GalleryItem>(product.gallery)
 
   return (
-    <div className='flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 pt-3 pb-24 sm:px-4 lg:pb-6'>
+    <div
+      className={cn(
+        'flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto px-3 pt-3 sm:px-4',
+        previewMode && '@container/market-preview',
+        previewMode ? 'pb-4' : 'pb-24 lg:pb-6'
+      )}
+    >
       <button
         type='button'
         onClick={props.onBack}
@@ -528,7 +607,14 @@ export function ProductDetailPage(props: {
         {t(previewMode ? 'Close preview' : 'Back to market')}
       </button>
 
-      <div className='grid grid-cols-1 gap-4 lg:grid-cols-[1fr_320px]'>
+      <div
+        className={cn(
+          'grid min-w-0 grid-cols-1 gap-4',
+          previewMode
+            ? '@2xl:grid-cols-[minmax(0,1fr)_320px]'
+            : 'lg:grid-cols-[minmax(0,1fr)_320px]'
+        )}
+      >
         <div className='flex min-w-0 flex-col gap-4'>
           <Gallery product={product} />
 
@@ -553,23 +639,38 @@ export function ProductDetailPage(props: {
                 {t('Sold {{n}}', { n: product.sold })}
               </span>
             </div>
-            <h1 className='text-lg font-semibold'>{product.name}</h1>
+            <h1 className='min-w-0 text-lg font-semibold [overflow-wrap:anywhere]'>
+              {product.name}
+            </h1>
             {product.subtitle ? (
-              <p className='text-muted-foreground text-xs'>{marketText(product.subtitle)}</p>
+              <p className='text-muted-foreground min-w-0 text-xs [overflow-wrap:anywhere]'>
+                {marketText(product.subtitle)}
+              </p>
             ) : null}
           </div>
+
+          {previewMode ? (
+            <div className='@2xl:hidden'>
+              <ProductPurchaseCard
+                product={product}
+                previewMode={previewMode}
+                onBuy={() => setBuyOpen(true)}
+                onRestock={() => setRestockOpen(true)}
+              />
+            </div>
+          ) : null}
 
           {specs.length > 0 ? (
             <section className='flex flex-col gap-2'>
               <h2 className='text-sm font-semibold'>{t('Specifications')}</h2>
-              <SpecsTable specs={specs} />
+              <SpecsTable specs={specs} previewMode={previewMode} />
             </section>
           ) : null}
 
           <section className='flex flex-col gap-2'>
             <h2 className='text-sm font-semibold'>{t('Product description')}</h2>
             {product.description ? (
-              <div className='overflow-hidden rounded-lg border px-3 py-2'>
+              <div className='min-w-0 overflow-hidden rounded-lg border px-3 py-2 [overflow-wrap:anywhere]'>
                 <Markdown>{marketText(product.description)}</Markdown>
               </div>
             ) : (
@@ -582,7 +683,7 @@ export function ProductDetailPage(props: {
           <section className='flex flex-col gap-2'>
             <h2 className='text-sm font-semibold'>{t('Purchase notes')}</h2>
             {product.purchase_notes ? (
-              <div className='rounded-lg border px-3 py-2 text-xs leading-relaxed whitespace-pre-wrap'>
+              <div className='min-w-0 rounded-lg border px-3 py-2 text-xs leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]'>
                 {marketText(product.purchase_notes)}
               </div>
             ) : (
@@ -602,9 +703,14 @@ export function ProductDetailPage(props: {
           {gallery.length > 0 ? (
             <section className='flex flex-col gap-2'>
               <h2 className='text-sm font-semibold'>{t('Gallery')}</h2>
-              <div className='grid grid-cols-2 gap-2 sm:grid-cols-3'>
-                {gallery.map((g, i) => (
-                  <figure key={`${g.url}-${i}`} className='flex flex-col gap-1'>
+              <div
+                className={cn(
+                  'grid min-w-0 grid-cols-2 gap-2',
+                  previewMode ? '@sm:grid-cols-3' : 'sm:grid-cols-3'
+                )}
+              >
+                {keyedRows(gallery).map(({ row: g, key }) => (
+                  <figure key={key} className='flex flex-col gap-1'>
                     <img
                       src={g.url}
                       alt={g.caption || product.name}
@@ -623,87 +729,59 @@ export function ProductDetailPage(props: {
           ) : null}
         </div>
 
-        <div className='hidden lg:block'>
-          <Card className='sticky top-3 gap-3 p-4'>
-            <div className='flex flex-col gap-1'>
-              <span className='text-primary font-mono text-xl font-semibold tabular-nums'>
-                {grass(product.price_quota)}
-              </span>
-              <span className='text-muted-foreground text-[11px]'>
-                {t('Remaining {{n}}', { n: product.remain })} ·{' '}
-                {t('Sold {{n}}', { n: product.sold })}
-              </span>
-            </div>
-            <Button
-              className='w-full'
-              disabled={product.sold_out || previewMode}
-              onClick={() => setBuyOpen(true)}
-            >
-              {previewMode
-                ? t('Preview mode · buying disabled')
-                : product.sold_out
-                  ? t('Sold out')
-                  : t('Buy with balance')}
-            </Button>
-            <Button
-              variant='outline'
-              className='w-full gap-1.5'
-              disabled={previewMode}
-              onClick={() => setRestockOpen(true)}
-            >
-              <PackagePlus className='size-3.5' />
-              {t('Request restock')}
-            </Button>
-            {product.purchase_limit > 0 ? (
-              <p className='text-muted-foreground text-[11px]'>
-                {t('Limit {{n}} per user', { n: product.purchase_limit })}
-              </p>
-            ) : null}
-            {product.deliver_type === 'file' ? (
-              <p className='text-muted-foreground text-[11px]'>{t('Digital file delivery')}</p>
-            ) : null}
-            {product.deliver_type === 'bundle' ? (
-              <p className='text-muted-foreground text-[11px]'>{t('Text + images + files delivery')}</p>
-            ) : null}
-          </Card>
-        </div>
+        {previewMode ? (
+          <div className='hidden min-w-0 @2xl:block'>
+            <ProductPurchaseCard
+              product={product}
+              previewMode={previewMode}
+              onBuy={() => setBuyOpen(true)}
+              onRestock={() => setRestockOpen(true)}
+            />
+          </div>
+        ) : (
+          <div className='hidden min-w-0 lg:block'>
+            <ProductPurchaseCard
+              product={product}
+              previewMode={previewMode}
+              onBuy={() => setBuyOpen(true)}
+              onRestock={() => setRestockOpen(true)}
+            />
+          </div>
+        )}
       </div>
 
-      <div className='bg-background/95 supports-[backdrop-filter]:bg-background/80 fixed inset-x-0 bottom-0 z-40 border-t px-3 pt-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] backdrop-blur lg:hidden'>
-        <div className='flex items-center justify-between gap-3'>
-          <div className='flex flex-col'>
-            <span className='text-primary font-mono text-sm font-semibold'>
-              {grass(product.price_quota)}
-            </span>
-            <span className='text-muted-foreground text-[10px]'>
-              {t('Remaining {{n}}', { n: product.remain })}
-            </span>
-          </div>
-          <div className='flex flex-1 gap-1.5'>
-            <Button
-              variant='outline'
-              size='sm'
-              className='shrink-0 gap-1 px-2 text-[11px]'
-              disabled={previewMode}
-              onClick={() => setRestockOpen(true)}
-            >
-              <PackagePlus className='size-3.5' />
-              {t('Restock')}
-            </Button>
-            <Button
-              className='min-w-0 flex-1'
-              disabled={product.sold_out || previewMode}
-              onClick={() => setBuyOpen(true)}
-            >
-              {previewMode
-                ? t('Preview mode · buying disabled')
-                : product.sold_out
-                  ? t('Sold out')
-                  : t('Buy now')}
-            </Button>
+      {!previewMode ? (
+        <div className='bg-background/95 supports-[backdrop-filter]:bg-background/80 fixed inset-x-0 bottom-0 z-40 border-t px-3 pt-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] backdrop-blur lg:hidden'>
+          <div className='flex items-center justify-between gap-3'>
+            <div className='flex flex-col'>
+              <span className='text-primary font-mono text-sm font-semibold'>
+                {grass(product.price_quota)}
+              </span>
+              <span className='text-muted-foreground text-[10px]'>
+                {t('Remaining {{n}}', { n: product.remain })}
+              </span>
+            </div>
+            <div className='flex flex-1 gap-1.5'>
+              <Button
+                variant='outline'
+                size='sm'
+                className='shrink-0 gap-1 px-2 text-[11px]'
+                onClick={() => setRestockOpen(true)}
+              >
+                <PackagePlus className='size-3.5' />
+                {t('Restock')}
+              </Button>
+              <Button
+                className='min-w-0 flex-1'
+                disabled={product.sold_out}
+                onClick={() => setBuyOpen(true)}
+              >
+                {product.sold_out ? t('Sold out') : t('Buy now')}
+              </Button>
+            </div>
           </div>
         </div>
-      </div>
+      ) : null}
 
       <BuyDialog product={product} open={buyOpen} onOpenChange={setBuyOpen} />
       <RestockDialog product={product} open={restockOpen} onOpenChange={setRestockOpen} />
