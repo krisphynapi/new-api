@@ -67,6 +67,7 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import {
   ADMIN_PERMISSION_ACTIONS,
+  ADMIN_HIGH_RISK_PERMISSION_KEYS,
   ADMIN_PERMISSION_RESOURCES,
   EMPTY_PERMISSION_CATALOG,
   hasPermission,
@@ -145,8 +146,10 @@ export function UsersMutateDrawer({
   const { data: lotteryChancesData, refetch: refetchLotteryChances } = useQuery(
     {
       queryKey: ['user-lottery-chances', currentRow?.id],
-      queryFn: async () =>
-        requireServerSuccess(await getUserLotteryChances(currentRow!.id)),
+      queryFn: async () => {
+        if (!currentRow) throw new Error('A user is required to load chances')
+        return requireServerSuccess(await getUserLotteryChances(currentRow.id))
+      },
       enabled: !!open && !!currentRow,
       staleTime: 10 * 1000,
     }
@@ -600,6 +603,9 @@ export function UsersMutateDrawer({
                             <PermissionMatrix
                               groups={permissionMatrixGroups}
                               actionFilterEnabled
+                              highRiskPermissionKeys={
+                                ADMIN_HIGH_RISK_PERMISSION_KEYS
+                              }
                               value={selected}
                               onChange={field.onChange}
                             />
