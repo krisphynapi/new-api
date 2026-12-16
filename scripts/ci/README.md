@@ -27,6 +27,7 @@
 | `smoke_file` | 本机 root 专用 JSON 文件 | 本机 root 专用 JSON 文件 |
 | `worker_port` | `3042`，专用的回环健康端口 | 省略 |
 | `worker_memory_limit` | 可按生产可用内存单独配置 | 省略 |
+| `worker_gomemlimit` | 可选，Worker 的 Go 运行时内存限制，例如 `1200MiB` | 省略 |
 | `edge_ssh` | 对象，包含 `host`、`user`、`identity`、`known_hosts` | 省略 |
 
 `smoke_file` 使用 `0600`，包含专用 `token` 和 `request`，后者是 `/v1/chat/completions` 的小型 JSON 请求，`stream` 设为 `true`。为两台配置都能访问的低成本测试模型。发布门固定走本机 HTTPS 路由，要求收到有效的 SSE 完成结果。
