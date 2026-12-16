@@ -53,6 +53,23 @@ class CandidatePortTest(unittest.TestCase):
                 gate.candidate_port(config, 3042, None)
 
 
+class ApplicationEnvironmentTest(unittest.TestCase):
+    def test_release_slots_share_a_stable_node_trace_name(self):
+        config = {"node_name": "new-api-edge", "release_role": "edge"}
+        legacy = {"Config": {"Env": [
+            "SESSION_SECRET=fixture-secret",
+            "SQL_DSN=postgres://app@db.invalid/app",
+            "REDIS_CONN_STRING=redis://redis.invalid/0",
+        ]}}
+        with tempfile.TemporaryDirectory() as directory:
+            with gate.application_env_file(config, Path(directory), legacy, slot=3043) as env_file:
+                values = dict(line.split("=", 1) for line in Path(env_file).read_text().splitlines())
+
+        self.assertEqual(values["NODE_NAME"], "new-api-edge-3043")
+        self.assertEqual(values["NODE_TRACE_NAME"], "new-api-edge")
+        self.assertEqual(values["SMART_HEALTH_INSTANCE"], "new-api-edge-3043")
+
+
 class GitHubImageFetchTest(unittest.TestCase):
     def setUp(self):
         self.node = Mock(spec=gate.ReleaseNode)

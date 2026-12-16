@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import axios, { type AxiosRequestConfig } from 'axios'
+import axios, { AxiosHeaders, type AxiosRequestConfig } from 'axios'
 import { t } from 'i18next'
 
 import {
@@ -26,6 +26,10 @@ import {
   refreshAuthentication,
 } from '@/lib/auth-session'
 import { handleServerError } from '@/lib/handle-server-error'
+import {
+  CLIENT_REQUEST_ID_HEADER,
+  createClientRequestId,
+} from '@/lib/request-diagnostics'
 import {
   getServerErrorMessage,
   safeServerErrorMessage,
@@ -139,12 +143,25 @@ api.interceptors.response.use(
         })
       }
     }
-    if (axios.isAxiosError(error)) error.message = getServerErrorMessage(error)
+    if (axios.isAxiosError(error)) {
+      const requestID =
+        config?.headers instanceof AxiosHeaders
+          ? config.headers.get(CLIENT_REQUEST_ID_HEADER)
+          : undefined
+      const message = getServerErrorMessage(error)
+      error.message =
+        error.code === 'ERR_NETWORK' && requestID
+          ? `${message} (${t('Request ID')}: ${requestID})`
+          : message
+    }
     throw error
   }
 )
 
 api.interceptors.request.use(async (config) => {
+  if (!config.headers.has(CLIENT_REQUEST_ID_HEADER)) {
+    config.headers.set(CLIENT_REQUEST_ID_HEADER, createClientRequestId())
+  }
   if (config.singleUseAuthorization || config.headers.has('X-Security-Proof')) {
     // Refresh before spending a proof/flow, never by replaying its request.
     config.skipAuthRefresh = true
