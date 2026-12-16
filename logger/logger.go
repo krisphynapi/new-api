@@ -109,7 +109,13 @@ func logHelper(ctx context.Context, level string, msg string) {
 	if level == loggerINFO {
 		writer = gin.DefaultWriter
 	}
-	_, _ = fmt.Fprintf(writer, "[%s] %v | %s | %s \n", level, now.Format("2006/01/02 - 15:04:05"), id, msg)
+	clientRequestID := "-"
+	if ctx != nil {
+		if value, ok := ctx.Value(common.ClientRequestIDKey).(string); ok && value != "" {
+			clientRequestID = value
+		}
+	}
+	_, _ = fmt.Fprintf(writer, "[%s] %s node=%s client_request_id=%s | %s | %s \n", level, now.Format(time.RFC3339Nano), common.NodeTraceID, clientRequestID, id, msg)
 	common.LogWriterMu.RUnlock()
 	logCount++ // we don't need accurate count, so no lock here
 	if logCount > maxLogCount && !setupLogWorking {

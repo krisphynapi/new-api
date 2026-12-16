@@ -3,6 +3,7 @@ package middleware
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
@@ -27,6 +28,10 @@ func SetUpLogger(server *gin.Engine) {
 			if param.Keys != nil {
 				requestID, _ = param.Keys[common.RequestIdKey].(string)
 			}
+			clientRequestID, _ := param.Keys[common.ClientRequestIDKey].(string)
+			if clientRequestID == "" {
+				clientRequestID = "-"
+			}
 			tag, _ := param.Keys[RouteTagKey].(string)
 			if tag == "" {
 				tag = "web"
@@ -45,8 +50,13 @@ func SetUpLogger(server *gin.Engine) {
 				// with ?key=.
 				path = param.Request.URL.Path
 			}
-			return fmt.Sprintf("[GIN] %s | %s | %s | %3d | %13v | %15s | %7s %s\n",
-				param.TimeStamp.Format("2006/01/02 - 15:04:05"),
+			outcome := ""
+			if err := param.Request.Context().Err(); err != nil {
+				// A stream can already have committed HTTP 200 when its client disconnects.
+				outcome = " request_context=" + err.Error()
+			}
+			return fmt.Sprintf("[GIN] %s node=%s client_request_id=%s%s | %s | %s | %3d | %13v | %15s | %7s %s\n",
+				param.TimeStamp.Format(time.RFC3339Nano), common.NodeTraceID, clientRequestID, outcome,
 				tag,
 				requestID,
 				param.StatusCode,
