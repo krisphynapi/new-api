@@ -1,6 +1,6 @@
 package controller
 
-// access_v2_api_test.go —— 管理端写接口的安全与接线回归（内存 SQLite，不连生产）。
+// access_v2_api_test.go —— 管理端接口回归（仅使用隔离测试库）。
 //
 // 覆盖：总闸确实改到引擎、规则 promote 接口、禁止停用管理员/root/自己、
 // 审计含操作者。均为本轮修复的真断链/安全缺口。
@@ -8,6 +8,8 @@ package controller
 import (
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -20,6 +22,7 @@ import (
 	"github.com/QuantumNous/new-api/service/authz"
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 )
@@ -331,4 +334,164 @@ func TestAccessV2AccountRefusesAdminRootAndSelf(t *testing.T) {
 	var u model.User
 	require.NoError(t, db.First(&u, 3).Error)
 	require.Equal(t, common.UserStatusEnabled, u.Status)
+}
+
+func TestAccessV2TokenPatternDatabaseMatrix(t *testing.T) {
+	for _, tc := range []struct {
+		kind common.DatabaseType
+		env  string
+	}{
+		{common.DatabaseTypeSQLite, ""},
+		{common.DatabaseTypeMySQL, "TEST_MYSQL_DSN"},
+		{common.DatabaseTypePostgreSQL, "TEST_POSTGRES_DSN"},
+	} {
+		t.Run(string(tc.kind), func(t *testing.T) {
+			dsn := os.Getenv(tc.env)
+			if tc.env != "" && dsn == "" {
+				t.Skip(tc.env + " is not configured")
+			}
+			db, _ := newAuditTestDatabase(t, string(tc.kind), dsn)
+			previous, previousType := model.DB, common.MainDatabaseType()
+			model.DB = db
+			common.SetMainDatabaseType(tc.kind)
+			model.InitColumnNamesForTest()
+			t.Cleanup(func() {
+				model.DB = previous
+				common.SetMainDatabaseType(previousType)
+				model.InitColumnNamesForTest()
+			})
+			if tc.kind == common.DatabaseTypeSQLite {
+				connection, err := db.DB()
+				require.NoError(t, err)
+				t.Cleanup(func() { assert.NoError(t, connection.Close()) })
+			}
+			require.NoError(t, db.AutoMigrate(&model.User{}, &model.Token{}))
+			versionSQL := "SELECT version()"
+			if tc.kind == common.DatabaseTypeSQLite {
+				versionSQL = "SELECT sqlite_version()"
+			}
+			var version string
+			require.NoError(t, db.Raw(versionSQL).Scan(&version).Error)
+			t.Logf("main database: %s %s", tc.kind, version)
+
+			require.NoError(t, db.Create(&[]model.User{
+				{Id: 11, Username: "alice", DisplayName: "甲", AffCode: "a"},
+				{Id: 22, Username: "bob", DisplayName: "乙", AffCode: "b"},
+			}).Error)
+			names := []string{
+				"zcode_01", "zcode-01", "ZCODE_02", "zcodeX03", "zcode_deleted",
+				"Germany2026", "germany_2026", "002", "2222", "1", "7", "1111",
+				"AbcXyz", "AbcXyzQQ", "%", "abcdefghijklmnop-04", "  pad_1\t", " 34567 ",
+				" abc42 ", "\u3000XyZaBC12X\u3000",
+			}
+			tokens := make([]model.Token, 0, len(names))
+			for i, name := range names {
+				tokens = append(tokens, model.Token{Id: i + 1, UserId: 11, Key: "fixture-only-" + strconv.Itoa(i), Name: name})
+			}
+			tokens[2] = model.Token{Id: 3, UserId: 22, Key: "fixture-only-bob", Name: "ZCODE_02",
+				Status: common.TokenStatusDisabled, RemainQuota: 91, UsedQuota: 9, UnlimitedQuota: true, CreatedTime: 123, AccessedTime: 456}
+			require.NoError(t, db.Create(&tokens).Error)
+			require.NoError(t, db.Delete(&tokens[4]).Error)
+
+			// A full first batch must not hide an older match on the final page.
+			bulk := make([]model.Token, 501)
+			for i := range bulk {
+				suffix := strconv.Itoa(i)
+				bulk[i] = model.Token{Id: 1000 + i, UserId: 11, Name: "bulk_" + suffix, Key: "fixture-only-bulk-" + suffix}
+			}
+			require.NoError(t, db.CreateInBatches(&bulk, 32).Error)
+
+			const endpoint = "/api/account-access/token-patterns/tokens?"
+			for _, test := range []struct {
+				label, sample, pagination string
+				total                     int
+				ids                       []int
+			}{
+				{"owners and exact separator", "zcode_01", "", 2, []int{3, 1}},
+				{"second page", "zcode_01", "&page=2&page_size=1", 2, []int{1}},
+				{"past last page", "zcode_01", "&page=3&page_size=1", 2, []int{}},
+				{"alphanumeric", "Germany2026", "", 1, []int{6}},
+				{"numeric leading zeros", "002", "", 1, []int{8}},
+				{"numeric four digits", "2222", "", 1, []int{9}},
+				{"numeric one digit", "7", "", 1, []int{11}},
+				{"short random bucket", "AbcXyz", "", 1, []int{13}},
+				{"random bucket", "AbcXyzQQ", "", 1, []int{14}},
+				{"single punctuation", "%", "", 1, []int{15}},
+				{"truncated prefix", "abcdefghijklmnop-04", "", 1, []int{16}},
+				{"padded separator", "pad_1", "", 1, []int{17}},
+				{"padded number", "34567", "", 1, []int{18}},
+				{"padded alphanumeric", "abc42", "", 1, []int{19}},
+				{"padded random", "XyZaBC12X", "", 1, []int{20}},
+				{"last batch", "bulk_0", "&page=6&page_size=100", 501, []int{1000}},
+			} {
+				t.Run(test.label, func(t *testing.T) {
+					kind, pattern := service.NormalizeTokenName(test.sample)
+					require.NotEmpty(t, pattern)
+					query := url.Values{"kind": {string(kind)}, "pattern": {pattern}}.Encode()
+					c, w := newAccessV2Context(t, http.MethodGet, endpoint+query+test.pagination, "", 99)
+					ListAccessV2TokenPatternMatches(c)
+					require.Equal(t, http.StatusOK, w.Code, "pattern %s: %s", pattern, w.Body.String())
+					assert.NotContains(t, w.Body.String(), "fixture-only-")
+					var resp struct {
+						Success bool
+						Data    struct {
+							Total int
+							Items []map[string]any
+						}
+					}
+					require.NoError(t, common.Unmarshal(w.Body.Bytes(), &resp))
+					require.True(t, resp.Success)
+					assert.Equal(t, test.total, resp.Data.Total, pattern)
+					require.NotNil(t, resp.Data.Items)
+					require.Len(t, resp.Data.Items, len(test.ids), pattern)
+					for i, row := range resp.Data.Items {
+						assert.EqualValues(t, test.ids[i], row["id"])
+						assert.NotContains(t, row, "key")
+						if test.ids[i] != 3 {
+							assert.EqualValues(t, 11, row["user_id"])
+							assert.Equal(t, "alice", row["username"])
+							continue
+						}
+						assert.Equal(t, map[string]any{
+							"id": float64(3), "user_id": float64(22), "username": "bob", "display_name": "乙", "name": "ZCODE_02",
+							"status": float64(common.TokenStatusDisabled), "remain_quota": float64(91), "used_quota": float64(9),
+							"unlimited_quota": true, "created_time": float64(123), "accessed_time": float64(456),
+						}, row)
+					}
+				})
+			}
+			t.Run("mismatched pattern kind", func(t *testing.T) {
+				c, w := newAccessV2Context(t, http.MethodGet, endpoint+"kind=pure_numeric&pattern=zcode_*", "", 99)
+				ListAccessV2TokenPatternMatches(c)
+				assert.Equal(t, http.StatusBadRequest, w.Code)
+			})
+		})
+	}
+}
+
+func TestRevokeAccessV2TokenDisablesTokenWithoutReturningKey(t *testing.T) {
+	db := setupAccessV2ControllerDB(t)
+	previousRedisEnabled := common.RedisEnabled
+	common.RedisEnabled = false
+	t.Cleanup(func() { common.RedisEnabled = previousRedisEnabled })
+	token := model.Token{
+		Id: 1, UserId: 7, Key: "fixture-only-revoke-key", Name: "zcode_01",
+		Status: common.TokenStatusEnabled, ExpiredTime: -1,
+	}
+	require.NoError(t, db.Create(&token).Error)
+
+	c, w := newAccessV2Context(t, http.MethodPost, "/api/account-access/tokens/1/revoke", `{"reason":"reviewed"}`, 1)
+	c.Params = gin.Params{{Key: "id", Value: "1"}}
+	RevokeAccessV2Token(c)
+
+	require.Equal(t, http.StatusOK, w.Code)
+	assert.NotContains(t, w.Body.String(), token.Key)
+	var updated model.Token
+	require.NoError(t, db.First(&updated, token.Id).Error)
+	assert.Equal(t, common.TokenStatusDisabled, updated.Status)
+	var audit model.AccountAccessAudit
+	require.NoError(t, db.Where("action = ?", "token_revoke").First(&audit).Error)
+	assert.Equal(t, "token_status:"+strconv.Itoa(common.TokenStatusEnabled), audit.Before)
+	assert.Equal(t, "token_status:"+strconv.Itoa(common.TokenStatusDisabled), audit.After)
+	assert.NotContains(t, audit.Evidence, token.Key)
 }

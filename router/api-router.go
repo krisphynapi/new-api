@@ -154,6 +154,7 @@ func SetApiRouter(router *gin.Engine) {
 			accessV2.GET("/rules", middleware.RequirePermission(authz.RiskRead), controller.GetRiskV2Rules)
 			accessV2.PUT("/rules/:id", middleware.CriticalRateLimit(), middleware.RequirePermission(authz.RiskSettingsWrite), controller.SetRiskV2RuleMode)
 			accessV2.GET("/token-patterns", middleware.RequirePermission(authz.RiskRead), controller.GetTokenNameClusters)
+			accessV2.GET("/token-patterns/tokens", middleware.DisableCache(), middleware.RequirePermission(authz.RiskRead), controller.ListAccessV2TokenPatternMatches)
 			// 按模板批量处置（全部吊销 / 全部封禁）：高危写操作，handler 内再判 risk_ban。
 			accessV2.POST("/token-patterns/action", middleware.CriticalRateLimit(), middleware.RequirePermission(authz.RiskWrite), controller.BatchTokenPatternAction)
 			accessV2.GET("/gate", middleware.RequirePermission(authz.RiskRead), controller.GetAccessV2Gate)

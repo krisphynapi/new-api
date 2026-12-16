@@ -226,6 +226,15 @@ func TestAccessTokenRouteRulesCoverEveryDashboardRoute(t *testing.T) {
 }
 
 func TestDashboardPerfMetricsRequiresAdminReadAccess(t *testing.T) {
+	testDashboardAdminReadAccess(t, "/api/data/perf-metrics/summary", "log:read")
+}
+
+func TestTokenPatternDetailsRequiresRiskRead(t *testing.T) {
+	testDashboardAdminReadAccess(t, "/api/account-access/token-patterns/tokens?kind=separated_prefix&pattern=zcode_*", "risk:read")
+}
+
+func testDashboardAdminReadAccess(t *testing.T, endpoint, readScope string) {
+	t.Helper()
 	setupRelayRouterTestDB(t)
 	require.NoError(t, model.DB.AutoMigrate(&model.UserAccessToken{}, &model.AuditLog{}, &model.PerfMetric{}))
 	engine := gin.New()
@@ -235,14 +244,15 @@ func TestDashboardPerfMetricsRequiresAdminReadAccess(t *testing.T) {
 		role, want  int
 	}{
 		{"guest", "", 0, http.StatusUnauthorized},
-		{"member", "log:read", common.RoleCommonUser, http.StatusForbidden},
+		{"member", readScope, common.RoleCommonUser, http.StatusForbidden},
 		{"admin-profile", "profile:read", common.RoleAdminUser, http.StatusForbidden},
 		// fork spec 253: admin requires explicit Casbin grant
-		{"admin-log-no-grant", "log:read", common.RoleAdminUser, http.StatusForbidden},
-		{"root-log", "log:read", common.RoleRootUser, http.StatusOK},
+		{"admin-no-grant", readScope, common.RoleAdminUser, http.StatusForbidden},
+		{"root-profile", "profile:read", common.RoleRootUser, http.StatusForbidden},
+		{"root-read", readScope, common.RoleRootUser, http.StatusOK},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodGet, "/api/data/perf-metrics/summary", nil)
+			req := httptest.NewRequest(http.MethodGet, endpoint, nil)
 			if tc.role != 0 {
 				user := model.User{Username: tc.name, AffCode: tc.name, Role: tc.role, Group: "default", Status: common.UserStatusEnabled}
 				require.NoError(t, model.DB.Create(&user).Error)
@@ -257,7 +267,9 @@ func TestDashboardPerfMetricsRequiresAdminReadAccess(t *testing.T) {
 			recorder := httptest.NewRecorder()
 			engine.ServeHTTP(recorder, req)
 			assert.Equal(t, tc.want, recorder.Code)
-			assert.Contains(t, recorder.Header().Get("Cache-Control"), "no-store")
+			if tc.want == http.StatusOK || readScope == "log:read" {
+				assert.Contains(t, recorder.Header().Get("Cache-Control"), "no-store")
+			}
 		})
 	}
 }
