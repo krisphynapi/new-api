@@ -610,6 +610,59 @@ export function ApiKeysMutateDrawer({
                 )}
               />
 
+              {selectedGroup === 'auto' ? (
+                <>
+                  <FormField
+                    control={form.control}
+                    name='cross_group_retry'
+                    render={({ field }) => (
+                      <FormItem className={sideDrawerSwitchItemClassName()}>
+                        <div className='flex flex-col gap-0.5'>
+                          <FormLabel className='text-sm'>
+                            {t('Cross-group retry')}
+                          </FormLabel>
+                          <FormDescription className='text-xs'>
+                            {t(
+                              'If no channel is available before an upstream request, continue to the next group. After an upstream request fails, groups change only when this is enabled.'
+                            )}
+                          </FormDescription>
+                        </div>
+                        <FormControl>
+                          <Switch
+                            checked={field.value ?? false}
+                            onCheckedChange={field.onChange}
+                          />
+                        </FormControl>
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name='allow_rice_fallback'
+                    render={({ field }) => (
+                      <FormItem className={sideDrawerSwitchItemClassName()}>
+                        <div className='flex flex-col gap-0.5'>
+                          <FormLabel className='text-sm'>
+                            {t('Allow wallet billing after Rice retries')}
+                          </FormLabel>
+                          <FormDescription className='text-xs'>
+                            {t(
+                              'When routing leaves a Rice group for a paid group after an upstream failure, this key may use account quota. Disabled by default.'
+                            )}
+                          </FormDescription>
+                        </div>
+                        <FormControl>
+                          <Switch
+                            checked={field.value}
+                            onCheckedChange={field.onChange}
+                          />
+                        </FormControl>
+                      </FormItem>
+                    )}
+                  />
+                </>
+              ) : null}
+
               <FormField
                 control={form.control}
                 name='expired_time'

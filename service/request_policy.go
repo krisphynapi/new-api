@@ -131,6 +131,9 @@ func RecordPolicyFailure(c *gin.Context, channelID int, err *types.NewAPIError, 
 		return
 	}
 	source := RelayErrorSource(err)
+	if source == "transport" || source == "upstream" {
+		common.SetContextKey(c, constant.ContextKeyUpstreamDispatched, true)
+	}
 	state := RequestPolicy(c)
 	event := PolicyEvent{ChannelID: channelID, Status: err.StatusCode, ErrorCode: string(err.GetErrorCode()), ErrorSource: source, Decision: PolicyDecision{Action: "failure", Reason: "upstream_failure", Source: source}}
 	if source == "local" {

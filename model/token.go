@@ -40,6 +40,11 @@ type Token struct {
 	CacheMAC           string `json:"-" gorm:"-"`
 }
 
+type tokenAutoGroupSettings struct {
+	Groups            []string `json:"groups"`
+	AllowRiceFallback bool     `json:"allow_rice_fallback,omitempty"`
+}
+
 // 令牌级协议转换的可选值。
 const (
 	TokenProtocolConversionNone           = ""
@@ -134,22 +139,66 @@ func IsValidTokenProtocolConversion(v string) bool {
 }
 
 func (token *Token) GetAutoGroups() ([]string, error) {
-	if token.AutoGroups == "" {
-		return nil, nil
-	}
-	var groups []string
-	if err := common.UnmarshalJsonStr(token.AutoGroups, &groups); err != nil {
-		return nil, err
-	}
-	return groups, nil
+	settings, err := token.getAutoGroupSettings()
+	return settings.Groups, err
 }
 
 func (token *Token) SetAutoGroups(groups []string) error {
-	if len(groups) == 0 {
-		token.AutoGroups = ""
+	settings, err := token.getAutoGroupSettings()
+	if err != nil {
+		return err
+	}
+	settings.Groups = groups
+	return token.setAutoGroupSettings(settings)
+}
+
+func (token *Token) GetAllowRiceFallback() (bool, error) {
+	settings, err := token.getAutoGroupSettings()
+	return settings.AllowRiceFallback, err
+}
+
+func (token *Token) SetAllowRiceFallback(allowed bool) error {
+	settings, err := token.getAutoGroupSettings()
+	if err != nil {
+		return err
+	}
+	settings.AllowRiceFallback = allowed
+	return token.setAutoGroupSettings(settings)
+}
+
+func (token *Token) getAutoGroupSettings() (tokenAutoGroupSettings, error) {
+	value := strings.TrimSpace(token.AutoGroups)
+	if value == "" {
+		return tokenAutoGroupSettings{}, nil
+	}
+	if strings.HasPrefix(value, "{") {
+		var settings tokenAutoGroupSettings
+		if err := common.UnmarshalJsonStr(value, &settings); err != nil {
+			return tokenAutoGroupSettings{}, err
+		}
+		return settings, nil
+	}
+	var groups []string
+	if err := common.UnmarshalJsonStr(value, &groups); err != nil {
+		return tokenAutoGroupSettings{}, err
+	}
+	return tokenAutoGroupSettings{Groups: groups}, nil
+}
+
+func (token *Token) setAutoGroupSettings(settings tokenAutoGroupSettings) error {
+	if !settings.AllowRiceFallback {
+		if len(settings.Groups) == 0 {
+			token.AutoGroups = ""
+			return nil
+		}
+		data, err := common.Marshal(settings.Groups)
+		if err != nil {
+			return err
+		}
+		token.AutoGroups = string(data)
 		return nil
 	}
-	data, err := common.Marshal(groups)
+	data, err := common.Marshal(settings)
 	if err != nil {
 		return err
 	}

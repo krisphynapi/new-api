@@ -157,6 +157,37 @@ function SmartRoutingEditor(props: { config: PolicyConfig }) {
         />
         <div className='min-w-0 space-y-4'>
           <SettingsCard
+            title={t('Automatic group routing')}
+            description={t(
+              'Groups with a lower priority are tried first. Groups at the same priority split requests by weight. A weight of 0 disables automatic routing for that group. Groups without a rule keep their current order.'
+            )}
+            className='shadow-none'
+          >
+            <FormField
+              control={form.control}
+              name='group_routing'
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t('Group priority and weight')}</FormLabel>
+                  <FormControl>
+                    <Textarea
+                      rows={6}
+                      placeholder={'primary=0,3\nbackup=1,1\ndisabled=2,0'}
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormDescription>
+                    {t(
+                      'Enter one "group=priority,weight" entry per line. Weight is a relative share among groups at the same priority.'
+                    )}
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          </SettingsCard>
+
+          <SettingsCard
             title={t('Smart channel scoring')}
             description={t(
               'Only groups listed below use smart scoring. Other groups keep the existing weighted-random routing.'

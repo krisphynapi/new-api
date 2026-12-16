@@ -313,6 +313,9 @@ func TestShouldDisableChannelIgnoresLocalErrors(t *testing.T) {
 
 			c.Set("auto_ban", true)
 			RecordPolicyFailure(c, 7, tc.err, DecideRelayRetry(c, tc.err, 1))
+			assert.Equal(t, tc.source == "transport" || tc.source == "upstream",
+				common.GetContextKeyBool(c, constant.ContextKeyUpstreamDispatched),
+				"a retry after an upstream failure must stay in its selected group")
 			events := RequestPolicy(c).Events()
 			require.Len(t, events, 2)
 			assert.Equal(t, tc.source, events[0].ErrorSource)

@@ -71,7 +71,7 @@ func autoSmartModelGroups(c *gin.Context) []string {
 		return []string{usingGroup}
 	}
 	userGroup := common.GetContextKeyString(c, constant.ContextKeyUserGroup)
-	groups := service.GetRequestAutoGroups(c, userGroup)
+	groups := service.GetRequestAutoGroupsForRouting(c, userGroup)
 	if len(groups) == 0 {
 		return nil
 	}

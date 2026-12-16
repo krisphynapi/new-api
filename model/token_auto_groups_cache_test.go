@@ -28,6 +28,50 @@ func TestTokenAutoGroupsRoundTripThroughRedisHashCache(t *testing.T) {
 	assert.Equal(t, []string{"vip", "default"}, groups)
 }
 
+func TestTokenRiceFallbackAuthorizationRoundTripsThroughRedisHashCache(t *testing.T) {
+	useUserCacheMiniRedis(t)
+	token := Token{
+		Id:         44,
+		UserId:     7,
+		Key:        "token-rice-fallback-cache-key",
+		Name:       "rice-fallback-cache",
+		Group:      "auto",
+		AutoGroups: `["vip"]`,
+	}
+	require.NoError(t, token.SetAllowRiceFallback(true))
+	require.NoError(t, cacheSetTokenForTest(token))
+
+	cached, err := cacheGetTokenByKey(token.Key)
+	require.NoError(t, err)
+	allowed, err := cached.GetAllowRiceFallback()
+	require.NoError(t, err)
+	assert.True(t, allowed)
+	groups, err := cached.GetAutoGroups()
+	require.NoError(t, err)
+	assert.Equal(t, []string{"vip"}, groups)
+}
+
+func TestTokenRiceFallbackAuthorizationPreservesLegacyAutoGroups(t *testing.T) {
+	token := Token{AutoGroups: `["vip","default"]`}
+
+	allowed, err := token.GetAllowRiceFallback()
+	require.NoError(t, err)
+	assert.False(t, allowed, "legacy group lists must default to no Rice wallet fallback")
+	require.NoError(t, token.SetAllowRiceFallback(true))
+	assert.JSONEq(t, `{"groups":["vip","default"],"allow_rice_fallback":true}`, token.AutoGroups)
+
+	groups, err := token.GetAutoGroups()
+	require.NoError(t, err)
+	assert.Equal(t, []string{"vip", "default"}, groups)
+	require.NoError(t, token.SetAutoGroups([]string{"default", "vip"}))
+	allowed, err = token.GetAllowRiceFallback()
+	require.NoError(t, err)
+	assert.True(t, allowed, "changing group order must retain explicit authorization")
+
+	require.NoError(t, token.SetAllowRiceFallback(false))
+	assert.JSONEq(t, `["default","vip"]`, token.AutoGroups, "disabling authorization returns to the compatible legacy representation")
+}
+
 func TestTokenAllowUserQuotaQueryRoundTripsThroughRedisHashCache(t *testing.T) {
 	server := useUserCacheMiniRedis(t)
 	token := Token{Id: 43, UserId: 7, Key: "token-user-quota-cache-key", Name: "user-quota-cache", AllowUserQuotaQuery: true}

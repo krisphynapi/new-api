@@ -105,6 +105,7 @@ func TestAddTokenEmptyAutoGroupsInheritGlobalAuto(t *testing.T) {
 			var responseData map[string]any
 			require.NoError(t, common.Unmarshal(payload, &responseData))
 			assert.Nil(t, responseData["auto_groups"])
+			assert.Equal(t, false, responseData["allow_rice_fallback"])
 		})
 	}
 }
@@ -114,6 +115,7 @@ func TestAddTokenPersistsOrderedAutoGroupsSnapshot(t *testing.T) {
 	user := setupTokenAutoGroupsControllerTest(t)
 	request := baseAutoTokenRequest("ordered-snapshot")
 	request["auto_groups"] = []string{"vip", "default"}
+	request["allow_rice_fallback"] = true
 
 	ctx, recorder := newTokenAutoGroupsAuthenticatedContext(t, http.MethodPost, "/api/token/", request, user.Id)
 	AddToken(ctx)
@@ -121,7 +123,10 @@ func TestAddTokenPersistsOrderedAutoGroupsSnapshot(t *testing.T) {
 
 	var token model.Token
 	require.NoError(t, model.DB.Where("name = ?", "ordered-snapshot").First(&token).Error)
-	assert.JSONEq(t, `["vip","default"]`, token.AutoGroups)
+	assert.JSONEq(t, `{"groups":["vip","default"],"allow_rice_fallback":true}`, token.AutoGroups)
+	allowRiceFallback, err := token.GetAllowRiceFallback()
+	require.NoError(t, err)
+	assert.True(t, allowRiceFallback)
 
 	getCtx, getRecorder := newTokenAutoGroupsAuthenticatedContext(t, http.MethodGet, "/api/token/"+stringInt(token.Id), nil, user.Id)
 	getCtx.Params = append(getCtx.Params, gin.Param{Key: "id", Value: stringInt(token.Id)})
@@ -129,10 +134,12 @@ func TestAddTokenPersistsOrderedAutoGroupsSnapshot(t *testing.T) {
 	getResponse := decodeAPIResponse(t, getRecorder)
 	require.True(t, getResponse.Success)
 	var data struct {
-		AutoGroups []string `json:"auto_groups"`
+		AutoGroups        []string `json:"auto_groups"`
+		AllowRiceFallback bool     `json:"allow_rice_fallback"`
 	}
 	require.NoError(t, common.Unmarshal(getResponse.Data, &data))
 	assert.Equal(t, []string{"vip", "default"}, data.AutoGroups)
+	assert.True(t, data.AllowRiceFallback)
 }
 
 func TestUpdateTokenAutoGroupsTriStateAndNonAutoCleanup(t *testing.T) {
@@ -182,6 +189,39 @@ func TestUpdateTokenAutoGroupsTriStateAndNonAutoCleanup(t *testing.T) {
 			assert.Equal(t, test.expectedRetry, updated.CrossGroupRetry)
 		})
 	}
+}
+
+func TestUpdateTokenRiceFallbackAuthorizationDefaultsOffAndPreservesOmission(t *testing.T) {
+	configureTokenAutoGroupsTest(t, "5", `["default","vip"]`)
+	user := setupTokenAutoGroupsControllerTest(t)
+	token := seedToken(t, model.DB, user.Id, "rice-fallback", "rice-fallback-key")
+	token.Group = "auto"
+	require.NoError(t, token.SetAutoGroups([]string{"vip", "default"}))
+	require.NoError(t, token.SetAllowRiceFallback(true))
+	require.NoError(t, model.DB.Save(token).Error)
+
+	request := baseAutoTokenRequest("rice-fallback")
+	request["id"] = token.Id
+	request["status"] = common.TokenStatusEnabled
+	request["group"] = "auto"
+	ctx, recorder := newTokenAutoGroupsAuthenticatedContext(t, http.MethodPut, "/api/token/", request, user.Id)
+	UpdateToken(ctx)
+	require.True(t, decodeAPIResponse(t, recorder).Success)
+
+	var updated model.Token
+	require.NoError(t, model.DB.First(&updated, token.Id).Error)
+	allowed, err := updated.GetAllowRiceFallback()
+	require.NoError(t, err)
+	assert.True(t, allowed, "omitting the opt-in field preserves the existing choice")
+
+	request["allow_rice_fallback"] = false
+	ctx, recorder = newTokenAutoGroupsAuthenticatedContext(t, http.MethodPut, "/api/token/", request, user.Id)
+	UpdateToken(ctx)
+	require.True(t, decodeAPIResponse(t, recorder).Success)
+	require.NoError(t, model.DB.First(&updated, token.Id).Error)
+	allowed, err = updated.GetAllowRiceFallback()
+	require.NoError(t, err)
+	assert.False(t, allowed, "explicit false revokes the wallet fallback authorization")
 }
 
 func TestAddTokenRejectsInvalidAutoGroups(t *testing.T) {

@@ -3,7 +3,9 @@ package service
 import (
 	"errors"
 	"fmt"
+	"math/rand"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -159,7 +161,7 @@ func CacheGetRandomSatisfiedChannel(param *RetryParam) (*model.Channel, string, 
 
 	if param.TokenGroup == "auto" {
 		userGroup := common.GetContextKeyString(param.Ctx, constant.ContextKeyUserGroup)
-		autoGroups := GetRequestAutoGroups(param.Ctx, userGroup)
+		autoGroups := orderRequestAutoGroups(param.Ctx, GetRequestAutoGroups(param.Ctx, userGroup))
 		if len(autoGroups) == 0 {
 			logNoChannelSelectionDiagnostic(param, nil, requestRetry, filters)
 			return nil, param.TokenGroup, errors.New("auto groups is not enabled")
@@ -169,16 +171,38 @@ func CacheGetRandomSatisfiedChannel(param *RetryParam) (*model.Channel, string, 
 		// startGroupIndex: 开始搜索的分组索引
 		startGroupIndex := 0
 		crossGroupRetry := common.GetContextKeyBool(param.Ctx, constant.ContextKeyTokenCrossGroupRetry)
+		upstreamDispatched := common.GetContextKeyBool(param.Ctx, constant.ContextKeyUpstreamDispatched)
+		lockToSelectedGroup := upstreamDispatched && !crossGroupRetry
+		if lockToSelectedGroup {
+			selectedGroup := common.GetContextKeyString(param.Ctx, constant.ContextKeyAutoGroup)
+			selectedGroupFound := false
+			for i, group := range autoGroups {
+				if group == selectedGroup {
+					startGroupIndex = i
+					selectedGroupFound = true
+					break
+				}
+			}
+			if !selectedGroupFound {
+				return nil, param.TokenGroup, errors.New("selected auto group is unavailable after upstream dispatch")
+			}
+		}
 
-		if lastGroupIndex, exists := common.GetContextKey(param.Ctx, constant.ContextKeyAutoGroupIndex); exists {
-			if idx, ok := lastGroupIndex.(int); ok {
-				startGroupIndex = idx
+		if !lockToSelectedGroup {
+			if lastGroupIndex, exists := common.GetContextKey(param.Ctx, constant.ContextKeyAutoGroupIndex); exists {
+				if idx, ok := lastGroupIndex.(int); ok {
+					startGroupIndex = idx
+				}
 			}
 		}
 
 		// A later group can still serve the model after an earlier lookup fails.
 		var lookupErr error
-		for i := startGroupIndex; i < len(autoGroups); i++ {
+		endGroupIndex := len(autoGroups)
+		if lockToSelectedGroup {
+			endGroupIndex = min(startGroupIndex+1, len(autoGroups))
+		}
+		for i := startGroupIndex; i < endGroupIndex; i++ {
 			autoGroup := autoGroups[i]
 			// Calculate priorityRetry for current group
 			// 计算当前分组的 priorityRetry
@@ -300,6 +324,83 @@ func logNoChannelSelectionDiagnostic(param *RetryParam, groups []string, retry i
 		}
 	}
 	logger.LogInfo(param.Ctx, "channel_selection_no_candidate "+string(payload))
+}
+
+type weightedAutoGroup struct {
+	name   string
+	weight int64
+}
+
+func orderRequestAutoGroups(c *gin.Context, groups []string) []string {
+	if ordered, ok := common.GetContextKeyType[[]string](c, constant.ContextKeyAutoGroupsOrder); ok {
+		return slices.Clone(ordered)
+	}
+	ordered := orderAutoGroupsByPolicy(groups, model.CurrentRequestPolicy().GroupRouting, rand.Int63n)
+	common.SetContextKey(c, constant.ContextKeyAutoGroupsOrder, ordered)
+	return slices.Clone(ordered)
+}
+
+func GetRequestAutoGroupsForRouting(c *gin.Context, userGroup string) []string {
+	return orderRequestAutoGroups(c, GetRequestAutoGroups(c, userGroup))
+}
+
+func orderAutoGroupsByPolicy(groups []string, routing map[string]model.GroupRoutingRule, draw func(int64) int64) []string {
+	buckets := make(map[int][]weightedAutoGroup)
+	priorities := make([]int, 0)
+	ordered := make([]string, 0, len(groups))
+	configuredSlots := make([]int, 0, len(groups))
+	for _, group := range groups {
+		rule, configured := routing[group]
+		if !configured {
+			ordered = append(ordered, group)
+			continue
+		}
+		if rule.Weight == 0 {
+			continue
+		}
+		configuredSlots = append(configuredSlots, len(ordered))
+		ordered = append(ordered, "")
+		if _, exists := buckets[rule.Priority]; !exists {
+			priorities = append(priorities, rule.Priority)
+		}
+		buckets[rule.Priority] = append(buckets[rule.Priority], weightedAutoGroup{name: group, weight: int64(rule.Weight)})
+	}
+	if len(configuredSlots) == 0 {
+		return ordered
+	}
+
+	slices.Sort(priorities)
+	orderedConfigured := make([]string, 0, len(configuredSlots))
+	for _, priority := range priorities {
+		bucket := buckets[priority]
+		for len(bucket) > 0 {
+			var total int64
+			for _, candidate := range bucket {
+				total += candidate.weight
+			}
+			selectedWeight := draw(total)
+			selectedIndex := weightedAutoGroupIndex(bucket, selectedWeight)
+			if selectedIndex < 0 {
+				break
+			}
+			orderedConfigured = append(orderedConfigured, bucket[selectedIndex].name)
+			bucket = slices.Delete(bucket, selectedIndex, selectedIndex+1)
+		}
+	}
+	for i, slot := range configuredSlots {
+		ordered[slot] = orderedConfigured[i]
+	}
+	return ordered
+}
+
+func weightedAutoGroupIndex(groups []weightedAutoGroup, selection int64) int {
+	for index, group := range groups {
+		if selection < group.weight {
+			return index
+		}
+		selection -= group.weight
+	}
+	return -1
 }
 
 func pinnedTaskPluginIdentities(c *gin.Context, expected string) ([]int, []string) {
@@ -429,7 +530,8 @@ func SelectChannelForRequest(c *gin.Context, modelName string, retry *RetryParam
 			if affinitySatisfied {
 				if usingGroup == "auto" {
 					userGroup := common.GetContextKeyString(c, constant.ContextKeyUserGroup)
-					for _, g := range GetRequestAutoGroups(c, userGroup) {
+					groups := orderRequestAutoGroups(c, GetRequestAutoGroups(c, userGroup))
+					for _, g := range groups {
 						if model.IsChannelEnabledForGroupModel(g, modelName, preferred.Id) {
 							selectGroup = g
 							common.SetContextKey(c, constant.ContextKeyAutoGroup, g)

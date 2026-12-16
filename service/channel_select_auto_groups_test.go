@@ -2,6 +2,8 @@ package service
 
 import (
 	"fmt"
+	"maps"
+	"math/rand"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -22,19 +24,30 @@ func setupChannelSelectAutoGroupsTest(t *testing.T) *gorm.DB {
 	t.Helper()
 
 	originalDB := model.DB
+	originalDatabaseType := common.MainDatabaseType()
+	common.OptionMapRWMutex.Lock()
+	originalOptionMap := maps.Clone(common.OptionMap)
+	common.OptionMap = make(map[string]string)
+	common.OptionMapRWMutex.Unlock()
 	originalMemoryCacheEnabled := common.MemoryCacheEnabled
 	originalRetryTimes := common.RetryTimes
 	originalAutoGroups := setting.AutoGroups2JsonString()
 	originalUsableGroups := setting.UserUsableGroups2JSONString()
 	originalGroupRatios := ratio_setting.GroupRatio2JSONString()
 	originalMaxTokenAutoGroups := setting.GetMaxTokenAutoGroups()
+	originalGroupRouting := model.CurrentRequestPolicy().Options["group_routing_setting.by_group"]
+	common.SetMainDatabaseType(common.DatabaseTypeSQLite)
+	model.InitColumnNamesForTest()
 
 	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", strings.ReplaceAll(t.Name(), "/", "_"))
 	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
 	require.NoError(t, err)
-	require.NoError(t, db.AutoMigrate(&model.Channel{}, &model.Ability{}))
+	require.NoError(t, db.AutoMigrate(&model.Channel{}, &model.Ability{}, &model.Option{}, &model.SystemTask{}))
 	model.DB = db
 	common.MemoryCacheEnabled = true
+	require.NoError(t, model.UpdateRequestPolicyOptions(map[string]string{
+		"group_routing_setting.by_group": "{}",
+	}))
 	common.RetryTimes = 0
 
 	require.NoError(t, setting.UpdateAutoGroupsByJsonString(`[]`))
@@ -43,7 +56,15 @@ func setupChannelSelectAutoGroupsTest(t *testing.T) *gorm.DB {
 	require.NoError(t, setting.UpdateMaxTokenAutoGroups("2"))
 
 	t.Cleanup(func() {
+		require.NoError(t, model.UpdateRequestPolicyOptions(map[string]string{
+			"group_routing_setting.by_group": originalGroupRouting,
+		}))
 		model.DB = originalDB
+		common.SetMainDatabaseType(originalDatabaseType)
+		model.InitColumnNamesForTest()
+		common.OptionMapRWMutex.Lock()
+		common.OptionMap = originalOptionMap
+		common.OptionMapRWMutex.Unlock()
 		common.MemoryCacheEnabled = originalMemoryCacheEnabled
 		common.RetryTimes = originalRetryTimes
 		require.NoError(t, setting.UpdateAutoGroupsByJsonString(originalAutoGroups))
@@ -126,4 +147,109 @@ func TestCacheGetRandomSatisfiedChannelUsesTokenAutoGroupsWhenGlobalAutoIsEmpty(
 	assert.Equal(t, 2102, second.Id)
 	assert.Equal(t, "default", selectedGroup)
 	assert.Equal(t, "default", common.GetContextKeyString(ctx, constant.ContextKeyAutoGroup))
+}
+
+func TestOrderAutoGroupsByPolicyPreservesFallbackSlotsAndPriority(t *testing.T) {
+	groups := []string{"primary", "legacy", "disabled", "backup", "legacy-last"}
+	routing := map[string]model.GroupRoutingRule{
+		"primary":  {Priority: 5, Weight: 1},
+		"disabled": {Priority: 0, Weight: 0},
+		"backup":   {Priority: 1, Weight: 1},
+	}
+
+	ordered := orderAutoGroupsByPolicy(groups, routing, rand.New(rand.NewSource(1)).Int63n)
+	assert.Equal(t, []string{"backup", "legacy", "primary", "legacy-last"}, ordered)
+	assert.Equal(t, []string{"primary", "legacy", "disabled", "backup", "legacy-last"}, orderAutoGroupsByPolicy(groups, nil, rand.New(rand.NewSource(1)).Int63n))
+}
+
+func TestWeightedAutoGroupSelectionUsesConfiguredRatios(t *testing.T) {
+	groups := []weightedAutoGroup{{name: "one", weight: 1}, {name: "three", weight: 3}}
+	selected := []int{0, 0}
+	for draw := int64(0); draw < 4; draw++ {
+		selected[weightedAutoGroupIndex(groups, draw)]++
+	}
+	assert.Equal(t, []int{1, 3}, selected)
+}
+
+func TestAutoRoutingSkipsUnavailablePrimaryBeforeDispatch(t *testing.T) {
+	db := setupChannelSelectAutoGroupsTest(t)
+	const modelName = "auto-groups-backup-model"
+	createChannelSelectAutoGroupsChannel(t, db, 2201, "default", modelName)
+	model.InitChannelCache()
+
+	gin.SetMode(gin.TestMode)
+	ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+	common.SetContextKey(ctx, constant.ContextKeyUserGroup, "default")
+	common.SetContextKey(ctx, constant.ContextKeyTokenAutoGroups, []string{"vip", "default"})
+	common.SetContextKey(ctx, constant.ContextKeyTokenCrossGroupRetry, false)
+	retry := 0
+	channel, group, err := CacheGetRandomSatisfiedChannel(&RetryParam{
+		Ctx: ctx, TokenGroup: "auto", ModelName: modelName, Retry: &retry,
+	})
+	require.NoError(t, err)
+	require.NotNil(t, channel)
+	assert.Equal(t, 2201, channel.Id)
+	assert.Equal(t, "default", group)
+}
+
+func TestAutoRoutingStaysOnSelectedGroupAfterUpstreamDispatch(t *testing.T) {
+	db := setupChannelSelectAutoGroupsTest(t)
+	const modelName = "auto-groups-dispatched-model"
+	createChannelSelectAutoGroupsChannel(t, db, 2301, "vip", modelName)
+	createChannelSelectAutoGroupsChannel(t, db, 2302, "default", modelName)
+	model.InitChannelCache()
+
+	gin.SetMode(gin.TestMode)
+	ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+	common.SetContextKey(ctx, constant.ContextKeyUserGroup, "default")
+	common.SetContextKey(ctx, constant.ContextKeyTokenAutoGroups, []string{"vip", "default"})
+	common.SetContextKey(ctx, constant.ContextKeyTokenCrossGroupRetry, false)
+	retry := 0
+	param := &RetryParam{Ctx: ctx, TokenGroup: "auto", ModelName: modelName, Retry: &retry}
+
+	_, group, err := CacheGetRandomSatisfiedChannel(param)
+	require.NoError(t, err)
+	assert.Equal(t, "vip", group)
+	common.SetContextKey(ctx, constant.ContextKeyUpstreamDispatched, true)
+	common.SetContextKey(ctx, constant.ContextKeyAutoGroupIndex, 1)
+	param.IncreaseRetry()
+
+	channel, group, err := CacheGetRandomSatisfiedChannel(param)
+	require.NoError(t, err)
+	require.NotNil(t, channel)
+	assert.Equal(t, 2301, channel.Id)
+	assert.Equal(t, "vip", group)
+}
+
+func TestAutoRoutingSkipsZeroWeightGroupButManualGroupStillWorks(t *testing.T) {
+	db := setupChannelSelectAutoGroupsTest(t)
+	const modelName = "auto-groups-zero-weight-model"
+	createChannelSelectAutoGroupsChannel(t, db, 2401, "vip", modelName)
+	createChannelSelectAutoGroupsChannel(t, db, 2402, "default", modelName)
+	model.InitChannelCache()
+	require.NoError(t, model.UpdateRequestPolicyOptions(map[string]string{
+		"group_routing_setting.by_group": `{"vip":{"priority":0,"weight":0}}`,
+	}))
+
+	gin.SetMode(gin.TestMode)
+	autoCtx, _ := gin.CreateTestContext(httptest.NewRecorder())
+	common.SetContextKey(autoCtx, constant.ContextKeyUserGroup, "default")
+	common.SetContextKey(autoCtx, constant.ContextKeyTokenAutoGroups, []string{"vip", "default"})
+	autoRetry := 0
+	autoChannel, autoGroup, err := CacheGetRandomSatisfiedChannel(&RetryParam{
+		Ctx: autoCtx, TokenGroup: "auto", ModelName: modelName, Retry: &autoRetry,
+	})
+	require.NoError(t, err)
+	require.NotNil(t, autoChannel)
+	assert.Equal(t, "default", autoGroup)
+
+	manualCtx, _ := gin.CreateTestContext(httptest.NewRecorder())
+	manualRetry := 0
+	manualChannel, manualGroup, err := CacheGetRandomSatisfiedChannel(&RetryParam{
+		Ctx: manualCtx, TokenGroup: "vip", ModelName: modelName, Retry: &manualRetry,
+	})
+	require.NoError(t, err)
+	require.NotNil(t, manualChannel)
+	assert.Equal(t, 2401, manualChannel.Id)
+	assert.Equal(t, "vip", manualGroup)
 }

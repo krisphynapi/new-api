@@ -72,6 +72,10 @@ func TestSwitchBillingForRetryRiceToWallet(t *testing.T) {
 	c, _ := gin.CreateTestContext(nil)
 	info := setupBillingRetryGroupTest(t)
 	info.BillingEstimateMeta = &relaykittypes.TokenCountMeta{}
+	token, err := model.GetTokenById(info.TokenId)
+	require.NoError(t, err)
+	require.NoError(t, token.SetAllowRiceFallback(true))
+	require.NoError(t, token.Update())
 
 	// Initial attempt: Rice group.
 	require.Nil(t, PreConsumeBilling(c, 0, info))
@@ -103,6 +107,28 @@ func TestSwitchBillingForRetryRiceToWallet(t *testing.T) {
 	rb, err = model.GetRiceBalanceReadOnly(int64(info.UserId))
 	require.NoError(t, err)
 	assert.EqualValues(t, 0, rb.DailyUsedTokens, "settlement must not touch Rice after the switch")
+}
+
+func TestSwitchBillingForRetryRiceToWalletRequiresExplicitTokenAuthorization(t *testing.T) {
+	c, _ := gin.CreateTestContext(nil)
+	info := setupBillingRetryGroupTest(t)
+	info.BillingEstimateMeta = &relaykittypes.TokenCountMeta{}
+	require.Nil(t, PreConsumeBilling(c, 0, info))
+	require.Equal(t, BillingSourceRice, info.Billing.Source())
+
+	info.UsingGroup = "paid-group"
+	apiErr := SwitchBillingForRetry(c, info, makeGroupPrice(0.5, 2_000))
+	require.NotNil(t, apiErr)
+	assert.Equal(t, 403, apiErr.StatusCode)
+	assert.True(t, relaykittypes.IsSkipRetryError(apiErr))
+	assert.Equal(t, BillingSourceRice, info.Billing.Source(), "denial must preserve the Rice reservation")
+
+	rb, err := model.GetRiceBalanceReadOnly(int64(info.UserId))
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, rb.DailyUsedTokens)
+	user, err := model.GetUserById(info.UserId, false)
+	require.NoError(t, err)
+	assert.EqualValues(t, 1_000_000, user.Quota, "wallet must not be charged without token authorization")
 }
 
 // A request that starts on a paid group and retries onto the Rice group must
@@ -140,6 +166,10 @@ func TestSwitchBillingForRetryRiceToWalletInsufficient(t *testing.T) {
 	c, _ := gin.CreateTestContext(nil)
 	info := setupBillingRetryGroupTest(t)
 	info.BillingEstimateMeta = &relaykittypes.TokenCountMeta{}
+	token, err := model.GetTokenById(info.TokenId)
+	require.NoError(t, err)
+	require.NoError(t, token.SetAllowRiceFallback(true))
+	require.NoError(t, token.Update())
 	user, err := model.GetUserById(info.UserId, false)
 	require.NoError(t, err)
 	require.NoError(t, model.DB.Model(&model.User{}).Where("id = ?", user.Id).Update("quota", 100).Error)

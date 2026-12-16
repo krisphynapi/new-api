@@ -38,7 +38,9 @@ export type HealthSettings = {
 }
 export type RequestPolicySettings = RetrySettings &
   HealthSettings &
-  Pick<ChannelAffinitySettings, keyof ChannelAffinitySettings>
+  Pick<ChannelAffinitySettings, keyof ChannelAffinitySettings> & {
+    'group_routing_setting.by_group': string
+  }
 
 export const defaultRequestPolicySettings: RequestPolicySettings = {
   RetryTimes: 0,
@@ -60,4 +62,5 @@ export const defaultRequestPolicySettings: RequestPolicySettings = {
   'channel_affinity_setting.max_entries': 100000,
   'channel_affinity_setting.default_ttl_seconds': 3600,
   'channel_affinity_setting.rules': '[]',
+  'group_routing_setting.by_group': '{}',
 }
