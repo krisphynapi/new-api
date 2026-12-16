@@ -35,6 +35,7 @@ const MESSAGE_SAVE_DEBOUNCE_MS = 500
 type ActiveStream = {
   stop: () => void
   dispose: () => void
+  finishForLogout: (messages: Message[]) => Message[]
 }
 
 interface PlaygroundStore {
@@ -66,17 +67,27 @@ export const usePlaygroundStore = create<PlaygroundStore>((set, get) => {
     objectUrls.clear()
   }
 
-  function reset(): void {
-    get().stream?.dispose()
+  function reset(previousUserId?: number): void {
+    const current = get()
     window.clearTimeout(saveTimer)
     saveTimer = undefined
+    if (current.stream && previousUserId != null) {
+      saveMessages(
+        current.stream.finishForLogout(current.messages),
+        previousUserId
+      )
+    } else {
+      current.stream?.dispose()
+    }
     releaseAssets()
     set({ messages: [], isLoadingMessages: true, stream: null })
   }
 
   // This subscription also runs when the playground route is not mounted.
   useAuthStore.subscribe((current, previous) => {
-    if (current.auth.user?.id !== previous.auth.user?.id) reset()
+    if (current.auth.user?.id !== previous.auth.user?.id) {
+      reset(previous.auth.user?.id)
+    }
   })
 
   return {

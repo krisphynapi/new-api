@@ -20,6 +20,8 @@ import { useTranslation } from 'react-i18next'
 
 import {
   PromptInput,
+  PromptInputAttachment,
+  PromptInputAttachments,
   PromptInputFooter,
   PromptInputTextarea,
   usePromptInputController,
@@ -33,6 +35,7 @@ import type {
   ParameterEnabled,
   PlaygroundConfig,
   PlaygroundMode,
+  PlaygroundAttachment,
 } from '../../types'
 import { PlaygroundInputControls } from './playground-input-controls'
 import { PlaygroundInputTools } from './playground-input-tools'
@@ -40,7 +43,7 @@ import type { PlaygroundMediaVoiceOption } from './playground-media-settings'
 
 interface PlaygroundInputProps {
   config: PlaygroundConfig
-  onSubmit: (text: string) => void
+  onSubmit: (text: string, attachments: PlaygroundAttachment[]) => void
   onStop?: () => void
   disabled?: boolean
   isGenerating?: boolean
@@ -101,13 +104,22 @@ export function PlaygroundInput({
   parameterEnabled,
 }: PlaygroundInputProps) {
   const { t } = useTranslation()
-  const { textInput } = usePromptInputController()
+  const { textInput, attachments } = usePromptInputController()
 
   const handleSubmit = (message: PromptInputMessage) => {
-    const submittableText = getSubmittableInputText(message, disabled)
+    const submittableText = getSubmittableInputText(message, disabled) ?? ''
+    const files = message.files ?? []
 
-    if (!submittableText) return
-    onSubmit(submittableText)
+    if (!submittableText.trim() && files.length === 0) return
+    onSubmit(
+      submittableText,
+      files.map((file) => ({
+        filename: file.filename,
+        mediaType: file.mediaType,
+        size: file.size,
+        url: file.url,
+      }))
+    )
   }
 
   return (
@@ -116,7 +128,13 @@ export function PlaygroundInput({
         className='relative'
         groupClassName='bg-background/95 dark:bg-background/80 border-border/70 shadow-[0_18px_60px_-32px_rgba(0,0,0,0.65)] ring-1 ring-foreground/5 rounded-xl overflow-hidden transition-all duration-200 focus-within:border-primary/45 focus-within:ring-primary/15 focus-within:shadow-[0_22px_70px_-34px_rgba(0,0,0,0.75)]'
         onSubmit={handleSubmit}
+        multiple
       >
+        <div className='flex flex-wrap gap-2 px-4 pt-3'>
+          <PromptInputAttachments>
+            {(file) => <PromptInputAttachment data={file} />}
+          </PromptInputAttachments>
+        </div>
         <PromptInputTextarea
           autoComplete='off'
           autoCorrect='off'
@@ -134,6 +152,7 @@ export function PlaygroundInput({
             groups={groups}
             groupValue={groupValue}
             hasMessages={hasMessages}
+            hasAttachments={attachments.files.length > 0}
             isGenerating={isGenerating}
             isModelLoading={isModelLoading}
             mode={config.mode}

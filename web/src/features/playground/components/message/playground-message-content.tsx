@@ -17,6 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import type { ReactNode } from 'react'
+import { PaperclipIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import {
@@ -123,6 +124,43 @@ export function PlaygroundMessageContent({
         // 只有 min-w-0 的 flex 子项会被压成 0 宽（合成成功却看不见）。
         <div className='w-full min-w-0 max-w-full'>
           <MediaMessage media={message.media} />
+        </div>
+      )}
+
+      {message.attachments && message.attachments.length > 0 && (
+        <div className='flex max-w-full flex-wrap gap-2'>
+          {message.attachments.map((attachment, index) => {
+            const filename = attachment.filename || t('Attachment')
+            if (attachment.mediaType?.startsWith('image/')) {
+              return (
+                <a
+                  className='border-border block max-w-full overflow-hidden rounded-md border'
+                  download={attachment.filename}
+                  href={attachment.url}
+                  key={`${attachment.filename}-${index}`}
+                  rel='noreferrer'
+                  target='_blank'
+                >
+                  <img
+                    alt={filename}
+                    className='max-h-64 max-w-full object-contain'
+                    src={attachment.url}
+                  />
+                </a>
+              )
+            }
+            return (
+              <a
+                className='border-border bg-muted/40 hover:bg-muted flex max-w-full items-center gap-2 rounded-md border px-3 py-2 text-sm'
+                download={attachment.filename}
+                href={attachment.url}
+                key={`${attachment.filename}-${index}`}
+              >
+                <PaperclipIcon aria-hidden='true' className='size-4 shrink-0' />
+                <span className='truncate'>{filename}</span>
+              </a>
+            )
+          })}
         </div>
       )}
 

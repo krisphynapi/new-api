@@ -10872,6 +10872,12 @@
     "You can configure up to 1000 groups.": "設定できるグループは最大 1000 個です。",
     "If no channel is available before an upstream request, continue to the next group. After an upstream request fails, groups change only when this is enabled.": "上流へのリクエスト送信前に利用可能なチャネルがない場合は、次のグループを試します。上流リクエストが失敗した後にグループを切り替えるには、この設定を有効にしてください。",
     "Allow wallet billing after Rice retries": "Rice の再試行後にウォレット請求を許可",
-    "When routing leaves a Rice group for a paid group after an upstream failure, this key may use account quota. Disabled by default.": "上流リクエストの失敗後、Rice グループから有料グループへ切り替える場合、このキーでアカウント残高を使用できます。初期設定では無効です。"
+    "When routing leaves a Rice group for a paid group after an upstream failure, this key may use account quota. Disabled by default.": "上流リクエストの失敗後、Rice グループから有料グループへ切り替える場合、このキーでアカウント残高を使用できます。初期設定では無効です。",
+    "Unable to read the selected attachment. Please try again.": "選択した添付ファイルを読み込めませんでした。もう一度お試しください。",
+    "Attachment": "添付ファイル",
+    "Screen capture is not available in this browser.": "このブラウザでは画面キャプチャを利用できません。",
+    "Unable to capture the selected screen.": "選択した画面をキャプチャできませんでした。",
+    "Web search failed": "Web検索に失敗しました",
+    "Some files exceed the maximum size. Some were not added.": "一部のファイルが最大サイズを超えているため追加されませんでした。"
   }
 }

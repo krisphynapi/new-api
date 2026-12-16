@@ -20,7 +20,10 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { PromptInputProvider } from '@/components/ai-elements/prompt-input'
+import {
+  PromptInputProvider,
+  usePromptInputController,
+} from '@/components/ai-elements/prompt-input'
 import {
   Dialog,
   DialogContent,
@@ -45,7 +48,7 @@ import {
   usePlaygroundOptions,
   usePlaygroundState,
 } from './hooks'
-import type { GroupOption, ModelOption } from './types'
+import type { GroupOption, ModelOption, PlaygroundAttachment } from './types'
 
 export function Playground() {
   const userId = useAuthStore((state) => state.auth.user?.id)
@@ -58,6 +61,7 @@ export function Playground() {
 
 function PlaygroundSession() {
   const { t } = useTranslation()
+  const { attachments } = usePromptInputController()
   const {
     config,
     parameterEnabled,
@@ -100,6 +104,7 @@ function PlaygroundSession() {
 
   const handleClearMessages = () => {
     handleEditOpenChange(false)
+    attachments.clear()
     clearMessages()
   }
 
@@ -207,12 +212,15 @@ function PlaygroundSession() {
     stopMedia()
   }
 
-  const handleSubmit = (text: string) => {
+  const handleSubmit = (
+    text: string,
+    attachments: PlaygroundAttachment[] = []
+  ) => {
     if (isMediaMode) {
       void sendMedia(text)
       return
     }
-    handleSendMessage(text)
+    handleSendMessage(text, attachments)
   }
 
   return (

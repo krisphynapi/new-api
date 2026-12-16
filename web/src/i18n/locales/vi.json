@@ -10872,6 +10872,12 @@
     "You can configure up to 1000 groups.": "Bạn có thể cấu hình tối đa 1000 nhóm.",
     "If no channel is available before an upstream request, continue to the next group. After an upstream request fails, groups change only when this is enabled.": "Nếu chưa gửi yêu cầu lên nhà cung cấp mà không có kênh khả dụng, hãy thử nhóm tiếp theo. Sau khi yêu cầu lên nhà cung cấp thất bại, chỉ chuyển nhóm khi bật tùy chọn này.",
     "Allow wallet billing after Rice retries": "Cho phép trừ số dư sau khi thử lại Rice",
-    "When routing leaves a Rice group for a paid group after an upstream failure, this key may use account quota. Disabled by default.": "Khi yêu cầu lên nhà cung cấp thất bại và chuyển từ nhóm Rice sang nhóm trả phí, khóa này có thể dùng số dư tài khoản. Mặc định đã tắt."
+    "When routing leaves a Rice group for a paid group after an upstream failure, this key may use account quota. Disabled by default.": "Khi yêu cầu lên nhà cung cấp thất bại và chuyển từ nhóm Rice sang nhóm trả phí, khóa này có thể dùng số dư tài khoản. Mặc định đã tắt.",
+    "Unable to read the selected attachment. Please try again.": "Không thể đọc tệp đính kèm đã chọn. Vui lòng thử lại.",
+    "Attachment": "Tệp đính kèm",
+    "Screen capture is not available in this browser.": "Trình duyệt này không hỗ trợ chụp màn hình.",
+    "Unable to capture the selected screen.": "Không thể chụp màn hình đã chọn.",
+    "Web search failed": "Tìm kiếm web thất bại",
+    "Some files exceed the maximum size. Some were not added.": "Một số tệp vượt quá kích thước tối đa nên chưa được thêm."
   }
 }

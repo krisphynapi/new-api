@@ -196,3 +196,30 @@ export async function getUserGroups(): Promise<GroupOption[]> {
     desc: info.desc,
   }))
 }
+
+export type PlaygroundWebSearchResult = {
+  title: string
+  url: string
+  snippet: string
+}
+
+export async function searchPlaygroundWeb(
+  query: string,
+  signal?: AbortSignal
+): Promise<PlaygroundWebSearchResult[]> {
+  const res = await api.post(
+    API_ENDPOINTS.WEB_SEARCH,
+    { query, max_results: 6 },
+    { signal, skipErrorHandler: true } as Record<string, unknown>
+  )
+  requireServerSuccess(res.data)
+  const items = res.data?.data?.results
+  if (!Array.isArray(items)) return []
+  return items.filter(
+    (item: unknown): item is PlaygroundWebSearchResult =>
+      typeof item === 'object' &&
+      item !== null &&
+      typeof (item as PlaygroundWebSearchResult).title === 'string' &&
+      typeof (item as PlaygroundWebSearchResult).url === 'string'
+  )
+}

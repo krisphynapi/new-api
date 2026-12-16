@@ -48,12 +48,12 @@ const MIN_PREFIX_COLLAPSE_LENGTH = 2000
 const MIN_REPEATED_SECTION_COUNT = 3
 const SECTION_HEADING_LINE_PATTERN = /^#{2,6}\s+\d+\.\s+.+$/gm
 
-function getUserStorageKey(key: string): string | null {
+function getUserStorageKey(key: string, ownerId?: number): string | null {
   // Legacy data has no owner; never assign it to the next signed-in account.
   for (const legacyKey of Object.values(STORAGE_KEYS)) {
     localStorage.removeItem(legacyKey)
   }
-  const userId = useAuthStore.getState().auth.user?.id
+  const userId = ownerId ?? useAuthStore.getState().auth.user?.id
   return userId == null ? null : `${key}:${userId}`
 }
 
@@ -92,8 +92,12 @@ function unwrapStoredValue(value: unknown): unknown {
   return value
 }
 
-function writeStoredValue<T>(baseKey: string, data: T): void {
-  const key = getUserStorageKey(baseKey)
+function writeStoredValue<T>(
+  baseKey: string,
+  data: T,
+  ownerId?: number
+): void {
+  const key = getUserStorageKey(baseKey, ownerId)
   if (!key) return
   const payload: StoredEnvelope<T> = {
     version: STORAGE_VERSION,
@@ -120,6 +124,12 @@ function sanitizeMessageMediaForStore(message: Message): Message {
   if (/^https?:\/\//i.test(media.url)) return message
 
   return { ...message, media: { ...media, url: undefined } }
+}
+
+function sanitizeMessageForStorage(message: Message): Message {
+  const storedMessage = { ...message }
+  delete storedMessage.attachments
+  return sanitizeMessageMediaForStore(storedMessage)
 }
 
 function getMessageSize(message: Message): number {
@@ -371,7 +381,16 @@ export function loadMessages(): Message[] | null {
     const saved = readStoredMessagesValue()
     if (!saved) return null
 
-    const parsed = messagesSchema.parse(unwrapStoredValue(saved)) as Message[]
+    const storedMessages = unwrapStoredValue(saved)
+    const hasStoredAttachments =
+      Array.isArray(storedMessages) &&
+      storedMessages.some(
+        (message) =>
+          typeof message === 'object' &&
+          message !== null &&
+          'attachments' in message
+      )
+    const parsed = messagesSchema.parse(storedMessages) as Message[]
     const normalized = parsed.map(normalizeStoredMessageForLoad)
     const normalizedChanged = normalized.some(
       (message, index) => message !== parsed[index]
@@ -381,6 +400,7 @@ export function loadMessages(): Message[] | null {
     const sanitized = sanitizeMessagesOnLoad(sizeTrimmed)
 
     if (
+      hasStoredAttachments ||
       normalizedChanged ||
       trimmed !== normalized ||
       sizeTrimmed !== trimmed ||
@@ -400,12 +420,12 @@ export function loadMessages(): Message[] | null {
 /**
  * Save messages to localStorage
  */
-export function saveMessages(messages: Message[]): void {
+export function saveMessages(messages: Message[], ownerId?: number): void {
   try {
-    const mediaTrimmed = messages.map(sanitizeMessageMediaForStore)
-    const trimmed = trimMessages(mediaTrimmed)
+    const sanitized = messages.map(sanitizeMessageForStorage)
+    const trimmed = trimMessages(sanitized)
     const parsed = messagesSchema.parse(trimmed) as Message[]
-    writeStoredValue(STORAGE_KEYS.MESSAGES, parsed)
+    writeStoredValue(STORAGE_KEYS.MESSAGES, parsed, ownerId)
   } catch (error) {
     // eslint-disable-next-line no-console
     console.error('Failed to save messages:', error)

@@ -16,13 +16,54 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import type { PlaygroundWebSearchResult } from '../../api'
 import type {
   ChatCompletionRequest,
   Message,
   PlaygroundConfig,
   ParameterEnabled,
 } from '../../types'
-import { formatMessageForAPI, isValidMessage } from '../message/message-utils'
+import {
+  formatMessageForAPI,
+  getCurrentVersion,
+  isValidMessage,
+} from '../message/message-utils'
+
+export function injectWebSearchResults(
+  messages: Message[],
+  results: PlaygroundWebSearchResult[]
+): Message[] {
+  if (results.length === 0) return messages
+  let lastUserIndex = -1
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (messages[i]?.from === 'user') {
+      lastUserIndex = i
+      break
+    }
+  }
+  if (lastUserIndex === -1) return messages
+
+  const formattedResults = results
+    .map(
+      (item, index) =>
+        `[${index + 1}] ${item.title}\nURL: ${item.url}${item.snippet ? `\nSnippet: ${item.snippet}` : ''}`
+    )
+    .join('\n\n')
+
+  return messages.map((message, index) => {
+    if (index !== lastUserIndex) return message
+    const current = getCurrentVersion(message)
+    const updatedContent = `${current.content}\n\n[Web Search Results (DuckDuckGo)]\n${formattedResults}`
+    return {
+      ...message,
+      versions: message.versions.map((v, vIdx) =>
+        vIdx === message.versions.length - 1
+          ? { ...v, content: updatedContent }
+          : v
+      ),
+    }
+  })
+}
 
 /**
  * Build API request payload from messages and config

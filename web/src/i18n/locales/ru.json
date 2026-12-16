@@ -10872,6 +10872,12 @@
     "You can configure up to 1000 groups.": "Можно настроить не более 1000 групп.",
     "If no channel is available before an upstream request, continue to the next group. After an upstream request fails, groups change only when this is enabled.": "Если до отправки запроса провайдеру нет доступных каналов, перейдите к следующей группе. После ошибки провайдера группа меняется только при включённой настройке.",
     "Allow wallet billing after Rice retries": "Разрешить списание с баланса после повторных попыток Rice",
-    "When routing leaves a Rice group for a paid group after an upstream failure, this key may use account quota. Disabled by default.": "Если после ошибки провайдера запрос переходит из группы Rice в платную группу, для этого ключа можно списать средства с баланса аккаунта. По умолчанию выключено."
+    "When routing leaves a Rice group for a paid group after an upstream failure, this key may use account quota. Disabled by default.": "Если после ошибки провайдера запрос переходит из группы Rice в платную группу, для этого ключа можно списать средства с баланса аккаунта. По умолчанию выключено.",
+    "Unable to read the selected attachment. Please try again.": "Не удалось прочитать выбранное вложение. Попробуйте ещё раз.",
+    "Attachment": "Вложение",
+    "Screen capture is not available in this browser.": "Захват экрана недоступен в этом браузере.",
+    "Unable to capture the selected screen.": "Не удалось захватить выбранный экран.",
+    "Web search failed": "Ошибка веб-поиска",
+    "Some files exceed the maximum size. Some were not added.": "Некоторые файлы превышают максимальный размер и не были добавлены."
   }
 }

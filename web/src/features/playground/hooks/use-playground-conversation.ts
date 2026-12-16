@@ -24,7 +24,7 @@ import {
   createRegeneratedMessages,
   removeMessageByKey,
 } from '../lib'
-import type { Message } from '../types'
+import type { Message, PlaygroundAttachment } from '../types'
 
 type UsePlaygroundConversationOptions = {
   messages: Message[]
@@ -44,8 +44,8 @@ export function usePlaygroundConversation({
   )
 
   const handleSendMessage = useCallback(
-    (text: string) => {
-      void sendChat(appendUserMessagePair(messages, text))
+    (text: string, attachments: PlaygroundAttachment[] = []) => {
+      void sendChat(appendUserMessagePair(messages, text, attachments))
     },
     [messages, sendChat]
   )
