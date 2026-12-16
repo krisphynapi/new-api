@@ -42,6 +42,23 @@ func withRelayHTTPTransportSettings(t *testing.T) {
 	})
 }
 
+func TestShouldCopyUpstreamHeaderKeepsGatewayTraceHeaders(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		want bool
+	}{
+		{name: common.RequestIdKey},
+		{name: common.NodeTraceHeader},
+		{name: common.ClientRequestIDHeader},
+		{name: "Content-Length"},
+		{name: "X-Provider-Request-Id", want: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, ShouldCopyUpstreamHeader(nil, tc.name, []string{"upstream-value"}))
+		})
+	}
+}
+
 func initDefaultHTTPClientFixture(t *testing.T) *http.Client {
 	t.Helper()
 	withRelayHTTPTransportSettings(t)

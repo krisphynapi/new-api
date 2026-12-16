@@ -51,6 +51,10 @@ export const ADMIN_PERMISSION_ACTIONS = {
   BASE_URL_VIEW: 'base_url_view',
   // spec 064：调整用户余额（默认只有 root）
   QUOTA_WRITE: 'quota_write',
+  USER_STATUS_WRITE: 'status_write',
+  USER_TWO_FA_RESET: 'two_fa_reset',
+  USER_PRE_DELETE: 'pre_delete',
+  USER_ROLE_MANAGE: 'role_manage',
   CONFIGURE: 'configure',
   BIND: 'bind',
   UNBIND: 'unbind',
@@ -58,6 +62,46 @@ export const ADMIN_PERMISSION_ACTIONS = {
   GRANT: 'grant',
   OPERATE: 'operate',
 } as const
+
+// Presentation-only risk labels for the administrator permission editor. The
+// backend catalog remains the source of permission definitions and enforcement.
+export const ADMIN_HIGH_RISK_PERMISSION_KEYS: ReadonlySet<string> = new Set([
+  `${ADMIN_PERMISSION_RESOURCES.USER}:${ADMIN_PERMISSION_ACTIONS.USER_STATUS_WRITE}`,
+  `${ADMIN_PERMISSION_RESOURCES.USER}:${ADMIN_PERMISSION_ACTIONS.DELETE}`,
+  `${ADMIN_PERMISSION_RESOURCES.USER}:${ADMIN_PERMISSION_ACTIONS.CREATE}`,
+  `${ADMIN_PERMISSION_RESOURCES.USER}:${ADMIN_PERMISSION_ACTIONS.USER_TWO_FA_RESET}`,
+  `${ADMIN_PERMISSION_RESOURCES.USER}:${ADMIN_PERMISSION_ACTIONS.USER_PRE_DELETE}`,
+  `${ADMIN_PERMISSION_RESOURCES.USER}:${ADMIN_PERMISSION_ACTIONS.USER_ROLE_MANAGE}`,
+  `${ADMIN_PERMISSION_RESOURCES.USER}:${ADMIN_PERMISSION_ACTIONS.QUOTA_WRITE}`,
+  `${ADMIN_PERMISSION_RESOURCES.QQ_BINDING}:${ADMIN_PERMISSION_ACTIONS.UNBIND}`,
+  `${ADMIN_PERMISSION_RESOURCES.CHANNEL}:${ADMIN_PERMISSION_ACTIONS.DELETE}`,
+  `${ADMIN_PERMISSION_RESOURCES.CHANNEL}:${ADMIN_PERMISSION_ACTIONS.CREATE}`,
+  `${ADMIN_PERMISSION_RESOURCES.CHANNEL}:${ADMIN_PERMISSION_ACTIONS.OPERATE}`,
+  `${ADMIN_PERMISSION_RESOURCES.CHANNEL}:${ADMIN_PERMISSION_ACTIONS.SECRET_VIEW}`,
+  `${ADMIN_PERMISSION_RESOURCES.CHANNEL}:${ADMIN_PERMISSION_ACTIONS.KEY_WRITE}`,
+  `${ADMIN_PERMISSION_RESOURCES.CHANNEL}:${ADMIN_PERMISSION_ACTIONS.BASE_URL_WRITE}`,
+  `${ADMIN_PERMISSION_RESOURCES.CHANNEL}:${ADMIN_PERMISSION_ACTIONS.OVERRIDE_WRITE}`,
+  `${ADMIN_PERMISSION_RESOURCES.CHANNEL}:${ADMIN_PERMISSION_ACTIONS.UPSTREAM_OPS}`,
+  'model:write',
+  'group:write',
+  'deployment:write',
+  'option:write',
+  'ops:write',
+  'risk:write',
+  'risk_event:handle',
+  'risk_block:block',
+  'risk_ban:ban',
+  'risk_unban:unban',
+  'risk_settings:configure',
+  'rice:configure',
+  'lucky_wheel:configure',
+  'lucky_wheel:grant',
+  'priority_queue:configure',
+  'injection:configure',
+  'injection:operate',
+  'task_plugin:bind',
+  'option:compliance_write',
+])
 
 // The role whose baseline grants are used as defaults in the permission editor.
 export const ADMIN_ROLE_KEY = 'admin'

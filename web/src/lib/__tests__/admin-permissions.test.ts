@@ -18,7 +18,11 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { describe, expect, it } from 'vitest'
 
-import { groupPermissionResources } from '../admin-permissions'
+import {
+  groupPermissionResources,
+  normalizeAdminPermissions,
+  roleGrants,
+} from '../admin-permissions'
 
 describe('groupPermissionResources', () => {
   it('groups resources into task-oriented permission categories', () => {
@@ -47,5 +51,63 @@ describe('groupPermissionResources', () => {
     expect(groups[3].resources.map(({ resource }) => resource)).toEqual([
       'new_resource',
     ])
+  })
+})
+
+describe('admin permission role baselines', () => {
+  const catalog = {
+    resources: [
+      {
+        resource: 'user',
+        label_key: 'User Management',
+        actions: [
+          {
+            action: 'read',
+            label_key: 'View users',
+            description_key: 'Read user accounts.',
+          },
+          {
+            action: 'delete',
+            label_key: 'Delete users',
+            description_key: 'Delete user accounts.',
+          },
+        ],
+      },
+    ],
+    roles: [
+      {
+        key: 'root',
+        name: 'Root',
+        built_in: true,
+        superuser: true,
+        grants: { user: { read: true, delete: true } },
+      },
+      {
+        key: 'admin',
+        name: 'Admin',
+        built_in: true,
+        superuser: false,
+        grants: { user: { read: false, delete: false } },
+      },
+    ],
+  }
+
+  it('uses the admin role baseline and preserves explicit grants and revocations', () => {
+    expect(roleGrants(catalog, 'admin')).toEqual({
+      user: { read: false, delete: false },
+    })
+    expect(normalizeAdminPermissions(undefined, catalog)).toEqual({
+      user: { read: false, delete: false },
+    })
+    expect(
+      normalizeAdminPermissions({ user: { read: true } }, catalog)
+    ).toEqual({ user: { read: true, delete: false } })
+    expect(
+      normalizeAdminPermissions(
+        { user: { read: false, delete: true } },
+        catalog
+      )
+    ).toEqual({ user: { read: false, delete: true } })
+    expect(roleGrants(catalog, 'missing')).toEqual({})
   })
 })

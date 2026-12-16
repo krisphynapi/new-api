@@ -18,7 +18,8 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
-import { getDefaultTimeRange } from '../utils'
+import { buildQueryParams } from '../query-params'
+import { buildApiParams, getDefaultTimeRange } from '../utils'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -45,5 +46,42 @@ describe('getDefaultTimeRange', () => {
     expect(end.getMinutes()).toBe(59)
     expect(end.getSeconds()).toBe(59)
     expect(end.getMilliseconds()).toBe(999)
+  })
+})
+
+describe('usage log exclusions', () => {
+  test('serializes repeated exclusions and normalizes merged error types', () => {
+    const params = buildApiParams({
+      page: 2,
+      pageSize: 50,
+      isAdmin: false,
+      searchParams: {
+        excludeGroups: ['premium', 'legacy,group', 'premium', ''],
+        excludeTypes: ['5', '8', '2', '0', '99', 'invalid'],
+      },
+    })
+
+    expect(params).toMatchObject({
+      exclude_group: ['premium', 'legacy,group', 'premium'],
+      exclude_type: [5, 8, 2],
+    })
+    const query = buildQueryParams(params as unknown as Record<string, unknown>)
+    expect(query.getAll('exclude_group')).toEqual([
+      'premium',
+      'legacy,group',
+      'premium',
+    ])
+    expect(query.getAll('exclude_type')).toEqual(['5', '8', '2'])
+  })
+
+  test('omits empty exclusions so legacy URLs retain their request shape', () => {
+    const params = buildApiParams({
+      page: 1,
+      pageSize: 20,
+      isAdmin: true,
+      searchParams: { excludeGroups: [], excludeTypes: [] },
+    })
+    expect(params).not.toHaveProperty('exclude_group')
+    expect(params).not.toHaveProperty('exclude_type')
   })
 })

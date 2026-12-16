@@ -38,7 +38,7 @@ function StatBadge(props: {
   label: string;
   value: string | number;
   accent: string;
-  tone: "sky" | "rose" | "violet" | "amber";
+  tone: "sky" | "rose" | "violet" | "amber" | "emerald";
   route?: boolean;
 }) {
   const routeTone = {
@@ -46,6 +46,7 @@ function StatBadge(props: {
     rose: "border-rose-500/35 bg-rose-500/10",
     violet: "border-violet-500/35 bg-violet-500/10",
     amber: "border-amber-500/35 bg-amber-500/10",
+    emerald: "border-emerald-500/35 bg-emerald-500/10",
   }[props.tone];
   return (
     <span
@@ -118,6 +119,13 @@ export function CommonLogsStats(props: {
 
   return (
     <div className="flex flex-wrap items-center gap-2">
+      <StatBadge
+        label={t("Total")}
+        value={stats?.total || 0}
+        accent="bg-emerald-500"
+        tone="emerald"
+        route={props.variant === "route"}
+      />
       <StatBadge
         label={t("Usage")}
         value={sensitiveVisible ? formatLogQuota(stats?.quota || 0) : "••••"}

@@ -27,6 +27,7 @@
 | `smoke_file` | 本机 root 专用 JSON 文件 | 本机 root 专用 JSON 文件 |
 | `worker_port` | `3042`，专用的回环健康端口 | 省略 |
 | `worker_memory_limit` | 可按生产可用内存单独配置 | 省略 |
+| `worker_gomemlimit` | 可选，Worker 的 Go 运行时内存限制，例如 `1200MiB` | 省略 |
 | `edge_ssh` | 对象，包含 `host`、`user`、`identity`、`known_hosts` | 省略 |
 
 `smoke_file` 使用 `0600`，包含专用 `token` 和 `request`，后者是 `/v1/chat/completions` 的小型 JSON 请求，`stream` 设为 `true`。为两台配置都能访问的低成本测试模型。发布门固定走本机 HTTPS 路由，要求收到有效的 SSE 完成结果。
@@ -42,3 +43,13 @@
 数据库备份用于数据事故。恢复演练在隔离数据库执行，记录备份时间、恢复耗时、关键表、索引和约束；生产恢复另行决定。
 
 同一提交重新构建时，若 Actions 任务重试，请重新运行整个工作流，确保生成本次运行的凭证。
+
+## 按请求定位双节点故障
+
+浏览器为 API 和 SSE 请求生成随机的 `X-Client-Request-Id`。应用会在访问日志和请求日志写入该 ID、应用节点摘要与 ISO 8601 时间戳，响应头同时返回 `X-Oneapi-Request-Id`、`X-Client-Request-Id` 和 `X-New-Api-Node`。节点摘要根据 `NODE_TRACE_NAME` 计算，不公开服务器主机名；受管发布槽使用稳定的节点名，使切槽前后仍可识别同一节点。跨域 API 已将这些响应头加入允许读取列表。
+
+OpenResty access log 应记录客户端请求头、`$time_iso8601`、`$status`、`$upstream_status`、`$request_time`、`$upstream_response_time` 和 `$upstream_addr`。路径仅记 `$uri`，避免记录查询凭据。例如 `log_format newapi_trace escape=json '{"time":"$time_iso8601","client_request_id":"$http_x_client_request_id","request_id":"$upstream_http_x_oneapi_request_id","app_node":"$upstream_http_x_new_api_node","status":"$status","upstream_status":"$upstream_status","request_time":"$request_time","upstream_response_time":"$upstream_response_time","upstream_addr":"$upstream_addr","path":"$uri"}';`。每台代理的日志文件位置标识代理节点，`app_node` 标识实际处理请求的应用节点。
+
+按 `client_request_id` 或 `X-Oneapi-Request-Id` 查找 `/data/logs` 内的选路、上游错误、重试、流结束原因和访问记录。SSE 已发送 200 后仍可能中断，结合流结束日志中的 `client_gone`、应用访问日志的 `request_context=context canceled`、代理的 499/502/504 和同一时间段的容器重启、OOM 事件定位。请求上下文取消本身不能证明是哪一端先断开。单条 SSE 连接不会随 DNS 更新迁移到另一台节点，重新建立连接才可能换节点。
+
+没有响应头时，可用客户端请求 ID 查代理日志；若代理也没有记录，检查客户端 DNS、连接和 TLS 阶段及所连地址。浏览器跨域失败需单独查 OPTIONS。DNS 摘除只影响后续解析，递归缓存、客户端缓存和已建立的连接仍可能指向原节点。

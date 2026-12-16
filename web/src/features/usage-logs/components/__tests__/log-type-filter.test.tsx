@@ -54,7 +54,7 @@ function FilterFixture() {
   )
 }
 
-async function renderFilter() {
+async function renderFilter(initialEntry = '/usage-logs/common') {
   vi.spyOn(api, 'get').mockImplementation(async (url) => ({
     data: {
       success: true,
@@ -71,7 +71,7 @@ async function renderFilter() {
   })
   const router = createRouter({
     routeTree: root.addChildren([auth.addChildren([logs])]),
-    history: createMemoryHistory({ initialEntries: ['/usage-logs/common'] }),
+    history: createMemoryHistory({ initialEntries: [initialEntry] }),
   })
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -136,4 +136,50 @@ it('marks only retired log types as deprecated while keeping historical filters 
   await waitFor(() =>
     expect(router.state.location.search).toMatchObject({ type: ['7'], page: 1 })
   )
+})
+
+it('applies advanced exclusions to the URL and statistics request', async () => {
+  const router = await renderFilter('/usage-logs/common?page=4')
+  const user = userEvent.setup()
+
+  await user.click(screen.getByRole('button', { name: 'Expand' }))
+  const groups = screen.getByRole('combobox', { name: 'Exclude groups' })
+  await user.type(groups, 'legacy')
+  await user.click(await screen.findByRole('option', { name: 'Add "legacy"' }))
+
+  const types = screen.getByRole('combobox', { name: 'Exclude types' })
+  await user.click(types)
+  await user.click(await screen.findByRole('option', { name: 'Error' }))
+  await user.click(types)
+  await user.click(await screen.findByRole('option', { name: 'System' }))
+  await user.click(document.body)
+
+  await user.click(screen.getByRole('button', { name: 'Search' }))
+
+  await waitFor(() =>
+    expect(router.state.location.search).toMatchObject({
+      page: 1,
+      excludeGroups: ['legacy'],
+      excludeTypes: ['5', '4'],
+    })
+  )
+  await waitFor(() =>
+    expect(api.get).toHaveBeenCalledWith(
+      expect.stringMatching(
+        /\/api\/log\/self\/stat\?.*exclude_group=legacy.*exclude_type=5.*exclude_type=8.*exclude_type=4/
+      )
+    )
+  )
+})
+
+it('restores exclusions from URL parameters', async () => {
+  await renderFilter(
+    '/usage-logs/common?excludeGroups=%5B%22legacy%22%2C%22vip%22%5D&excludeTypes=%5B%225%22%2C%222%22%5D'
+  )
+
+  await userEvent.click(screen.getByRole('button', { name: /^Expand/ }))
+  expect(screen.getByText('legacy')).toBeVisible()
+  expect(screen.getByText('vip')).toBeVisible()
+  expect(screen.getByText('Error')).toBeVisible()
+  expect(screen.getByText('Consume')).toBeVisible()
 })

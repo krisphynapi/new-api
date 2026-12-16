@@ -53,6 +53,12 @@ export function buildSearchParams(
         ...(commonFilters.model && { model: commonFilters.model }),
         ...(commonFilters.token && { token: commonFilters.token }),
         ...(commonFilters.group && { group: commonFilters.group }),
+        excludeGroups: commonFilters.excludeGroups?.length
+          ? commonFilters.excludeGroups
+          : undefined,
+        excludeTypes: commonFilters.excludeTypes?.length
+          ? commonFilters.excludeTypes
+          : undefined,
         ...(commonFilters.username && { username: commonFilters.username }),
         ...(commonFilters.requestId && { requestId: commonFilters.requestId }),
         ...(commonFilters.upstreamRequestId && {

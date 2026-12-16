@@ -59,6 +59,7 @@ interface MultiSelectProps {
   selected: string[]
   onChange: (values: string[]) => void
   placeholder?: string
+  ariaLabel?: string
   className?: string
   allowCreate?: boolean
   /**
@@ -413,7 +414,7 @@ export function MultiSelect(props: MultiSelectProps) {
           }
           onKeyDown={handleKeyDown}
           onPaste={handlePaste}
-          aria-label={placeholder}
+          aria-label={props.ariaLabel ?? placeholder}
         />
       </ComboboxChips>
 

@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"bytes"
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/logger"
+	"github.com/QuantumNous/new-api/setting/system_setting"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -128,6 +130,79 @@ func TestSetUpLoggerOmitsQueryCredentialsTakenOutByHandlers(t *testing.T) {
 			_, loggedPath, found := strings.Cut(strings.TrimSuffix(output.String(), "\n"), "POST ")
 			require.True(t, found)
 			assert.Equal(t, tc.loggedPath, loggedPath)
+		})
+	}
+}
+
+func TestRequestTraceCorrelatesCanceledStreamWithNode(t *testing.T) {
+	previousNode, previousWriter := common.NodeTraceID, gin.DefaultWriter
+	t.Cleanup(func() {
+		common.NodeTraceID, gin.DefaultWriter = previousNode, previousWriter
+	})
+	common.NodeTraceID = "ff112233aabb"
+	var output bytes.Buffer
+	gin.DefaultWriter = &output
+	router := gin.New()
+	router.Use(RequestId())
+	SetUpLogger(router)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	router.GET("/stream", func(c *gin.Context) {
+		c.Writer.WriteHeaderNow()
+		cancel()
+	})
+	req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/stream", nil)
+	req.Header.Set(common.NodeTraceHeader, "untrusted")
+	req.Header.Set(common.ClientRequestIDHeader, "0123456789abcdef0123456789abcdef")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	id := rec.Result().Header.Get(common.RequestIdKey)
+	require.NotEmpty(t, id)
+	assert.Equal(t, common.NodeTraceID, rec.Result().Header.Get(common.NodeTraceHeader))
+	assert.Equal(t, "0123456789abcdef0123456789abcdef", rec.Result().Header.Get(common.ClientRequestIDHeader))
+	assert.Contains(t, output.String(), "node="+common.NodeTraceID+" client_request_id=0123456789abcdef0123456789abcdef request_context=context canceled")
+	assert.Contains(t, output.String(), id)
+	assert.Regexp(t, `\[GIN\] \d{4}-\d\d-\d\dT.*(?:Z|[+-]\d\d:\d\d) node=`, output.String())
+}
+
+func TestCORSAllowsAndExposesRequestTraceHeaders(t *testing.T) {
+	previousAddress := system_setting.ServerAddress
+	system_setting.ServerAddress = "https://trace.example"
+	t.Cleanup(func() { system_setting.ServerAddress = previousAddress })
+
+	router := gin.New()
+	router.Use(CORS())
+	router.GET("/", func(c *gin.Context) { c.Status(http.StatusNoContent) })
+	preflight := httptest.NewRequest(http.MethodOptions, "/", nil)
+	preflight.Header.Set("Origin", "https://trace.example")
+	preflight.Header.Set("Access-Control-Request-Method", http.MethodGet)
+	preflight.Header.Set("Access-Control-Request-Headers", strings.ToLower(common.ClientRequestIDHeader))
+	preflightResponse := httptest.NewRecorder()
+	router.ServeHTTP(preflightResponse, preflight)
+	assert.Contains(t, preflightResponse.Header().Get("Access-Control-Allow-Headers"), common.ClientRequestIDHeader)
+
+	request := httptest.NewRequest(http.MethodGet, "/", nil)
+	request.Header.Set("Origin", "https://trace.example")
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+	exposed := response.Header().Get("Access-Control-Expose-Headers")
+	assert.Contains(t, exposed, common.RequestIdKey)
+	assert.Contains(t, exposed, common.ClientRequestIDHeader)
+	assert.Contains(t, exposed, common.NodeTraceHeader)
+}
+
+func TestRequestIdDropsInvalidClientDiagnosticIDs(t *testing.T) {
+	for _, clientID := range []string{"id with spaces", "bad\\nvalue", strings.Repeat("a", 65)} {
+		t.Run(clientID, func(t *testing.T) {
+			router := gin.New()
+			router.Use(RequestId())
+			router.GET("/", func(c *gin.Context) { c.Status(http.StatusNoContent) })
+			request := httptest.NewRequest(http.MethodGet, "/", nil)
+			request.Header.Set(common.ClientRequestIDHeader, clientID)
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, request)
+			assert.Empty(t, response.Header().Get(common.ClientRequestIDHeader))
 		})
 	}
 }
