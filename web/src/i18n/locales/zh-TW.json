@@ -10916,6 +10916,8 @@
     "Estimated net income": "目前結餘",
     "Upstream, server, promotion and other costs": "上游、伺服器、宣傳推廣及其他成本",
     "Record income": "登記收入",
-    "Promotional expenses": "宣傳推廣"
+    "Promotional expenses": "宣傳推廣",
+    "Exclude groups": "排除群組",
+    "Exclude types": "排除類型"
   }
 }

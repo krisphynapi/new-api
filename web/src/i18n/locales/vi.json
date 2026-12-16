@@ -10867,6 +10867,8 @@
     "Estimated net income": "Số dư tạm tính",
     "Upstream, server, promotion and other costs": "Chi phí nhà cung cấp, máy chủ, quảng bá và khoản khác",
     "Record income": "Ghi khoản thu",
-    "Promotional expenses": "Chi phí quảng bá"
+    "Promotional expenses": "Chi phí quảng bá",
+    "Exclude groups": "Nhóm cần loại trừ",
+    "Exclude types": "Loại cần loại trừ"
   }
 }

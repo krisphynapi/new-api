@@ -2,6 +2,7 @@ package model
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 
@@ -548,7 +549,10 @@ func RecordTaskBillingLog(params RecordTaskBillingLogParams) {
 // LogFilter is the usage-log search shared by the log list and the log export.
 // Username and Channel are administrator filters.
 type LogFilter struct {
+	UserId            int
 	Type              int
+	ExcludeTypes      []int
+	ExcludeGroups     []string
 	StartTimestamp    int64
 	EndTimestamp      int64
 	ModelName         string
@@ -562,6 +566,9 @@ type LogFilter struct {
 
 func (f LogFilter) apply(tx *gorm.DB) (*gorm.DB, error) {
 	var err error
+	if f.UserId != 0 {
+		tx = tx.Where("logs.user_id = ?", f.UserId)
+	}
 	if f.Type != LogTypeUnknown {
 		if f.Type == LogTypeError || f.Type == LogTypeAnomaly {
 			tx = tx.Where("logs.type IN ?", []int{LogTypeError, LogTypeAnomaly})
@@ -596,7 +603,41 @@ func (f LogFilter) apply(tx *gorm.DB) (*gorm.DB, error) {
 	if f.Group != "" {
 		tx = tx.Where("logs."+logGroupCol+" = ?", f.Group)
 	}
+	tx = applyLogExclusions(tx, f.ExcludeGroups, f.ExcludeTypes)
 	return tx, nil
+}
+
+func applyLogExclusions(tx *gorm.DB, groups []string, logTypes []int) *gorm.DB {
+	filteredGroups := make([]string, 0, len(groups))
+	for _, group := range groups {
+		if group != "" {
+			filteredGroups = append(filteredGroups, group)
+		}
+	}
+	if len(filteredGroups) > 0 {
+		groupColumn := "logs." + logGroupCol
+		tx = tx.Where("("+groupColumn+" NOT IN ? OR "+groupColumn+" IS NULL)", filteredGroups)
+	}
+	if len(logTypes) > 0 {
+		excludedTypes := make([]int, 0, len(logTypes)+1)
+		for _, logType := range logTypes {
+			if logType == LogTypeError || logType == LogTypeAnomaly {
+				for _, mergedType := range []int{LogTypeError, LogTypeAnomaly} {
+					if !slices.Contains(excludedTypes, mergedType) {
+						excludedTypes = append(excludedTypes, mergedType)
+					}
+				}
+				continue
+			}
+			if !slices.Contains(excludedTypes, logType) {
+				excludedTypes = append(excludedTypes, logType)
+			}
+		}
+		if len(excludedTypes) > 0 {
+			tx = tx.Where("logs.type NOT IN ?", excludedTypes)
+		}
+	}
+	return tx
 }
 
 func GetAllLogs(filter LogFilter, startIdx int, num int) (logs []*Log, total int64, err error) {
@@ -759,57 +800,44 @@ func streamLogs(tx *gorm.DB, order string, fn func(*Log) error) error {
 }
 
 type Stat struct {
+	Total int `json:"total"`
 	Quota int `json:"quota"`
 	Rpm   int `json:"rpm"`
 	Tpm   int `json:"tpm"`
 	Qpm   int `json:"qpm"`
 }
 
-func SumUsedQuota(logType int, startTimestamp int64, endTimestamp int64, modelName string, username string, tokenName string, channel int, group string) (stat Stat, err error) {
-	tx := LOG_DB.Table("logs").Select("COALESCE(sum(quota), 0) quota")
-
-	// 为rpm和tpm创建单独的查询
-	rpmTpmQuery := LOG_DB.Table("logs").Select("count(*) rpm, COALESCE(sum(prompt_tokens), 0) + COALESCE(sum(completion_tokens), 0) tpm, COALESCE(sum(quota), 0) qpm")
-
-	if tx, err = applyExplicitLogTextFilter(tx, "username", username); err != nil {
+func SumUsedQuota(filter LogFilter) (stat Stat, err error) {
+	// The match count follows the log list type filter, while usage totals remain
+	// consume-only as before.
+	matchedLogs, err := filter.apply(LOG_DB.Table("logs"))
+	if err != nil {
 		return stat, err
 	}
-	if rpmTpmQuery, err = applyExplicitLogTextFilter(rpmTpmQuery, "username", username); err != nil {
+	var total int64
+	if err := matchedLogs.Count(&total).Error; err != nil {
+		common.SysError(common.LogText("failed to query log match count: %s", err.Error()))
+		return stat, common.NewMessage("Failed to query statistics")
+	}
+	// Usage statistics always describe consume logs, independent of the list's
+	// included type. Other filters, including exclusions, use the shared query.
+	filter.Type = LogTypeUnknown
+	quotaQuery, err := filter.apply(LOG_DB.Table("logs"))
+	if err != nil {
 		return stat, err
 	}
-	if tokenName != "" {
-		tx = tx.Where("token_name = ?", tokenName)
-		rpmTpmQuery = rpmTpmQuery.Where("token_name = ?", tokenName)
-	}
-	if startTimestamp != 0 {
-		tx = tx.Where("created_at >= ?", startTimestamp)
-	}
-	if endTimestamp != 0 {
-		tx = tx.Where("created_at <= ?", endTimestamp)
-	}
-	if tx, err = applyExplicitLogTextFilter(tx, "model_name", modelName); err != nil {
+	rpmTpmQuery, err := filter.apply(LOG_DB.Table("logs"))
+	if err != nil {
 		return stat, err
 	}
-	if rpmTpmQuery, err = applyExplicitLogTextFilter(rpmTpmQuery, "model_name", modelName); err != nil {
-		return stat, err
-	}
-	if channel != 0 {
-		tx = tx.Where("channel_id = ?", channel)
-		rpmTpmQuery = rpmTpmQuery.Where("channel_id = ?", channel)
-	}
-	if group != "" {
-		tx = tx.Where(logGroupCol+" = ?", group)
-		rpmTpmQuery = rpmTpmQuery.Where(logGroupCol+" = ?", group)
-	}
-
-	tx = tx.Where("type = ?", LogTypeConsume)
-	rpmTpmQuery = rpmTpmQuery.Where("type = ?", LogTypeConsume)
+	quotaQuery = quotaQuery.Select("COALESCE(sum(quota), 0) quota").Where("logs.type = ?", LogTypeConsume)
+	rpmTpmQuery = rpmTpmQuery.Select("count(*) rpm, COALESCE(sum(prompt_tokens), 0) + COALESCE(sum(completion_tokens), 0) tpm, COALESCE(sum(quota), 0) qpm").Where("logs.type = ?", LogTypeConsume)
 
 	// 只统计最近60秒的rpm和tpm
-	rpmTpmQuery = rpmTpmQuery.Where("created_at >= ?", time.Now().Add(-60*time.Second).Unix())
+	rpmTpmQuery = rpmTpmQuery.Where("logs.created_at >= ?", time.Now().Add(-60*time.Second).Unix())
 
 	// 执行查询
-	if err := tx.Scan(&stat).Error; err != nil {
+	if err := quotaQuery.Scan(&stat).Error; err != nil {
 		common.SysError(common.LogText("failed to query log stat: %s", err.Error()))
 		return stat, common.NewMessage("Failed to query statistics")
 	}
@@ -822,6 +850,7 @@ func SumUsedQuota(logType int, startTimestamp int64, endTimestamp int64, modelNa
 		common.SysError(common.LogText("failed to query rpm/tpm stat: %s", err.Error()))
 		return stat, common.NewMessage("Failed to query statistics")
 	}
+	stat.Total = int(total)
 	stat.Rpm = rateStat.Rpm
 	stat.Tpm = rateStat.Tpm
 	stat.Qpm = rateStat.Qpm

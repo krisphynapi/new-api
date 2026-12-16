@@ -10867,6 +10867,8 @@
     "Estimated net income": "Текущий остаток",
     "Upstream, server, promotion and other costs": "Поставщики, серверы, продвижение и прочие расходы",
     "Record income": "Записать доход",
-    "Promotional expenses": "Расходы на продвижение"
+    "Promotional expenses": "Расходы на продвижение",
+    "Exclude groups": "Исключённые группы",
+    "Exclude types": "Исключённые типы"
   }
 }

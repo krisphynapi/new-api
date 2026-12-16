@@ -27,22 +27,30 @@ import {
 
 // 必须和 features/usage-logs/constants.ts 的 LOG_TYPE_FILTERS 保持一致：
 // 漏掉某个值，URL 里的 type 会被 .catch([]) 整体清空，查询退化成「全部类型」。
-const logTypeValues = [
-  '0',
-  '1',
-  '2',
-  '3',
-  '4',
-  '5',
-  '6',
-  '7',
-  '8',
-] as const
+const logTypeValues = ['0', '1', '2', '3', '4', '5', '6', '7', '8'] as const
 const logTypeSearchSchema = z
+  .preprocess(
+    (value) => {
+      if (value == null || value === '') return undefined
+      return Array.isArray(value) ? value : [value]
+    },
+    z.array(z.enum(logTypeValues)).optional()
+  )
+  .catch([])
+const excludeGroupSearchSchema = z
   .preprocess((value) => {
     if (value == null || value === '') return undefined
     return Array.isArray(value) ? value : [value]
-  }, z.array(z.enum(logTypeValues)).optional())
+  }, z.array(z.string()).optional())
+  .catch([])
+const excludeTypeSearchSchema = z
+  .preprocess(
+    (value) => {
+      if (value == null || value === '') return undefined
+      return Array.isArray(value) ? value : [value]
+    },
+    z.array(z.enum(logTypeValues)).optional()
+  )
   .catch([])
 
 const usageLogsSearchSchema = z.object({
@@ -54,6 +62,8 @@ const usageLogsSearchSchema = z.object({
   token: z.string().optional().catch(''),
   channel: z.string().optional().catch(''),
   group: z.string().optional().catch(''),
+  excludeGroups: excludeGroupSearchSchema.optional(),
+  excludeTypes: excludeTypeSearchSchema.optional(),
   username: z.string().optional().catch(''),
   requestId: z.string().optional().catch(''),
   upstreamRequestId: z.string().optional().catch(''),
@@ -73,11 +83,20 @@ export const Route = createFileRoute('/_authenticated/usage-logs/$section')({
     const hasTypeSearch = Array.isArray(search?.type)
       ? search.type.length > 0
       : search?.type != null && search.type !== ''
-    if (params.section !== 'common' && hasTypeSearch) {
+    const hasCommonOnlySearch =
+      hasTypeSearch ||
+      (search?.excludeGroups?.length ?? 0) > 0 ||
+      (search?.excludeTypes?.length ?? 0) > 0
+    if (params.section !== 'common' && hasCommonOnlySearch) {
       throw redirect({
         to: '/usage-logs/$section',
         params: { section: params.section },
-        search: { ...search, type: undefined },
+        search: {
+          ...search,
+          type: undefined,
+          excludeGroups: undefined,
+          excludeTypes: undefined,
+        },
         replace: true,
       })
     }

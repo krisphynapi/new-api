@@ -345,3 +345,17 @@ it('shows the seconds of the selected range on the trigger', () => {
     })
   ).toBeVisible()
 })
+
+it('shows both exclusion selectors in the mobile filter drawer', async () => {
+  await renderMobileFilter()
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: /^Filter/ }))
+  const dialog = await screen.findByRole('dialog', { name: 'Filter' })
+
+  expect(
+    within(dialog).getByRole('combobox', { name: 'Exclude groups' })
+  ).toBeVisible()
+  expect(
+    within(dialog).getByRole('combobox', { name: 'Exclude types' })
+  ).toBeVisible()
+})

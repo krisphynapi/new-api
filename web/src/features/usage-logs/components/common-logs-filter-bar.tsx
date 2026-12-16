@@ -23,6 +23,7 @@ import { Eye, EyeOff } from 'lucide-react'
 import { useState, useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { MultiSelect } from '@/components/multi-select'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Combobox } from '@/components/ui/combobox'
@@ -80,7 +81,11 @@ function isLogTypeValue(value: string): value is LogTypeValue {
 }
 
 function getLogTypeValue(value: unknown): LogTypeValue {
-  if (!Array.isArray(value) || value.length !== 1 || typeof value[0] !== 'string') {
+  if (
+    !Array.isArray(value) ||
+    value.length !== 1 ||
+    typeof value[0] !== 'string'
+  ) {
     return LOG_TYPE_ALL_VALUE
   }
   const normalized =
@@ -90,6 +95,33 @@ function getLogTypeValue(value: unknown): LogTypeValue {
   return isLogTypeValue(normalized) ? normalized : LOG_TYPE_ALL_VALUE
 }
 
+function getStringArrayValue(value: unknown): string[] {
+  const values = Array.isArray(value) ? value : [value]
+  return [
+    ...new Set(
+      values.filter(
+        (item): item is string => typeof item === 'string' && item !== ''
+      )
+    ),
+  ]
+}
+
+function getExcludedLogTypeValues(value: unknown): string[] {
+  const values = Array.isArray(value) ? value : [value]
+  const excludedTypes = new Set<string>()
+  for (const item of values) {
+    if (typeof item !== 'string') continue
+    const normalized =
+      item === String(LOG_TYPE_ENUM.ANOMALY)
+        ? String(LOG_TYPE_ENUM.ERROR)
+        : item
+    if (isLogTypeValue(normalized) && normalized !== LOG_TYPE_ALL_VALUE) {
+      excludedTypes.add(normalized)
+    }
+  }
+  return [...excludedTypes]
+}
+
 function buildSearchSourceKey(values: {
   startTime?: unknown
   endTime?: unknown
@@ -97,6 +129,8 @@ function buildSearchSourceKey(values: {
   model?: unknown
   token?: unknown
   group?: unknown
+  excludeGroups?: unknown
+  excludeTypes?: unknown
   username?: unknown
   requestId?: unknown
   upstreamRequestId?: unknown
@@ -109,6 +143,8 @@ function buildSearchSourceKey(values: {
     values.model,
     values.token,
     values.group,
+    JSON.stringify(values.excludeGroups ?? []),
+    JSON.stringify(values.excludeTypes ?? []),
     values.username,
     values.requestId,
     values.upstreamRequestId,
@@ -161,6 +197,8 @@ export function CommonLogsFilterBar<TData>(
       model: searchParams.model,
       token: searchParams.token,
       group: searchParams.group,
+      excludeGroups: searchParams.excludeGroups,
+      excludeTypes: searchParams.excludeTypes,
       username: searchParams.username,
       requestId: searchParams.requestId,
       upstreamRequestId: searchParams.upstreamRequestId,
@@ -175,6 +213,8 @@ export function CommonLogsFilterBar<TData>(
       model: searchParams.model || undefined,
       token: searchParams.token || undefined,
       group: searchParams.group || undefined,
+      excludeGroups: getStringArrayValue(searchParams.excludeGroups),
+      excludeTypes: getExcludedLogTypeValues(searchParams.excludeTypes),
       username: searchParams.username || undefined,
       requestId: searchParams.requestId || undefined,
       upstreamRequestId: searchParams.upstreamRequestId || undefined,
@@ -191,6 +231,8 @@ export function CommonLogsFilterBar<TData>(
     searchParams.model,
     searchParams.token,
     searchParams.group,
+    searchParams.excludeGroups,
+    searchParams.excludeTypes,
     searchParams.username,
     searchParams.requestId,
     searchParams.upstreamRequestId,
@@ -203,7 +245,10 @@ export function CommonLogsFilterBar<TData>(
   const logType = activeDraft.logType
 
   const handleChange = useCallback(
-    (field: keyof CommonLogFilters, value: Date | string | undefined) => {
+    (
+      field: keyof CommonLogFilters,
+      value: Date | string | string[] | undefined
+    ) => {
       setDraft((current) => {
         const base =
           current.sourceKey === searchState.sourceKey ? current : searchState
@@ -240,6 +285,8 @@ export function CommonLogsFilterBar<TData>(
     const resetFilters: CommonLogFilters = { startTime: start, endTime: end }
     const resetSearch = {
       type: [LOG_TYPE_ALL_VALUE],
+      excludeGroups: undefined,
+      excludeTypes: undefined,
       startTime: start.getTime(),
       endTime: end.getTime(),
     }
@@ -273,7 +320,9 @@ export function CommonLogsFilterBar<TData>(
     !!filters.username ||
     !!filters.channel ||
     !!filters.requestId ||
-    !!filters.upstreamRequestId
+    !!filters.upstreamRequestId ||
+    !!filters.excludeGroups?.length ||
+    !!filters.excludeTypes?.length
 
   const hasTypeFilter = logType !== LOG_TYPE_ALL_VALUE
   const hasAdditionalFilters =
@@ -285,6 +334,8 @@ export function CommonLogsFilterBar<TData>(
     isAdmin ? filters.channel : undefined,
     filters.requestId,
     filters.upstreamRequestId,
+    filters.excludeGroups?.length ? filters.excludeGroups : undefined,
+    filters.excludeTypes?.length ? filters.excludeTypes : undefined,
   ].filter(Boolean).length
   const sensitiveInputClass = sensitiveVisible
     ? undefined
@@ -299,6 +350,9 @@ export function CommonLogsFilterBar<TData>(
     [t]
   )
   const selectedLogType = logTypeItems.find((type) => type.value === logType)
+  const excludeLogTypeItems = logTypeItems.filter(
+    (type) => type.value !== LOG_TYPE_ALL_VALUE
+  )
   const deprecatedTypeDescription = t(
     'Only used to find historical logs. New records are available in Audit Logs.'
   )
@@ -441,6 +495,32 @@ export function CommonLogsFilterBar<TData>(
   )
   const advancedFilters = (
     <>
+      <LogsFilterField className='space-y-1'>
+        <span className='text-muted-foreground text-xs'>
+          {t('Exclude groups')}
+        </span>
+        <MultiSelect
+          ariaLabel={t('Exclude groups')}
+          options={groupOptions}
+          selected={filters.excludeGroups ?? []}
+          onChange={(values) => handleChange('excludeGroups', values)}
+          placeholder={t('Select items...')}
+          className={sensitiveInputClass}
+          allowCreate
+        />
+      </LogsFilterField>
+      <LogsFilterField className='space-y-1'>
+        <span className='text-muted-foreground text-xs'>
+          {t('Exclude types')}
+        </span>
+        <MultiSelect
+          ariaLabel={t('Exclude types')}
+          options={excludeLogTypeItems}
+          selected={filters.excludeTypes ?? []}
+          onChange={(values) => handleChange('excludeTypes', values)}
+          placeholder={t('Select items...')}
+        />
+      </LogsFilterField>
       <LogsFilterField>
         <LogsFilterInput
           placeholder={t('Token Name')}
