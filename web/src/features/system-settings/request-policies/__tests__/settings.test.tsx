@@ -51,7 +51,7 @@ import {
 type PolicyBeforeLoad = (context: { params: { section: string } }) => void
 
 let queryClient: QueryClient
-let settings: RequestPolicySettings
+let settings: RequestPolicySettings & Record<string, string | number | boolean>
 
 function optionsResponse() {
   return {
@@ -127,6 +127,16 @@ beforeEach(() => {
     AutomaticDisableChannelEnabled: true,
     AutomaticEnableChannelEnabled: true,
     'monitor_setting.auto_test_channel_enabled': true,
+    'group_routing_setting.by_group': '{}',
+    'loadbalance_setting.by_group': '{}',
+    'loadbalance_setting.smart_top_n': '12',
+    'loadbalance_setting.smart_explore_percent': '5',
+    'loadbalance_setting.smart_fail_cooldown_seconds': '45',
+    'loadbalance_setting.smart_min_samples': '10',
+    'loadbalance_setting.smart_load_penalty': '1',
+    'loadbalance_setting.smart_latency_half_life_minutes': '10',
+    'auto_model_setting.enabled': 'false',
+    'auto_model_setting.pool': '[]',
     'channel_affinity_setting.rules': JSON.stringify([
       {
         name: 'Existing session rule',
@@ -192,6 +202,7 @@ describe('request policy settings', () => {
     ['retry', 'Save Changes'],
     ['health', 'Save Changes'],
     ['affinity', 'Save Changes'],
+    ['smart', 'Save Changes'],
   ])(
     'opening %s and saving unchanged values does not write options',
     async (section, saveLabel) => {
@@ -244,6 +255,44 @@ describe('request policy settings', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }))
     expect(codes).toHaveAttribute('aria-invalid', 'true')
     expect(api.put).not.toHaveBeenCalled()
+  })
+
+  it('saves group priorities and relative weights through request policy options', async () => {
+    Object.assign(settings, {
+      'group_routing_setting.by_group':
+        '{"primary":{"priority":0,"weight":3},"backup":{"priority":1,"weight":1}}',
+      'loadbalance_setting.by_group': '{}',
+      'loadbalance_setting.smart_top_n': '12',
+      'loadbalance_setting.smart_explore_percent': '5',
+      'loadbalance_setting.smart_fail_cooldown_seconds': '45',
+      'loadbalance_setting.smart_min_samples': '10',
+      'loadbalance_setting.smart_load_penalty': '1',
+      'loadbalance_setting.smart_latency_half_life_minutes': '10',
+      'auto_model_setting.enabled': 'false',
+      'auto_model_setting.pool': '[]',
+    })
+    await renderPolicies('/system-settings/request-policies/smart')
+
+    const rules = await screen.findByRole('textbox', {
+      name: 'Group priority and weight',
+    })
+    expect(rules).toHaveValue('primary=0,3\nbackup=1,1')
+    fireEvent.change(rules, {
+      target: { value: 'primary=0,2\nbackup=1,1\ndisabled=2,0' },
+    })
+    await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }))
+
+    await waitFor(() =>
+      expect(api.patch).toHaveBeenCalledExactlyOnceWith(
+        '/api/option/request_policy',
+        {
+          options: {
+            'group_routing_setting.by_group':
+              '{"primary":{"priority":0,"weight":2},"backup":{"priority":1,"weight":1},"disabled":{"priority":2,"weight":0}}',
+          },
+        }
+      )
+    )
   })
 
   it('a rejected save keeps the edited retry value and allows another save', async () => {

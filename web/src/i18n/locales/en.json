@@ -10869,6 +10869,18 @@
     "Estimated net income": "Estimated net income",
     "Upstream, server, promotion and other costs": "Upstream, server, promotion and other costs",
     "Record income": "Record income",
-    "Promotional expenses": "Promotional expenses"
+    "Promotional expenses": "Promotional expenses",
+    "Automatic group routing": "Automatic group routing",
+    "Groups with a lower priority are tried first. Groups at the same priority split requests by weight. A weight of 0 disables automatic routing for that group. Groups without a rule keep their current order.": "Groups with a lower priority are tried first. Groups at the same priority split requests by weight. A weight of 0 disables automatic routing for that group. Groups without a rule keep their current order.",
+    "Group priority and weight": "Group priority and weight",
+    "Enter one \"group=priority,weight\" entry per line. Weight is a relative share among groups at the same priority.": "Enter one \"group=priority,weight\" entry per line. Weight is a relative share among groups at the same priority.",
+    "Use one \"group=priority,weight\" entry per line.": "Use one \"group=priority,weight\" entry per line.",
+    "Each group can have only one routing rule.": "Each group can have only one routing rule.",
+    "Priority must be between 0 and 1000000.": "Priority must be between 0 and 1000000.",
+    "Weight must be between 0 and 1000000000.": "Weight must be between 0 and 1000000000.",
+    "You can configure up to 1000 groups.": "You can configure up to 1000 groups.",
+    "If no channel is available before an upstream request, continue to the next group. After an upstream request fails, groups change only when this is enabled.": "If no channel is available before an upstream request, continue to the next group. After an upstream request fails, groups change only when this is enabled.",
+    "Allow wallet billing after Rice retries": "Allow wallet billing after Rice retries",
+    "When routing leaves a Rice group for a paid group after an upstream failure, this key may use account quota. Disabled by default.": "When routing leaves a Rice group for a paid group after an upstream failure, this key may use account quota. Disabled by default."
   }
 }

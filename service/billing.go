@@ -7,6 +7,7 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/logger"
+	"github.com/QuantumNous/new-api/model"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
@@ -89,6 +90,16 @@ func SwitchBillingForRetry(c *gin.Context, relayInfo *relaycommon.RelayInfo, pri
 	}
 
 	haveRice := relayInfo.Billing.Source() == BillingSourceRice
+	if haveRice && !wantRice && !priceData.FreeModel {
+		token, err := model.GetTokenById(relayInfo.TokenId)
+		if err != nil {
+			return types.NewErrorWithStatusCode(err, types.ErrorCodeInsufficientUserQuota, http.StatusForbidden, types.ErrOptionWithSkipRetry())
+		}
+		allowRiceFallback, err := token.GetAllowRiceFallback()
+		if err != nil || !allowRiceFallback {
+			return types.NewErrorWithStatusCode(errors.New("Rice wallet fallback is not enabled for this API token"), types.ErrorCodeInsufficientUserQuota, http.StatusForbidden, types.ErrOptionWithSkipRetry())
+		}
+	}
 	if wantRice == haveRice {
 		if !wantRice {
 			// Same paid source but a possibly different group price: top the

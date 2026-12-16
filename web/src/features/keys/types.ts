@@ -43,6 +43,7 @@ export const apiKeySchema = z.object({
     }, z.boolean())
     .optional()
     .default(false),
+  allow_rice_fallback: z.boolean().optional().default(false),
   model_limits_enabled: z.boolean(),
   model_limits: z.string().nullish().default(''),
   allow_ips: z.string().nullish().default(''),
@@ -98,6 +99,7 @@ export interface ApiKeyFormData {
   group: string
   auto_groups: string[]
   cross_group_retry: boolean
+  allow_rice_fallback: boolean
 }
 
 export interface TokenAutoGroupsConfig {

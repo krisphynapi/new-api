@@ -10860,6 +10860,18 @@
     "Estimated net income": "Текущий остаток",
     "Upstream, server, promotion and other costs": "Поставщики, серверы, продвижение и прочие расходы",
     "Record income": "Записать доход",
-    "Promotional expenses": "Расходы на продвижение"
+    "Promotional expenses": "Расходы на продвижение",
+    "Automatic group routing": "Автоматическая маршрутизация по группам",
+    "Groups with a lower priority are tried first. Groups at the same priority split requests by weight. A weight of 0 disables automatic routing for that group. Groups without a rule keep their current order.": "Сначала проверяются группы с меньшим приоритетом. Группы с одинаковым приоритетом распределяют запросы по весу. Вес 0 отключает автоматическую маршрутизацию для группы. Группы без правила сохраняют текущий порядок.",
+    "Group priority and weight": "Приоритет и вес группы",
+    "Enter one \"group=priority,weight\" entry per line. Weight is a relative share among groups at the same priority.": "Укажите по одному правилу «группа=приоритет,вес» в строке. Вес задаёт относительную долю запросов между группами с одинаковым приоритетом.",
+    "Use one \"group=priority,weight\" entry per line.": "Укажите по одному правилу «группа=приоритет,вес» в строке.",
+    "Each group can have only one routing rule.": "Для каждой группы можно задать только одно правило маршрутизации.",
+    "Priority must be between 0 and 1000000.": "Приоритет должен быть от 0 до 1000000.",
+    "Weight must be between 0 and 1000000000.": "Вес должен быть от 0 до 1000000000.",
+    "You can configure up to 1000 groups.": "Можно настроить не более 1000 групп.",
+    "If no channel is available before an upstream request, continue to the next group. After an upstream request fails, groups change only when this is enabled.": "Если до отправки запроса провайдеру нет доступных каналов, перейдите к следующей группе. После ошибки провайдера группа меняется только при включённой настройке.",
+    "Allow wallet billing after Rice retries": "Разрешить списание с баланса после повторных попыток Rice",
+    "When routing leaves a Rice group for a paid group after an upstream failure, this key may use account quota. Disabled by default.": "Если после ошибки провайдера запрос переходит из группы Rice в платную группу, для этого ключа можно списать средства с баланса аккаунта. По умолчанию выключено."
   }
 }

@@ -10860,6 +10860,18 @@
     "Estimated net income": "Solde provisoire",
     "Upstream, server, promotion and other costs": "Fournisseurs, serveurs, promotion et autres frais",
     "Record income": "Enregistrer un revenu",
-    "Promotional expenses": "Frais de promotion"
+    "Promotional expenses": "Frais de promotion",
+    "Automatic group routing": "Routage automatique des groupes",
+    "Groups with a lower priority are tried first. Groups at the same priority split requests by weight. A weight of 0 disables automatic routing for that group. Groups without a rule keep their current order.": "Les groupes de priorité inférieure sont essayés en premier. Les groupes de même priorité répartissent les requêtes selon leur poids. Un poids de 0 désactive le routage automatique du groupe. Les groupes sans règle conservent leur ordre actuel.",
+    "Group priority and weight": "Priorité et poids du groupe",
+    "Enter one \"group=priority,weight\" entry per line. Weight is a relative share among groups at the same priority.": "Saisissez une règle « groupe=priorité,poids » par ligne. Le poids définit la part relative entre les groupes de même priorité.",
+    "Use one \"group=priority,weight\" entry per line.": "Saisissez une règle « groupe=priorité,poids » par ligne.",
+    "Each group can have only one routing rule.": "Chaque groupe ne peut avoir qu’une règle de routage.",
+    "Priority must be between 0 and 1000000.": "La priorité doit être comprise entre 0 et 1 000 000.",
+    "Weight must be between 0 and 1000000000.": "Le poids doit être compris entre 0 et 1 000 000 000.",
+    "You can configure up to 1000 groups.": "Vous pouvez configurer jusqu’à 1 000 groupes.",
+    "If no channel is available before an upstream request, continue to the next group. After an upstream request fails, groups change only when this is enabled.": "Si aucun canal n’est disponible avant l’appel amont, passez au groupe suivant. Après l’échec d’un appel amont, le groupe change uniquement si cette option est activée.",
+    "Allow wallet billing after Rice retries": "Autoriser la facturation du portefeuille après les nouvelles tentatives Rice",
+    "When routing leaves a Rice group for a paid group after an upstream failure, this key may use account quota. Disabled by default.": "Après l’échec d’un appel amont, cette clé peut utiliser le quota du compte si le routage passe d’un groupe Rice à un groupe payant. Désactivé par défaut."
   }
 }

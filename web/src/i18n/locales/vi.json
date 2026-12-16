@@ -10860,6 +10860,18 @@
     "Estimated net income": "Số dư tạm tính",
     "Upstream, server, promotion and other costs": "Chi phí nhà cung cấp, máy chủ, quảng bá và khoản khác",
     "Record income": "Ghi khoản thu",
-    "Promotional expenses": "Chi phí quảng bá"
+    "Promotional expenses": "Chi phí quảng bá",
+    "Automatic group routing": "Định tuyến nhóm tự động",
+    "Groups with a lower priority are tried first. Groups at the same priority split requests by weight. A weight of 0 disables automatic routing for that group. Groups without a rule keep their current order.": "Nhóm có mức ưu tiên thấp hơn sẽ được thử trước. Các nhóm cùng mức ưu tiên chia lượt yêu cầu theo trọng số. Trọng số 0 loại nhóm khỏi định tuyến tự động. Nhóm không có quy tắc sẽ giữ thứ tự hiện tại.",
+    "Group priority and weight": "Mức ưu tiên và trọng số nhóm",
+    "Enter one \"group=priority,weight\" entry per line. Weight is a relative share among groups at the same priority.": "Nhập một quy tắc “nhóm=mức ưu tiên,trọng số” trên mỗi dòng. Trọng số xác định tỷ lệ tương đối giữa các nhóm cùng mức ưu tiên.",
+    "Use one \"group=priority,weight\" entry per line.": "Nhập một quy tắc “nhóm=mức ưu tiên,trọng số” trên mỗi dòng.",
+    "Each group can have only one routing rule.": "Mỗi nhóm chỉ có thể có một quy tắc định tuyến.",
+    "Priority must be between 0 and 1000000.": "Mức ưu tiên phải từ 0 đến 1000000.",
+    "Weight must be between 0 and 1000000000.": "Trọng số phải từ 0 đến 1000000000.",
+    "You can configure up to 1000 groups.": "Bạn có thể cấu hình tối đa 1000 nhóm.",
+    "If no channel is available before an upstream request, continue to the next group. After an upstream request fails, groups change only when this is enabled.": "Nếu chưa gửi yêu cầu lên nhà cung cấp mà không có kênh khả dụng, hãy thử nhóm tiếp theo. Sau khi yêu cầu lên nhà cung cấp thất bại, chỉ chuyển nhóm khi bật tùy chọn này.",
+    "Allow wallet billing after Rice retries": "Cho phép trừ số dư sau khi thử lại Rice",
+    "When routing leaves a Rice group for a paid group after an upstream failure, this key may use account quota. Disabled by default.": "Khi yêu cầu lên nhà cung cấp thất bại và chuyển từ nhóm Rice sang nhóm trả phí, khóa này có thể dùng số dư tài khoản. Mặc định đã tắt."
   }
 }

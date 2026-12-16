@@ -226,6 +226,15 @@ describe('API keys mutate drawer multi-group selection', () => {
     await user.click(input)
     await pickGroupOption('Standard access')
 
+    const crossGroupRetry = screen.getByRole('switch', {
+      name: 'Cross-group retry',
+    })
+    const riceWalletFallback = screen.getByRole('switch', {
+      name: 'Allow wallet billing after Rice retries',
+    })
+    await user.click(crossGroupRetry)
+    await user.click(riceWalletFallback)
+
     expect(
       document.body.textContent?.includes('Fallback order (2 / 3)')
     ).toBe(true)
@@ -236,7 +245,8 @@ describe('API keys mutate drawer multi-group selection', () => {
 
     expect(createdPayloads[0]?.group).toBe('auto')
     expect(createdPayloads[0]?.auto_groups).toEqual(['vip', 'default'])
-    expect(createdPayloads[0]?.cross_group_retry).toBe(true)
+    expect(createdPayloads[0]?.cross_group_retry).toBe(false)
+    expect(createdPayloads[0]?.allow_rice_fallback).toBe(true)
   })
 
   test('keeps a single group token on the plain group field', async () => {
@@ -283,6 +293,7 @@ describe('API key expiry across editing sessions', () => {
         group: 'default',
         auto_groups: [],
         cross_group_retry: false,
+        allow_rice_fallback: false,
         model_limits_enabled: false,
         model_limits: '',
         allow_ips: '',

@@ -10860,6 +10860,18 @@
     "Estimated net income": "現在の収支",
     "Upstream, server, promotion and other costs": "上流、サーバー、広告宣伝などの費用",
     "Record income": "収入を記録",
-    "Promotional expenses": "広告宣伝費"
+    "Promotional expenses": "広告宣伝費",
+    "Automatic group routing": "グループの自動ルーティング",
+    "Groups with a lower priority are tried first. Groups at the same priority split requests by weight. A weight of 0 disables automatic routing for that group. Groups without a rule keep their current order.": "優先度の低いグループから試します。同じ優先度のグループには重みに応じてリクエストを振り分けます。重みが 0 のグループは自動ルーティングから除外されます。ルールのないグループは現在の順序を維持します。",
+    "Group priority and weight": "グループの優先度と重み",
+    "Enter one \"group=priority,weight\" entry per line. Weight is a relative share among groups at the same priority.": "1 行に「グループ=優先度,重み」を入力します。重みは同じ優先度のグループ間での相対的なリクエスト配分です。",
+    "Use one \"group=priority,weight\" entry per line.": "1 行に「グループ=優先度,重み」を入力してください。",
+    "Each group can have only one routing rule.": "各グループに設定できるルーティングルールは 1 つです。",
+    "Priority must be between 0 and 1000000.": "優先度は 0 以上 1000000 以下にしてください。",
+    "Weight must be between 0 and 1000000000.": "重みは 0 以上 1000000000 以下にしてください。",
+    "You can configure up to 1000 groups.": "設定できるグループは最大 1000 個です。",
+    "If no channel is available before an upstream request, continue to the next group. After an upstream request fails, groups change only when this is enabled.": "上流へのリクエスト送信前に利用可能なチャネルがない場合は、次のグループを試します。上流リクエストが失敗した後にグループを切り替えるには、この設定を有効にしてください。",
+    "Allow wallet billing after Rice retries": "Rice の再試行後にウォレット請求を許可",
+    "When routing leaves a Rice group for a paid group after an upstream failure, this key may use account quota. Disabled by default.": "上流リクエストの失敗後、Rice グループから有料グループへ切り替える場合、このキーでアカウント残高を使用できます。初期設定では無効です。"
   }
 }

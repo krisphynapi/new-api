@@ -10909,6 +10909,18 @@
     "Estimated net income": "目前結餘",
     "Upstream, server, promotion and other costs": "上游、伺服器、宣傳推廣及其他成本",
     "Record income": "登記收入",
-    "Promotional expenses": "宣傳推廣"
+    "Promotional expenses": "宣傳推廣",
+    "Automatic group routing": "自動分組路由",
+    "Groups with a lower priority are tried first. Groups at the same priority split requests by weight. A weight of 0 disables automatic routing for that group. Groups without a rule keep their current order.": "優先順序較低的分組會先嘗試。同一優先順序的分組依權重分配請求。權重為 0 的分組不參與自動路由。未設定規則的分組會維持目前順序。",
+    "Group priority and weight": "分組優先順序與權重",
+    "Enter one \"group=priority,weight\" entry per line. Weight is a relative share among groups at the same priority.": "每行輸入一筆「分組=優先順序,權重」。權重代表同一優先順序分組之間的相對流量比例。",
+    "Use one \"group=priority,weight\" entry per line.": "每行輸入一筆「分組=優先順序,權重」。",
+    "Each group can have only one routing rule.": "每個分組只能設定一筆路由規則。",
+    "Priority must be between 0 and 1000000.": "優先順序必須介於 0 到 1000000。",
+    "Weight must be between 0 and 1000000000.": "權重必須介於 0 到 1000000000。",
+    "You can configure up to 1000 groups.": "最多可設定 1000 個分組。",
+    "If no channel is available before an upstream request, continue to the next group. After an upstream request fails, groups change only when this is enabled.": "送出上游請求前若沒有可用渠道，會繼續嘗試下一組。上游請求失敗後，只有啟用此項才會切換分組。",
+    "Allow wallet billing after Rice retries": "Rice 重試後允許使用帳戶額度",
+    "When routing leaves a Rice group for a paid group after an upstream failure, this key may use account quota. Disabled by default.": "上游請求失敗後從 Rice 分組切換到付費分組時，此金鑰可以使用帳戶額度。預設關閉。"
   }
 }

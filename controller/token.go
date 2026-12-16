@@ -36,6 +36,8 @@ func (input *tokenAutoGroupsInput) UnmarshalJSON(data []byte) error {
 type tokenRequest struct {
 	model.Token
 	AutoGroups tokenAutoGroupsInput `json:"auto_groups"`
+	// Rice wallet fallback requires an explicit per-token opt-in.
+	AllowRiceFallback *bool `json:"allow_rice_fallback"`
 	// 指针区分“未传”和显式 false：新建时未传即开启，更新时未传则保留原值。
 	AllowUserQuotaQuery *bool `json:"allow_user_quota_query"`
 	// 指针区分“未传”和显式空串：更新时未传则保留原协议转换设置。
@@ -44,7 +46,8 @@ type tokenRequest struct {
 
 type tokenResponse struct {
 	*model.Token
-	AutoGroups []string `json:"auto_groups"`
+	AutoGroups        []string `json:"auto_groups"`
+	AllowRiceFallback bool     `json:"allow_rice_fallback"`
 }
 
 func maxTokenQuota() int {
@@ -71,7 +74,12 @@ func buildMaskedTokenResponse(token *model.Token) *tokenResponse {
 	if len(autoGroups) == 0 {
 		autoGroups = nil
 	}
-	return &tokenResponse{Token: &maskedToken, AutoGroups: autoGroups}
+	allowRiceFallback, err := token.GetAllowRiceFallback()
+	if err != nil {
+		common.SysError(common.LogText("failed to parse Rice fallback setting for token %d: %v", token.Id, err))
+		allowRiceFallback = false
+	}
+	return &tokenResponse{Token: &maskedToken, AutoGroups: autoGroups, AllowRiceFallback: allowRiceFallback}
 }
 
 func buildMaskedTokenResponses(tokens []*model.Token) []*tokenResponse {
@@ -359,6 +367,12 @@ func AddToken(c *gin.Context) {
 		token.CrossGroupRetry = false
 		_ = token.SetAutoGroups(nil)
 	}
+	if token.Group == "auto" && request.AllowRiceFallback != nil {
+		if err := token.SetAllowRiceFallback(*request.AllowRiceFallback); err != nil {
+			common.ApiError(c, err)
+			return
+		}
+	}
 	key, err := common.GenerateKey()
 	if err != nil {
 		common.ApiErrorT(c, "Failed to generate token")
@@ -463,6 +477,11 @@ func UpdateToken(c *gin.Context) {
 	}
 	params["name"] = cleanToken.Name
 	previous := *cleanToken
+	previousRiceFallback, err := previous.GetAllowRiceFallback()
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
 	if token.Status == common.TokenStatusEnabled {
 		if cleanToken.Status == common.TokenStatusExpired && cleanToken.ExpiredTime <= common.GetTimestamp() && cleanToken.ExpiredTime != -1 {
 			common.ApiErrorT(c, "Token has expired and cannot be enabled. Please modify the expiration time or set it to never expire")
@@ -499,8 +518,18 @@ func UpdateToken(c *gin.Context) {
 		if token.Group != "auto" {
 			cleanToken.CrossGroupRetry = false
 			_ = cleanToken.SetAutoGroups(nil)
+			if err := cleanToken.SetAllowRiceFallback(false); err != nil {
+				common.ApiError(c, err)
+				return
+			}
 		} else if request.AutoGroups.Set {
 			if !setTokenAutoGroups(c, cleanToken, request.AutoGroups.Groups) {
+				return
+			}
+		}
+		if token.Group == "auto" && request.AllowRiceFallback != nil {
+			if err := cleanToken.SetAllowRiceFallback(*request.AllowRiceFallback); err != nil {
+				common.ApiError(c, err)
 				return
 			}
 		}
@@ -515,6 +544,11 @@ func UpdateToken(c *gin.Context) {
 		params["from"], params["to"] = previous.Status, cleanToken.Status
 	} else {
 		changedFields := []string{}
+		currentRiceFallback, err := cleanToken.GetAllowRiceFallback()
+		if err != nil {
+			common.ApiError(c, err)
+			return
+		}
 		for _, field := range []struct {
 			name    string
 			changed bool
@@ -532,6 +566,7 @@ func UpdateToken(c *gin.Context) {
 			{"group", previous.Group != cleanToken.Group},
 			{"cross_group_retry", previous.CrossGroupRetry != cleanToken.CrossGroupRetry},
 			{"auto_groups", previous.AutoGroups != cleanToken.AutoGroups},
+			{"allow_rice_fallback", previousRiceFallback != currentRiceFallback},
 		} {
 			if field.changed {
 				changedFields = append(changedFields, field.name)

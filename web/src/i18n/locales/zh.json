@@ -10918,6 +10918,18 @@
     "Estimated net income": "当前结余",
     "Upstream, server, promotion and other costs": "上游、服务器、宣传推广及其他成本",
     "Record income": "登记收入",
-    "Promotional expenses": "宣传推广"
+    "Promotional expenses": "宣传推广",
+    "Automatic group routing": "自动分组路由",
+    "Groups with a lower priority are tried first. Groups at the same priority split requests by weight. A weight of 0 disables automatic routing for that group. Groups without a rule keep their current order.": "优先级较低的分组先尝试。同一优先级的分组按权重分配请求。权重为 0 的分组不参与自动路由。未配置规则的分组保持现有顺序。",
+    "Group priority and weight": "分组优先级和权重",
+    "Enter one \"group=priority,weight\" entry per line. Weight is a relative share among groups at the same priority.": "每行填写一条「分组=优先级,权重」。权重表示同一优先级分组之间的相对流量比例。",
+    "Use one \"group=priority,weight\" entry per line.": "每行填写一条「分组=优先级,权重」。",
+    "Each group can have only one routing rule.": "每个分组只能配置一条路由规则。",
+    "Priority must be between 0 and 1000000.": "优先级必须在 0 到 1000000 之间。",
+    "Weight must be between 0 and 1000000000.": "权重必须在 0 到 1000000000 之间。",
+    "You can configure up to 1000 groups.": "最多可配置 1000 个分组。",
+    "If no channel is available before an upstream request, continue to the next group. After an upstream request fails, groups change only when this is enabled.": "发送上游请求前若没有可用渠道，会继续尝试下一组。上游请求失败后，只有开启此项才会切换分组。",
+    "Allow wallet billing after Rice retries": "Rice 重试后允许使用账户额度",
+    "When routing leaves a Rice group for a paid group after an upstream failure, this key may use account quota. Disabled by default.": "上游请求失败后从 Rice 分组切换到付费分组时，此令牌可以使用账户额度。默认关闭。"
   }
 }

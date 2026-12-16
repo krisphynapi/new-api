@@ -24,6 +24,7 @@ type RequestPolicySnapshot struct {
 	Affinity        operation_setting.ChannelAffinitySetting
 	LoadBalance     operation_setting.LoadBalanceSetting
 	AutoModel       operation_setting.AutoModelSetting
+	GroupRouting    map[string]GroupRoutingRule
 	RetryTimes      int
 	RetryCodes      []operation_setting.StatusCodeRange
 	DisableCodes    []operation_setting.StatusCodeRange
@@ -31,6 +32,19 @@ type RequestPolicySnapshot struct {
 	AutoDisable     bool
 	Options         map[string]string
 }
+
+// GroupRoutingRule controls automatic group order. Lower priorities are
+// considered first. A zero weight removes the group from automatic routing.
+type GroupRoutingRule struct {
+	Priority int    `json:"priority"`
+	Weight   uint64 `json:"weight"`
+}
+
+const (
+	maxGroupRoutingPriority = 1_000_000
+	maxGroupRoutingWeight   = 1_000_000_000
+	maxGroupRoutingRules    = 1_000
+)
 
 var requestPolicySnapshot atomic.Pointer[RequestPolicySnapshot]
 var requestPolicyOptionMutex sync.Mutex
@@ -41,8 +55,8 @@ func requestPolicyDefaultOptions() map[string]string {
 	for prefix, value := range map[string]any{
 		"channel_affinity_setting.": operation_setting.GetChannelAffinitySetting(),
 		"monitor_setting.":          operation_setting.GetMonitorSetting(),
-		"loadbalance_setting.":     operation_setting.GetLoadBalanceSetting(),
-		"auto_model_setting.":      operation_setting.GetAutoModelSetting(),
+		"loadbalance_setting.":      operation_setting.GetLoadBalanceSetting(),
+		"auto_model_setting.":       operation_setting.GetAutoModelSetting(),
 	} {
 		fields, err := config.ConfigToMap(value)
 		if err != nil {
@@ -53,6 +67,7 @@ func requestPolicyDefaultOptions() map[string]string {
 		}
 	}
 	defaults["RetryTimes"] = strconv.Itoa(common.RetryTimes)
+	defaults["group_routing_setting.by_group"] = "{}"
 	defaults["AutomaticRetryStatusCodes"] = operation_setting.AutomaticRetryStatusCodesToString()
 	defaults["AutomaticDisableStatusCodes"] = operation_setting.AutomaticDisableStatusCodesToString()
 	defaults["AutomaticDisableKeywords"] = operation_setting.AutomaticDisableKeywordsToString()
@@ -65,7 +80,8 @@ func requestPolicyDefaultOptions() map[string]string {
 func IsRequestPolicyOption(key string) bool {
 	if strings.HasPrefix(key, "channel_affinity_setting.") ||
 		strings.HasPrefix(key, "loadbalance_setting.") ||
-		strings.HasPrefix(key, "auto_model_setting.") {
+		strings.HasPrefix(key, "auto_model_setting.") ||
+		strings.HasPrefix(key, "group_routing_setting.") {
 		return true
 	}
 	switch key {
@@ -100,6 +116,9 @@ func BuildRequestPolicy(options map[string]string) (*RequestPolicySnapshot, erro
 	snapshot := &RequestPolicySnapshot{Options: raw}
 	affinityFields := map[string]string{}
 	for key, value := range raw {
+		if strings.HasPrefix(key, "group_routing_setting.") && key != "group_routing_setting.by_group" {
+			return nil, fmt.Errorf("unknown group routing option: %s", key)
+		}
 		if field, ok := strings.CutPrefix(key, "channel_affinity_setting."); ok {
 			switch field {
 			case "enabled", "session_mode", "switch_on_success", "keep_on_channel_disabled", "max_entries", "default_ttl_seconds", "rules":
@@ -130,6 +149,9 @@ func BuildRequestPolicy(options map[string]string) (*RequestPolicySnapshot, erro
 		return nil, err
 	}
 	if err := decodeAutoModelOptions(raw, &snapshot.AutoModel); err != nil {
+		return nil, err
+	}
+	if err := decodeGroupRoutingOptions(raw, &snapshot.GroupRouting); err != nil {
 		return nil, err
 	}
 	snapshot.RetryTimes, err = strconv.Atoi(raw["RetryTimes"])
@@ -200,6 +222,43 @@ func BuildRequestPolicy(options map[string]string) (*RequestPolicySnapshot, erro
 		}
 	}
 	return snapshot, nil
+}
+
+func decodeGroupRoutingOptions(raw map[string]string, dst *map[string]GroupRoutingRule) error {
+	const key = "group_routing_setting.by_group"
+	value := strings.TrimSpace(raw[key])
+	if value == "" || value == "{}" {
+		*dst = map[string]GroupRoutingRule{}
+		return nil
+	}
+	var decoded map[string]struct {
+		Priority *int    `json:"priority"`
+		Weight   *uint64 `json:"weight"`
+	}
+	if err := common.Unmarshal([]byte(value), &decoded); err != nil {
+		return fmt.Errorf("invalid group routing JSON: %w", err)
+	}
+	if len(decoded) > maxGroupRoutingRules {
+		return fmt.Errorf("group routing cannot contain more than %d rules", maxGroupRoutingRules)
+	}
+	rules := make(map[string]GroupRoutingRule, len(decoded))
+	for group, rule := range decoded {
+		if strings.TrimSpace(group) == "" {
+			return fmt.Errorf("group routing name cannot be empty")
+		}
+		if rule.Priority == nil || rule.Weight == nil {
+			return fmt.Errorf("group routing priority and weight are required for %q", group)
+		}
+		if *rule.Priority < 0 || *rule.Priority > maxGroupRoutingPriority {
+			return fmt.Errorf("invalid group routing priority for %q", group)
+		}
+		if *rule.Weight > maxGroupRoutingWeight {
+			return fmt.Errorf("invalid group routing weight for %q", group)
+		}
+		rules[group] = GroupRoutingRule{Priority: *rule.Priority, Weight: *rule.Weight}
+	}
+	*dst = rules
+	return nil
 }
 
 func optionValue(raw map[string]string, key string) string {

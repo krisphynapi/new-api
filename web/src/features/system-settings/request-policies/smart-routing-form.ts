@@ -30,6 +30,67 @@ function linesOf(value: string): string[] {
     .filter(Boolean)
 }
 
+function groupRoutingLinesToJSON(value: string): string {
+  const rules: Record<string, { priority: number; weight: number }> = {}
+  for (const line of linesOf(value)) {
+    const separator = line.indexOf('=')
+    if (separator < 0) continue
+    const group = line.slice(0, separator).trim()
+    const [priorityValue, weightValue] = line
+      .slice(separator + 1)
+      .split(',')
+      .map((part) => part.trim())
+    if (group && priorityValue !== undefined && weightValue !== undefined) {
+      rules[group] = { priority: Number(priorityValue), weight: Number(weightValue) }
+    }
+  }
+  return JSON.stringify(rules)
+}
+
+function groupRoutingJSONToLines(value: string): string {
+  try {
+    const parsed: unknown = JSON.parse(value || '{}')
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return value
+    return Object.entries(parsed as Record<string, unknown>)
+      .map(([group, rawRule]) => {
+        if (!rawRule || typeof rawRule !== 'object' || Array.isArray(rawRule)) {
+          return `${group}=${String(rawRule)}`
+        }
+        const rule = rawRule as { priority?: unknown; weight?: unknown }
+        if (typeof rule.priority !== 'number' || typeof rule.weight !== 'number') {
+          return `${group}=${JSON.stringify(rawRule)}`
+        }
+        return `${group}=${rule.priority},${rule.weight}`
+      })
+      .filter(Boolean)
+      .join('\n')
+  } catch {
+    return value
+  }
+}
+
+function validateGroupRoutingLines(value: string, t: TFunction) {
+  const seen = new Set<string>()
+  for (const line of linesOf(value)) {
+    const separator = line.indexOf('=')
+    const fields = separator < 0 ? [] : line.slice(separator + 1).split(',')
+    const group = separator < 0 ? '' : line.slice(0, separator).trim()
+    const priority = fields[0]?.trim() ?? ''
+    const weight = fields[1]?.trim() ?? ''
+    if (!group || fields.length !== 2 || !/^\d+$/.test(priority) || !/^\d+$/.test(weight)) {
+      return t('Use one "group=priority,weight" entry per line.')
+    }
+    if (seen.has(group)) return t('Each group can have only one routing rule.')
+    seen.add(group)
+    const priorityNumber = Number(priority)
+    const weightNumber = Number(weight)
+    if (priorityNumber > 1_000_000) return t('Priority must be between 0 and 1000000.')
+    if (weightNumber > 1_000_000_000) return t('Weight must be between 0 and 1000000000.')
+  }
+  if (seen.size > 1_000) return t('You can configure up to 1000 groups.')
+  return null
+}
+
 export function readGroupLines(raw: string): string {
   const value = (raw || '').trim()
   if (!value || value === '{}' || value === 'null') return ''
@@ -123,6 +184,10 @@ export function createSmartRoutingSchema(t: TFunction) {
           seen.add(group)
         }
       }),
+      group_routing: z.string().superRefine((value, context) => {
+        const error = validateGroupRoutingLines(value, t)
+        if (error) context.addIssue({ code: 'custom', message: error })
+      }),
       smart_top_n: z.number().int().min(1).max(64),
       smart_explore_percent: z.number().int().min(0).max(50),
       smart_fail_cooldown_seconds: z.number().int().min(0).max(600),
@@ -154,6 +219,9 @@ export function smartRoutingFormValues(
 ): SmartRoutingFormValues {
   return {
     groups: readGroupLines(options['loadbalance_setting.by_group'] || ''),
+    group_routing: groupRoutingJSONToLines(
+      options['group_routing_setting.by_group'] || '{}'
+    ),
     smart_top_n: numberValue(
       options['loadbalance_setting.smart_top_n'],
       12
@@ -187,6 +255,9 @@ export function smartRoutingOptions(
   values: SmartRoutingFormValues
 ): Record<string, string> {
   return {
+    'group_routing_setting.by_group': groupRoutingLinesToJSON(
+      values.group_routing
+    ),
     'loadbalance_setting.by_group': groupLinesToJSON(values.groups),
     'loadbalance_setting.smart_top_n': String(values.smart_top_n),
     'loadbalance_setting.smart_explore_percent': String(

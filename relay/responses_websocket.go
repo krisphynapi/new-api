@@ -341,6 +341,18 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 				billingPrepared = true
 			} else {
 				info.PriceData.GroupRatioInfo = helper.HandleGroupRatio(c, info)
+				priceData, priceErr := helper.ModelPriceHelper(
+					c,
+					info,
+					info.GetEstimatePromptTokens(),
+					info.BillingEstimateMeta,
+				)
+				if priceErr != nil {
+					return types.NewError(priceErr, types.ErrorCodeModelPriceError, types.ErrOptionWithSkipRetry())
+				}
+				if apiErr = service.SwitchBillingForRetry(c, info, priceData); apiErr != nil {
+					return apiErr
+				}
 				if apiErr = service.PrepareTieredBillingForSelectedGroup(c, info); apiErr != nil {
 					return apiErr
 				}

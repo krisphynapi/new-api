@@ -75,8 +75,15 @@ func TestRequestPolicyDatabaseMatrix(t *testing.T) {
 			require.NoError(t, db.Raw(query).Scan(&version).Error)
 			t.Logf("database version: %s", version)
 			rules := `[{"name":"session","model_regex":[".*"],"key_sources":[{"type":"request_header","key":"X-Session"}],"ttl_seconds":0,"skip_retry_on_failure":false,"include_using_group":false,"param_override_template":{"temperature":0},"future_field":{"enabled":false}}]`
-			require.NoError(t, UpdateRequestPolicyOptions(map[string]string{"RetryTimes": "2", "channel_affinity_setting.rules": rules}))
+			groupRouting := `{"vip":{"priority":0,"weight":3},"default":{"priority":1,"weight":1}}`
+			groupRoutingOptions := map[string]string{
+				"RetryTimes":                     "2",
+				"channel_affinity_setting.rules": rules,
+				"group_routing_setting.by_group": groupRouting,
+			}
+			require.NoError(t, UpdateRequestPolicyOptions(groupRoutingOptions))
 			assert.Equal(t, 2, CurrentRequestPolicy().RetryTimes)
+			assert.Equal(t, GroupRoutingRule{Priority: 0, Weight: 3}, CurrentRequestPolicy().GroupRouting["vip"])
 			assert.Equal(t, 2, common.RetryTimes, "the runtime global follows the same write")
 			require.NoError(t, UpdateOption("AutomaticRetryStatusCodes", "429,500-503"))
 			assert.Equal(t, "429,500-503", CurrentRequestPolicy().Options["AutomaticRetryStatusCodes"])
@@ -87,6 +94,8 @@ func TestRequestPolicyDatabaseMatrix(t *testing.T) {
 			LoadOptionsFromDatabase()
 			LoadOptionsFromDatabase()
 			assert.Equal(t, rules, CurrentRequestPolicy().Options["channel_affinity_setting.rules"], "legacy rule JSON survives reloads without dropping extension fields")
+			assert.Equal(t, groupRouting, CurrentRequestPolicy().Options["group_routing_setting.by_group"])
+			assert.Equal(t, GroupRoutingRule{Priority: 0, Weight: 3}, CurrentRequestPolicy().GroupRouting["vip"])
 			require.NoError(t, UpdateRequestPolicyOptions(map[string]string{"channel_affinity_setting.session_mode": "strict"}))
 			LoadOptionsFromDatabase()
 			LoadOptionsFromDatabase()
@@ -119,4 +128,38 @@ func TestRequestPolicyDatabaseMatrix(t *testing.T) {
 			assert.Equal(t, "strict", CurrentRequestPolicy().Affinity.SessionMode, "a failed save keeps the persisted global mode")
 		})
 	}
+}
+
+func TestBuildRequestPolicyValidatesGroupRoutingRules(t *testing.T) {
+	policy, err := BuildRequestPolicy(map[string]string{
+		"group_routing_setting.by_group": `{"primary":{"priority":1,"weight":3},"backup":{"priority":2,"weight":0}}`,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, GroupRoutingRule{Priority: 1, Weight: 3}, policy.GroupRouting["primary"])
+	assert.Equal(t, GroupRoutingRule{Priority: 2, Weight: 0}, policy.GroupRouting["backup"])
+	assert.True(t, IsRequestPolicyOption("group_routing_setting.by_group"))
+
+	for _, value := range []string{
+		`{"primary":{"priority":-1,"weight":1}}`,
+		`{"primary":{"priority":1,"weight":1000000001}}`,
+		`{"primary":{"priority":1,"weight":-1}}`,
+		`{"primary":{"priority":1}}`,
+		`{"primary":{"priority":null,"weight":1}}`,
+		`{" ":{"priority":1,"weight":1}}`,
+		`[`,
+	} {
+		_, err := BuildRequestPolicy(map[string]string{"group_routing_setting.by_group": value})
+		assert.Error(t, err, "invalid rule should be rejected: %s", value)
+	}
+	_, err = BuildRequestPolicy(map[string]string{"group_routing_setting.enabled": "true"})
+	assert.Error(t, err, "unknown group routing options should be rejected")
+
+	tooManyRules := make(map[string]GroupRoutingRule, maxGroupRoutingRules+1)
+	for i := range maxGroupRoutingRules + 1 {
+		tooManyRules[strconv.Itoa(i)] = GroupRoutingRule{Priority: i, Weight: 1}
+	}
+	encoded, err := common.Marshal(tooManyRules)
+	require.NoError(t, err)
+	_, err = BuildRequestPolicy(map[string]string{"group_routing_setting.by_group": string(encoded)})
+	assert.Error(t, err, "the persisted policy size must stay bounded")
 }

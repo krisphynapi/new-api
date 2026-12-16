@@ -48,6 +48,7 @@ const baseApiKey: ApiKey = {
   group: 'auto',
   auto_groups: null,
   cross_group_retry: true,
+  allow_rice_fallback: false,
   model_limits_enabled: false,
   model_limits: '',
   allow_ips: '',
@@ -138,6 +139,30 @@ describe('API key Auto group form mapping', () => {
       'default',
     ])
   })
+
+  test('keeps wallet fallback disabled by default and submits explicit authorization', () => {
+    const defaults = getApiKeyFormDefaultValues(true)
+    expect(defaults.allow_rice_fallback).toBe(false)
+    expect(transformFormDataToPayload(defaults).allow_rice_fallback).toBe(false)
+
+    const authorized = { ...defaults, allow_rice_fallback: true }
+    expect(transformFormDataToPayload(authorized).allow_rice_fallback).toBe(true)
+  })
+
+  test.each([true, false])(
+    'preserves the wallet fallback setting %s when editing a key',
+    (stored) => {
+      const defaults = transformApiKeyToFormDefaults({
+        ...baseApiKey,
+        allow_rice_fallback: stored,
+      })
+
+      expect(defaults.allow_rice_fallback).toBe(stored)
+      expect(transformFormDataToPayload(defaults).allow_rice_fallback).toBe(
+        stored
+      )
+    }
+  )
 
   test('submits an empty array for inheritance and for non-Auto groups', () => {
     const inherited = getApiKeyFormDefaultValues(true)
