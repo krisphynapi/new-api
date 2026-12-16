@@ -13,7 +13,6 @@ package controller
 // 但数据保留、可再启用恢复。动作落 account_access_audit，带操作者与来源。
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -113,15 +112,16 @@ func RevokeAccessV2Token(c *gin.Context) {
 		return
 	}
 
-	if err := model.DB.Model(&model.Token{}).Where("id = ?", id).
-		Update("status", common.TokenStatusDisabled).Error; err != nil {
+	previousStatus := tok.Status
+	tok.Status = common.TokenStatusDisabled
+	if err := tok.SelectUpdate(); err != nil {
 		common.SysError("access_v2: revoke token failed: " + err.Error())
 		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "operation failed"})
 		return
 	}
 
 	// 审计不阻断主流程：吊销已经生效，流水写失败只记日志。
-	evidence, _ := json.Marshal(map[string]string{
+	evidence, _ := common.Marshal(map[string]string{
 		"token_id":   strconv.Itoa(id),
 		"token_name": tok.Name,
 		"user_id":    strconv.Itoa(tok.UserId),
@@ -135,7 +135,7 @@ func RevokeAccessV2Token(c *gin.Context) {
 		Reason:     reason,
 		Source:     "access_v2_panel",
 		RuleID:     "manual",
-		Before:     fmt.Sprintf("token_status:%d", tok.Status),
+		Before:     fmt.Sprintf("token_status:%d", previousStatus),
 		After:      fmt.Sprintf("token_status:%d", common.TokenStatusDisabled),
 		Evidence:   string(evidence),
 		Version:    1,

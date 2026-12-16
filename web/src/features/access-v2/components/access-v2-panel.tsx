@@ -34,7 +34,13 @@ import {
   Unlock,
   Users,
 } from 'lucide-react'
-import { useCallback, useDeferredValue, useMemo, useState } from 'react'
+import {
+  Fragment,
+  useCallback,
+  useDeferredValue,
+  useMemo,
+  useState,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   Bar,
@@ -48,6 +54,7 @@ import { toast } from 'sonner'
 
 import { CollapsibleCard } from '@/components/collapsible-card'
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import { DataTablePagination, useDataTable } from '@/components/data-table'
 import { EmptyState } from '@/components/empty-state'
 import { ErrorState } from '@/components/error-state'
 import { Badge } from '@/components/ui/badge'
@@ -92,11 +99,14 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 import { toIntlLocale } from '@/i18n/languages'
+import { hasPermission } from '@/lib/admin-permissions'
 import { api } from '@/lib/api'
+import { formatQuotaWithCurrency } from '@/lib/currency'
 import { formatNumber } from '@/lib/format'
 import { handleServerError } from '@/lib/handle-server-error'
 import { requireServerSuccess } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
+import { useAuthStore } from '@/stores/auth-store'
 
 // ── 类型 ──
 type Gate = {
@@ -146,6 +156,12 @@ type ClusterRow = {
   last_at: number
   sample_user_ids?: number[]
 }
+type TokenPatternPage = {
+  items: TokenRow[]
+  total: number
+  page: number
+  page_size: number
+}
 type AuditRow = {
   id: number
   user_id: number
@@ -181,13 +197,14 @@ const QUERY_KEYS = {
   audit: ['access-v2', 'audit'],
 } as const
 
-function useJson<T>(key: readonly unknown[], url: string) {
+function useJson<T>(key: readonly unknown[], url: string, enabled = true) {
   return useQuery<T>({
     queryKey: key,
     queryFn: async () => {
       const res = await api.get(url)
       return requireServerSuccess((res.data ?? {}) as T)
     },
+    enabled,
     refetchOnWindowFocus: false,
   })
 }
@@ -323,6 +340,8 @@ function SectionHint({ children }: { children: React.ReactNode }) {
 export function AccessV2Panel() {
   const { t } = useTranslation()
   const qc = useQueryClient()
+  const currentUser = useAuthStore((state) => state.auth.user)
+  const canReadRisk = hasPermission(currentUser, 'risk', 'read')
   const gate = useJson<{ success: boolean; data: Gate }>(
     QUERY_KEYS.gate,
     '/api/account-access/gate'
@@ -477,13 +496,15 @@ export function AccessV2Panel() {
               <SlidersHorizontal className='size-3.5' />
               {t('Detection rules')}
             </TabsTrigger>
-            <TabsTrigger
-              className='shrink-0 px-3 text-xs whitespace-nowrap'
-              value='tokens'
-            >
-              <KeyRound className='size-3.5' />
-              {t('Token name farming')}
-            </TabsTrigger>
+            {canReadRisk ? (
+              <TabsTrigger
+                className='shrink-0 px-3 text-xs whitespace-nowrap'
+                value='tokens'
+              >
+                <KeyRound className='size-3.5' />
+                {t('Token name farming')}
+              </TabsTrigger>
+            ) : null}
             <TabsTrigger
               className='shrink-0 px-3 text-xs whitespace-nowrap'
               value='audit'
@@ -503,9 +524,11 @@ export function AccessV2Panel() {
         <TabsContent value='rules' className='mt-3'>
           <RulesCard />
         </TabsContent>
-        <TabsContent value='tokens' className='mt-3'>
-          <TokenPatternsCard />
-        </TabsContent>
+        {canReadRisk ? (
+          <TabsContent value='tokens' className='mt-3'>
+            <TokenPatternsCard />
+          </TabsContent>
+        ) : null}
         <TabsContent value='audit' className='mt-3'>
           <AuditCard />
         </TabsContent>
@@ -554,6 +577,8 @@ export function AccessV2Panel() {
 function SummaryCards() {
   const { t } = useTranslation()
   const intlLocale = useIntlLocale()
+  const currentUser = useAuthStore((state) => state.auth.user)
+  const canReadRisk = hasPermission(currentUser, 'risk', 'read')
   const rulesQ = useJson<{ success: boolean; data: { rules: RuleRow[] } }>(
     QUERY_KEYS.rules,
     '/api/account-access/rules'
@@ -561,7 +586,7 @@ function SummaryCards() {
   const clustersQ = useJson<{
     success: boolean
     data: { clusters: ClusterRow[] }
-  }>(QUERY_KEYS.clusters, '/api/account-access/token-patterns')
+  }>(QUERY_KEYS.clusters, '/api/account-access/token-patterns', canReadRisk)
   const rules = useMemo(
     () => rulesQ.data?.data?.rules ?? [],
     [rulesQ.data?.data?.rules]
@@ -596,6 +621,13 @@ function SummaryCards() {
 // ── 概览 Tab ──
 function OverviewTab() {
   const { t } = useTranslation()
+  const intlLocale = useIntlLocale()
+  const currentUser = useAuthStore((state) => state.auth.user)
+  const canReadRisk = hasPermission(currentUser, 'risk', 'read')
+  const [selectedPattern, setSelectedPattern] = useState<{
+    kind: string
+    pattern: string
+  } | null>(null)
   const rulesQ = useJson<{ success: boolean; data: { rules: RuleRow[] } }>(
     QUERY_KEYS.rules,
     '/api/account-access/rules'
@@ -603,7 +635,7 @@ function OverviewTab() {
   const clustersQ = useJson<{
     success: boolean
     data: { clusters: ClusterRow[] }
-  }>(QUERY_KEYS.clusters, '/api/account-access/token-patterns')
+  }>(QUERY_KEYS.clusters, '/api/account-access/token-patterns', canReadRisk)
   const rules = useMemo(
     () => rulesQ.data?.data?.rules ?? [],
     [rulesQ.data?.data?.rules]
@@ -612,6 +644,14 @@ function OverviewTab() {
     () => clustersQ.data?.data?.clusters ?? [],
     [clustersQ.data?.data?.clusters]
   )
+  const topClusters = clusters.slice(0, 10)
+  const selectedCluster = selectedPattern
+    ? topClusters.find(
+        (cluster) =>
+          cluster.kind === selectedPattern.kind &&
+          cluster.pattern === selectedPattern.pattern
+      )
+    : undefined
   const shadowRules = rules.filter((r) => r.mode === 'shadow').length
   const coverage = rules.length
     ? Math.round((shadowRules / rules.length) * 100)
@@ -619,29 +659,76 @@ function OverviewTab() {
 
   return (
     <div className='grid gap-3 lg:grid-cols-2'>
-      <Card>
-        <CardHeader className='pb-2'>
-          <CardTitle className='text-sm'>
-            {t('Token name pattern distribution (Top 10)')}
-          </CardTitle>
-          <CardDescription className='text-xs'>
-            {t(
-              'Only counts recently observed names in this process; shadow by default, no action taken'
-            )}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className='space-y-3'>
-          <div className='h-40'>
-            <OverviewChart
-              clusters={clusters}
-              isError={clustersQ.isError}
-              onRetry={() => void clustersQ.refetch()}
-            />
-          </div>
-          <Separator />
-          <PatternBulkActions clusters={clusters} />
-        </CardContent>
-      </Card>
+      {canReadRisk ? (
+        <Card>
+          <CardHeader className='pb-2'>
+            <CardTitle className='text-sm'>
+              {t('Token name pattern distribution (Top 10)')}
+            </CardTitle>
+            <CardDescription className='text-xs'>
+              {t(
+                'Only counts recently observed names in this process; shadow by default, no action taken'
+              )}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className='space-y-3'>
+            <div className='h-40'>
+              <OverviewChart
+                clusters={clusters}
+                isError={clustersQ.isError}
+                onRetry={() => void clustersQ.refetch()}
+              />
+            </div>
+            <Separator />
+            {topClusters.length > 0 ? (
+              <div className='space-y-2'>
+                <div className='text-muted-foreground text-xs'>
+                  {t('Select a Top 10 pattern to view matching tokens')}
+                </div>
+                <div className='flex flex-wrap gap-1.5'>
+                  {topClusters.map((cluster) => {
+                    const isSelected =
+                      selectedPattern?.kind === cluster.kind &&
+                      selectedPattern.pattern === cluster.pattern
+                    return (
+                      <Button
+                        key={`${cluster.kind}:${cluster.pattern}`}
+                        type='button'
+                        variant={isSelected ? 'secondary' : 'outline'}
+                        size='sm'
+                        className='h-7 max-w-full gap-1.5 text-xs'
+                        aria-pressed={isSelected}
+                        onClick={() =>
+                          setSelectedPattern({
+                            kind: cluster.kind,
+                            pattern: cluster.pattern,
+                          })
+                        }
+                      >
+                        <span className='max-w-40 truncate font-mono'>
+                          {cluster.pattern}
+                        </span>
+                        <span className='text-muted-foreground tabular-nums'>
+                          {formatNumber(cluster.count, intlLocale)}
+                        </span>
+                      </Button>
+                    )
+                  })}
+                </div>
+                {selectedCluster ? (
+                  <TokenPatternDetails
+                    key={`${selectedCluster.kind}:${selectedCluster.pattern}`}
+                    cluster={selectedCluster}
+                    intlLocale={intlLocale}
+                  />
+                ) : null}
+              </div>
+            ) : null}
+            <Separator />
+            <PatternBulkActions clusters={clusters} />
+          </CardContent>
+        </Card>
+      ) : null}
       <Card>
         <CardHeader className='pb-2'>
           <CardTitle className='text-sm'>{t('Rule health')}</CardTitle>
@@ -721,6 +808,10 @@ function PatternBulkActions({ clusters }: { clusters: ClusterRow[] }) {
   const { t } = useTranslation()
   const qc = useQueryClient()
   const intlLocale = useIntlLocale()
+  const currentUser = useAuthStore((state) => state.auth.user)
+  const canWriteRisk =
+    hasPermission(currentUser, 'risk', 'write') &&
+    hasPermission(currentUser, 'risk_ban', 'ban')
   const [target, setTarget] = useState<{
     pattern: string
     kind: string
@@ -729,6 +820,7 @@ function PatternBulkActions({ clusters }: { clusters: ClusterRow[] }) {
   const [reason, setReason] = useState('')
   const [preview, setPreview] = useState<PatternBatchResult | null>(null)
   const [previewLoading, setPreviewLoading] = useState(false)
+  const [previewError, setPreviewError] = useState(false)
 
   const batch = useMutation({
     mutationFn: async (payload: {
@@ -744,12 +836,14 @@ function PatternBulkActions({ clusters }: { clusters: ClusterRow[] }) {
       )
       return (res.data?.data ?? null) as PatternBatchResult | null
     },
+    onError: (error) => handleServerError(error, t('Operation failed')),
   })
 
   const openDialog = async (cluster: ClusterRow, action: 'revoke' | 'ban') => {
     setTarget({ pattern: cluster.pattern, kind: cluster.kind, action })
     setReason('')
     setPreview(null)
+    setPreviewError(false)
     setPreviewLoading(true)
     try {
       const r = await batch.mutateAsync({
@@ -762,6 +856,7 @@ function PatternBulkActions({ clusters }: { clusters: ClusterRow[] }) {
       setPreview(r)
     } catch {
       setPreview(null)
+      setPreviewError(true)
     } finally {
       setPreviewLoading(false)
     }
@@ -778,6 +873,7 @@ function PatternBulkActions({ clusters }: { clusters: ClusterRow[] }) {
     })
     setTarget(null)
     void qc.invalidateQueries({ queryKey: QUERY_KEYS.clusters })
+    void qc.invalidateQueries({ queryKey: QUERY_KEYS.tokens })
     void qc.invalidateQueries({ queryKey: QUERY_KEYS.accounts })
     void qc.invalidateQueries({ queryKey: QUERY_KEYS.audit })
     toast.success(
@@ -788,7 +884,32 @@ function PatternBulkActions({ clusters }: { clusters: ClusterRow[] }) {
     )
   }
 
-  if (clusters.length === 0) return null
+  let confirmDescription = ''
+  if (previewLoading) {
+    confirmDescription = t('Counting affected objects...')
+  } else if (previewError) {
+    confirmDescription = t(
+      'Could not count affected objects. Close this dialog and retry before confirming.'
+    )
+  } else if (target?.action === 'ban') {
+    confirmDescription = t(
+      'This disables {{users}} accounts ({{tokens}} tokens matched). Protected accounts and admins are skipped automatically.',
+      {
+        users: formatNumber(preview?.matched_users ?? 0, intlLocale),
+        tokens: formatNumber(preview?.matched_tokens ?? 0, intlLocale),
+      }
+    )
+  } else {
+    confirmDescription = t(
+      'This disables {{tokens}} tokens ({{users}} accounts involved). Protected accounts are skipped automatically.',
+      {
+        tokens: formatNumber(preview?.matched_tokens ?? 0, intlLocale),
+        users: formatNumber(preview?.matched_users ?? 0, intlLocale),
+      }
+    )
+  }
+
+  if (!canWriteRisk || clusters.length === 0) return null
 
   return (
     <div className='space-y-2'>
@@ -837,37 +958,7 @@ function PatternBulkActions({ clusters }: { clusters: ClusterRow[] }) {
 
       <ConfirmDialog
         destructive={target?.action === 'ban'}
-        desc={
-          previewLoading
-            ? t('Counting affected objects...')
-            : target?.action === 'ban'
-              ? t(
-                  'This disables {{users}} accounts ({{tokens}} tokens matched). Protected accounts and admins are skipped automatically.',
-                  {
-                    users: formatNumber(
-                      preview?.matched_users ?? 0,
-                      intlLocale
-                    ),
-                    tokens: formatNumber(
-                      preview?.matched_tokens ?? 0,
-                      intlLocale
-                    ),
-                  }
-                )
-              : t(
-                  'This disables {{tokens}} tokens ({{users}} accounts involved). Protected accounts are skipped automatically.',
-                  {
-                    tokens: formatNumber(
-                      preview?.matched_tokens ?? 0,
-                      intlLocale
-                    ),
-                    users: formatNumber(
-                      preview?.matched_users ?? 0,
-                      intlLocale
-                    ),
-                  }
-                )
-        }
+        desc={confirmDescription}
         handleConfirm={() => void confirm()}
         isLoading={batch.isPending}
         onOpenChange={(o) => {
@@ -878,6 +969,13 @@ function PatternBulkActions({ clusters }: { clusters: ClusterRow[] }) {
           target?.action === 'ban'
             ? t('Ban every account in this pattern?')
             : t('Revoke every token in this pattern?')
+        }
+        disabled={
+          previewLoading ||
+          batch.isPending ||
+          previewError ||
+          preview === null ||
+          preview.matched_tokens === 0
         }
         confirmText={
           <>
@@ -1136,8 +1234,9 @@ function AccountsTable({
   const { t } = useTranslation()
   if (isError) return <QueryError onRetry={onRetry} />
   if (isLoading) return <Skeleton className='h-48' />
-  if (rows.length === 0)
+  if (rows.length === 0) {
     return <EmptyState className='min-h-40' title={t('No matching accounts')} />
+  }
   return (
     <div className='-mx-3 overflow-x-auto px-3 sm:mx-0 sm:px-0'>
       <Table className='min-w-[34rem]'>
@@ -1306,8 +1405,9 @@ function RuleGrid({
 }) {
   const { t } = useTranslation()
   if (isLoading) return <Skeleton className='h-40' />
-  if (rules.length === 0)
+  if (rules.length === 0) {
     return <EmptyState className='min-h-40' title={t('No rules configured')} />
+  }
   return (
     <div className='grid gap-2 sm:grid-cols-2 xl:grid-cols-3'>
       {rules.map((r) => (
@@ -1368,40 +1468,20 @@ function RuleGrid({
 
 // ── 令牌名 Tab ──
 
-/**
- * 令牌检索 + 吊销。
- *
- * 令牌名刷 Tab 原来只给 pattern 聚类，看到可疑前缀也定位不到具体令牌。
- * 这里按令牌名 / 用户名 / 用户 ID 查，查到就地下线单条令牌（status 2），
- * 可再启用恢复；不返回 key 本体，避免凭据出现在管理界面上。
- */
-function TokenLookup() {
+function useAccessTokenRevoke() {
   const { t } = useTranslation()
-  const intlLocale = useIntlLocale()
   const qc = useQueryClient()
-  const [input, setInput] = useState('')
-  const [keyword, setKeyword] = useState('')
+  const currentUser = useAuthStore((state) => state.auth.user)
+  const canRevokeToken =
+    hasPermission(currentUser, 'risk', 'write') &&
+    hasPermission(currentUser, 'risk_ban', 'ban')
   const [target, setTarget] = useState<TokenRow | null>(null)
   const [reason, setReason] = useState('')
 
-  const tokensQ = useQuery<{ success: boolean; data: TokenRow[] }>({
-    queryKey: [...QUERY_KEYS.tokens, keyword],
-    queryFn: async () => {
-      const res = await api.get('/api/account-access/tokens', {
-        params: { keyword: keyword || undefined, limit: 50 },
-      })
-      return requireServerSuccess(
-        res.data as { success: boolean; data: TokenRow[] }
-      )
-    },
-    refetchOnWindowFocus: false,
-  })
-  const rows = tokensQ.data?.data ?? []
-
   const revoke = useMutation({
-    mutationFn: async (v: { id: number; reason: string }) => {
-      await api.post(`/api/account-access/tokens/${v.id}/revoke`, {
-        reason: v.reason,
+    mutationFn: async (value: { id: number; reason: string }) => {
+      await api.post(`/api/account-access/tokens/${value.id}/revoke`, {
+        reason: value.reason,
       })
     },
     onSuccess: async () => {
@@ -1413,6 +1493,73 @@ function TokenLookup() {
     },
     onError: (error) => handleServerError(error, t('Operation failed')),
   })
+
+  return {
+    canRevokeToken,
+    isPending: revoke.isPending,
+    open: (token: TokenRow) => {
+      setReason('')
+      setTarget(token)
+    },
+    dialog: (
+      <ConfirmDialog
+        open={Boolean(target)}
+        onOpenChange={(open) => !open && setTarget(null)}
+        title={t('Confirm revoke token')}
+        desc={t(
+          'This disables the token immediately. Its data is kept and it can be re-enabled later. The action is written to the audit log.'
+        )}
+        destructive
+        isLoading={revoke.isPending}
+        handleConfirm={() => target && revoke.mutate({ id: target.id, reason })}
+        confirmText={t('Confirm')}
+      >
+        <div className='space-y-2'>
+          <Label className='text-xs'>{t('Reason')}</Label>
+          <Input
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            placeholder={t('Revoked from token name farming console')}
+          />
+        </div>
+      </ConfirmDialog>
+    ),
+  }
+}
+
+/**
+ * 令牌检索 + 吊销。
+ *
+ * 令牌名刷 Tab 原来只给 pattern 聚类，看到可疑前缀也定位不到具体令牌。
+ * 这里按令牌名 / 用户名 / 用户 ID 查，查到就地下线单条令牌（status 2），
+ * 可再启用恢复；不返回 key 本体，避免凭据出现在管理界面上。
+ */
+function TokenLookup() {
+  const { t } = useTranslation()
+  const intlLocale = useIntlLocale()
+  const revoke = useAccessTokenRevoke()
+  const currentUser = useAuthStore((state) => state.auth.user)
+  const canReadRisk = hasPermission(currentUser, 'risk', 'read')
+  const canRevokeToken =
+    hasPermission(currentUser, 'risk', 'write') &&
+    hasPermission(currentUser, 'risk_ban', 'ban')
+  const [input, setInput] = useState('')
+  const [keyword, setKeyword] = useState('')
+
+  const tokensQ = useQuery<{ success: boolean; data: TokenRow[] }>({
+    queryKey: [...QUERY_KEYS.tokens, keyword],
+    queryFn: async () => {
+      const res = await api.get('/api/account-access/tokens', {
+        params: { keyword: keyword || undefined, limit: 50 },
+      })
+      return requireServerSuccess(
+        res.data as { success: boolean; data: TokenRow[] }
+      )
+    },
+    enabled: canReadRisk,
+    refetchOnWindowFocus: false,
+  })
+  const rows = tokensQ.data?.data ?? []
 
   const submit = () => setKeyword(input.trim())
 
@@ -1448,13 +1595,12 @@ function TokenLookup() {
         ) : null}
       </div>
 
-      {tokensQ.isError ? (
-        <QueryError onRetry={() => void tokensQ.refetch()} />
-      ) : tokensQ.isLoading ? (
-        <Skeleton className='h-32' />
-      ) : rows.length === 0 ? (
+      {tokensQ.isError && <QueryError onRetry={() => void tokensQ.refetch()} />}
+      {tokensQ.isLoading && <Skeleton className='h-32' />}
+      {tokensQ.isSuccess && rows.length === 0 && (
         <EmptyState className='min-h-32' title={t('No matching tokens')} />
-      ) : (
+      )}
+      {tokensQ.isSuccess && rows.length > 0 && (
         <div className='-mx-3 overflow-x-auto px-3 sm:mx-0 sm:px-0'>
           <Table className='min-w-[40rem]'>
             <TableHeader>
@@ -1467,7 +1613,9 @@ function TokenLookup() {
                   {t('Remaining quota')}
                 </TableHead>
                 <TableHead>{t('Created at')}</TableHead>
-                <TableHead className='w-20'>{t('Action')}</TableHead>
+                {canRevokeToken ? (
+                  <TableHead className='w-20'>{t('Action')}</TableHead>
+                ) : null}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -1488,37 +1636,32 @@ function TokenLookup() {
                       variant={row.status === 1 ? 'outline' : 'secondary'}
                       className='text-[10px]'
                     >
-                      {row.status === 1
-                        ? t('Enabled')
-                        : row.status === 2
-                          ? t('Revoked')
-                          : row.status === 3
-                            ? t('Expired')
-                            : t('Exhausted')}
+                      {t(tokenStatusLabelKey(row.status))}
                     </Badge>
                   </TableCell>
                   <TableCell className='text-right text-xs tabular-nums'>
                     {row.unlimited_quota
                       ? '∞'
-                      : formatNumber(row.remain_quota, intlLocale)}
+                      : formatQuotaWithCurrency(row.remain_quota, {
+                          showSymbol: false,
+                        })}
                   </TableCell>
                   <TableCell className='text-muted-foreground text-xs'>
                     {formatTimestamp(row.created_time, intlLocale)}
                   </TableCell>
-                  <TableCell>
-                    <Button
-                      variant='outline'
-                      size='sm'
-                      className='text-destructive h-7 px-2 text-xs'
-                      disabled={row.status !== 1 || revoke.isPending}
-                      onClick={() => {
-                        setReason('')
-                        setTarget(row)
-                      }}
-                    >
-                      {t('Revoke')}
-                    </Button>
-                  </TableCell>
+                  {canRevokeToken ? (
+                    <TableCell>
+                      <Button
+                        variant='outline'
+                        size='sm'
+                        className='text-destructive h-7 px-2 text-xs'
+                        disabled={row.status !== 1 || revoke.isPending}
+                        onClick={() => revoke.open(row)}
+                      >
+                        {t('Revoke')}
+                      </Button>
+                    </TableCell>
+                  ) : null}
                 </TableRow>
               ))}
             </TableBody>
@@ -1526,27 +1669,7 @@ function TokenLookup() {
         </div>
       )}
 
-      <ConfirmDialog
-        open={Boolean(target)}
-        onOpenChange={(v) => !v && setTarget(null)}
-        title={t('Confirm revoke token')}
-        desc={t(
-          'This disables the token immediately. Its data is kept and it can be re-enabled later. The action is written to the audit log.'
-        )}
-        destructive
-        isLoading={revoke.isPending}
-        handleConfirm={() => target && revoke.mutate({ id: target.id, reason })}
-        confirmText={t('Confirm')}
-      >
-        <div className='space-y-2'>
-          <Label className='text-xs'>{t('Reason')}</Label>
-          <Input
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            placeholder={t('Revoked from token name farming console')}
-          />
-        </div>
-      </ConfirmDialog>
+      {revoke.dialog}
     </div>
   )
 }
@@ -1554,10 +1677,16 @@ function TokenLookup() {
 function TokenPatternsCard() {
   const { t } = useTranslation()
   const intlLocale = useIntlLocale()
+  const currentUser = useAuthStore((state) => state.auth.user)
+  const canReadRisk = hasPermission(currentUser, 'risk', 'read')
+  const canWriteRisk =
+    hasPermission(currentUser, 'risk', 'write') &&
+    hasPermission(currentUser, 'risk_ban', 'ban')
+
   const clustersQ = useJson<{
     success: boolean
     data: { clusters: ClusterRow[] }
-  }>(QUERY_KEYS.clusters, '/api/account-access/token-patterns')
+  }>(QUERY_KEYS.clusters, '/api/account-access/token-patterns', canReadRisk)
   const clusters = useMemo(
     () => clustersQ.data?.data?.clusters ?? [],
     [clustersQ.data?.data?.clusters]
@@ -1579,7 +1708,7 @@ function TokenPatternsCard() {
         <div className='space-y-3'>
           <div className='space-y-2'>
             <div className='text-muted-foreground text-xs font-medium'>
-              {t('Find and revoke a token')}
+              {canWriteRisk ? t('Find and revoke a token') : t('Find tokens')}
             </div>
             <TokenLookup />
           </div>
@@ -1611,6 +1740,10 @@ function TokenPatternTable({
   intlLocale?: string
 }) {
   const { t } = useTranslation()
+  const [expanded, setExpanded] = useState<{
+    kind: string
+    pattern: string
+  } | null>(null)
   if (isError) return <QueryError onRetry={onRetry} />
   if (isLoading) return <Skeleton className='h-40' />
   if (rows.length === 0) {
@@ -1638,37 +1771,271 @@ function TokenPatternTable({
           </TableRow>
         </TableHeader>
         <TableBody>
-          {rows.map((c) => (
-            <TableRow key={c.pattern}>
-              <TableCell className='font-mono text-xs'>{c.pattern}</TableCell>
-              <TableCell>
-                <Badge variant='outline' className='text-[10px]'>
-                  {enumLabel(t, c.kind)}
-                </Badge>
-              </TableCell>
-              <TableCell className='tabular-nums'>
-                {formatNumber(c.count, intlLocale)}
-              </TableCell>
-              <TableCell className='tabular-nums'>
-                {formatNumber(c.users, intlLocale)}
-              </TableCell>
-              <TableCell className='text-muted-foreground text-xs'>
-                {c.first_at
-                  ? new Date(c.first_at * 1000).toLocaleDateString(intlLocale)
-                  : '-'}
-              </TableCell>
-              <TableCell className='text-muted-foreground max-w-40 truncate font-mono text-[10px]'>
-                {c.sample_user_ids?.length ? c.sample_user_ids.join(', ') : '-'}
-              </TableCell>
-              <TableCell>
-                <Badge variant='secondary' className='text-[10px]'>
-                  {t('Shadow (observe only)')}
-                </Badge>
-              </TableCell>
-            </TableRow>
-          ))}
+          {rows.map((c, index) => {
+            const isExpanded =
+              expanded?.kind === c.kind && expanded.pattern === c.pattern
+            const detailsId = `token-pattern-details-${index}`
+            return (
+              <Fragment key={`${c.kind}:${c.pattern}`}>
+                <TableRow>
+                  <TableCell className='font-mono text-xs'>
+                    {c.pattern}
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant='outline' className='text-[10px]'>
+                      {enumLabel(t, c.kind)}
+                    </Badge>
+                  </TableCell>
+                  <TableCell className='tabular-nums'>
+                    {formatNumber(c.count, intlLocale)}
+                  </TableCell>
+                  <TableCell className='tabular-nums'>
+                    {formatNumber(c.users, intlLocale)}
+                  </TableCell>
+                  <TableCell className='text-muted-foreground text-xs'>
+                    {c.first_at
+                      ? new Date(c.first_at * 1000).toLocaleDateString(
+                          intlLocale
+                        )
+                      : '-'}
+                  </TableCell>
+                  <TableCell className='text-muted-foreground max-w-40 truncate font-mono text-[10px]'>
+                    {c.sample_user_ids?.length
+                      ? c.sample_user_ids.join(', ')
+                      : '-'}
+                  </TableCell>
+                  <TableCell>
+                    <Button
+                      variant='outline'
+                      size='sm'
+                      className='h-7 text-xs whitespace-nowrap'
+                      aria-expanded={isExpanded}
+                      aria-controls={detailsId}
+                      onClick={() =>
+                        setExpanded(
+                          isExpanded
+                            ? null
+                            : { kind: c.kind, pattern: c.pattern }
+                        )
+                      }
+                    >
+                      {isExpanded
+                        ? t('Hide token details')
+                        : t('View matching tokens')}
+                    </Button>
+                  </TableCell>
+                </TableRow>
+                {isExpanded ? (
+                  <TableRow id={detailsId}>
+                    <TableCell colSpan={7} className='bg-muted/20 p-3'>
+                      <TokenPatternDetails
+                        key={`${c.kind}:${c.pattern}`}
+                        cluster={c}
+                        intlLocale={intlLocale}
+                      />
+                    </TableCell>
+                  </TableRow>
+                ) : null}
+              </Fragment>
+            )
+          })}
         </TableBody>
       </Table>
+    </div>
+  )
+}
+
+function tokenStatusLabelKey(status: number): string {
+  return tokenStatusLabelKeys[status] ?? tokenStatusLabelKeys[4]
+}
+
+const tokenStatusLabelKeys: Record<number, string> = {
+  1: 'Enabled',
+  2: 'Revoked',
+  3: 'Expired',
+  4: 'Exhausted',
+}
+
+function TokenPatternDetails({
+  cluster,
+  intlLocale,
+}: {
+  cluster: ClusterRow
+  intlLocale?: string
+}) {
+  const { t } = useTranslation()
+  const revoke = useAccessTokenRevoke()
+  const currentUser = useAuthStore((state) => state.auth.user)
+  const canReadRisk = hasPermission(currentUser, 'risk', 'read')
+  const canRevokeToken = revoke.canRevokeToken
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(50)
+  const detailsQ = useQuery<{
+    success: boolean
+    data: TokenPatternPage
+  }>({
+    queryKey: [
+      ...QUERY_KEYS.tokens,
+      'pattern',
+      cluster.kind,
+      cluster.pattern,
+      page,
+      pageSize,
+    ],
+    queryFn: async () => {
+      const res = await api.get('/api/account-access/token-patterns/tokens', {
+        params: {
+          kind: cluster.kind,
+          pattern: cluster.pattern,
+          page,
+          page_size: pageSize,
+        },
+      })
+      return requireServerSuccess(
+        res.data as { success: boolean; data: TokenPatternPage }
+      )
+    },
+    enabled: canReadRisk,
+    refetchOnWindowFocus: false,
+  })
+  const result = detailsQ.data?.data
+  const tokens = result?.items ?? []
+  const { table } = useDataTable({
+    data: tokens,
+    columns: [],
+    totalCount: result?.total ?? 0,
+    manualPagination: true,
+    pagination: { pageIndex: page - 1, pageSize },
+    onPaginationChange: (updater) => {
+      const next =
+        typeof updater === 'function'
+          ? updater({ pageIndex: page - 1, pageSize })
+          : updater
+      setPage(next.pageIndex + 1)
+      setPageSize(next.pageSize)
+    },
+    columnVisibilityStorageKey: false,
+    columnSizingStorageKey: false,
+  })
+
+  return (
+    <div className='space-y-2'>
+      <div className='text-muted-foreground text-xs'>
+        {t(
+          'Process clusters count recent names retained in this process (up to 2,000) and exclude protected users. Database details include all current non-deleted tokens matching the pattern, regardless of age or status.'
+        )}
+      </div>
+      <div className='flex flex-wrap gap-2'>
+        <Badge variant='secondary' className='text-[10px]'>
+          {t('Observed in process')}: {formatNumber(cluster.count, intlLocale)}
+        </Badge>
+        <Badge variant='outline' className='text-[10px]'>
+          {t('Database matches')}:{' '}
+          {formatNumber(result?.total ?? 0, intlLocale)}
+        </Badge>
+      </div>
+
+      {detailsQ.isError && (
+        <QueryError onRetry={() => void detailsQ.refetch()} />
+      )}
+      {detailsQ.isLoading && <Skeleton className='h-32' />}
+      {detailsQ.isSuccess && tokens.length === 0 && (
+        <EmptyState
+          className='min-h-24'
+          title={t('No tokens currently match this pattern.')}
+        />
+      )}
+      {detailsQ.isSuccess && tokens.length > 0 && (
+        <>
+          <div className='overflow-x-auto'>
+            <Table className='min-w-[58rem]'>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t('ID')}</TableHead>
+                  <TableHead>{t('Token name')}</TableHead>
+                  <TableHead>{t('User')}</TableHead>
+                  <TableHead>{t('Status')}</TableHead>
+                  <TableHead className='text-right'>
+                    {t('Remaining quota')}
+                  </TableHead>
+                  <TableHead className='text-right'>
+                    {t('Used quota')}
+                  </TableHead>
+                  <TableHead>{t('Created at')}</TableHead>
+                  <TableHead>{t('Last accessed')}</TableHead>
+                  {canRevokeToken ? <TableHead>{t('Action')}</TableHead> : null}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {tokens.map((token) => (
+                  <TableRow key={token.id}>
+                    <TableCell className='text-muted-foreground text-xs tabular-nums'>
+                      {token.id}
+                    </TableCell>
+                    <TableCell className='max-w-40 truncate text-xs'>
+                      {token.name || '-'}
+                    </TableCell>
+                    <TableCell className='max-w-48 truncate text-xs'>
+                      <div>{token.username || '-'}</div>
+                      {token.display_name &&
+                      token.display_name !== token.username ? (
+                        <div className='text-muted-foreground truncate text-[10px]'>
+                          {token.display_name}
+                        </div>
+                      ) : null}
+                      <div className='text-muted-foreground text-[10px]'>
+                        #{token.user_id}
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <Badge
+                        variant={token.status === 1 ? 'outline' : 'secondary'}
+                        className='text-[10px]'
+                      >
+                        {t(tokenStatusLabelKey(token.status))}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className='text-right text-xs tabular-nums'>
+                      {token.unlimited_quota
+                        ? '∞'
+                        : formatQuotaWithCurrency(token.remain_quota, {
+                            showSymbol: false,
+                          })}
+                    </TableCell>
+                    <TableCell className='text-right text-xs tabular-nums'>
+                      {formatQuotaWithCurrency(token.used_quota, {
+                        showSymbol: false,
+                      })}
+                    </TableCell>
+                    <TableCell className='text-muted-foreground text-xs'>
+                      {formatTimestamp(token.created_time, intlLocale)}
+                    </TableCell>
+                    <TableCell className='text-muted-foreground text-xs'>
+                      {formatTimestamp(token.accessed_time, intlLocale)}
+                    </TableCell>
+                    {canRevokeToken ? (
+                      <TableCell>
+                        <Button
+                          variant='outline'
+                          size='sm'
+                          className='text-destructive h-7 px-2 text-xs'
+                          disabled={token.status !== 1 || revoke.isPending}
+                          onClick={() => revoke.open(token)}
+                        >
+                          {t('Revoke')}
+                        </Button>
+                      </TableCell>
+                    ) : null}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+          <DataTablePagination table={table} compact />
+        </>
+      )}
+
+      {revoke.dialog}
     </div>
   )
 }

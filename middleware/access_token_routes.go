@@ -146,6 +146,7 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	"GET /api/account-access/rules":                  accessTokenScopeRule("risk:read"),
 	"PUT /api/account-access/rules/:id":              accessTokenScopeRule("risk_settings:configure"),
 	"GET /api/account-access/token-patterns":         accessTokenScopeRule("risk:read"),
+	"GET /api/account-access/token-patterns/tokens":  accessTokenScopeRule(service.AccessTokenScopeOf(authz.RiskRead)),
 	"POST /api/account-access/token-patterns/action": accessTokenScopeRule("risk:write"),
 	"GET /api/account-access/gate":                   accessTokenScopeRule("risk:read"),
 	"PUT /api/account-access/gate":                   accessTokenScopeRule("risk_settings:configure"),
@@ -593,7 +594,7 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	"GET /api/subscription/admin/ledger/:id/image":   accessTokenSessionRule,
 	"GET /api/subscription/admin/ledger/:id/history": accessTokenSessionRule,
 	"POST /api/subscription/admin/ledger":            accessTokenSessionRule,
-	"POST /api/subscription/admin/ledger/close":       accessTokenSessionRule,
+	"POST /api/subscription/admin/ledger/close":      accessTokenSessionRule,
 
 	// 录制与采样需要浏览器会话；删记录是管理员动作，同样只接受浏览器会话。
 	"GET /api/fingerprint/catalog":      accessTokenSessionRule,
