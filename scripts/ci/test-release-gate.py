@@ -403,6 +403,20 @@ class WorkerLifecycleTest(unittest.TestCase):
         self.enterContext(patch.object(gate, "route_switch"))
         self.enterContext(contextlib.redirect_stdout(io.StringIO()))
 
+    def test_worker_uses_its_memory_limit_without_changing_web_limit(self):
+        self.node.config.update(gomemlimit="3600MiB", worker_gomemlimit="1200MiB")
+        legacy = {"Config": {"Env": [
+            "GOMEMLIMIT=3600MiB", "NODE_TYPE=slave", "SESSION_SECRET=test-secret",
+            "SQL_DSN=postgres://app@db.invalid/app", "REDIS_CONN_STRING=redis://redis.invalid",
+        ]}}
+        with gate.application_env_file(self.node.config, self.state, legacy, worker=True) as worker_file:
+            worker_env = dict(line.split("=", 1) for line in Path(worker_file).read_text().splitlines())
+        with gate.application_env_file(self.node.config, self.state, legacy) as web_file:
+            web_env = dict(line.split("=", 1) for line in Path(web_file).read_text().splitlines())
+        self.assertEqual(worker_env["GOMEMLIMIT"], "1200MiB")
+        self.assertEqual(worker_env["NODE_TYPE"], "master")
+        self.assertEqual(web_env["GOMEMLIMIT"], "3600MiB")
+
     @staticmethod
     def container(name, role, *, image="old-image", running=True, restart="unless-stopped", tag=None):
         return {
