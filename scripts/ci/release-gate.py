@@ -459,6 +459,7 @@ def application_env_file(config, state, legacy, *, slot=None, worker=False):
         env.update(NODE_NAME=name, SMART_HEALTH_INSTANCE=name)
     if worker:
         env["NODE_TYPE"] = "master"
+        env["GOMEMLIMIT"] = config.get("worker_gomemlimit", env["GOMEMLIMIT"])
     return write_env_file(state, env)
 
 
