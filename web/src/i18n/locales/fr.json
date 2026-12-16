@@ -10860,6 +10860,8 @@
     "Estimated net income": "Solde provisoire",
     "Upstream, server, promotion and other costs": "Fournisseurs, serveurs, promotion et autres frais",
     "Record income": "Enregistrer un revenu",
-    "Promotional expenses": "Frais de promotion"
+    "Promotional expenses": "Frais de promotion",
+    "Exclude groups": "Groupes exclus",
+    "Exclude types": "Types exclus"
   }
 }

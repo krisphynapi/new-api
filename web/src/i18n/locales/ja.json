@@ -10860,6 +10860,8 @@
     "Estimated net income": "現在の収支",
     "Upstream, server, promotion and other costs": "上流、サーバー、広告宣伝などの費用",
     "Record income": "収入を記録",
-    "Promotional expenses": "広告宣伝費"
+    "Promotional expenses": "広告宣伝費",
+    "Exclude groups": "除外するグループ",
+    "Exclude types": "除外する種類"
   }
 }

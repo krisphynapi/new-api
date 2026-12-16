@@ -32,6 +32,9 @@ func callLogHandler(t *testing.T, handler gin.HandlerFunc, userId int, role int,
 	ctx.Request = httptest.NewRequest(http.MethodGet, "/api/log?"+query, nil)
 	ctx.Set("id", userId)
 	ctx.Set("role", role)
+	if userId == 1 {
+		ctx.Set("username", "alice")
+	}
 	handler(ctx)
 	var lines []map[string]any
 	for line := range strings.SplitSeq(strings.TrimSpace(recorder.Body.String()), "\n") {
@@ -73,10 +76,12 @@ func useLogExportDatabases(t *testing.T, mainDB *gorm.DB, logDB *gorm.DB, mainTy
 	previousRedis, previousMemory := common.RedisEnabled, common.MemoryCacheEnabled
 	model.DB, model.LOG_DB = mainDB, logDB
 	common.SetDatabaseTypes(mainType, logType)
+	model.InitColumnNamesForTest()
 	common.RedisEnabled, common.MemoryCacheEnabled = false, false
 	t.Cleanup(func() {
 		model.DB, model.LOG_DB = previousDB, previousLogDB
 		common.SetDatabaseTypes(previousMain, previousLog)
+		model.InitColumnNamesForTest()
 		common.RedisEnabled, common.MemoryCacheEnabled = previousRedis, previousMemory
 	})
 }
@@ -107,7 +112,7 @@ func TestLogExportDatabaseMatrix(t *testing.T) {
 				mainType = common.DatabaseTypeSQLite
 			}
 			useLogExportDatabases(t, mainDB, db, mainType, tc.typ)
-			require.NoError(t, mainDB.AutoMigrate(&model.Channel{}))
+			require.NoError(t, mainDB.AutoMigrate(&model.Channel{}, &model.SubscriptionPlan{}, &model.UserSubscription{}))
 			if tc.kind == "clickhouse" {
 				t.Setenv("LOG_SQL_DSN", isolatedDSN)
 				require.NoError(t, model.InitLogDB())
@@ -146,6 +151,76 @@ func TestLogExportDatabaseMatrix(t *testing.T) {
 			assert.Equal(t, "primary", all[2]["channel_name"])
 			assert.Contains(t, all[2]["other"], "admin_info")
 			assert.Equal(t, true, all[3]["success"])
+
+			testLogExclusions(t, now)
+		})
+	}
+}
+
+// Use a distinct model to keep the legacy export fixture out of this search.
+func testLogExclusions(t *testing.T, now int64) {
+	t.Helper()
+	logs := []model.Log{
+		{UserId: 1, Username: "old-name", Type: model.LogTypeConsume, Group: "default", ChannelId: 9, Quota: 10, PromptTokens: 2, CompletionTokens: 3, RequestId: "own"},
+		{UserId: 2, Username: "bob", Type: model.LogTypeConsume, Group: "default", ChannelId: 9, Quota: 20, PromptTokens: 7, RequestId: "other"},
+		{UserId: 1, Username: "alice", Type: model.LogTypeConsume, Group: "a,b", Quota: 40, RequestId: "comma"},
+		{UserId: 1, Username: "alice", Type: model.LogTypeConsume, Group: "vip", Quota: 80, RequestId: "vip"},
+		{UserId: 1, Username: "alice", Type: model.LogTypeError, Group: "default", RequestId: "error"},
+		{UserId: 1, Username: "alice", Type: model.LogTypeAnomaly, Group: "default", RequestId: "anomaly"},
+		{UserId: 1, Username: "alice", Type: model.LogTypeRefund, Quota: 160, RequestId: "refund"},
+	}
+	for i := range logs {
+		logs[i].ModelName = "exclusions"
+		logs[i].CreatedAt = now - int64(len(logs)-i)
+		require.NoError(t, model.LOG_DB.Create(&logs[i]).Error)
+	}
+	const groups = "&exclude_group=vip&exclude_group=a%2Cb"
+	for _, tc := range []struct {
+		name, params           string
+		self                   bool
+		ids                    []any
+		total, quota, rpm, tpm int
+	}{
+		{"multi", groups + "&exclude_type=5&exclude_type=6", false, []any{"other", "own"}, 2, 30, 2, 12},
+		{"self", groups + "&exclude_type=8&exclude_type=6&username=bob&channel=9", true, []any{"own"}, 1, 10, 1, 5},
+		{"excluded consume", "&exclude_type=2&exclude_type=8", false, []any{"refund"}, 1, 0, 0, 0},
+		{"conflicting group", "&group=vip&exclude_group=vip", false, []any{}, 0, 0, 0, 0},
+		{"merged type", "&type=8&exclude_type=5", false, []any{}, 0, 150, 4, 12},
+		{"empty and invalid", "&exclude_type=&exclude_type=bad&exclude_group=", false, []any{"refund", "anomaly", "error", "vip", "comma", "other", "own"}, 7, 150, 4, 12},
+		{"request id", "&request_id=other&exclude_group=vip", false, []any{"other"}, 1, 20, 1, 7},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			list, stats, export := GetAllLogs, GetLogsStat, ExportAllLogs
+			id, role := 3, common.RoleAdminUser
+			if tc.self {
+				list, stats, export = GetUserLogs, GetLogsSelfStat, ExportUserLogs
+				id, role = 1, common.RoleCommonUser
+			}
+			params := fmt.Sprintf("start_timestamp=%d&model_name=exclusions%s", now-3600, tc.params)
+			listed := callLogHandler(t, list, id, role, params)[0]
+			require.Equal(t, true, listed["success"])
+			data := listed["data"].(map[string]any)
+			assert.EqualValues(t, len(tc.ids), data["total"])
+			var ids []any
+			for _, row := range data["items"].([]any) {
+				ids = append(ids, row.(map[string]any)["request_id"])
+			}
+			assert.ElementsMatch(t, tc.ids, ids)
+			lines := callLogHandler(t, export, id, role, params)
+			require.Len(t, lines, len(tc.ids)+1)
+			trailer := lines[len(tc.ids)]
+			require.Equal(t, true, trailer["success"])
+			assert.Equal(t, data["total"], trailer["data"].(map[string]any)["count"])
+			assert.Equal(t, tc.ids, exportedRequestIds(lines))
+			result := callLogHandler(t, stats, id, role, params)[0]
+			require.Equal(t, true, result["success"])
+			summary := result["data"].(map[string]any)
+			assert.Equal(t, data["total"], summary["total"])
+			assert.EqualValues(t, tc.total, summary["total"])
+			assert.EqualValues(t, tc.quota, summary["quota"])
+			assert.EqualValues(t, tc.rpm, summary["rpm"])
+			assert.EqualValues(t, tc.tpm, summary["tpm"])
+			assert.EqualValues(t, tc.quota, summary["qpm"])
 		})
 	}
 }

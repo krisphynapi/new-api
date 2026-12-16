@@ -10918,6 +10918,8 @@
     "Estimated net income": "当前结余",
     "Upstream, server, promotion and other costs": "上游、服务器、宣传推广及其他成本",
     "Record income": "登记收入",
-    "Promotional expenses": "宣传推广"
+    "Promotional expenses": "宣传推广",
+    "Exclude groups": "排除分组",
+    "Exclude types": "排除类型"
   }
 }
