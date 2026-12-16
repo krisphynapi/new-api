@@ -53,6 +53,8 @@ export interface CommonLogFilters extends CommonFilters {
   model?: string
   token?: string
   group?: string
+  excludeGroups?: string[]
+  excludeTypes?: string[]
   username?: string
   requestId?: string
   upstreamRequestId?: string
@@ -371,6 +373,7 @@ export interface LogOtherData {
  * Log statistics data
  */
 export interface LogStatistics {
+  total: number
   quota: number
   rpm: number
   tpm: number
@@ -525,6 +528,8 @@ export interface GetLogsParams {
   end_timestamp?: number
   channel?: number
   group?: string
+  exclude_group?: string[]
+  exclude_type?: number[]
   request_id?: string
   upstream_request_id?: string
 }
@@ -549,6 +554,8 @@ export interface GetLogStatsParams {
   end_timestamp?: number
   channel?: number
   group?: string
+  exclude_group?: string[]
+  exclude_type?: number[]
   request_id?: string
   upstream_request_id?: string
 }

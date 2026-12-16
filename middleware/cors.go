@@ -66,8 +66,9 @@ func CORS() gin.HandlerFunc {
 	config.AllowAllOrigins = false
 	config.AllowCredentials = true
 	config.AllowMethods = []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"}
-	config.AllowHeaders = []string{"*"}
+	config.AllowHeaders = []string{"*", common.ClientRequestIDHeader}
 	config.AllowOriginFunc = corsAllowedOrigin
+	config.ExposeHeaders = []string{common.RequestIdKey, common.NodeTraceHeader, common.ClientRequestIDHeader}
 	return cors.New(config)
 }
 

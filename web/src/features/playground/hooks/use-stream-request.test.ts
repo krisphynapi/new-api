@@ -18,6 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { describe, expect, test, vi } from 'vitest'
 
+import { CLIENT_REQUEST_ID_HEADER } from '@/lib/request-diagnostics'
 import { usePlaygroundStore } from '@/stores/playground-store'
 
 import type { ChatCompletionRequest } from '../types'
@@ -80,6 +81,33 @@ const noopCallbacks = {
 }
 
 describe('latest-wins stream request coordination', () => {
+  test('sends a stable diagnostic ID with the stream request', async () => {
+    let sentHeaders: Record<string, string> | undefined
+    let streamSource: FakeStreamSource | undefined
+    let errorMessage = ''
+    const controller = createStreamRequestController({
+      getHeaders: async () => ({ Authorization: 'Bearer fixture' }),
+      createSource: (_payload, headers) => {
+        sentHeaders = headers
+        streamSource = new FakeStreamSource()
+        return streamSource
+      },
+    })
+
+    await controller.send(payload, {
+      ...noopCallbacks,
+      onError: (message) => {
+        errorMessage = message
+      },
+    })
+
+    expect(sentHeaders?.[CLIENT_REQUEST_ID_HEADER]).toMatch(/^[a-f0-9]{32}$/)
+    streamSource?.emit('error')
+    expect(errorMessage).toContain(
+      sentHeaders?.[CLIENT_REQUEST_ID_HEADER] ?? ''
+    )
+  })
+
   test('only creates a stream for the latest header request', async () => {
     const firstHeaders = deferred<Record<string, string>>()
     const secondHeaders = deferred<Record<string, string>>()

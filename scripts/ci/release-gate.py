@@ -456,9 +456,10 @@ def application_env_file(config, state, legacy, *, slot=None, worker=False):
     env = image_environment(config, legacy)
     if slot is not None and config.get("release_role"):
         name = f"{config['node_name']}-{slot}"
-        env.update(NODE_NAME=name, SMART_HEALTH_INSTANCE=name)
+        env.update(NODE_NAME=name, NODE_TRACE_NAME=config["node_name"], SMART_HEALTH_INSTANCE=name)
     if worker:
         env["NODE_TYPE"] = "master"
+        env["GOMEMLIMIT"] = config.get("worker_gomemlimit", env["GOMEMLIMIT"])
     return write_env_file(state, env)
 
 

@@ -1,3 +1,4 @@
+import { t } from 'i18next'
 /*
 Copyright (C) 2023-2026 QuantumNous
 
@@ -19,6 +20,10 @@ For commercial licensing, please contact support@quantumnous.com
 import { SSE } from 'sse.js'
 
 import { getFreshAuthHeaders } from '@/lib/api'
+import {
+  CLIENT_REQUEST_ID_HEADER,
+  createClientRequestId,
+} from '@/lib/request-diagnostics'
 
 import { API_ENDPOINTS, ERROR_MESSAGES } from '../constants'
 import {
@@ -94,11 +99,20 @@ export function createStreamRequestController(
     }
     if (generation !== requestGeneration) return
 
+    headers[CLIENT_REQUEST_ID_HEADER] ??= createClientRequestId()
+    const clientRequestID = headers[CLIENT_REQUEST_ID_HEADER]
+    const reportError = (message: string, errorCode?: string) => {
+      callbacks.onError(
+        `${message} (${t('Request ID')}: ${clientRequestID})`,
+        errorCode
+      )
+    }
+
     let nextSource: StreamEventSource
     try {
       nextSource = runtime.createSource(payload, headers)
     } catch {
-      callbacks.onError(ERROR_MESSAGES.STREAM_START_ERROR)
+      reportError(ERROR_MESSAGES.STREAM_START_ERROR)
       return
     }
     source = nextSource
@@ -112,7 +126,7 @@ export function createStreamRequestController(
       if (!isCurrent() || completed) return
       completed = true
       closeActiveSource(nextSource)
-      callbacks.onError(errorMessage, errorCode)
+      reportError(errorMessage, errorCode)
     }
 
     nextSource.addEventListener('message', (event) => {

@@ -53,6 +53,23 @@ class CandidatePortTest(unittest.TestCase):
                 gate.candidate_port(config, 3042, None)
 
 
+class ApplicationEnvironmentTest(unittest.TestCase):
+    def test_release_slots_share_a_stable_node_trace_name(self):
+        config = {"node_name": "new-api-edge", "release_role": "edge"}
+        legacy = {"Config": {"Env": [
+            "SESSION_SECRET=fixture-secret",
+            "SQL_DSN=postgres://app@db.invalid/app",
+            "REDIS_CONN_STRING=redis://redis.invalid/0",
+        ]}}
+        with tempfile.TemporaryDirectory() as directory:
+            with gate.application_env_file(config, Path(directory), legacy, slot=3043) as env_file:
+                values = dict(line.split("=", 1) for line in Path(env_file).read_text().splitlines())
+
+        self.assertEqual(values["NODE_NAME"], "new-api-edge-3043")
+        self.assertEqual(values["NODE_TRACE_NAME"], "new-api-edge")
+        self.assertEqual(values["SMART_HEALTH_INSTANCE"], "new-api-edge-3043")
+
+
 class GitHubImageFetchTest(unittest.TestCase):
     def setUp(self):
         self.node = Mock(spec=gate.ReleaseNode)
@@ -402,6 +419,20 @@ class WorkerLifecycleTest(unittest.TestCase):
         self.enterContext(patch.object(gate, "wait_ready", return_value=42))
         self.enterContext(patch.object(gate, "route_switch"))
         self.enterContext(contextlib.redirect_stdout(io.StringIO()))
+
+    def test_worker_uses_its_memory_limit_without_changing_web_limit(self):
+        self.node.config.update(gomemlimit="3600MiB", worker_gomemlimit="1200MiB")
+        legacy = {"Config": {"Env": [
+            "GOMEMLIMIT=3600MiB", "NODE_TYPE=slave", "SESSION_SECRET=test-secret",
+            "SQL_DSN=postgres://app@db.invalid/app", "REDIS_CONN_STRING=redis://redis.invalid",
+        ]}}
+        with gate.application_env_file(self.node.config, self.state, legacy, worker=True) as worker_file:
+            worker_env = dict(line.split("=", 1) for line in Path(worker_file).read_text().splitlines())
+        with gate.application_env_file(self.node.config, self.state, legacy) as web_file:
+            web_env = dict(line.split("=", 1) for line in Path(web_file).read_text().splitlines())
+        self.assertEqual(worker_env["GOMEMLIMIT"], "1200MiB")
+        self.assertEqual(worker_env["NODE_TYPE"], "master")
+        self.assertEqual(web_env["GOMEMLIMIT"], "3600MiB")
 
     @staticmethod
     def container(name, role, *, image="old-image", running=True, restart="unless-stopped", tag=None):

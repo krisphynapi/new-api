@@ -182,6 +182,38 @@ export function buildApiParams(config: {
     return undefined
   }
 
+  const processExcludedTypes = (value: unknown): number[] => {
+    const values = Array.isArray(value) ? value : [value]
+    const excludedTypes = new Set<number>()
+    for (const raw of values) {
+      const type = Number(raw)
+      if (
+        !Number.isInteger(type) ||
+        type <= LOG_TYPE_ENUM.UNKNOWN ||
+        type > LOG_TYPE_ENUM.ANOMALY
+      ) {
+        continue
+      }
+      if (type === LOG_TYPE_ENUM.ERROR || type === LOG_TYPE_ENUM.ANOMALY) {
+        excludedTypes.add(LOG_TYPE_ENUM.ERROR)
+        excludedTypes.add(LOG_TYPE_ENUM.ANOMALY)
+      } else {
+        excludedTypes.add(type)
+      }
+    }
+    return [...excludedTypes]
+  }
+
+  const processExcludedGroups = (value: unknown): string[] => {
+    const values = Array.isArray(value) ? value : [value]
+    return values.filter(
+      (item): item is string => typeof item === 'string' && item !== ''
+    )
+  }
+
+  const excludeGroups = processExcludedGroups(searchParams.excludeGroups)
+  const excludeTypes = processExcludedTypes(searchParams.excludeTypes)
+
   // Build base params from search params
   const params: GetLogsParams = {
     p: page,
@@ -190,6 +222,8 @@ export function buildApiParams(config: {
     ...(searchParams.model ? { model_name: String(searchParams.model) } : {}),
     ...(searchParams.token ? { token_name: String(searchParams.token) } : {}),
     ...(searchParams.group ? { group: String(searchParams.group) } : {}),
+    ...(excludeGroups.length > 0 ? { exclude_group: excludeGroups } : {}),
+    ...(excludeTypes.length > 0 ? { exclude_type: excludeTypes } : {}),
     ...(isAdmin && searchParams.channel
       ? { channel: Number(searchParams.channel) || 0 }
       : {}),
