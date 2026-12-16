@@ -33,6 +33,7 @@ import { useUpdateOption } from '@/features/system-settings/hooks/use-update-opt
 import { handleServerError } from '@/lib/handle-server-error'
 import { api } from '@/lib/http-client'
 import { createAppQueryClient } from '@/lib/query-client'
+import { CLIENT_REQUEST_ID_HEADER } from '@/lib/request-diagnostics'
 import { AuthOperationError } from '@/lib/secure-verification'
 import {
   createServerError,
@@ -146,6 +147,7 @@ it('only reports a query failure after retries are exhausted and stays silent wh
   const client = createAppQueryClient()
   const notify = vi.spyOn(toast, 'error').mockReturnValue('error')
   let attempts = 0
+  let failureRequestId = ''
   api.defaults.adapter = async (config) => {
     attempts++
     if (attempts <= 2) throw new AxiosError('Offline', 'ERR_NETWORK', config)
@@ -166,6 +168,9 @@ it('only reports a query failure after retries are exhausted and stays silent wh
   expect(attempts).toBe(3)
   expect(notify).not.toHaveBeenCalled()
   api.defaults.adapter = async (config) => {
+    failureRequestId = String(
+      AxiosHeaders.from(config.headers).get(CLIENT_REQUEST_ID_HEADER) ?? ''
+    )
     throw new AxiosError('Offline', 'ERR_NETWORK', config)
   }
   await client
@@ -176,7 +181,10 @@ it('only reports a query failure after retries are exhausted and stays silent wh
       retryDelay: 0,
     })
     .catch(handleServerError)
-  expect(notify.mock.calls.map(([message]) => message)).toEqual(['Offline'])
+  expect(failureRequestId).toMatch(/^[a-f0-9]{32}$/)
+  expect(notify.mock.calls.map(([message]) => message)).toEqual([
+    `Offline (Request ID: ${failureRequestId})`,
+  ])
   client.clear()
 })
 
@@ -304,23 +312,23 @@ it.each([200, 401])(
       access_expires_at: 2_000_000_000,
     }
     const open = vi.spyOn(XMLHttpRequest.prototype, 'open')
-    vi.spyOn(XMLHttpRequest.prototype, 'send').mockImplementation(
-      function (this: XMLHttpRequest) {
-        Object.defineProperties(this, {
-          status: { value: refreshStatus, configurable: true },
-          statusText: { value: 'Refresh response', configurable: true },
-          responseText: {
-            value: JSON.stringify({
-              success: refreshStatus === 200,
-              data: fresh,
-            }),
-            configurable: true,
-          },
-          readyState: { value: 4, configurable: true },
-        })
-        this.onloadend?.(new ProgressEvent('loadend'))
-      }
-    )
+    vi.spyOn(XMLHttpRequest.prototype, 'send').mockImplementation(function (
+      this: XMLHttpRequest
+    ) {
+      Object.defineProperties(this, {
+        status: { value: refreshStatus, configurable: true },
+        statusText: { value: 'Refresh response', configurable: true },
+        responseText: {
+          value: JSON.stringify({
+            success: refreshStatus === 200,
+            data: fresh,
+          }),
+          configurable: true,
+        },
+        readyState: { value: 4, configurable: true },
+      })
+      this.onloadend?.(new ProgressEvent('loadend'))
+    })
     let requests = 0
     api.defaults.adapter = async (config) => {
       requests++
