@@ -78,43 +78,62 @@ func limitLogTimeRange(startTimestamp int64, endTimestamp int64) (int64, error) 
 }
 
 func GetAllLogs(c *gin.Context) {
-	pageInfo := common.GetPageQuery(c)
-	logs, total, err := model.GetAllLogs(logFilterFromQuery(c, true), pageInfo.GetStartIdx(), pageInfo.GetPageSize())
-	if err != nil {
-		common.ApiError(c, err)
-		return
-	}
-	if c.GetInt("role") < common.RoleRootUser {
-		model.FormatAdminLogs(logs)
-	} else {
-		model.FormatRootLogs(logs)
-	}
-	pageInfo.SetTotal(int(total))
-	pageInfo.SetItems(logs)
-	common.ApiSuccess(c, pageInfo)
-	return
+	listLogs(c, true)
 }
 
 func GetUserLogs(c *gin.Context) {
-	pageInfo := common.GetPageQuery(c)
-	filter := logFilterFromQuery(c, false)
-	if c.GetInt("role") < common.RoleAdminUser {
-		startTimestamp, err := limitLogTimeRange(filter.StartTimestamp, filter.EndTimestamp)
+	listLogs(c, false)
+}
+
+func listLogs(c *gin.Context, admin bool) {
+	page := common.GetPageQuery(c)
+	filter := logFilterFromQuery(c, admin)
+	if !admin && c.GetInt("role") < common.RoleAdminUser {
+		start, err := limitLogTimeRange(filter.StartTimestamp, filter.EndTimestamp)
 		if err != nil {
 			common.ApiError(c, err)
 			return
 		}
-		filter.StartTimestamp = startTimestamp
+		filter.StartTimestamp = start
 	}
-	logs, total, err := model.GetUserLogs(c.GetInt("id"), filter, pageInfo.GetStartIdx(), pageInfo.GetPageSize())
+	limit := page.PageSize
+	filter.SkipCount = c.Query("skip_count") == "true" && limit > 0
+	if filter.SkipCount {
+		limit++
+	}
+	var logs []*model.Log
+	var total int64
+	var err error
+	if admin {
+		logs, total, err = model.GetAllLogs(filter, page.GetStartIdx(), limit)
+	} else {
+		logs, total, err = model.GetUserLogs(c.GetInt("id"), filter, page.GetStartIdx(), limit)
+	}
 	if err != nil {
 		common.ApiError(c, err)
 		return
 	}
-	pageInfo.SetTotal(int(total))
-	pageInfo.SetItems(logs)
-	common.ApiSuccess(c, pageInfo)
-	return
+	if filter.SkipCount {
+		// -1 means another page is available. The stats endpoint supplies the exact count.
+		total = int64(page.GetStartIdx() + len(logs))
+		if len(logs) > page.PageSize {
+			logs = logs[:page.PageSize]
+			total = -1
+		} else if len(logs) == 0 && page.Page > 1 {
+			// An empty out-of-range page cannot tell us the actual last page.
+			total = -1
+		}
+	}
+	if admin {
+		if c.GetInt("role") < common.RoleRootUser {
+			model.FormatAdminLogs(logs)
+		} else {
+			model.FormatRootLogs(logs)
+		}
+	}
+	page.SetTotal(int(total))
+	page.SetItems(logs)
+	common.ApiSuccess(c, page)
 }
 
 // ExportAllLogs streams every user's logs matching the search.

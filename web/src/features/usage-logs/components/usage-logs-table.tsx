@@ -16,119 +16,120 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useQuery } from "@tanstack/react-query";
-import { getRouteApi } from "@tanstack/react-router";
-import type { ColumnDef } from "@tanstack/react-table";
-import { useCallback } from "react";
-import { useTranslation } from "react-i18next";
+import { useQuery } from '@tanstack/react-query'
+import { getRouteApi } from '@tanstack/react-router'
+import type { ColumnDef } from '@tanstack/react-table'
+import { useCallback } from 'react'
+import { useTranslation } from 'react-i18next'
 
 import {
   DataTablePage,
   DataTableRow,
   useDataTable,
-} from "@/components/data-table";
+} from '@/components/data-table'
 import {
   getAdminPlans,
   getSelfSubscriptionFull,
-} from "@/features/subscriptions/api";
-import { useMediaQuery } from "@/hooks";
-import { useTableUrlState } from "@/hooks/use-table-url-state";
-import { createServerError } from "@/lib/server-error-message";
-import { cn } from "@/lib/utils";
-import { useAuthStore } from "@/stores/auth-store";
+} from '@/features/subscriptions/api'
+import { useMediaQuery } from '@/hooks'
+import { useTableUrlState } from '@/hooks/use-table-url-state'
+import { createServerError } from '@/lib/server-error-message'
+import { cn } from '@/lib/utils'
+import { useAuthStore } from '@/stores/auth-store'
 
 import {
   DEFAULT_LOGS_DATA,
   LOG_TYPE_ALL_VALUE,
   LOG_TYPE_ENUM,
-} from "../constants";
-import type { UsageLog } from "../data/schema";
-import { shouldShowBillingSource } from "../lib/billing-source";
-import { useColumnsByCategory } from "../lib/columns";
-import { parseLogOther } from "../lib/format";
-import { fetchLogsByCategory } from "../lib/utils";
-import type { LogCategory } from "../types";
-import { CommonLogsFilterBar } from "./common-logs-filter-bar";
-import { TaskLogsFilterBar } from "./task-logs-filter-bar";
-import { UsageLogsMobileList } from "./usage-logs-mobile-card";
+} from '../constants'
+import type { UsageLog } from '../data/schema'
+import { shouldShowBillingSource } from '../lib/billing-source'
+import { useColumnsByCategory } from '../lib/columns'
+import { parseLogOther } from '../lib/format'
+import { useLogStatistics } from '../lib/use-log-statistics'
+import { fetchLogsByCategory } from '../lib/utils'
+import type { LogCategory } from '../types'
+import { CommonLogsFilterBar } from './common-logs-filter-bar'
+import { TaskLogsFilterBar } from './task-logs-filter-bar'
+import { UsageLogsMobileList } from './usage-logs-mobile-card'
 import {
   useLogsViewScope,
   useUsageLogsContext,
   type LogsViewAccess,
-} from "./usage-logs-provider";
-import { UsageLogsRouteExplorer } from "./usage-logs-route-explorer";
+} from './usage-logs-provider'
+import { UsageLogsRouteExplorer } from './usage-logs-route-explorer'
 
-const route = getRouteApi("/_authenticated/usage-logs/$section");
+const route = getRouteApi('/_authenticated/usage-logs/$section')
 
 const logTypeRowTint: Record<number, string> = {
-  [LOG_TYPE_ENUM.ERROR]: "bg-rose-50/40 dark:bg-rose-950/20",
-  [LOG_TYPE_ENUM.ANOMALY]: "bg-rose-50/40 dark:bg-rose-950/20",
-  [LOG_TYPE_ENUM.REFUND]: "bg-blue-50/30 dark:bg-blue-950/15",
-};
+  [LOG_TYPE_ENUM.ERROR]: 'bg-rose-50/40 dark:bg-rose-950/20',
+  [LOG_TYPE_ENUM.ANOMALY]: 'bg-rose-50/40 dark:bg-rose-950/20',
+  [LOG_TYPE_ENUM.REFUND]: 'bg-blue-50/30 dark:bg-blue-950/15',
+}
 
 // Warning tint for logs where a quota conversion saturated (admin-only marker).
 // Takes precedence over the per-type tint since it flags a billing anomaly.
-const quotaSaturationRowTint = "bg-amber-50/60 dark:bg-amber-950/25";
+const quotaSaturationRowTint = 'bg-amber-50/60 dark:bg-amber-950/25'
 
 function getColumnVisibilityStorageKey(
   logCategory: LogCategory,
-  viewAccess: LogsViewAccess,
+  viewAccess: LogsViewAccess
 ): string {
-  return `usage-logs:${logCategory}:${viewAccess}:column-visibility`;
+  return `usage-logs:${logCategory}:${viewAccess}:column-visibility`
 }
 
 function deserializeLogTypeFilter(value: unknown): unknown[] {
-  let values: unknown[] = [];
+  let values: unknown[] = []
   if (Array.isArray(value)) {
-    values = value;
+    values = value
   } else if (value) {
-    values = [value];
+    values = [value]
   }
-  return values.filter((item) => String(item) !== LOG_TYPE_ALL_VALUE);
+  return values.filter((item) => String(item) !== LOG_TYPE_ALL_VALUE)
 }
 
 interface UsageLogsTableProps {
-  logCategory: LogCategory;
+  logCategory: LogCategory
 }
 
 export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
-  const { t } = useTranslation();
+  const { t } = useTranslation()
   const getColumnClassName = useCallback(
-    () => (logCategory === "common" ? "py-2" : "py-3.5"),
-    [logCategory],
-  );
+    () => (logCategory === 'common' ? 'py-2' : 'py-3.5'),
+    [logCategory]
+  )
   const {
     isAdminView: isAdmin,
     isRootView: isRoot,
     viewAccess,
-  } = useLogsViewScope();
-  const { viewMode, setViewMode } = useUsageLogsContext();
-  const isMobile = useMediaQuery("(max-width: 640px)");
-  const searchParams = route.useSearch();
-  const userId = useAuthStore((state) => state.auth.user?.id);
+  } = useLogsViewScope()
+  const { viewMode, setViewMode } = useUsageLogsContext()
+  const isMobile = useMediaQuery('(max-width: 640px)')
+  const searchParams = route.useSearch()
+  const userId = useAuthStore((state) => state.auth.user?.id)
   const { data: showBillingSource = false } = useQuery({
-    queryKey: ["usage-log-billing-source", isAdmin, userId],
-    enabled: logCategory === "common" && userId != null,
+    queryKey: ['usage-log-billing-source', isAdmin, userId],
+    enabled: logCategory === 'common' && userId != null,
     queryFn: async () => {
       if (isAdmin) {
-        const plansResult = await getAdminPlans();
+        const plansResult = await getAdminPlans()
         return shouldShowBillingSource({
           isAdmin,
           plans: plansResult.success ? plansResult.data : undefined,
           subscriptions: undefined,
-        });
+        })
       }
 
-      const selfResult = await getSelfSubscriptionFull();
+      const selfResult = await getSelfSubscriptionFull()
       return shouldShowBillingSource({
         isAdmin,
         plans: undefined,
         subscriptions: selfResult.success
           ? selfResult.data?.subscriptions
           : undefined,
-      });
+      })
     },
-  });
+  })
 
   const {
     columnFilters,
@@ -143,34 +144,34 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
     globalFilter: { enabled: false },
     columnFilters: [
       {
-        columnId: "created_at",
-        searchKey: "type",
-        type: "array" as const,
+        columnId: 'created_at',
+        searchKey: 'type',
+        type: 'array' as const,
         deserialize: deserializeLogTypeFilter,
       },
-      { columnId: "model_name", searchKey: "model", type: "string" as const },
-      { columnId: "token_name", searchKey: "token", type: "string" as const },
-      { columnId: "group", searchKey: "group", type: "string" as const },
+      { columnId: 'model_name', searchKey: 'model', type: 'string' as const },
+      { columnId: 'token_name', searchKey: 'token', type: 'string' as const },
+      { columnId: 'group', searchKey: 'group', type: 'string' as const },
       ...(isAdmin
         ? [
             {
-              columnId: "channel",
-              searchKey: "channel",
-              type: "string" as const,
+              columnId: 'channel',
+              searchKey: 'channel',
+              type: 'string' as const,
             },
             {
-              columnId: "username",
-              searchKey: "username",
-              type: "string" as const,
+              columnId: 'username',
+              searchKey: 'username',
+              type: 'string' as const,
             },
           ]
         : []),
     ],
-  });
+  })
 
-  const { data, isLoading, isFetching } = useQuery({
+  const { data, isLoading, isFetching, isPlaceholderData } = useQuery({
     queryKey: [
-      "logs",
+      'logs',
       logCategory,
       viewAccess,
       pagination.pageIndex + 1,
@@ -187,39 +188,66 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
         pageSize: pagination.pageSize,
         searchParams,
         columnFilters,
-      });
+      })
 
       if (!result?.success) {
-        throw createServerError(result, t("Failed to load logs"));
+        throw createServerError(result, t('Failed to load logs'))
       }
 
-      return result.data || DEFAULT_LOGS_DATA;
+      return result.data || DEFAULT_LOGS_DATA
     },
     placeholderData: (previousData, previousQuery) => {
       if (
         previousQuery?.queryKey[1] === logCategory &&
         previousQuery.queryKey[2] === viewAccess
       ) {
-        return previousData;
+        return previousData
       }
-      return undefined;
+      return undefined
     },
     refetchInterval:
-      logCategory === "common" && viewMode === "route" ? 3000 : false,
+      logCategory === 'common' && viewMode === 'route' ? 3000 : false,
     refetchIntervalInBackground:
-      logCategory === "common" && viewMode === "route",
-    refetchOnWindowFocus: logCategory === "common" && viewMode === "route",
-    staleTime: logCategory === "common" && viewMode === "route" ? 0 : undefined,
-  });
+      logCategory === 'common' && viewMode === 'route',
+    refetchOnWindowFocus: logCategory === 'common' && viewMode === 'route',
+    staleTime: logCategory === 'common' && viewMode === 'route' ? 0 : undefined,
+  })
 
-  const logs = data?.items || [];
+  const statistics = useLogStatistics(
+    isAdmin,
+    searchParams,
+    logCategory === 'common'
+  )
+  // A final partial page already tells us the exact total. Otherwise the
+  // independently loaded statistics provide it without delaying the rows.
+  let totalCount: number | undefined
+  if (!isPlaceholderData && data && data.total >= 0) {
+    totalCount = data.total
+  } else if (logCategory === 'common') {
+    totalCount = statistics.data?.total
+  }
+  const hasNextPage =
+    !isPlaceholderData && data?.total === -1 && Boolean(data.items.length)
+  // Logs can arrive after statistics were cached. A confirmed next page must
+  // never be hidden by an older, smaller count.
+  if (
+    hasNextPage &&
+    totalCount !== undefined &&
+    totalCount <= (pagination.pageIndex + 1) * pagination.pageSize
+  ) {
+    totalCount = undefined
+  }
+  const totalKnown = totalCount !== undefined
+  const availablePages = pagination.pageIndex + 1 + (hasNextPage ? 1 : 0)
+
+  const logs = data?.items || []
   const columns = useColumnsByCategory(
     logCategory,
     isAdmin,
     isRoot,
-    showBillingSource,
-  );
-  const isLoadingData = isLoading || (isFetching && !data);
+    showBillingSource
+  )
+  const isLoadingData = isLoading || (isFetching && !data)
 
   const { table } = useDataTable({
     data: logs as Record<string, unknown>[],
@@ -227,7 +255,7 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
     columnFilters,
     columnVisibilityStorageKey: getColumnVisibilityStorageKey(
       logCategory,
-      viewAccess,
+      viewAccess
     ),
     pagination,
     enableRowSelection: false,
@@ -235,39 +263,42 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
     onColumnFiltersChange,
     manualPagination: true,
     manualFiltering: true,
-    totalCount: data?.total || 0,
-    ensurePageInRange,
-  });
+    totalCount,
+    pageCount: totalKnown ? undefined : availablePages,
+    ensurePageInRange:
+      totalKnown && !isPlaceholderData ? ensurePageInRange : undefined,
+  })
 
-  const isCommon = logCategory === "common";
+  const isCommon = logCategory === 'common'
 
-  if (isCommon && viewMode === "route") {
+  if (isCommon && viewMode === 'route') {
     return (
       <UsageLogsRouteExplorer
         logs={logs as UsageLog[]}
-        total={data?.total || 0}
+        total={totalCount ?? logs.length}
         viewAccess={viewAccess}
         loading={isLoadingData}
-        onSwitchToList={() => setViewMode("table")}
+        onSwitchToList={() => setViewMode('table')}
       />
-    );
+    )
   }
 
   return (
     <DataTablePage
       table={table}
       compactPagination={isMobile && isCommon}
+      paginationTotalKnown={totalKnown}
       columns={columns as ColumnDef<Record<string, unknown>>[]}
       isLoading={isLoadingData}
       isFetching={isFetching}
-      emptyTitle={t("No Logs Found")}
+      emptyTitle={t('No Logs Found')}
       emptyDescription={t(
-        "No usage logs available. Logs will appear here once API calls are made.",
+        'No usage logs available. Logs will appear here once API calls are made.'
       )}
-      skeletonKeyPrefix="usage-log-skeleton"
+      skeletonKeyPrefix='usage-log-skeleton'
       applyHeaderSize
       tableClassName={cn(
-        "[&_[data-slot=table]]:text-[13px] [&_[data-slot=table]_td]:text-[13px] [&_[data-slot=table]_td_*]:text-[13px] [&_[data-slot=table]_th]:text-[13px] [&_[data-slot=table]_th_*]:text-[13px]",
+        '[&_[data-slot=table]]:text-[13px] [&_[data-slot=table]_td]:text-[13px] [&_[data-slot=table]_td_*]:text-[13px] [&_[data-slot=table]_th]:text-[13px] [&_[data-slot=table]_th_*]:text-[13px]'
       )}
       mobile={
         <UsageLogsMobileList
@@ -285,15 +316,16 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
       }
       renderRow={(row) => {
         const logType = (row.original as Record<string, unknown>).type as
-          number | undefined;
+          | number
+          | undefined
         let tintClass =
-          isCommon && logType != null ? (logTypeRowTint[logType] ?? "") : "";
+          isCommon && logType != null ? (logTypeRowTint[logType] ?? '') : ''
         if (isCommon && isAdmin) {
           const other = parseLogOther(
-            ((row.original as Record<string, unknown>).other as string) ?? "",
-          );
+            ((row.original as Record<string, unknown>).other as string) ?? ''
+          )
           if (other?.admin_info?.quota_saturation) {
-            tintClass = quotaSaturationRowTint;
+            tintClass = quotaSaturationRowTint
           }
         }
 
@@ -301,12 +333,12 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
           <DataTableRow
             key={row.id}
             row={row}
-            className={cn("transition-colors", tintClass)}
+            className={cn('transition-colors', tintClass)}
             getColumnClassName={getColumnClassName}
             cellRenderColumns={table.options.columns}
           />
-        );
+        )
       }}
     />
-  );
+  )
 }

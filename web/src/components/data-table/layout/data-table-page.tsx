@@ -209,6 +209,9 @@ export type DataTablePageProps<TData> = {
   /** Minimal previous/next pagination for narrow feature layouts. */
   compactPagination?: boolean
 
+  /** Exact row count is still being calculated. */
+  paginationTotalKnown?: boolean
+
   /**
    * Render pagination via `PageFooterPortal` (sticks to page footer).
    * Defaults to `true`. Set `false` to render inline below the table.
@@ -402,6 +405,7 @@ function renderPagination<TData>(
     <DataTablePagination
       table={props.table}
       compact={props.compactPagination}
+      totalKnown={props.paginationTotalKnown}
     />
   )
 

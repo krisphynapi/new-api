@@ -291,7 +291,9 @@ export async function fetchLogsByCategory(
       columnFilters,
       isAdmin,
     })
-    return isAdmin ? await getAllLogs(params) : await getUserLogs(params)
+    return isAdmin
+      ? await getAllLogs({ ...params, skip_count: true })
+      : await getUserLogs({ ...params, skip_count: true })
   }
 
   // For drawing and task logs

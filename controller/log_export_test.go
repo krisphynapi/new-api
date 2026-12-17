@@ -137,6 +137,28 @@ func TestLogExportDatabaseMatrix(t *testing.T) {
 			require.Equal(t, true, listed["success"])
 			assert.EqualValues(t, 2, listed["data"].(map[string]any)["total"])
 
+			for _, scope := range []struct {
+				handler      gin.HandlerFunc
+				userID, role int
+				query        string
+			}{
+				{GetUserLogs, 1, common.RoleCommonUser, query},
+				{GetAllLogs, 3, common.RoleAdminUser, query + "&username=alice"},
+			} {
+				for _, page := range []struct {
+					number, total int
+					requestID     string
+				}{{1, -1, "a-2"}, {2, 2, "a-1"}} {
+					result := callLogHandler(t, scope.handler, scope.userID, scope.role, scope.query+fmt.Sprintf("&skip_count=true&page_size=1&p=%d", page.number))[0]
+					require.Equal(t, true, result["success"])
+					data := result["data"].(map[string]any)
+					assert.EqualValues(t, page.total, data["total"])
+					items := data["items"].([]any)
+					require.Len(t, items, 1)
+					assert.Equal(t, page.requestID, items[0].(map[string]any)["request_id"])
+				}
+			}
+
 			own := callLogHandler(t, ExportUserLogs, 1, common.RoleCommonUser, query)
 			require.Len(t, own, 3)
 			assert.Equal(t, []any{"a-2", "a-1"}, exportedRequestIds(own))

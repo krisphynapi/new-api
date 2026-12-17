@@ -518,6 +518,7 @@ export interface TaskArtifactsResponse {
 // ============================================================================
 
 export interface GetLogsParams {
+  skip_count?: boolean
   p?: number
   page_size?: number
   type?: number

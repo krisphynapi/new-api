@@ -30,7 +30,11 @@ import { DataTablePagination } from '../pagination'
 const rows = [{ id: 1 }, { id: 2 }, { id: 3 }]
 const emptyRows: { id: number }[] = []
 
-function Fixture(props: { empty?: boolean; compact?: boolean }) {
+function Fixture(props: {
+  empty?: boolean
+  compact?: boolean
+  totalKnown?: boolean
+}) {
   const table = useReactTable({
     data: props.empty ? emptyRows : rows,
     columns: [{ accessorKey: 'id' }],
@@ -38,7 +42,13 @@ function Fixture(props: { empty?: boolean; compact?: boolean }) {
     getPaginationRowModel: getPaginationRowModel(),
     initialState: { pagination: { pageIndex: 0, pageSize: 2 } },
   })
-  return <DataTablePagination table={table} compact={props.compact} />
+  return (
+    <DataTablePagination
+      table={table}
+      compact={props.compact}
+      totalKnown={props.totalKnown}
+    />
+  )
 }
 it('moves between pages in compact mode and disables the boundary actions', async () => {
   const user = userEvent.setup()
@@ -61,6 +71,17 @@ it('shows a valid empty page with navigation disabled', () => {
   ).toBeDisabled()
   expect(screen.getByRole('button', { name: 'Go to next page' })).toBeDisabled()
 })
+it('keeps compact navigation usable while the total is unknown', async () => {
+  render(<Fixture compact totalKnown={false} />)
+  expect(screen.getByText('1 / …')).toBeVisible()
+  await userEvent.click(screen.getByRole('button', { name: 'Go to next page' }))
+  expect(screen.getByText('2 / …')).toBeVisible()
+  expect(
+    screen.getByRole('button', { name: 'Go to previous page' })
+  ).toBeEnabled()
+  expect(screen.getByRole('button', { name: 'Go to next page' })).toBeDisabled()
+})
+
 it('keeps page size selection available in the default layout', () => {
   render(<Fixture />)
   expect(screen.getByRole('combobox')).toBeVisible()
