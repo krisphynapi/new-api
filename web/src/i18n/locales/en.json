@@ -10881,6 +10881,12 @@
     "You can configure up to 1000 groups.": "You can configure up to 1000 groups.",
     "If no channel is available before an upstream request, continue to the next group. After an upstream request fails, groups change only when this is enabled.": "If no channel is available before an upstream request, continue to the next group. After an upstream request fails, groups change only when this is enabled.",
     "Allow wallet billing after Rice retries": "Allow wallet billing after Rice retries",
-    "When routing leaves a Rice group for a paid group after an upstream failure, this key may use account quota. Disabled by default.": "When routing leaves a Rice group for a paid group after an upstream failure, this key may use account quota. Disabled by default."
+    "When routing leaves a Rice group for a paid group after an upstream failure, this key may use account quota. Disabled by default.": "When routing leaves a Rice group for a paid group after an upstream failure, this key may use account quota. Disabled by default.",
+    "Unable to read the selected attachment. Please try again.": "Unable to read the selected attachment. Please try again.",
+    "Attachment": "Attachment",
+    "Screen capture is not available in this browser.": "Screen capture is not available in this browser.",
+    "Unable to capture the selected screen.": "Unable to capture the selected screen.",
+    "Web search failed": "Web search failed",
+    "Some files exceed the maximum size. Some were not added.": "Some files exceed the maximum size. Some were not added."
   }
 }

@@ -10872,6 +10872,12 @@
     "You can configure up to 1000 groups.": "Vous pouvez configurer jusqu’à 1 000 groupes.",
     "If no channel is available before an upstream request, continue to the next group. After an upstream request fails, groups change only when this is enabled.": "Si aucun canal n’est disponible avant l’appel amont, passez au groupe suivant. Après l’échec d’un appel amont, le groupe change uniquement si cette option est activée.",
     "Allow wallet billing after Rice retries": "Autoriser la facturation du portefeuille après les nouvelles tentatives Rice",
-    "When routing leaves a Rice group for a paid group after an upstream failure, this key may use account quota. Disabled by default.": "Après l’échec d’un appel amont, cette clé peut utiliser le quota du compte si le routage passe d’un groupe Rice à un groupe payant. Désactivé par défaut."
+    "When routing leaves a Rice group for a paid group after an upstream failure, this key may use account quota. Disabled by default.": "Après l’échec d’un appel amont, cette clé peut utiliser le quota du compte si le routage passe d’un groupe Rice à un groupe payant. Désactivé par défaut.",
+    "Unable to read the selected attachment. Please try again.": "Impossible de lire la pièce jointe sélectionnée. Veuillez réessayer.",
+    "Attachment": "Pièce jointe",
+    "Screen capture is not available in this browser.": "La capture d'écran n'est pas disponible dans ce navigateur.",
+    "Unable to capture the selected screen.": "Impossible de capturer l'écran sélectionné.",
+    "Web search failed": "La recherche Web a échoué",
+    "Some files exceed the maximum size. Some were not added.": "Certains fichiers dépassent la taille maximale et n'ont pas été ajoutés."
   }
 }

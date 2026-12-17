@@ -20,6 +20,8 @@ import { render, screen } from '@testing-library/react'
 import i18next from 'i18next'
 import { beforeAll, describe, expect, test, vi } from 'vitest'
 
+import { PromptInputProvider } from '@/components/ai-elements/prompt-input'
+
 import { DEFAULT_CONFIG, DEFAULT_PARAMETER_ENABLED } from '../../../constants'
 import type { GroupOption, ModelOption } from '../../../types'
 import { PlaygroundInputControls } from '../playground-input-controls'
@@ -66,7 +68,11 @@ describe('playground mobile toolbar (spec213)', () => {
   })
 
   test('mobile keeps our own selectors and adds one settings entry', () => {
-    render(<PlaygroundInputControls {...baseProps} />)
+    render(
+      <PromptInputProvider>
+        <PlaygroundInputControls {...baseProps} />
+      </PromptInputProvider>
+    )
 
     // 分组/模型仍在一排里可见（图标形态）。
     expect(
@@ -80,7 +86,11 @@ describe('playground mobile toolbar (spec213)', () => {
   })
 
   test('desktop selectors stay available for wide screens', () => {
-    render(<PlaygroundInputControls {...baseProps} />)
+    render(
+      <PromptInputProvider>
+        <PlaygroundInputControls {...baseProps} />
+      </PromptInputProvider>
+    )
 
     expect(
       screen.getByTestId('playground-desktop-selectors')

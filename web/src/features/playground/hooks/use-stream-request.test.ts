@@ -21,7 +21,7 @@ import { describe, expect, test, vi } from 'vitest'
 import { CLIENT_REQUEST_ID_HEADER } from '@/lib/request-diagnostics'
 import { usePlaygroundStore } from '@/stores/playground-store'
 
-import type { ChatCompletionRequest } from '../types'
+import type { ChatCompletionRequest, Message } from '../types'
 import { createStreamRequestController } from './use-stream-request'
 
 function deferred<T>() {
@@ -231,7 +231,11 @@ describe('latest-wins stream request coordination', () => {
 test('route changes preserve the same stream and reject stale updates after clearing', () => {
   const session = usePlaygroundStore.getState
   const leave = session().attach()
-  const stream = { stop: vi.fn(), dispose: vi.fn() }
+  const stream = {
+    stop: vi.fn(),
+    dispose: vi.fn(),
+    finishForLogout: (messages: Message[]) => messages,
+  }
   session().beginStream([], stream)
   leave()
   expect(stream.dispose).not.toHaveBeenCalled()

@@ -21,6 +21,8 @@ import userEvent from '@testing-library/user-event'
 import i18next from 'i18next'
 import { beforeAll, describe, expect, test, vi } from 'vitest'
 
+import { PromptInputProvider } from '@/components/ai-elements/prompt-input'
+
 import { DEFAULT_CONFIG, DEFAULT_PARAMETER_ENABLED } from '../../../constants'
 import { PlaygroundMobileSettingsSheet } from '../playground-mobile-settings-sheet'
 
@@ -40,7 +42,11 @@ function renderSheet(
     parameterEnabled: DEFAULT_PARAMETER_ENABLED,
     ...overrides,
   }
-  render(<PlaygroundMobileSettingsSheet {...props} />)
+  render(
+    <PromptInputProvider>
+      <PlaygroundMobileSettingsSheet {...props} />
+    </PromptInputProvider>
+  )
   return props
 }
 
@@ -105,5 +111,17 @@ describe('playground mobile settings sheet (spec255 拆分入口)', () => {
     await user.click(await screen.findByRole('button', { name: 'Clear' }))
 
     expect(props.onClearMessages).toHaveBeenCalled()
+  })
+
+  test('search switch reports the selected state change', async () => {
+    const user = userEvent.setup()
+    const props = renderSheet({ section: 'tools' })
+
+    await user.click(screen.getByRole('button', { name: 'Tools' }))
+    const searchButton = await screen.findByRole('button', { name: 'Search' })
+    expect(searchButton).toHaveAttribute('aria-pressed', 'false')
+
+    await user.click(searchButton)
+    expect(props.onConfigChange).toHaveBeenCalledWith('webSearch', true)
   })
 })

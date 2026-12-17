@@ -10921,6 +10921,12 @@
     "You can configure up to 1000 groups.": "最多可設定 1000 個分組。",
     "If no channel is available before an upstream request, continue to the next group. After an upstream request fails, groups change only when this is enabled.": "送出上游請求前若沒有可用渠道，會繼續嘗試下一組。上游請求失敗後，只有啟用此項才會切換分組。",
     "Allow wallet billing after Rice retries": "Rice 重試後允許使用帳戶額度",
-    "When routing leaves a Rice group for a paid group after an upstream failure, this key may use account quota. Disabled by default.": "上游請求失敗後從 Rice 分組切換到付費分組時，此金鑰可以使用帳戶額度。預設關閉。"
+    "When routing leaves a Rice group for a paid group after an upstream failure, this key may use account quota. Disabled by default.": "上游請求失敗後從 Rice 分組切換到付費分組時，此金鑰可以使用帳戶額度。預設關閉。",
+    "Unable to read the selected attachment. Please try again.": "無法讀取所選附件，請重試。",
+    "Attachment": "附件",
+    "Screen capture is not available in this browser.": "此瀏覽器不支援螢幕截圖。",
+    "Unable to capture the selected screen.": "無法擷取所選螢幕。",
+    "Web search failed": "聯網搜尋失敗",
+    "Some files exceed the maximum size. Some were not added.": "部分檔案超過大小限制，未新增這些檔案。"
   }
 }

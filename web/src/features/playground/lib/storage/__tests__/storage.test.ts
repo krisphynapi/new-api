@@ -107,3 +107,49 @@ test('storage calls without a signed-in user do not persist shared data', () => 
   expect(loadParameterEnabled()).toEqual({})
   expect(localStorage.length).toBe(0)
 })
+
+test('message attachments remain in memory and are stripped before localStorage writes', () => {
+  useAuthStore.getState().auth.setUser({ id: 4, username: 'A', role: 1 })
+  const privateDataUrl = 'data:image/png;base64,private-image-bytes'
+  const message: Message = {
+    ...messages[0],
+    attachments: [
+      {
+        filename: 'private.png',
+        mediaType: 'image/png',
+        url: privateDataUrl,
+      },
+    ],
+  }
+
+  saveMessages([message])
+
+  const stored = localStorage.getItem(`${STORAGE_KEYS.MESSAGES}:4`)
+  expect(stored).not.toContain(privateDataUrl)
+  expect(stored).not.toContain('private.png')
+  expect(loadMessages()?.[0]).not.toHaveProperty('attachments')
+})
+
+test('legacy stored attachments are removed when the conversation is loaded', () => {
+  useAuthStore.getState().auth.setUser({ id: 5, username: 'A', role: 1 })
+  const privateDataUrl = 'data:image/png;base64,legacy-private-bytes'
+  localStorage.setItem(
+    `${STORAGE_KEYS.MESSAGES}:5`,
+    JSON.stringify({
+      version: 1,
+      data: [
+        {
+          ...messages[0],
+          attachments: [
+            { filename: 'legacy.png', mediaType: 'image/png', url: privateDataUrl },
+          ],
+        },
+      ],
+    })
+  )
+
+  expect(loadMessages()?.[0]).not.toHaveProperty('attachments')
+  expect(localStorage.getItem(`${STORAGE_KEYS.MESSAGES}:5`)).not.toContain(
+    privateDataUrl
+  )
+})

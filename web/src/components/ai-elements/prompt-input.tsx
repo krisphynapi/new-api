@@ -54,8 +54,11 @@ import {
   useState,
 } from 'react'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
+import { toIntlLocale } from '@/i18n/languages'
+import { formatBytes } from '@/lib/format'
 import {
   Command,
   CommandEmpty,
@@ -96,12 +99,17 @@ import { cn } from '@/lib/utils'
 // ============================================================================
 
 export type AttachmentsContext = {
-  files: (FileUIPart & { id: string })[]
+  files: (FileUIPart & { id: string; size?: number })[]
   add: (files: File[] | FileList) => void
   remove: (id: string) => void
   clear: () => void
-  openFileDialog: () => void
+  openFileDialog: (options?: PromptInputFileDialogOptions) => void
   fileInputRef: RefObject<HTMLInputElement | null>
+}
+
+export type PromptInputFileDialogOptions = {
+  accept?: string
+  capture?: 'user' | 'environment'
 }
 
 export type TextInputContext = {
@@ -116,7 +124,7 @@ export type PromptInputControllerProps = {
   /** INTERNAL: Allows PromptInput to register its file textInput + "open" callback */
   __registerFileInput: (
     ref: RefObject<HTMLInputElement | null>,
-    open: () => void
+    open: (options?: PromptInputFileDialogOptions) => void
   ) => void
 }
 
@@ -171,10 +179,13 @@ export function PromptInputProvider({
 
   // ----- attachments state (global when wrapped)
   const [attachements, setAttachements] = useState<
-    (FileUIPart & { id: string })[]
+    (FileUIPart & { id: string; size?: number })[]
   >([])
   const fileInputRef = useRef<HTMLInputElement | null>(null)
-  const openRef = useRef<() => void>(() => {})
+  const openRef = useRef<(options?: PromptInputFileDialogOptions) => void>(
+    () => {}
+  )
+  const ownedUrls = useRef(new Set<string>())
 
   const add = useCallback((files: File[] | FileList) => {
     const incoming = [...files]
@@ -182,34 +193,55 @@ export function PromptInputProvider({
 
     setAttachements((prev) => [
       ...prev,
-      ...incoming.map((file) => ({
+      ...incoming.map((file) => {
+        const url = URL.createObjectURL(file)
+        ownedUrls.current.add(url)
+        return {
           id: nanoid(),
+          size: file.size,
           type: 'file' as const,
-          url: URL.createObjectURL(file),
+          url,
           mediaType: file.type,
           filename: file.name,
-        })),
+        }
+      }),
     ])
   }, [])
 
   const remove = useCallback((id: string) => {
     setAttachements((prev) => {
       const found = prev.find((f) => f.id === id)
-      if (found?.url) URL.revokeObjectURL(found.url)
+      if (found?.url) {
+        URL.revokeObjectURL(found.url)
+        ownedUrls.current.delete(found.url)
+      }
       return prev.filter((f) => f.id !== id)
     })
   }, [])
 
   const clear = useCallback(() => {
     setAttachements((prev) => {
-      for (const f of prev) if (f.url) URL.revokeObjectURL(f.url)
+      for (const f of prev) {
+        if (!f.url) continue
+        URL.revokeObjectURL(f.url)
+        ownedUrls.current.delete(f.url)
+      }
+      if (fileInputRef.current) fileInputRef.current.value = ''
       return []
     })
   }, [])
 
-  const openFileDialog = useCallback(() => {
-    openRef.current?.()
+  const openFileDialog = useCallback((options?: PromptInputFileDialogOptions) => {
+    openRef.current?.(options)
   }, [])
+
+  useEffect(
+    () => () => {
+      for (const url of ownedUrls.current) URL.revokeObjectURL(url)
+      ownedUrls.current.clear()
+    },
+    []
+  )
 
   const attachments = useMemo<AttachmentsContext>(
     () => ({
@@ -224,7 +256,10 @@ export function PromptInputProvider({
   )
 
   const __registerFileInput = useCallback(
-    (ref: RefObject<HTMLInputElement | null>, open: () => void) => {
+    (
+      ref: RefObject<HTMLInputElement | null>,
+      open: (options?: PromptInputFileDialogOptions) => void
+    ) => {
       fileInputRef.current = ref.current
       openRef.current = open
     },
@@ -273,7 +308,7 @@ export const usePromptInputAttachments = () => {
 }
 
 export type PromptInputAttachmentProps = HTMLAttributes<HTMLDivElement> & {
-  data: FileUIPart & { id: string }
+  data: FileUIPart & { id: string; size?: number }
   className?: string
 }
 
@@ -282,7 +317,7 @@ export function PromptInputAttachment({
   className,
   ...props
 }: PromptInputAttachmentProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const attachments = usePromptInputAttachments()
 
   const filename = data.filename || ''
@@ -363,6 +398,14 @@ export function PromptInputAttachment({
                   {data.mediaType}
                 </p>
               )}
+              {data.size != null && (
+                <p className='text-muted-foreground text-xs'>
+                  {formatBytes(
+                    data.size,
+                    toIntlLocale(i18n.resolvedLanguage || i18n.language)
+                  )}
+                </p>
+              )}
             </div>
           </div>
         </div>
@@ -375,7 +418,9 @@ export type PromptInputAttachmentsProps = Omit<
   HTMLAttributes<HTMLDivElement>,
   'children'
 > & {
-  children: (attachment: FileUIPart & { id: string }) => ReactNode
+  children: (
+    attachment: FileUIPart & { id: string; size?: number }
+  ) => ReactNode
 }
 
 export function PromptInputAttachments({
@@ -421,7 +466,7 @@ export const PromptInputActionAddAttachments = ({
 
 export type PromptInputMessage = {
   text?: string
-  files?: FileUIPart[]
+  files?: (FileUIPart & { size?: number })[]
 }
 
 export type PromptInputProps = Omit<
@@ -438,7 +483,7 @@ export type PromptInputProps = Omit<
   maxFiles?: number
   maxFileSize?: number // bytes
   onError?: (err: {
-    code: 'max_files' | 'max_file_size' | 'accept'
+    code: 'max_files' | 'max_file_size' | 'accept' | 'read_error'
     message: string
   }) => void
   onSubmit: (
@@ -485,23 +530,50 @@ export const PromptInput = ({
   }, [])
 
   // ----- Local attachments (only used when no provider)
-  const [items, setItems] = useState<(FileUIPart & { id: string })[]>([])
+  const [items, setItems] = useState<
+    (FileUIPart & { id: string; size?: number })[]
+  >([])
   const files = usingProvider ? controller.attachments.files : items
 
-  const openFileDialogLocal = useCallback(() => {
-    inputRef.current?.click()
-  }, [])
+  const reportInputError = useCallback(
+    (error: Parameters<NonNullable<typeof onError>>[0]) => {
+      if (onError) {
+        onError(error)
+        return
+      }
+      toast.error(error.message)
+    },
+    [onError]
+  )
+
+  const openFileDialogLocal = useCallback(
+    (options?: PromptInputFileDialogOptions) => {
+      const input = inputRef.current
+      if (!input) return
+      input.accept = options?.accept ?? accept ?? ''
+      input.value = ''
+      if (options?.capture) input.setAttribute('capture', options.capture)
+      else input.removeAttribute('capture')
+      input.click()
+    },
+    [accept]
+  )
 
   const matchesAccept = useCallback(
     (f: File) => {
       if (!accept || accept.trim() === '') {
         return true
       }
-      if (accept.includes('image/*')) {
-        return f.type.startsWith('image/')
-      }
-      // NOTE: keep simple; expand as needed
-      return true
+      return accept.split(',').some((rule) => {
+        const normalizedRule = rule.trim().toLowerCase()
+        if (normalizedRule.endsWith('/*')) {
+          return f.type.toLowerCase().startsWith(normalizedRule.slice(0, -1))
+        }
+        if (normalizedRule.startsWith('.')) {
+          return f.name.toLowerCase().endsWith(normalizedRule)
+        }
+        return f.type.toLowerCase() === normalizedRule
+      })
     },
     [accept]
   )
@@ -511,7 +583,7 @@ export const PromptInput = ({
       const incoming = [...fileList]
       const accepted = incoming.filter((f) => matchesAccept(f))
       if (incoming.length && accepted.length === 0) {
-        onError?.({
+        reportInputError({
           code: 'accept',
           message: t('No files match the accepted types.'),
         })
@@ -521,11 +593,17 @@ export const PromptInput = ({
         maxFileSize ? f.size <= maxFileSize : true
       const sized = accepted.filter(withinSize)
       if (accepted.length > 0 && sized.length === 0) {
-        onError?.({
+        reportInputError({
           code: 'max_file_size',
           message: t('All files exceed the maximum size.'),
         })
         return
+      }
+      if (sized.length < accepted.length) {
+        reportInputError({
+          code: 'max_file_size',
+          message: t('Some files exceed the maximum size. Some were not added.'),
+        })
       }
 
       setItems((prev) => {
@@ -536,12 +614,12 @@ export const PromptInput = ({
         const capped =
           typeof capacity === 'number' ? sized.slice(0, capacity) : sized
         if (typeof capacity === 'number' && sized.length > capacity) {
-          onError?.({
+          reportInputError({
             code: 'max_files',
             message: t('Too many files. Some were not added.'),
           })
         }
-        const next: (FileUIPart & { id: string })[] = []
+        const next: (FileUIPart & { id: string; size?: number })[] = []
         for (const file of capped) {
           next.push({
             id: nanoid(),
@@ -549,20 +627,71 @@ export const PromptInput = ({
             url: URL.createObjectURL(file),
             mediaType: file.type,
             filename: file.name,
+            size: file.size,
           })
         }
         return [...prev, ...next]
       })
     },
-    [matchesAccept, maxFiles, maxFileSize, onError, t]
+    [matchesAccept, maxFiles, maxFileSize, reportInputError, t]
   )
 
   const add = useMemo(
     () =>
       controller
-        ? (files: File[] | FileList) => controller.attachments.add(files)
+        ? (fileList: File[] | FileList) => {
+            const incoming = [...fileList]
+            const accepted = incoming.filter(matchesAccept)
+            if (incoming.length > 0 && accepted.length === 0) {
+              reportInputError({
+                code: 'accept',
+                message: t('No files match the accepted types.'),
+              })
+              return
+            }
+            const sized = accepted.filter(
+              (file) => !maxFileSize || file.size <= maxFileSize
+            )
+            if (accepted.length > 0 && sized.length === 0) {
+              reportInputError({
+                code: 'max_file_size',
+                message: t('All files exceed the maximum size.'),
+              })
+              return
+            }
+            if (sized.length < accepted.length) {
+              reportInputError({
+                code: 'max_file_size',
+                message: t(
+                  'Some files exceed the maximum size. Some were not added.'
+                ),
+              })
+            }
+            const capacity =
+              typeof maxFiles === 'number'
+                ? Math.max(0, maxFiles - files.length)
+                : undefined
+            const capped =
+              typeof capacity === 'number' ? sized.slice(0, capacity) : sized
+            if (typeof capacity === 'number' && sized.length > capacity) {
+              reportInputError({
+                code: 'max_files',
+                message: t('Too many files. Some were not added.'),
+              })
+            }
+            controller.attachments.add(capped)
+          }
         : addLocal,
-    [controller, addLocal]
+    [
+      controller,
+      addLocal,
+      files.length,
+      matchesAccept,
+      maxFileSize,
+      maxFiles,
+      reportInputError,
+      t,
+    ]
   )
 
   const remove = useMemo(
@@ -599,7 +728,8 @@ export const PromptInput = ({
   const openFileDialog = useMemo(
     () =>
       controller
-        ? () => controller.attachments.openFileDialog()
+        ? (options?: PromptInputFileDialogOptions) =>
+            controller.attachments.openFileDialog(options)
         : openFileDialogLocal,
     [controller, openFileDialogLocal]
   )
@@ -607,8 +737,10 @@ export const PromptInput = ({
   // Let provider know about our hidden file input so external menus can call openFileDialog()
   useEffect(() => {
     if (!usingProvider) return
-    controller.__registerFileInput(inputRef, () => inputRef.current?.click())
-  }, [usingProvider, controller])
+    controller.__registerFileInput(inputRef, (options) =>
+      openFileDialogLocal(options)
+    )
+  }, [usingProvider, controller, openFileDialogLocal])
 
   // Note: File input cannot be programmatically set for security reasons
   // The syncHiddenInput prop is no longer functional
@@ -687,13 +819,33 @@ export const PromptInput = ({
 
   const convertBlobUrlToDataUrl = async (url: string): Promise<string> => {
     const response = await fetch(url)
+    if (!response.ok) throw new Error('Unable to read attachment')
     const blob = await response.blob()
     return new Promise((resolve, reject) => {
       const reader = new FileReader()
-      reader.onloadend = () => resolve(reader.result as string)
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          resolve(reader.result)
+          return
+        }
+        reject(new Error('Unable to read attachment'))
+      }
       reader.onerror = reject
+      reader.onabort = () => reject(new Error('Unable to read attachment'))
       reader.readAsDataURL(blob)
     })
+  }
+
+  const reportAttachmentReadError = () => {
+    const error = {
+      code: 'read_error' as const,
+      message: t('Unable to read the selected attachment. Please try again.'),
+    }
+    if (onError) {
+      onError(error)
+      return
+    }
+    toast.error(error.message)
   }
 
   const ctx = useMemo<AttachmentsContext>(
@@ -764,7 +916,7 @@ export const PromptInput = ({
       }
     })
       .catch(() => {
-        // blob 转换失败不阻断上传流程
+        reportAttachmentReadError()
       })
   }
 

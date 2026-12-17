@@ -149,14 +149,74 @@ export function getTextContent(content: string | ContentPart[]): string {
   return ''
 }
 
+function decodeDataUrlText(url: string): string {
+  if (!url.startsWith('data:')) return url
+  const commaIndex = url.indexOf(',')
+  if (commaIndex === -1) return ''
+  const header = url.slice(5, commaIndex)
+  const body = url.slice(commaIndex + 1)
+  if (header.endsWith(';base64')) {
+    const binary = atob(body)
+    const bytes = new Uint8Array(binary.length)
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i)
+    }
+    return new TextDecoder('utf-8', { fatal: false }).decode(bytes)
+  }
+  try {
+    return decodeURIComponent(body)
+  } catch {
+    return body
+  }
+}
+
 /**
  * Format message for API request
  */
 export function formatMessageForAPI(message: Message): ChatCompletionMessage {
   const currentVersion = getCurrentVersion(message)
+  const attachments = message.attachments ?? []
+  if (attachments.length === 0) {
+    return {
+      role: message.from,
+      content: currentVersion.content,
+    }
+  }
+
+  const imageParts: ContentPart[] = []
+  const fileBlocks: string[] = []
+  for (const attachment of attachments) {
+    if (attachment.mediaType?.startsWith('image/')) {
+      imageParts.push({
+        type: 'image_url',
+        image_url: { url: attachment.url },
+      })
+      continue
+    }
+    const label = attachment.filename || 'attachment'
+    const text = decodeDataUrlText(attachment.url)
+    fileBlocks.push(`[File: ${label}]\n${text}`)
+  }
+
+  const combinedText = [currentVersion.content, ...fileBlocks]
+    .filter((section) => section.trim().length > 0)
+    .join('\n\n')
+
+  if (imageParts.length === 0) {
+    return {
+      role: message.from,
+      content: combinedText,
+    }
+  }
+
+  const content: ContentPart[] = []
+  if (combinedText) {
+    content.push({ type: 'text', text: combinedText })
+  }
+  content.push(...imageParts)
   return {
     role: message.from,
-    content: currentVersion.content,
+    content,
   }
 }
 

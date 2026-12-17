@@ -26,6 +26,14 @@ export type MessageVersion = {
   content: string
 }
 
+export type PlaygroundAttachment = {
+  filename?: string
+  mediaType?: string
+  size?: number
+  /** Data URL kept in the active playground session only. */
+  url: string
+}
+
 export type PlaygroundMessageLayoutMode = 'alternating' | 'left'
 
 // Playground mode: chat plus direct media generation (spec 208).
@@ -62,6 +70,7 @@ export interface Message {
   completedAt?: number
   durationMs?: number
   sources?: { href: string; title: string }[]
+  attachments?: PlaygroundAttachment[]
   media?: MessageMedia
   reasoning?: {
     content: string
@@ -84,10 +93,14 @@ export interface ChatCompletionMessage {
 }
 
 export interface ContentPart {
-  type: 'text' | 'image_url'
+  type: 'text' | 'image_url' | 'file'
   text?: string
   image_url?: {
     url: string
+  }
+  file?: {
+    filename?: string
+    file_data: string
   }
 }
 
@@ -103,6 +116,9 @@ export interface ChatCompletionRequest {
   presence_penalty?: number
   seed?: number
   reasoning_effort?: string
+  web_search_options?: {
+    search_context_size: 'medium'
+  }
 }
 
 export interface ChatCompletionChunk {
@@ -155,6 +171,8 @@ export interface PlaygroundConfig {
   presence_penalty: number
   seed: number | null
   stream: boolean
+  /** Enable native hosted web search when the selected channel/model supports it. */
+  webSearch: boolean
   /** OpenAI reasoning effort for chat requests; null keeps it unset. */
   reasoning_effort: string | null
   /** Current playground mode: chat or direct media generation. */

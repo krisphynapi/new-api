@@ -43,11 +43,10 @@ import {
 
 import {
   ATTACHMENT_ACTIONS,
-  getAttachmentActionNotice,
-  getSearchActionNotice,
 } from '../../lib'
 import type { ParameterEnabled, PlaygroundConfig } from '../../types'
 import { PlaygroundParameterContent } from './playground-parameter-panel'
+import { usePlaygroundAttachmentActions } from './use-playground-attachment-actions'
 
 type PlaygroundMobileSettingsSheetProps = {
   /** 拆分成两个独立入口：参数设置 / 工具（spec 255）。 */
@@ -78,21 +77,12 @@ export function PlaygroundMobileSettingsSheet(
 ) {
   const { t } = useTranslation()
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false)
+  const handleAttachmentAction = usePlaygroundAttachmentActions()
 
   const handleClearMessages = () => {
     props.onClearMessages?.()
     setClearConfirmOpen(false)
     toast.success(t('Conversation cleared'))
-  }
-
-  const handleFileAction = (action: string) => {
-    const notice = getAttachmentActionNotice(action)
-    toast.info(t(notice.title), { description: notice.description })
-  }
-
-  const handleSearchAction = () => {
-    const notice = getSearchActionNotice()
-    toast.info(t(notice.title))
   }
 
   const isParameters = props.section === 'parameters'
@@ -143,37 +133,44 @@ export function PlaygroundMobileSettingsSheet(
           ) : (
             <div className='mt-1 grid gap-1'>
               {ATTACHMENT_ACTIONS.map(({ action, icon: Icon, label }) => (
-                <button
-                  className='hover:bg-accent flex min-w-0 items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13px] transition-colors'
+                <PromptInputButton
+                  className='h-auto w-full justify-start gap-2 px-2.5 py-2 text-left text-[13px]'
                   disabled={props.disabled}
                   key={action}
-                  onClick={() => handleFileAction(action)}
+                  onClick={() => handleAttachmentAction(action)}
                   type='button'
+                  variant='ghost'
                 >
                   <Icon className='text-muted-foreground size-4 shrink-0' />
                   <span className='truncate font-medium'>{t(label)}</span>
-                </button>
+                </PromptInputButton>
               ))}
-              <button
-                className='hover:bg-accent flex min-w-0 items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13px] transition-colors'
+              <PromptInputButton
+                aria-label={t('Search')}
+                aria-pressed={props.config.webSearch}
+                className='h-auto w-full justify-start gap-2 px-2.5 py-2 text-left text-[13px]'
                 disabled={props.disabled}
-                onClick={handleSearchAction}
+                onClick={() =>
+                  props.onConfigChange('webSearch', !props.config.webSearch)
+                }
                 type='button'
+                variant={props.config.webSearch ? 'secondary' : 'ghost'}
               >
                 <GlobeIcon className='text-muted-foreground size-4 shrink-0' />
                 <span className='truncate font-medium'>{t('Search')}</span>
-              </button>
-              <button
-                className='text-destructive hover:bg-destructive/10 flex min-w-0 items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13px] transition-colors disabled:opacity-50'
+              </PromptInputButton>
+              <PromptInputButton
+                className='h-auto w-full justify-start gap-2 px-2.5 py-2 text-left text-[13px] text-destructive hover:bg-destructive/10'
                 disabled={!canClear}
                 onClick={() => setClearConfirmOpen(true)}
                 type='button'
+                variant='ghost'
               >
                 <Trash2Icon className='size-4 shrink-0' />
                 <span className='truncate font-medium'>
                   {t('Clear chat history')}
                 </span>
-              </button>
+              </PromptInputButton>
             </div>
           )}
         </div>

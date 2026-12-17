@@ -40,11 +40,10 @@ import {
 
 import {
   ATTACHMENT_ACTIONS,
-  getAttachmentActionNotice,
-  getSearchActionNotice,
 } from '../../lib'
 import type { ParameterEnabled, PlaygroundConfig } from '../../types'
 import { PlaygroundParameterPanel } from './playground-parameter-panel'
+import { usePlaygroundAttachmentActions } from './use-playground-attachment-actions'
 
 type PlaygroundInputToolsProps = {
   config: PlaygroundConfig
@@ -73,18 +72,7 @@ export function PlaygroundInputTools({
 }: PlaygroundInputToolsProps) {
   const { t } = useTranslation()
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false)
-
-  const handleFileAction = (action: string) => {
-    const notice = getAttachmentActionNotice(action)
-    toast.info(t(notice.title), {
-      description: notice.description,
-    })
-  }
-
-  const handleSearchAction = () => {
-    const notice = getSearchActionNotice()
-    toast.info(t(notice.title))
-  }
+  const handleAttachmentAction = usePlaygroundAttachmentActions()
 
   const handleClearMessages = () => {
     onClearMessages?.()
@@ -120,7 +108,7 @@ export function PlaygroundInputTools({
               {ATTACHMENT_ACTIONS.map(({ action, icon: Icon, label }) => (
                 <DropdownMenuItem
                   key={action}
-                  onClick={() => handleFileAction(action)}
+                  onClick={() => handleAttachmentAction(action)}
                 >
                   <Icon className='mr-2' size={16} />
                   {t(label)}
@@ -135,10 +123,11 @@ export function PlaygroundInputTools({
             render={
               <PromptInputButton
                 aria-label={t('Search')}
-                className='text-muted-foreground hover:text-foreground hover:bg-muted/70 font-medium'
+                aria-pressed={config.webSearch}
+                className='font-medium'
                 disabled={disabled}
-                onClick={handleSearchAction}
-                variant='ghost'
+                onClick={() => onConfigChange('webSearch', !config.webSearch)}
+                variant={config.webSearch ? 'secondary' : 'ghost'}
               >
                 <GlobeIcon size={16} />
               </PromptInputButton>

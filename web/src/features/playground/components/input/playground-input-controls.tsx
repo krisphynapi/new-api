@@ -45,6 +45,7 @@ type PlaygroundInputControlsProps = {
   groups: GroupOption[]
   groupValue: string
   hasMessages?: boolean
+  hasAttachments?: boolean
   isGenerating?: boolean
   isModelLoading?: boolean
   models: ModelOption[]
@@ -77,6 +78,7 @@ export function PlaygroundInputControls({
   groups,
   groupValue,
   hasMessages = false,
+  hasAttachments = false,
   isGenerating,
   isModelLoading = false,
   models,
@@ -101,6 +103,7 @@ export function PlaygroundInputControls({
       disabled,
       groups,
       hasStopHandler: Boolean(onStop),
+      hasAttachments,
       isGenerating,
       isModelLoading,
       models,
