@@ -7,6 +7,11 @@ import (
 )
 
 func registerUpstreamRoutes(apiRouter *gin.RouterGroup) {
+	monitorRoute := apiRouter.Group("/upstream")
+	monitorRoute.Use(middleware.AdminAuth(), middleware.RootAuth())
+	monitorRoute.GET("/dashboard", controller.GetUpstreamDashboard)
+	monitorRoute.POST("/sync", middleware.CriticalRateLimit(), controller.SyncAllUpstreamAccounts)
+
 	upstreamRoute := apiRouter.Group("/upstream/accounts")
 	upstreamRoute.Use(middleware.AdminAuth(), middleware.RootAuth())
 
@@ -25,5 +30,7 @@ func registerUpstreamRoutes(apiRouter *gin.RouterGroup) {
 	upstreamRoute.GET("/:id/models", controller.GetUpstreamModels)
 	upstreamRoute.GET("/:id/usage", controller.GetUpstreamUsage)
 	upstreamRoute.GET("/:id/logs", controller.GetUpstreamLogs)
+	upstreamRoute.GET("/:id/model-changes", controller.GetUpstreamModelChanges)
+	upstreamRoute.POST("/:id/model-changes/check", middleware.CriticalRateLimit(), controller.CheckUpstreamModelChanges)
 	upstreamRoute.POST("/:id/password", middleware.CriticalRateLimit(), controller.ChangeUpstreamPassword)
 }

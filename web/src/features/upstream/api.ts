@@ -321,3 +321,134 @@ export async function changeUpstreamPassword(
   )
   return res.data
 }
+
+export type UpstreamModelEvent = {
+  id: number
+  account_id: number
+  account_name?: string
+  event_type:
+    | 'model_added'
+    | 'model_removed'
+    | 'price_increased'
+    | 'price_decreased'
+  model_name: string
+  group_name: string
+  field: string
+  old_value: number
+  new_value: number
+  details?: string
+  detected_at: number
+}
+
+export type UpstreamModelChangeCounts = {
+  added: number
+  removed: number
+  price_up: number
+  price_down: number
+}
+
+export type UpstreamModelChangesPage = {
+  items: UpstreamModelEvent[]
+  total: number
+  page: number
+  page_size: number
+  counts: UpstreamModelChangeCounts
+}
+
+export type UpstreamModelChangesParams = {
+  page?: number
+  page_size?: number
+  days?: number
+  event_type?: string
+}
+
+export type UpstreamAccountStat = {
+  account_id: number
+  quota?: number
+  balance?: number
+  used_quota?: number
+  quota_usd?: number
+  used_quota_usd?: number
+  request_count?: number
+  usage_quota?: number
+  usage_quota_usd?: number
+  usage_requests?: number
+  models_count?: number
+  catalog_initialized?: boolean
+  last_synced_at?: number
+}
+
+export type UpstreamDashboardAccount = UpstreamAccountStat & {
+  name: string
+  upstream_type: UpstreamAccountType
+  last_checked_at?: number
+  last_error?: string
+}
+
+export type UpstreamDashboard = {
+  accounts_total: number
+  connected_count: number
+  issue_count: number
+  quota_total: number
+  balance_total: number
+  used_quota_total: number
+  usage_quota_total: number
+  quota_usd_total: number
+  used_quota_usd_total: number
+  usage_quota_usd_total: number
+  request_count_total: number
+  usage_request_total: number
+  models_tracked: number
+  changes_7d: UpstreamModelChangeCounts
+  recent_events: UpstreamModelEvent[]
+  accounts: UpstreamDashboardAccount[]
+}
+
+export type UpstreamCatalogSyncResult = {
+  account_id: number
+  baseline: boolean
+  models_count: number
+  added: string[]
+  removed: string[]
+  events: UpstreamModelEvent[]
+}
+
+export type UpstreamAccountSyncResult = {
+  account_id: number
+  ok: boolean
+  error?: string
+  models: number
+  events: number
+}
+
+export async function getUpstreamModelChanges(
+  id: number,
+  params: UpstreamModelChangesParams = {}
+): Promise<Envelope<UpstreamModelChangesPage>> {
+  const config: ApiRequestConfig = { ...requestConfig, params }
+  const res = await api.get(`/api/upstream/accounts/${id}/model-changes`, config)
+  return res.data
+}
+
+export async function checkUpstreamModelChanges(
+  id: number
+): Promise<Envelope<UpstreamCatalogSyncResult>> {
+  const res = await api.post(
+    `/api/upstream/accounts/${id}/model-changes/check`,
+    {},
+    requestConfig
+  )
+  return res.data
+}
+
+export async function getUpstreamDashboard(): Promise<Envelope<UpstreamDashboard>> {
+  const res = await api.get('/api/upstream/dashboard', requestConfig)
+  return res.data
+}
+
+export async function syncAllUpstreamAccounts(): Promise<
+  Envelope<UpstreamAccountSyncResult[]>
+> {
+  const res = await api.post('/api/upstream/sync', {}, requestConfig)
+  return res.data
+}

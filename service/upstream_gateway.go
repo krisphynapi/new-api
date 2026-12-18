@@ -813,6 +813,23 @@ func (g *UpstreamGateway) Pricing(ctx context.Context, token string) (*UpstreamP
 		}
 		result.QuotaUnit = 1
 		result.Models = modelEntries(listFromData(data))
+		// Sub2API exposes group multipliers through /groups/available and
+		// /groups/rates. Map each group name to its effective multiplier so
+		// per-group price change tracking works the same way as New API.
+		if groups, err := g.Groups(ctx, token); err == nil {
+			for _, group := range groups {
+				factor, ok := floatValue(group.CustomMultiplier)
+				if !ok {
+					factor, ok = floatValue(group.RateMultiplier)
+				}
+				if !ok || factor <= 0 {
+					factor = 1
+				}
+				if name := strings.TrimSpace(group.Name); name != "" {
+					result.GroupRatio[name] = factor
+				}
+			}
+		}
 		return result, nil
 	}
 	if g.isYuyu(ctx) {

@@ -4,7 +4,9 @@ GNU Affero General Public License v3.0+
 */
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  Activity,
   AlertCircle,
+  Bell,
   Boxes,
   CheckCircle2,
   Globe,
@@ -17,8 +19,10 @@ import {
   Search,
   Server,
   Trash2,
+  TrendingUp,
 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { getRouteApi } from '@tanstack/react-router'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -31,13 +35,26 @@ import { cn } from '@/lib/utils'
 import {
   deleteUpstreamAccount,
   getUpstreamAccount,
+  getUpstreamDashboard,
   listUpstreamAccounts,
+  syncAllUpstreamAccounts,
   type UpstreamAccount,
   type UpstreamAccountDetail,
+  type UpstreamDashboard,
+  type UpstreamModelEvent,
 } from './api'
 import { UpstreamAccountDialog } from './account-dialog'
-import { extractUrlHost, formatTimestamp, typeLabelKey } from './format'
+import {
+  extractUrlHost,
+  formatNumber,
+  formatTimestamp,
+  formatUsd,
+  typeLabelKey,
+} from './format'
 import { UpstreamManageDrawer } from './manage-drawer'
+import type { UpstreamAccountsSearch, UpstreamTabKey } from './search'
+
+const route = getRouteApi('/_authenticated/upstream-accounts/')
 
 function AccountIcon({ type, className }: { type: string; className?: string }) {
   if (type === 'aggregator') return <Globe className={className} />
@@ -64,16 +81,92 @@ function AccountCardSkeleton() {
   )
 }
 
+function DashboardCard({
+  label,
+  value,
+  hint,
+  icon,
+}: {
+  label: string
+  value: React.ReactNode
+  hint?: React.ReactNode
+  icon: React.ReactNode
+}) {
+  return (
+    <div className='bg-card rounded-xl border p-3.5'>
+      <div className='text-muted-foreground flex items-center gap-1.5 text-[11px]'>
+        {icon}
+        {label}
+      </div>
+      <div className='mt-1.5 text-xl font-semibold tracking-tight'>{value}</div>
+      {hint && <div className='text-muted-foreground mt-1 text-[11px]'>{hint}</div>}
+    </div>
+  )
+}
+
+function eventSummary(event: UpstreamModelEvent, t: (key: string) => string): string {
+  if (event.event_type === 'model_added') return t('Model added')
+  if (event.event_type === 'model_removed') return t('Model removed')
+  return event.event_type === 'price_increased' ? t('Price increased') : t('Price decreased')
+}
+
 export function UpstreamAccounts() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const [search, setSearch] = useState('')
+  const searchParams = route.useSearch()
+  const navigate = route.useNavigate()
+  const [search, setSearch] = useState(searchParams.q ?? '')
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<UpstreamAccountDetail | null>(null)
   const [editLoadingId, setEditLoadingId] = useState<number | null>(null)
-  const [manageAccount, setManageAccount] = useState<UpstreamAccount | null>(null)
   const [deletingAccount, setDeletingAccount] = useState<UpstreamAccount | null>(null)
   const [isDeleting, setIsDeleting] = useState(false)
+  const [isSyncing, setIsSyncing] = useState(false)
+
+  useEffect(() => {
+    setSearch(searchParams.q ?? '')
+  }, [searchParams.q])
+
+  const updateSearch = (
+    patch: Partial<UpstreamAccountsSearch>,
+    replace = true
+  ) => {
+    navigate({
+      to: '/upstream-accounts',
+      search: { ...searchParams, ...patch },
+      replace,
+    })
+  }
+
+  const openAccount = (account: UpstreamAccount, tab: UpstreamTabKey = 'overview') => {
+    navigate({
+      to: '/upstream-accounts',
+      search: {
+        q: searchParams.q,
+        account: account.id,
+        tab: tab === 'overview' ? undefined : tab,
+        period: undefined,
+        model: undefined,
+        token: undefined,
+        group: undefined,
+        type: undefined,
+        page: undefined,
+      },
+    })
+  }
+
+  const closeAccount = () => {
+    updateSearch({
+      account: undefined,
+      tab: undefined,
+      period: undefined,
+      model: undefined,
+      token: undefined,
+      group: undefined,
+      type: undefined,
+      page: undefined,
+    })
+  }
 
   const accountsQuery = useQuery({
     queryKey: ['upstream-accounts'],
@@ -86,7 +179,27 @@ export function UpstreamAccounts() {
     retry: false,
   })
 
+  const dashboardQuery = useQuery({
+    queryKey: ['upstream-dashboard'],
+    queryFn: async () => {
+      const res = await getUpstreamDashboard()
+      if (!res?.success) throw new Error(res?.message || t('Failed to load accounts'))
+      return res.data as UpstreamDashboard
+    },
+    staleTime: 15_000,
+    retry: false,
+  })
+
   const accounts = accountsQuery.data ?? []
+  const manageAccount = useMemo(
+    () =>
+      searchParams.account
+        ? accounts.find((item) => item.id === searchParams.account) ?? null
+        : null,
+    [accounts, searchParams.account]
+  )
+  const dashboard = dashboardQuery.data
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
     if (!q) return accounts
@@ -103,6 +216,30 @@ export function UpstreamAccounts() {
 
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ['upstream-accounts'] })
+    queryClient.invalidateQueries({ queryKey: ['upstream-dashboard'] })
+  }
+
+  const handleSyncAll = async () => {
+    setIsSyncing(true)
+    try {
+      const res = await syncAllUpstreamAccounts()
+      if (!res?.success) throw new Error(res?.message || t('Failed to sync'))
+      const results = res.data ?? []
+      const failed = results.filter((item) => !item.ok)
+      if (failed.length > 0) {
+        toast.error(t('{{count}} upstream accounts failed to sync', { count: failed.length }))
+      } else {
+        toast.success(t('Upstream data synced'))
+      }
+      refresh()
+      if (manageAccount) {
+        queryClient.invalidateQueries({ queryKey: ['upstream', manageAccount.id] })
+      }
+    } catch (error) {
+      toast.error((error as Error)?.message || t('Failed to sync'))
+    } finally {
+      setIsSyncing(false)
+    }
   }
 
   const openEdit = async (account: UpstreamAccount) => {
@@ -128,7 +265,7 @@ export function UpstreamAccounts() {
       const res = await deleteUpstreamAccount(deletingAccount.id)
       if (!res?.success) throw new Error(res?.message || t('Failed to delete account'))
       toast.success(t('Account deleted'))
-      if (manageAccount?.id === deletingAccount.id) setManageAccount(null)
+      if (searchParams.account === deletingAccount.id) closeAccount()
       setDeletingAccount(null)
       refresh()
     } catch (error) {
@@ -163,6 +300,17 @@ export function UpstreamAccounts() {
           </Button>
           <Button
             type='button'
+            variant='outline'
+            size='sm'
+            className='h-9 gap-1.5'
+            onClick={handleSyncAll}
+            disabled={isSyncing || accounts.length === 0}
+          >
+            <Bell className={cn('size-3.5', isSyncing && 'animate-pulse')} />
+            <span className='hidden sm:inline'>{t('Sync all')}</span>
+          </Button>
+          <Button
+            type='button'
             size='sm'
             className='h-9 gap-1.5'
             onClick={() => {
@@ -178,6 +326,89 @@ export function UpstreamAccounts() {
 
       <SectionPageLayout.Content>
         <div className='space-y-4'>
+          {dashboard && (
+            <>
+              <div className='grid gap-3 sm:grid-cols-2 xl:grid-cols-4'>
+                <DashboardCard
+                  label={t('Upstream accounts')}
+                  value={`${dashboard.connected_count}/${dashboard.accounts_total}`}
+                  hint={
+                    dashboard.issue_count > 0
+                      ? t('{{count}} need attention', { count: dashboard.issue_count })
+                      : t('All connected')
+                  }
+                  icon={<Server className='size-3.5' />}
+                />
+                <DashboardCard
+                  label={t('Total remaining quota')}
+                  value={formatUsd(dashboard.quota_usd_total ?? 0)}
+                  hint={t('Cached from upstream profiles')}
+                  icon={<TrendingUp className='size-3.5' />}
+                />
+                <DashboardCard
+                  label={t('Today usage')}
+                  value={formatUsd(dashboard.usage_quota_usd_total ?? 0)}
+                  hint={t('{{count}} requests', { count: formatNumber(dashboard.usage_request_total) })}
+                  icon={<Activity className='size-3.5' />}
+                />
+                <DashboardCard
+                  label={t('Model changes (7 days)')}
+                  value={
+                    <span className='flex flex-wrap items-baseline gap-2'>
+                      <span className='text-emerald-600 dark:text-emerald-400'>
+                        +{dashboard.changes_7d?.added ?? 0}
+                      </span>
+                      <span className='text-destructive'>
+                        -{dashboard.changes_7d?.removed ?? 0}
+                      </span>
+                      <span className='text-xs font-normal text-muted-foreground'>
+                        {t('{{count}} models tracked', { count: dashboard.models_tracked ?? 0 })}
+                      </span>
+                    </span>
+                  }
+                  hint={
+                    <span className='inline-flex items-center gap-2'>
+                      <span>{t('Price up')}: {dashboard.changes_7d?.price_up ?? 0}</span>
+                      <span>{t('Price down')}: {dashboard.changes_7d?.price_down ?? 0}</span>
+                    </span>
+                  }
+                  icon={<Bell className='size-3.5' />}
+                />
+              </div>
+              {(dashboard.recent_events?.length ?? 0) > 0 && (
+                <div className='bg-card rounded-xl border p-3'>
+                  <div className='flex items-center gap-1.5 text-xs font-semibold'>
+                    <Bell className='text-primary size-3.5' />
+                    {t('Recent model changes')}
+                  </div>
+                  <div className='mt-2 grid gap-1'>
+                    {dashboard.recent_events.slice(0, 3).map((event) => {
+                      const account = accounts.find((item) => item.id === event.account_id)
+                      return (
+                        <button
+                          key={event.id}
+                          type='button'
+                          onClick={() => account && openAccount(account, 'changes')}
+                          className='hover:bg-muted/50 flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg px-2 py-1.5 text-left text-xs transition-colors'
+                        >
+                          <span className='font-medium'>{eventSummary(event, t)}</span>
+                          <span className='font-mono'>{event.model_name}</span>
+                          {event.group_name && (
+                            <span className='bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-[10px]'>
+                              {event.group_name}
+                            </span>
+                          )}
+                          <span className='text-muted-foreground ml-auto text-[11px]'>
+                            {event.account_name} · {formatTimestamp(event.detected_at)}
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
+            </>
+          )}
           <div className='flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'>
             <div className='flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs'>
               <span className='text-muted-foreground'>
@@ -203,7 +434,11 @@ export function UpstreamAccounts() {
                 <Search className='text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2' />
                 <Input
                   value={search}
-                  onChange={(e) => setSearch(e.target.value)}
+                  onChange={(e) => {
+                    const value = e.target.value
+                    setSearch(value)
+                    updateSearch({ q: value.trim() || undefined }, true)
+                  }}
                   placeholder={t('Search accounts')}
                   className='h-9 pl-8'
                 />
@@ -342,6 +577,25 @@ export function UpstreamAccounts() {
                         {account.base_url}
                       </div>
                     </div>
+                    {dashboard?.accounts?.find((item) => item.account_id === account.id) && (() => {
+                      const stat = dashboard.accounts.find((item) => item.account_id === account.id)
+                      return (
+                        <div className='mt-2 grid grid-cols-3 gap-2 rounded-lg border bg-muted/20 p-2 text-center text-[10px]'>
+                          <div>
+                            <div className='text-muted-foreground'>{t('Models')}</div>
+                            <div className='mt-0.5 font-mono text-xs'>{formatNumber(stat?.models_count ?? 0)}</div>
+                          </div>
+                          <div>
+                            <div className='text-muted-foreground'>{t('Today usage')}</div>
+                            <div className='mt-0.5 font-mono text-xs'>{formatUsd(stat?.usage_quota_usd ?? 0)}</div>
+                          </div>
+                          <div>
+                            <div className='text-muted-foreground'>{t('Requests')}</div>
+                            <div className='mt-0.5 font-mono text-xs'>{formatNumber(stat?.usage_requests ?? 0)}</div>
+                          </div>
+                        </div>
+                      )
+                    })()}
 
                     {hasError && (
                       <div className='text-destructive mt-2 line-clamp-2 text-[11px] leading-relaxed'>
@@ -363,7 +617,7 @@ export function UpstreamAccounts() {
                           variant='ghost'
                           size='sm'
                           className='h-8 gap-1 px-2 text-xs'
-                          onClick={() => setManageAccount(account)}
+                          onClick={() => openAccount(account, 'keys')}
                         >
                           <KeyRound className='size-3.5' />
                           {t('Keys')}
@@ -372,7 +626,7 @@ export function UpstreamAccounts() {
                           type='button'
                           size='sm'
                           className='h-8 gap-1 text-xs'
-                          onClick={() => setManageAccount(account)}
+                          onClick={() => openAccount(account, 'overview')}
                         >
                           <Layers className='size-3.5' />
                           {t('Open console')}
@@ -396,9 +650,11 @@ export function UpstreamAccounts() {
         <UpstreamManageDrawer
           open={Boolean(manageAccount)}
           onOpenChange={(open) => {
-            if (!open) setManageAccount(null)
+            if (!open) closeAccount()
           }}
           account={manageAccount}
+          tab={searchParams.tab}
+          onTabChange={(next) => updateSearch({ tab: next === 'overview' ? undefined : next })}
           onMutated={refresh}
         />
 

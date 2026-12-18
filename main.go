@@ -210,6 +210,9 @@ func main() {
 	// Auto-rotate upstream API keys for channels with encrypted credentials.
 	service.StartUpstreamKeyRotationTask()
 
+	// Periodically sync managed upstream model catalogues and usage stats.
+	service.StartUpstreamCatalogMonitorTask()
+
 	// Plugin credential refresh before expiry, on the master node every minute
 	service.StartPluginCredentialRefreshTask()
 

@@ -3,9 +3,11 @@ Copyright (C) 2023-2026 QuantumNous
 GNU Affero General Public License v3.0+
 */
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { getRouteApi } from '@tanstack/react-router'
 import {
   Activity,
   AlertCircle,
+  Bell,
   ArrowLeft,
   Boxes,
   Check,
@@ -27,6 +29,7 @@ import {
   Server,
   Shield,
   Trash2,
+  TrendingDown,
   TrendingUp,
 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
@@ -56,9 +59,11 @@ import { cn } from '@/lib/utils'
 
 import {
   changeUpstreamPassword,
+  checkUpstreamModelChanges,
   deleteUpstreamKey,
   getUpstreamGroups,
   getUpstreamLogs,
+  getUpstreamModelChanges,
   getUpstreamModels,
   getUpstreamProfile,
   getUpstreamUsage,
@@ -70,7 +75,9 @@ import {
   type UpstreamKey,
   type UpstreamLogEntry,
   type UpstreamLogParams,
+  type UpstreamModelChangeCounts,
   type UpstreamModelEntry,
+  type UpstreamModelEvent,
   type UpstreamPricing,
 } from './api'
 import {
@@ -89,16 +96,21 @@ import {
   typeLabelKey,
 } from './format'
 import { UpstreamKeyDialog } from './key-dialog'
+import type { UpstreamPeriod, UpstreamTabKey } from './search'
+
+const route = getRouteApi('/_authenticated/upstream-accounts/')
 
 type Props = {
   open: boolean
   onOpenChange: (open: boolean) => void
   account: UpstreamAccount | null
+  tab?: UpstreamTabKey
+  onTabChange?: (tab: UpstreamTabKey) => void
   onMutated?: () => void
 }
 
-type TabKey = 'overview' | 'keys' | 'models' | 'groups' | 'usage'
-type Period = 'today' | '7d' | '30d'
+type TabKey = UpstreamTabKey
+type Period = UpstreamPeriod
 
 type Envelope<T> = { success: boolean; message?: string; data?: T }
 
@@ -266,24 +278,41 @@ function formatKeyQuota(value: unknown, unit: number): string {
   return formatQuota(num, unit)
 }
 
-export function UpstreamManageDrawer({ open, onOpenChange, account, onMutated }: Props) {
+export function UpstreamManageDrawer({ open, onOpenChange, account, tab, onTabChange, onMutated }: Props) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const accountId = account?.id ?? 0
-  const [tab, setTab] = useState<TabKey>('overview')
+  const [internalTab, setInternalTab] = useState<TabKey>('overview')
   const [refreshTick, setRefreshTick] = useState(0)
+  const activeTab: TabKey = tab ?? internalTab
+  const changeTab = (value: TabKey) => {
+    if (onTabChange) onTabChange(value)
+    else setInternalTab(value)
+  }
 
   useEffect(() => {
-    if (open) {
-      setTab('overview')
-      setRefreshTick(0)
-    }
+    if (open) setRefreshTick(0)
   }, [open, accountId])
+
+  const changesSummaryQuery = useQuery({
+    queryKey: ['upstream', accountId, 'model-changes-summary', refreshTick],
+    queryFn: () =>
+      unwrap(
+        getUpstreamModelChanges(accountId, {
+          page: 1,
+          page_size: 5,
+          days: 30,
+        })
+      ),
+    enabled: open && Boolean(accountId),
+    staleTime: 30_000,
+    retry: false,
+  })
 
   const profileQuery = useQuery({
     queryKey: ['upstream', accountId, 'profile', refreshTick],
     queryFn: () => unwrap(getUpstreamProfile(accountId)),
-    enabled: open && Boolean(accountId) && tab === 'overview',
+    enabled: open && Boolean(accountId) && activeTab === 'overview',
     staleTime: 15_000,
     retry: false,
   })
@@ -291,7 +320,7 @@ export function UpstreamManageDrawer({ open, onOpenChange, account, onMutated }:
   const groupsQuery = useQuery({
     queryKey: ['upstream', accountId, 'groups', refreshTick],
     queryFn: () => unwrap(getUpstreamGroups(accountId)),
-    enabled: open && Boolean(accountId) && (tab === 'groups' || tab === 'keys'),
+    enabled: open && Boolean(accountId) && (activeTab === 'groups' || activeTab === 'keys'),
     staleTime: 60_000,
     retry: false,
   })
@@ -299,7 +328,7 @@ export function UpstreamManageDrawer({ open, onOpenChange, account, onMutated }:
   const keysQuery = useQuery({
     queryKey: ['upstream', accountId, 'keys', refreshTick],
     queryFn: () => unwrap(listUpstreamKeys(accountId)),
-    enabled: open && Boolean(accountId) && tab === 'keys',
+    enabled: open && Boolean(accountId) && activeTab === 'keys',
     staleTime: 10_000,
     retry: false,
   })
@@ -307,13 +336,13 @@ export function UpstreamManageDrawer({ open, onOpenChange, account, onMutated }:
   const pricingQuery = useQuery({
     queryKey: ['upstream', accountId, 'models', refreshTick],
     queryFn: () => unwrap(getUpstreamModels(accountId)),
-    enabled: open && Boolean(accountId) && tab === 'models',
+    enabled: open && Boolean(accountId) && activeTab === 'models',
     staleTime: 60_000,
     retry: false,
   })
 
   const quotaUnit = useMemo(() => {
-    if (tab === 'overview') {
+    if (activeTab === 'overview') {
       const fromProfile = profileQuery.data?.quota_unit
       if (typeof fromProfile === 'number' && fromProfile > 0) return fromProfile
     }
@@ -373,6 +402,7 @@ export function UpstreamManageDrawer({ open, onOpenChange, account, onMutated }:
               setRefreshTick((v) => v + 1)
               queryClient.invalidateQueries({ queryKey: ['upstream', accountId] })
               queryClient.invalidateQueries({ queryKey: ['upstream-accounts'] })
+              queryClient.invalidateQueries({ queryKey: ['upstream-dashboard'] })
             }}
           >
             <RefreshCw className='size-3.5' />
@@ -380,9 +410,27 @@ export function UpstreamManageDrawer({ open, onOpenChange, account, onMutated }:
           </Button>
         </div>
 
+        {(changesSummaryQuery.data?.total ?? 0) > 0 && activeTab !== 'changes' && (
+          <button
+            type='button'
+            onClick={() => changeTab('changes')}
+            className='bg-primary/5 hover:bg-primary/10 flex w-full items-center gap-2 border-b px-4 py-2 text-left text-xs transition-colors sm:px-6'
+          >
+            <Bell className='text-primary size-3.5 shrink-0' />
+            <span className='font-medium'>{t('Recent model changes')}</span>
+            <span className='text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-0.5'>
+              <span>+{changesSummaryQuery.data?.counts?.added ?? 0} {t('added')}</span>
+              <span>-{changesSummaryQuery.data?.counts?.removed ?? 0} {t('removed')}</span>
+              <span className='text-rose-600 dark:text-rose-400'>↑{changesSummaryQuery.data?.counts?.price_up ?? 0} {t('price up')}</span>
+              <span className='text-emerald-600 dark:text-emerald-400'>↓{changesSummaryQuery.data?.counts?.price_down ?? 0} {t('price down')}</span>
+            </span>
+            <span className='text-primary ml-auto shrink-0'>{t('View details')} →</span>
+          </button>
+        )}
+
         <Tabs
-          value={tab}
-          onValueChange={(value) => setTab(value as TabKey)}
+          value={activeTab}
+          onValueChange={(value) => changeTab(value as TabKey)}
           className='flex min-h-0 flex-1 flex-col gap-0'
         >
           <div className='overflow-x-auto border-b px-3 sm:px-5'>
@@ -406,6 +454,15 @@ export function UpstreamManageDrawer({ open, onOpenChange, account, onMutated }:
               <TabsTrigger value='usage' className='h-9 flex-none gap-1.5 px-3'>
                 <Activity className='size-3.5' />
                 {t('Usage Logs')}
+              </TabsTrigger>
+              <TabsTrigger value='changes' className='h-9 flex-none gap-1.5 px-3'>
+                <Bell className='size-3.5' />
+                {t('Model Changes')}
+                {(changesSummaryQuery.data?.total ?? 0) > 0 && (
+                  <span className='bg-primary/10 text-primary rounded-md px-1.5 py-0.5 text-[10px]'>
+                    {changesSummaryQuery.data?.total}
+                  </span>
+                )}
               </TabsTrigger>
             </TabsList>
           </div>
@@ -441,6 +498,9 @@ export function UpstreamManageDrawer({ open, onOpenChange, account, onMutated }:
 
           <TabsContent value='usage' className='min-h-0 flex-1 overflow-y-auto p-4 sm:p-6'>
             <UsageTab account={account} quotaUnit={quotaUnit} refreshTick={refreshTick} />
+          </TabsContent>
+          <TabsContent value='changes' className='min-h-0 flex-1 overflow-y-auto p-4 sm:p-6'>
+            <ChangesTab account={account} refreshTick={refreshTick} />
           </TabsContent>
         </Tabs>
       </SheetContent>
@@ -1553,23 +1613,42 @@ function UsageTab({
   refreshTick: number
 }) {
   const { t } = useTranslation()
-  const [period, setPeriod] = useState<Period>('today')
-  const [draftModel, setDraftModel] = useState('')
-  const [draftToken, setDraftToken] = useState('')
-  const [draftGroup, setDraftGroup] = useState('')
-  const [draftType, setDraftType] = useState('__all__')
-  const [applied, setApplied] = useState<UpstreamLogParams>({ page: 1, page_size: 20 })
-  const [page, setPage] = useState(1)
+  const searchParams = route.useSearch()
+  const navigate = route.useNavigate()
+  const period: Period = searchParams.period ?? 'today'
+  const page = searchParams.page ?? 1
+  const [draftModel, setDraftModel] = useState(searchParams.model ?? '')
+  const [draftToken, setDraftToken] = useState(searchParams.token ?? '')
+  const [draftGroup, setDraftGroup] = useState(searchParams.group ?? '')
+  const [draftType, setDraftType] = useState(searchParams.type || '__all__')
+  const applied = useMemo<UpstreamLogParams>(
+    () => ({
+      page: 1,
+      page_size: 20,
+      model_name: searchParams.model || undefined,
+      token_name: searchParams.token || undefined,
+      group: searchParams.group || undefined,
+      type: searchParams.type || undefined,
+    }),
+    [searchParams.model, searchParams.token, searchParams.group, searchParams.type]
+  )
+
+  const updateSearch = (
+    patch: Partial<{ period: Period; page: number | undefined; model: string | undefined; token: string | undefined; group: string | undefined; type: string | undefined }>
+  ) => {
+    navigate({
+      to: '/upstream-accounts',
+      search: { ...searchParams, ...patch },
+      replace: true,
+    })
+  }
 
   useEffect(() => {
-    setPeriod('today')
-    setDraftModel('')
-    setDraftToken('')
-    setDraftGroup('')
-    setDraftType('__all__')
-    setApplied({ page: 1, page_size: 20 })
-    setPage(1)
-  }, [account.id])
+    setDraftModel(searchParams.model ?? '')
+    setDraftToken(searchParams.token ?? '')
+    setDraftGroup(searchParams.group ?? '')
+    setDraftType(searchParams.type || '__all__')
+  }, [account.id, searchParams.model, searchParams.token, searchParams.group, searchParams.type])
 
   const usageQuery = useQuery({
     queryKey: ['upstream', account.id, 'usage', period, refreshTick],
@@ -1611,12 +1690,10 @@ function UsageTab({
   const totalPages = Math.max(1, Math.ceil(total / 20))
 
   const applyFilters = () => {
-    setPage(1)
-    setApplied({
+    updateSearch({
       page: 1,
-      page_size: 20,
-      model_name: draftModel.trim() || undefined,
-      token_name: draftToken.trim() || undefined,
+      model: draftModel.trim() || undefined,
+      token: draftToken.trim() || undefined,
       group: draftGroup.trim() || undefined,
       type: draftType === '__all__' ? undefined : draftType,
     })
@@ -1627,8 +1704,13 @@ function UsageTab({
     setDraftToken('')
     setDraftGroup('')
     setDraftType('__all__')
-    setPage(1)
-    setApplied({ page: 1, page_size: 20 })
+    updateSearch({
+      page: 1,
+      model: undefined,
+      token: undefined,
+      group: undefined,
+      type: undefined,
+    })
   }
 
   return (
@@ -1645,7 +1727,7 @@ function UsageTab({
             <button
               key={item}
               type='button'
-              onClick={() => setPeriod(item)}
+              onClick={() => updateSearch({ period: item, page: 1 })}
               className={cn(
                 'rounded-md px-3 py-1.5 text-xs font-medium transition-all',
                 period === item
@@ -1914,7 +1996,7 @@ function UsageTab({
               size='sm'
               className='h-8 gap-1'
               disabled={page <= 1 || logsQuery.isFetching}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              onClick={() => updateSearch({ page: Math.max(1, page - 1) })}
             >
               <ChevronLeft className='size-3.5' />
               {t('Previous')}
@@ -1925,12 +2007,326 @@ function UsageTab({
               size='sm'
               className='h-8 gap-1'
               disabled={page >= totalPages || logsQuery.isFetching || total === 0}
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              onClick={() => updateSearch({ page: Math.min(totalPages, page + 1) })}
             >
               {t('Next')}
               <ChevronRight className='size-3.5' />
             </Button>
           </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function eventTypeLabel(event: UpstreamModelEvent, t: (key: string) => string): string {
+  switch (event.event_type) {
+    case 'model_added':
+      return t('Model added')
+    case 'model_removed':
+      return t('Model removed')
+    case 'price_increased':
+      return t('Price increased')
+    case 'price_decreased':
+      return t('Price decreased')
+    default:
+      return event.event_type
+  }
+}
+
+function eventFieldLabel(field: string, t: (key: string) => string): string {
+  switch (field) {
+    case 'input':
+      return t('Input')
+    case 'output':
+      return t('Output')
+    case 'cache':
+      return t('Cache read')
+    case 'fixed':
+      return t('Per call')
+    default:
+      return field || '—'
+  }
+}
+
+function parseEventGroups(details?: string): string[] {
+  if (!details) return []
+  try {
+    const parsed = JSON.parse(details) as { groups?: unknown }
+    return Array.isArray(parsed.groups)
+      ? parsed.groups.map((item) => String(item)).filter(Boolean)
+      : []
+  } catch {
+    return []
+  }
+}
+
+function ModelPriceValue({ field, value }: { field: string; value: number }) {
+  const { t } = useTranslation()
+  if (field === 'fixed') return <span>{formatUsd(value)} / {t('call')}</span>
+  return <span>{formatPricePerMillion(value)}</span>
+}
+
+function ChangesTab({
+  account,
+  refreshTick,
+}: {
+  account: UpstreamAccount
+  refreshTick: number
+}) {
+  const { t } = useTranslation()
+  const queryClient = useQueryClient()
+  const [days, setDays] = useState(30)
+  const [eventType, setEventType] = useState('__all__')
+  const [page, setPage] = useState(1)
+  const [checking, setChecking] = useState(false)
+
+  useEffect(() => {
+    setPage(1)
+  }, [account.id, days, eventType])
+
+  const changesQuery = useQuery({
+    queryKey: ['upstream', account.id, 'model-changes', days, eventType, page, refreshTick],
+    queryFn: () =>
+      unwrap(
+        getUpstreamModelChanges(account.id, {
+          days,
+          page,
+          page_size: 20,
+          event_type: eventType === '__all__' ? undefined : eventType,
+        })
+      ),
+    staleTime: 15_000,
+    retry: false,
+  })
+
+  const data = changesQuery.data
+  const counts: UpstreamModelChangeCounts = data?.counts ?? {
+    added: 0,
+    removed: 0,
+    price_up: 0,
+    price_down: 0,
+  }
+  const items = data?.items ?? []
+  const total = data?.total ?? 0
+  const totalPages = Math.max(1, Math.ceil(total / 20))
+
+  const handleCheck = async () => {
+    setChecking(true)
+    try {
+      const res = await checkUpstreamModelChanges(account.id)
+      if (!res?.success) throw new Error(res?.message || t('Failed to check model changes'))
+      const result = res.data
+      if (!result) {
+        toast.success(t('No model changes detected'))
+      } else if (result.baseline) {
+        toast.success(t('Model baseline saved'))
+      } else if ((result?.events?.length ?? 0) > 0) {
+        toast.success(
+          t('Detected {{count}} model changes', { count: result.events.length })
+        )
+      } else {
+        toast.success(t('No model changes detected'))
+      }
+      queryClient.invalidateQueries({ queryKey: ['upstream', account.id, 'model-changes'] })
+      queryClient.invalidateQueries({ queryKey: ['upstream', account.id, 'model-changes-summary'] })
+      queryClient.invalidateQueries({ queryKey: ['upstream', account.id, 'models'] })
+      queryClient.invalidateQueries({ queryKey: ['upstream-accounts'] })
+      queryClient.invalidateQueries({ queryKey: ['upstream-dashboard'] })
+    } catch (error) {
+      toast.error(errorMessage(error))
+    } finally {
+      setChecking(false)
+    }
+  }
+
+  return (
+    <div className='grid gap-4'>
+      <div className='flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'>
+        <div>
+          <div className='text-sm font-semibold'>{t('Model Changes')}</div>
+          <div className='text-muted-foreground text-xs'>
+            {t('Track model additions, removals and per-group price changes.')}
+          </div>
+        </div>
+        <Button
+          type='button'
+          size='sm'
+          variant='outline'
+          className='h-8 w-full gap-1.5 sm:w-auto'
+          onClick={handleCheck}
+          disabled={checking}
+        >
+          <RefreshCw className={cn('size-3.5', checking && 'animate-spin')} />
+          {t('Check now')}
+        </Button>
+      </div>
+
+      <div className='grid grid-cols-2 gap-3 lg:grid-cols-4'>
+        <StatCard
+          label={t('Models added')}
+          value={formatNumber(counts.added)}
+          icon={<TrendingUp className='size-3.5 text-emerald-600' />}
+        />
+        <StatCard
+          label={t('Models removed')}
+          value={formatNumber(counts.removed)}
+          icon={<TrendingDown className='size-3.5 text-destructive' />}
+        />
+        <StatCard
+          label={t('Price increases')}
+          value={formatNumber(counts.price_up)}
+          icon={<TrendingUp className='size-3.5 text-rose-600' />}
+        />
+        <StatCard
+          label={t('Price decreases')}
+          value={formatNumber(counts.price_down)}
+          icon={<TrendingDown className='size-3.5 text-emerald-600' />}
+        />
+      </div>
+
+      <div className='flex flex-wrap items-center gap-2'>
+        <div className='bg-muted inline-flex items-center rounded-lg p-0.5'>
+          {[
+            { value: 7, label: t('7 days') },
+            { value: 30, label: t('30 days') },
+            { value: 90, label: t('90 days') },
+            { value: 0, label: t('All time') },
+          ].map((item) => (
+            <button
+              key={item.value}
+              type='button'
+              onClick={() => setDays(item.value)}
+              className={cn(
+                'rounded-md px-2.5 py-1.5 text-xs font-medium transition-all',
+                days === item.value
+                  ? 'bg-background text-foreground shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground'
+              )}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+        <Select value={eventType} onValueChange={(value) => setEventType(value ?? '__all__')}>
+          <SelectTrigger className='h-8 w-40'>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value='__all__'>{t('All changes')}</SelectItem>
+            <SelectItem value='model_added'>{t('Model added')}</SelectItem>
+            <SelectItem value='model_removed'>{t('Model removed')}</SelectItem>
+            <SelectItem value='price_increased'>{t('Price increased')}</SelectItem>
+            <SelectItem value='price_decreased'>{t('Price decreased')}</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
+      {changesQuery.isLoading ? (
+        <div className='grid gap-2'>
+          {Array.from({ length: 5 }).map((_, i) => (
+            <Skeleton key={i} className='h-16' />
+          ))}
+        </div>
+      ) : changesQuery.isError ? (
+        <ErrorBox message={errorMessage(changesQuery.error)} onRetry={() => changesQuery.refetch()} />
+      ) : items.length === 0 ? (
+        <EmptyState
+          icon={<Bell className='size-4.5' />}
+          title={t('No model changes recorded')}
+          description={t(
+            'The first check saves a baseline. New model additions, removals and per-group price changes will appear here.'
+          )}
+        />
+      ) : (
+        <div className='grid gap-2'>
+          {items.map((event) => {
+            const isPrice = event.event_type === 'price_increased' || event.event_type === 'price_decreased'
+            const groups = parseEventGroups(event.details)
+            return (
+              <div key={event.id} className='bg-card rounded-xl border p-3'>
+                <div className='flex flex-wrap items-center gap-1.5'>
+                  <span
+                    className={cn(
+                      'inline-flex rounded-md px-1.5 py-0.5 text-[11px] font-medium',
+                      event.event_type === 'model_added'
+                        ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                        : event.event_type === 'model_removed'
+                          ? 'bg-destructive/10 text-destructive'
+                          : event.event_type === 'price_increased'
+                            ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400'
+                            : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                    )}
+                  >
+                    {eventTypeLabel(event, t)}
+                  </span>
+                  <span className='font-mono text-sm font-medium'>{event.model_name}</span>
+                  {event.group_name && (
+                    <span className='bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-[11px]'>
+                      {t('Group')}: {event.group_name}
+                    </span>
+                  )}
+                  {isPrice && (
+                    <span className='inline-flex items-center gap-1.5 text-xs'>
+                      <span className='text-muted-foreground'>{eventFieldLabel(event.field, t)}</span>
+                      <span className='font-mono line-through opacity-60'>
+                        <ModelPriceValue field={event.field} value={event.old_value} />
+                      </span>
+                      <span className='text-muted-foreground'>→</span>
+                      <span className='font-mono font-medium'>
+                        <ModelPriceValue field={event.field} value={event.new_value} />
+                      </span>
+                    </span>
+                  )}
+                </div>
+                {!isPrice && groups.length > 0 && (
+                  <div className='mt-1.5 flex flex-wrap gap-1'>
+                    {groups.map((group) => (
+                      <span
+                        key={group}
+                        className='bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-[11px]'
+                      >
+                        {group || t('Default')}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                <div className='text-muted-foreground mt-1.5 text-[11px]'>
+                  {formatTimestamp(event.detected_at)}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
+
+      <div className='flex items-center justify-between gap-2'>
+        <div className='text-muted-foreground text-xs'>
+          {t('Page {{page}} of {{total}}', { page, total: totalPages })}
+        </div>
+        <div className='flex items-center gap-1.5'>
+          <Button
+            type='button'
+            variant='outline'
+            size='sm'
+            className='h-8 gap-1'
+            disabled={page <= 1 || changesQuery.isFetching}
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+          >
+            <ChevronLeft className='size-3.5' />
+            {t('Previous')}
+          </Button>
+          <Button
+            type='button'
+            variant='outline'
+            size='sm'
+            className='h-8 gap-1'
+            disabled={page >= totalPages || changesQuery.isFetching || total === 0}
+            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+          >
+            {t('Next')}
+            <ChevronRight className='size-3.5' />
+          </Button>
         </div>
       </div>
     </div>

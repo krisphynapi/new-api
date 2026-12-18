@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -277,6 +278,7 @@ func DeleteUpstreamAccount(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
+	_ = model.DeleteUpstreamAccountMonitorData(id)
 	c.JSON(http.StatusOK, gin.H{"success": true})
 }
 
@@ -337,6 +339,30 @@ func GetUpstreamProfile(c *gin.Context) {
 	if err != nil {
 		proxyUpstreamError(c, acc, err)
 		return
+	}
+	updates := map[string]any{}
+	if profile != nil {
+		unit := profile.QuotaUnit
+		if unit <= 0 {
+			unit = 500000
+		}
+		if v, ok := numericFloat(profile.Quota); ok {
+			updates["quota"] = v
+			updates["quota_usd"] = v / unit
+		}
+		if v, ok := numericFloat(profile.Balance); ok {
+			updates["balance"] = v
+		}
+		if v, ok := numericFloat(profile.UsedQuota); ok {
+			updates["used_quota"] = v
+			updates["used_quota_usd"] = v / unit
+		}
+		if v, ok := numericInt64(profile.RequestCount); ok {
+			updates["request_count"] = v
+		}
+		if len(updates) > 0 {
+			_ = model.UpsertUpstreamAccountStat(acc.ID, updates)
+		}
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": profile})
 }
@@ -515,6 +541,9 @@ func GetUpstreamModels(c *gin.Context) {
 		proxyUpstreamError(c, acc, err)
 		return
 	}
+	if _, syncErr := service.SyncUpstreamModelCatalog(acc.ID, pricing); syncErr != nil {
+		common.SysError("sync upstream model catalog failed: " + syncErr.Error())
+	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": pricing})
 }
 
@@ -536,6 +565,26 @@ func GetUpstreamUsage(c *gin.Context) {
 	if err != nil {
 		proxyUpstreamError(c, acc, err)
 		return
+	}
+	if period == "today" && usage != nil {
+		updates := map[string]any{}
+		unit := usage.QuotaUnit
+		if unit <= 0 {
+			unit = 500000
+		}
+		if v, ok := numericFloat(usage.Quota); ok {
+			updates["usage_quota"] = v
+			updates["usage_quota_usd"] = v / unit
+		} else if v, ok := numericFloat(usage.Cost); ok {
+			updates["usage_quota"] = v
+			updates["usage_quota_usd"] = v / unit
+		}
+		if v, ok := numericInt64(usage.RequestCount); ok {
+			updates["usage_requests"] = v
+		}
+		if len(updates) > 0 {
+			_ = model.UpsertUpstreamAccountStat(acc.ID, updates)
+		}
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": usage})
 }
@@ -645,4 +694,191 @@ func proxyUpstreamError(c *gin.Context, acc *model.UpstreamAccount, err error) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"success": false, "message": err.Error()})
+}
+
+// GetUpstreamModelChanges returns recorded model additions/removals and
+// per-group price changes for one upstream account.
+func GetUpstreamModelChanges(c *gin.Context) {
+	acc, ok := loadUpstreamAccountParam(c)
+	if !ok {
+		return
+	}
+	q := model.UpstreamModelEventQuery{
+		AccountID: acc.ID,
+		EventType: strings.TrimSpace(c.Query("event_type")),
+	}
+	if v, err := strconv.Atoi(c.DefaultQuery("page", "1")); err == nil {
+		q.Page = v
+	}
+	if v, err := strconv.Atoi(c.DefaultQuery("page_size", "20")); err == nil {
+		q.PageSize = v
+	}
+	days := 0
+	if v, err := strconv.Atoi(c.DefaultQuery("days", "30")); err == nil && v > 0 {
+		days = v
+		q.Days = v
+	}
+	items, total, err := model.ListUpstreamModelEvents(q)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	counts, err := model.CountUpstreamModelEvents(acc.ID, days)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	page := q.Page
+	if page <= 0 {
+		page = 1
+	}
+	pageSize := q.PageSize
+	if pageSize <= 0 {
+		pageSize = 20
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{
+		"items": items, "total": total, "page": page, "page_size": pageSize, "counts": counts,
+	}})
+}
+
+// CheckUpstreamModelChanges forces an immediate catalogue sync and returns
+// any changes discovered during this check.
+func CheckUpstreamModelChanges(c *gin.Context) {
+	acc, ok := loadUpstreamAccountParam(c)
+	if !ok {
+		return
+	}
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 60*time.Second)
+	defer cancel()
+	result, err := service.SyncUpstreamAccountCatalog(ctx, acc)
+	if err != nil {
+		proxyUpstreamError(c, acc, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": result})
+}
+
+// SyncAllUpstreamAccounts triggers one immediate sync for every account.
+func SyncAllUpstreamAccounts(c *gin.Context) {
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 3*time.Minute)
+	defer cancel()
+	results := service.SyncAllUpstreamAccounts(ctx)
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": results})
+}
+
+// GetUpstreamDashboard returns aggregate statistics and recent model changes
+// used by the upstream accounts overview page.
+func GetUpstreamDashboard(c *gin.Context) {
+	accounts, err := model.ListUpstreamAccounts()
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	stats, _ := model.ListUpstreamAccountStats()
+	statByAccount := map[int]*model.UpstreamAccountStat{}
+	totalQuota, totalBalance, totalUsed, totalUsage := 0.0, 0.0, 0.0, 0.0
+	totalQuotaUSD, totalUsedUSD, totalUsageUSD := 0.0, 0.0, 0.0
+	var totalRequests, totalUsageRequests int64
+	var modelsCount int
+	for _, stat := range stats {
+		statByAccount[stat.AccountID] = stat
+		totalQuota += stat.Quota
+		totalBalance += stat.Balance
+		totalUsed += stat.UsedQuota
+		totalUsage += stat.UsageQuota
+		totalQuotaUSD += stat.QuotaUSD
+		totalUsedUSD += stat.UsedQuotaUSD
+		totalUsageUSD += stat.UsageQuotaUSD
+		totalRequests += stat.RequestCount
+		totalUsageRequests += stat.UsageRequests
+		modelsCount += stat.ModelsCount
+	}
+	connected, issues := 0, 0
+	for _, acc := range accounts {
+		if acc.LastError != "" {
+			issues++
+		} else if acc.LastCheckedAt > 0 {
+			connected++
+		}
+	}
+	counts, _ := model.CountUpstreamModelEvents(0, 7)
+	recent, _, _ := model.ListUpstreamModelEvents(model.UpstreamModelEventQuery{Page: 1, PageSize: 12})
+	accountStats := make([]gin.H, 0, len(accounts))
+	for _, acc := range accounts {
+		stat := statByAccount[acc.ID]
+		item := gin.H{
+			"account_id": acc.ID, "name": acc.Name, "upstream_type": acc.UpstreamType,
+			"last_checked_at": acc.LastCheckedAt, "last_error": acc.LastError,
+		}
+		if stat != nil {
+			item["quota"] = stat.Quota
+			item["balance"] = stat.Balance
+			item["used_quota"] = stat.UsedQuota
+			item["quota_usd"] = stat.QuotaUSD
+			item["used_quota_usd"] = stat.UsedQuotaUSD
+			item["usage_quota_usd"] = stat.UsageQuotaUSD
+			item["request_count"] = stat.RequestCount
+			item["usage_quota"] = stat.UsageQuota
+			item["usage_requests"] = stat.UsageRequests
+			item["models_count"] = stat.ModelsCount
+			item["last_synced_at"] = stat.LastSyncedAt
+		}
+		accountStats = append(accountStats, item)
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{
+		"accounts_total":        len(accounts),
+		"connected_count":       connected,
+		"issue_count":           issues,
+		"quota_total":           totalQuota,
+		"balance_total":         totalBalance,
+		"used_quota_total":      totalUsed,
+		"usage_quota_total":     totalUsage,
+		"quota_usd_total":       totalQuotaUSD,
+		"used_quota_usd_total":  totalUsedUSD,
+		"usage_quota_usd_total": totalUsageUSD,
+		"request_count_total":   totalRequests,
+		"usage_request_total":   totalUsageRequests,
+		"models_tracked":        modelsCount,
+		"changes_7d":            counts,
+		"recent_events":         recent,
+		"accounts":              accountStats,
+	}})
+}
+
+func numericFloat(v any) (float64, bool) {
+	switch x := v.(type) {
+	case nil:
+		return 0, false
+	case float64:
+		return x, true
+	case float32:
+		return float64(x), true
+	case int:
+		return float64(x), true
+	case int64:
+		return float64(x), true
+	case json.Number:
+		f, err := x.Float64()
+		return f, err == nil
+	case string:
+		f, err := strconv.ParseFloat(strings.TrimSpace(x), 64)
+		return f, err == nil
+	default:
+		return 0, false
+	}
+}
+
+func numericInt64(v any) (int64, bool) {
+	if f, ok := numericFloat(v); ok {
+		return int64(f), true
+	}
+	if n, ok := v.(json.Number); ok {
+		i, err := n.Int64()
+		return i, err == nil
+	}
+	if s, ok := v.(string); ok {
+		i, err := strconv.ParseInt(strings.TrimSpace(s), 10, 64)
+		return i, err == nil
+	}
+	return 0, false
 }
