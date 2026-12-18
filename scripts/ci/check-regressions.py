@@ -51,14 +51,26 @@ def main():
     commands = {
         "go": ["go", "test", "-count=1", "-timeout=20m", "-json", "./..."],
         "typescript": ["bun", "run", "typecheck"],
-        "vitest": ["bun", "run", "test", "--maxWorkers=1", "--retry=1", "--reporter=default", "--no-color"],
+        "vitest": ["bun", "run", "test", "--maxWorkers=2", "--retry=1", "--reporter=default", "--no-color"],
     }
     baseline = json.loads(Path(__file__).with_name("known-failures.json").read_text())
     with tempfile.TemporaryFile(mode="w+") as log:
-        result = subprocess.run(
-            commands[suite], stdout=log, stderr=None if suite == "go" else log,
-            env={**os.environ, "NO_COLOR": "1"},
-        )
+        if suite == "vitest":
+            process = subprocess.Popen(
+                commands[suite], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                text=True, env={**os.environ, "NO_COLOR": "1"}, bufsize=1,
+            )
+            if process.stdout is None:
+                raise ValueError("Vitest output stream was not created")
+            for line in process.stdout:
+                log.write(line)
+                print(line, end="", flush=True)
+            result = subprocess.CompletedProcess(commands[suite], process.wait())
+        else:
+            result = subprocess.run(
+                commands[suite], stdout=log, stderr=None if suite == "go" else log,
+                env={**os.environ, "NO_COLOR": "1"},
+            )
         log.seek(0)
         if result.returncode not in (0, 1):
             print("".join(collections.deque(log, maxlen=40)), file=sys.stderr)
