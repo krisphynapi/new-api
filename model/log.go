@@ -813,53 +813,41 @@ type Stat struct {
 }
 
 func SumUsedQuota(filter LogFilter) (stat Stat, err error) {
-	// The match count follows the log list type filter, while usage totals remain
-	// consume-only as before.
-	matchedLogs, err := filter.apply(LOG_DB.Table("logs"))
-	if err != nil {
-		return stat, err
-	}
-	var total int64
-	if err := matchedLogs.Count(&total).Error; err != nil {
-		common.SysError(common.LogText("failed to query log match count: %s", err.Error()))
-		return stat, common.NewMessage("Failed to query statistics")
-	}
-	// Usage statistics always describe consume logs, independent of the list's
-	// included type. Other filters, including exclusions, use the shared query.
+	// Run all summary aggregates in one pass over logs. The list type filter is
+	// preserved for Total while usage/rates remain consume-only.
+	listType := filter.Type
 	filter.Type = LogTypeUnknown
-	quotaQuery, err := filter.apply(LOG_DB.Table("logs"))
+	statsQuery, err := filter.apply(LOG_DB.Table("logs"))
 	if err != nil {
 		return stat, err
 	}
-	rpmTpmQuery, err := filter.apply(LOG_DB.Table("logs"))
-	if err != nil {
-		return stat, err
+	totalExpr := "count(*)"
+	totalArgs := []any{}
+	switch listType {
+	case LogTypeError, LogTypeAnomaly:
+		totalExpr = "sum(CASE WHEN logs.type IN (5, 8) THEN 1 ELSE 0 END)"
+	case LogTypeUnknown:
+		// Keep the all-types count expression.
+	default:
+		totalExpr = "sum(CASE WHEN logs.type = ? THEN 1 ELSE 0 END)"
+		totalArgs = append(totalArgs, listType)
 	}
-	quotaQuery = quotaQuery.Select("COALESCE(sum(quota), 0) quota").Where("logs.type = ?", LogTypeConsume)
-	rpmTpmQuery = rpmTpmQuery.Select("count(*) rpm, COALESCE(sum(prompt_tokens), 0) + COALESCE(sum(completion_tokens), 0) tpm, COALESCE(sum(quota), 0) qpm").Where("logs.type = ?", LogTypeConsume)
-
-	// 只统计最近60秒的rpm和tpm
-	rpmTpmQuery = rpmTpmQuery.Where("logs.created_at >= ?", time.Now().Add(-60*time.Second).Unix())
-
-	// 执行查询
-	if err := quotaQuery.Scan(&stat).Error; err != nil {
-		common.SysError(common.LogText("failed to query log stat: %s", err.Error()))
+	cutoff := time.Now().Add(-60 * time.Second).Unix()
+	totalArgs = append(totalArgs,
+		LogTypeConsume,
+		LogTypeConsume, cutoff,
+		LogTypeConsume, cutoff,
+		LogTypeConsume, cutoff)
+	statsQuery = statsQuery.Select(`
+		`+totalExpr+` AS total,
+		COALESCE(sum(CASE WHEN logs.type = ? THEN logs.quota ELSE 0 END), 0) AS quota,
+		COALESCE(sum(CASE WHEN logs.type = ? AND logs.created_at >= ? THEN 1 ELSE 0 END), 0) AS rpm,
+		COALESCE(sum(CASE WHEN logs.type = ? AND logs.created_at >= ? THEN logs.prompt_tokens + logs.completion_tokens ELSE 0 END), 0) AS tpm,
+		COALESCE(sum(CASE WHEN logs.type = ? AND logs.created_at >= ? THEN logs.quota ELSE 0 END), 0) AS qpm`, totalArgs...)
+	if err := statsQuery.Scan(&stat).Error; err != nil {
+		common.SysError(common.LogText("failed to query log statistics: %s", err.Error()))
 		return stat, common.NewMessage("Failed to query statistics")
 	}
-	var rateStat struct {
-		Rpm int
-		Tpm int
-		Qpm int
-	}
-	if err := rpmTpmQuery.Scan(&rateStat).Error; err != nil {
-		common.SysError(common.LogText("failed to query rpm/tpm stat: %s", err.Error()))
-		return stat, common.NewMessage("Failed to query statistics")
-	}
-	stat.Total = int(total)
-	stat.Rpm = rateStat.Rpm
-	stat.Tpm = rateStat.Tpm
-	stat.Qpm = rateStat.Qpm
-
 	return stat, nil
 }
 
