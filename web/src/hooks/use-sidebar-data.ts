@@ -25,6 +25,7 @@ import {
   ShoppingBag,
   FileText,
   Fingerprint,
+  Globe,
   FlaskConical,
   Gauge,
   HeartPulse,
@@ -277,6 +278,13 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
           url: '/channels',
           icon: Radio,
           requiredPermission: { resource: 'channel', action: 'read' },
+        },
+        {
+          id: 'upstream-accounts',
+          title: t('Upstream Accounts'),
+          url: '/upstream-accounts',
+          icon: Globe,
+          requiredRole: 100,
         },
         {
           id: 'models',

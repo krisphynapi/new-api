@@ -24,5 +24,6 @@ func registerUpstreamRoutes(apiRouter *gin.RouterGroup) {
 	upstreamRoute.GET("/:id/groups", controller.GetUpstreamGroups)
 	upstreamRoute.GET("/:id/models", controller.GetUpstreamModels)
 	upstreamRoute.GET("/:id/usage", controller.GetUpstreamUsage)
+	upstreamRoute.GET("/:id/logs", controller.GetUpstreamLogs)
 	upstreamRoute.POST("/:id/password", middleware.CriticalRateLimit(), controller.ChangeUpstreamPassword)
 }

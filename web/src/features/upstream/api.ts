@@ -18,6 +18,8 @@ export type UpstreamAccount = {
   base_url: string
   last_checked_at: number
   last_error?: string
+  created_at?: number
+  updated_at?: number
 }
 
 export type UpstreamAccountDetail = UpstreamAccount & {
@@ -27,13 +29,23 @@ export type UpstreamAccountDetail = UpstreamAccount & {
 
 export type UpstreamAccountProfile = {
   username: string
-  email: string
-  group: string
+  display_name?: string
+  email?: string
+  group?: string
+  role?: unknown
+  status?: unknown
+  quota?: unknown
   balance?: unknown
   used_quota?: unknown
   frozen_balance?: unknown
   total_recharged?: unknown
   request_count?: unknown
+  aff_code?: string
+  aff_quota?: unknown
+  aff_count?: unknown
+  quota_unit?: number
+  kind?: string
+  flavor?: string
 }
 
 export type UpstreamKey = {
@@ -59,6 +71,7 @@ export type UpstreamKey = {
 export type UpstreamGroup = {
   id: unknown
   name: string
+  description?: string
   rate_multiplier?: unknown
   custom_multiplier?: unknown
 }
@@ -66,7 +79,81 @@ export type UpstreamGroup = {
 export type UpstreamModelEntry = {
   id: string
   name: string
-  raw: Record<string, unknown>
+  vendor?: string
+  description?: string
+  icon?: string
+  tags?: string
+  quota_type?: unknown
+  model_ratio?: unknown
+  completion_ratio?: unknown
+  cache_ratio?: unknown
+  model_price?: unknown
+  enable_groups?: string[]
+  supported_endpoint_types?: string[]
+  owner_by?: string
+}
+
+export type UpstreamPricing = {
+  models: UpstreamModelEntry[]
+  group_ratio: Record<string, unknown>
+  vendors?: Array<Record<string, unknown>>
+  usable_groups?: Record<string, unknown>
+  quota_unit?: number
+}
+
+export type UpstreamUsageStats = {
+  period: string
+  quota?: unknown
+  cost?: unknown
+  request_count?: unknown
+  prompt_tokens?: unknown
+  completion_tokens?: unknown
+  total_tokens?: unknown
+  rpm?: unknown
+  tpm?: unknown
+  qpm?: unknown
+  balance?: unknown
+  quota_unit?: number
+}
+
+export type UpstreamLogEntry = {
+  id?: unknown
+  created_at: number
+  type?: unknown
+  model_name?: string
+  token_name?: string
+  key_name?: string
+  group?: string
+  channel?: unknown
+  prompt_tokens?: number
+  completion_tokens?: number
+  quota?: unknown
+  cost?: unknown
+  content?: string
+  request_id?: string
+  ip?: string
+  is_stream?: boolean
+  duration_ms?: unknown
+  status?: unknown
+}
+
+export type UpstreamLogPage = {
+  items: UpstreamLogEntry[]
+  total: number
+  page: number
+  page_size: number
+}
+
+export type UpstreamLogParams = {
+  page?: number
+  page_size?: number
+  model_name?: string
+  token_name?: string
+  group?: string
+  type?: string
+  start_timestamp?: number
+  end_timestamp?: number
+  api_key_id?: string
 }
 
 export type UpstreamAccountPayload = {
@@ -194,15 +281,32 @@ export async function getUpstreamGroups(id: number): Promise<Envelope<UpstreamGr
   return res.data
 }
 
-export async function getUpstreamModels(
-  id: number
-): Promise<Envelope<UpstreamModelEntry[]>> {
+export async function getUpstreamModels(id: number): Promise<Envelope<UpstreamPricing>> {
   const res = await api.get(`/api/upstream/accounts/${id}/models`, requestConfig)
   return res.data
 }
 
-export async function getUpstreamUsage(id: number): Promise<Envelope<unknown>> {
-  const res = await api.get(`/api/upstream/accounts/${id}/usage`, requestConfig)
+export async function getUpstreamUsage(
+  id: number,
+  period = 'today'
+): Promise<Envelope<UpstreamUsageStats>> {
+  const config: ApiRequestConfig = {
+    ...requestConfig,
+    params: { period },
+  }
+  const res = await api.get(`/api/upstream/accounts/${id}/usage`, config)
+  return res.data
+}
+
+export async function getUpstreamLogs(
+  id: number,
+  params: UpstreamLogParams = {}
+): Promise<Envelope<UpstreamLogPage>> {
+  const config: ApiRequestConfig = {
+    ...requestConfig,
+    params,
+  }
+  const res = await api.get(`/api/upstream/accounts/${id}/logs`, config)
   return res.data
 }
 

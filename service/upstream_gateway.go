@@ -10,6 +10,7 @@ import (
 	"math"
 	"net/http"
 	"net/http/cookiejar"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -25,30 +26,124 @@ var ErrUpstreamUnsupported = errors.New("upstream console does not support this 
 // UpstreamAccountInfo is the normalized profile fetched from an upstream
 // console after login.
 type UpstreamAccountInfo struct {
-	Username       string `json:"username"`
-	Email          string `json:"email"`
-	Group          string `json:"group"`
-	Balance        any    `json:"balance"`
-	UsedQuota      any    `json:"used_quota"`
-	FrozenBalance  any    `json:"frozen_balance"`
-	TotalRecharged any    `json:"total_recharged"`
-	RequestCount   any    `json:"request_count"`
+	Username       string  `json:"username"`
+	DisplayName    string  `json:"display_name,omitempty"`
+	Email          string  `json:"email"`
+	Group          string  `json:"group"`
+	Role           any     `json:"role,omitempty"`
+	Status         any     `json:"status,omitempty"`
+	Quota          any     `json:"quota,omitempty"`
+	Balance        any     `json:"balance"`
+	UsedQuota      any     `json:"used_quota"`
+	FrozenBalance  any     `json:"frozen_balance"`
+	TotalRecharged any     `json:"total_recharged"`
+	RequestCount   any     `json:"request_count"`
+	AffCode        string  `json:"aff_code,omitempty"`
+	AffQuota       any     `json:"aff_quota,omitempty"`
+	AffCount       any     `json:"aff_count,omitempty"`
+	QuotaUnit      float64 `json:"quota_unit,omitempty"`
+	Kind           string  `json:"kind,omitempty"`
+	Flavor         string  `json:"flavor,omitempty"`
 }
 
 // UpstreamGroup is a normalized upstream group with its multiplier.
 type UpstreamGroup struct {
 	ID               any    `json:"id"`
 	Name             string `json:"name"`
+	Description      string `json:"description,omitempty"`
 	RateMultiplier   any    `json:"rate_multiplier"`
 	CustomMultiplier any    `json:"custom_multiplier"`
 }
 
-// UpstreamModelEntry keeps a pricing/usage model record as raw data so the
-// console can render upstream-specific fields without forcing a fixed shape.
+// UpstreamModelEntry is a normalized model pricing record. Raw keeps the
+// original upstream fields for forward compatibility, while the typed fields
+// below let the console render pricing without guessing.
 type UpstreamModelEntry struct {
-	ID   string         `json:"id"`
-	Name string         `json:"name"`
-	Raw  map[string]any `json:"raw"`
+	ID                 string         `json:"id"`
+	Name               string         `json:"name"`
+	Vendor             string         `json:"vendor,omitempty"`
+	Description        string         `json:"description,omitempty"`
+	Icon               string         `json:"icon,omitempty"`
+	Tags               string         `json:"tags,omitempty"`
+	QuotaType          any            `json:"quota_type,omitempty"`
+	ModelRatio         any            `json:"model_ratio,omitempty"`
+	CompletionRatio    any            `json:"completion_ratio,omitempty"`
+	CacheRatio         any            `json:"cache_ratio,omitempty"`
+	ModelPrice         any            `json:"model_price,omitempty"`
+	EnableGroups       []string       `json:"enable_groups,omitempty"`
+	SupportedEndpoints []string       `json:"supported_endpoint_types,omitempty"`
+	OwnerBy            string         `json:"owner_by,omitempty"`
+	Raw                map[string]any `json:"-"`
+}
+
+// UpstreamPricing bundles the model catalogue with group multipliers and
+// vendor metadata returned by the classic /pricing endpoint.
+type UpstreamPricing struct {
+	Models       []UpstreamModelEntry `json:"models"`
+	GroupRatio   map[string]any       `json:"group_ratio"`
+	Vendors      []map[string]any     `json:"vendors,omitempty"`
+	UsableGroups map[string]any       `json:"usable_groups,omitempty"`
+	QuotaUnit    float64              `json:"quota_unit,omitempty"`
+}
+
+// UpstreamLogQuery holds the filters accepted by the upstream usage log proxy.
+type UpstreamLogQuery struct {
+	Page           int
+	PageSize       int
+	ModelName      string
+	TokenName      string
+	Group          string
+	Type           string
+	StartTimestamp int64
+	EndTimestamp   int64
+	Period         string
+	APIKeyID       string
+}
+
+// UpstreamLogEntry is one normalized usage record.
+type UpstreamLogEntry struct {
+	ID               any    `json:"id,omitempty"`
+	CreatedAt        int64  `json:"created_at"`
+	Type             any    `json:"type,omitempty"`
+	ModelName        string `json:"model_name"`
+	TokenName        string `json:"token_name,omitempty"`
+	KeyName          string `json:"key_name,omitempty"`
+	Group            string `json:"group,omitempty"`
+	Channel          any    `json:"channel,omitempty"`
+	PromptTokens     int    `json:"prompt_tokens"`
+	CompletionTokens int    `json:"completion_tokens"`
+	Quota            any    `json:"quota,omitempty"`
+	Cost             any    `json:"cost,omitempty"`
+	Content          string `json:"content,omitempty"`
+	RequestID        string `json:"request_id,omitempty"`
+	IP               string `json:"ip,omitempty"`
+	IsStream         bool   `json:"is_stream,omitempty"`
+	DurationMS       any    `json:"duration_ms,omitempty"`
+	Status           any    `json:"status,omitempty"`
+}
+
+// UpstreamLogPage is a paginated usage log response.
+type UpstreamLogPage struct {
+	Items    []UpstreamLogEntry `json:"items"`
+	Total    int64              `json:"total"`
+	Page     int                `json:"page"`
+	PageSize int                `json:"page_size"`
+}
+
+// UpstreamUsageStats is the normalized usage summary for a period.
+type UpstreamUsageStats struct {
+	Period           string  `json:"period"`
+	Quota            any     `json:"quota,omitempty"`
+	Cost             any     `json:"cost,omitempty"`
+	RequestCount     any     `json:"request_count,omitempty"`
+	PromptTokens     any     `json:"prompt_tokens,omitempty"`
+	CompletionTokens any     `json:"completion_tokens,omitempty"`
+	TotalTokens      any     `json:"total_tokens,omitempty"`
+	RPM              any     `json:"rpm,omitempty"`
+	TPM              any     `json:"tpm,omitempty"`
+	QPM              any     `json:"qpm,omitempty"`
+	Balance          any     `json:"balance,omitempty"`
+	QuotaUnit        float64 `json:"quota_unit,omitempty"`
 }
 
 // UpstreamGateway talks to an upstream console regardless of whether it uses
@@ -195,6 +290,60 @@ func (g *UpstreamGateway) do(ctx context.Context, token, method, path string, pa
 	return env.Data, resp.StatusCode, nil
 }
 
+// doRoot performs a JSON request and returns the full top-level envelope map
+// (needed by endpoints such as /pricing that return metadata beside data).
+func (g *UpstreamGateway) doRoot(ctx context.Context, token, method, path string, payload any) (map[string]any, error) {
+	var reader io.Reader
+	if payload != nil {
+		b, err := common.Marshal(payload)
+		if err != nil {
+			return nil, err
+		}
+		reader = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, g.apiPath(ctx, path), reader)
+	if err != nil {
+		return nil, err
+	}
+	if payload != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if token != "" && token != cookieSessionToken {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	resp, err := g.httpClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+	if isCloudflareChallenge(resp.StatusCode, resp.Header, body) {
+		return nil, ErrCloudflareProtected
+	}
+	var root map[string]any
+	if err := common.Unmarshal(body, &root); err != nil {
+		return nil, fmt.Errorf("upstream returned a non-JSON response (status %d)", resp.StatusCode)
+	}
+	code := strings.Trim(strings.TrimSpace(asString(root["code"])), `"`)
+	ok := false
+	if code != "" && code != "null" {
+		ok = code == "0"
+	} else {
+		ok = asBool(root["success"])
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 || !ok {
+		msg := strings.TrimSpace(asString(root["message"]))
+		if msg == "" {
+			msg = fmt.Sprintf("upstream request rejected with status %d", resp.StatusCode)
+		}
+		return nil, errors.New(msg)
+	}
+	return root, nil
+}
+
 // Login authenticates against the upstream panel and returns an access token.
 func (g *UpstreamGateway) Login(ctx context.Context, username, password string) (string, error) {
 	var body map[string]string
@@ -246,17 +395,32 @@ func (g *UpstreamGateway) Account(ctx context.Context, token string) (*UpstreamA
 	}
 	m := toMap(data)
 	info := &UpstreamAccountInfo{
-		Username:       asString(m["username"]),
+		Username:       asString(pickAny(m, "username", "name", "nickname", "email")),
+		DisplayName:    asString(pickAny(m, "display_name", "nickname")),
 		Email:          asString(m["email"]),
-		Group:          asString(pickAny(m, "group", "role", "status")),
+		Group:          asString(pickAny(m, "group", "user_group")),
+		Role:           m["role"],
+		Status:         m["status"],
+		Quota:          pickAny(m, "quota", "balance", "balance_usd", "wallet_balance", "credit_balance"),
 		Balance:        pickAny(m, "balance", "balance_usd", "wallet_balance", "credit_balance"),
-		UsedQuota:      pickAny(m, "used_quota", "quota"),
+		UsedQuota:      m["used_quota"],
 		FrozenBalance:  m["frozen_balance"],
-		TotalRecharged: m["total_recharged"],
-		RequestCount:   m["request_count"],
+		TotalRecharged: pickAny(m, "total_recharged", "total_topup", "total_recharge"),
+		RequestCount:   pickAny(m, "request_count", "requests", "total_requests"),
+		AffCode:        asString(m["aff_code"]),
+		AffQuota:       m["aff_quota"],
+		AffCount:       m["aff_count"],
+		QuotaUnit:      500000,
+		Kind:           g.kind,
 	}
-	if info.Username == "" {
-		info.Username = asString(pickAny(m, "name", "nickname", "email"))
+	switch {
+	case g.isYuyu(ctx):
+		info.QuotaUnit = 1
+		info.Flavor = AggregatorFlavorYuyu
+	case g.kind == UpstreamKindSub2API:
+		info.QuotaUnit = 1
+	case g.kind == UpstreamKindAggregator:
+		info.Flavor = AggregatorFlavorShareLLM
 	}
 	return info, nil
 }
@@ -544,6 +708,7 @@ func (g *UpstreamGateway) Groups(ctx context.Context, token string) ([]UpstreamG
 			groups = append(groups, UpstreamGroup{
 				ID:               id,
 				Name:             asString(m["name"]),
+				Description:      asString(pickAny(m, "description", "desc")),
 				RateMultiplier:   m["rate_multiplier"],
 				CustomMultiplier: rateMap[fmt.Sprintf("%v", id)],
 			})
@@ -551,62 +716,154 @@ func (g *UpstreamGateway) Groups(ctx context.Context, token string) ([]UpstreamG
 		return groups, nil
 	}
 
-	// Classic: group_ratio from pricing; group names from /user/groups.
-	pricing, _, err := g.do(ctx, token, http.MethodGet, "/pricing", nil)
+	// Classic: group_ratio lives beside data in /pricing; /user/groups answers
+	// an object map keyed by group name ({name: {desc, ratio}}).
+	pricingRoot, err := g.doRoot(ctx, token, http.MethodGet, "/pricing", nil)
 	if err != nil {
 		return nil, err
 	}
-	pricingMap := toMap(pricing)
-	groupRatio := toMap(pricingMap["group_ratio"])
-	listData, _, err := g.do(ctx, token, http.MethodGet, "/user/groups", nil)
+	groupRatio := toMap(pricingRoot["group_ratio"])
+	groupsData, _, err := g.do(ctx, token, http.MethodGet, "/user/groups", nil)
 	if err != nil {
-		listData = nil
+		groupsData = nil
 	}
-	items := listFromData(listData)
-	groups := make([]UpstreamGroup, 0, len(groupRatio))
-	seen := map[string]bool{}
-	for _, item := range items {
-		m := toMap(item)
-		name := asString(m["name"])
+	byName := map[string]UpstreamGroup{}
+	add := func(name string, ratio, desc any) {
 		if name == "" {
-			continue
+			return
 		}
-		seen[name] = true
-		groups = append(groups, UpstreamGroup{
+		if ratio == nil {
+			ratio = groupRatio[name]
+		}
+		descStr := asString(desc)
+		if prev, ok := byName[name]; ok {
+			if prev.RateMultiplier == nil {
+				prev.RateMultiplier = ratio
+			}
+			if prev.Description == "" {
+				prev.Description = descStr
+			}
+			byName[name] = prev
+			return
+		}
+		byName[name] = UpstreamGroup{
 			ID:             name,
 			Name:           name,
-			RateMultiplier: groupRatio[name],
-		})
-	}
-	for name, ratio := range groupRatio {
-		if !seen[name] {
-			groups = append(groups, UpstreamGroup{ID: name, Name: name, RateMultiplier: ratio})
+			Description:    descStr,
+			RateMultiplier: ratio,
 		}
 	}
+	if m, ok := groupsDataObject(groupsData); ok {
+		for name, raw := range m {
+			info := toMap(raw)
+			ratio := pickAny(info, "ratio", "rate_multiplier")
+			desc := pickAny(info, "desc", "description")
+			add(name, ratio, desc)
+		}
+	} else {
+		for _, item := range listFromData(groupsData) {
+			m := toMap(item)
+			add(asString(pickAny(m, "name", "group", "id")), pickAny(m, "ratio", "rate_multiplier"), pickAny(m, "desc", "description"))
+		}
+	}
+	for name := range groupRatio {
+		add(name, nil, nil)
+	}
+	groups := make([]UpstreamGroup, 0, len(byName))
+	for _, group := range byName {
+		groups = append(groups, group)
+	}
+	sortUpstreamGroups(groups)
 	return groups, nil
 }
 
-// Models returns upstream model pricing or model usage records.
-func (g *UpstreamGateway) Models(ctx context.Context, token string) ([]UpstreamModelEntry, error) {
+func groupsDataObject(data json.RawMessage) (map[string]any, bool) {
+	if len(data) == 0 {
+		return nil, false
+	}
+	var m map[string]any
+	if err := common.Unmarshal(data, &m); err != nil || m == nil {
+		return nil, false
+	}
+	if _, hasItems := m["items"]; hasItems {
+		return nil, false
+	}
+	if _, hasRecords := m["records"]; hasRecords {
+		return nil, false
+	}
+	return m, true
+}
+
+func sortUpstreamGroups(groups []UpstreamGroup) {
+	for i := 1; i < len(groups); i++ {
+		for j := i; j > 0 && groups[j].Name < groups[j-1].Name; j-- {
+			groups[j], groups[j-1] = groups[j-1], groups[j]
+		}
+	}
+}
+
+// Pricing returns the upstream model catalogue with group multipliers and
+// vendor metadata.
+func (g *UpstreamGateway) Pricing(ctx context.Context, token string) (*UpstreamPricing, error) {
+	result := &UpstreamPricing{Models: []UpstreamModelEntry{}, GroupRatio: map[string]any{}, QuotaUnit: 500000}
 	if g.kind == UpstreamKindSub2API {
 		data, _, err := g.do(ctx, token, http.MethodGet, "/usage/dashboard/models", nil)
 		if err != nil {
 			return nil, err
 		}
-		return modelEntries(listFromData(data)), nil
+		result.QuotaUnit = 1
+		result.Models = modelEntries(listFromData(data))
+		return result, nil
 	}
 	if g.isYuyu(ctx) {
+		result.QuotaUnit = 1
 		data, _, err := g.do(ctx, token, http.MethodGet, "/keys/models?include_brand=1", nil)
 		if err != nil {
 			return nil, err
 		}
-		return modelEntries(listFromData(data)), nil
+		items := listFromData(data)
+		if len(items) == 0 {
+			items = listFromAnyMap(data)
+		}
+		result.Models = modelEntries(items)
+		return result, nil
 	}
-	data, _, err := g.do(ctx, token, http.MethodGet, "/pricing", nil)
+
+	root, err := g.doRoot(ctx, token, http.MethodGet, "/pricing", nil)
 	if err != nil {
 		return nil, err
 	}
-	return modelEntries(listFromData(data)), nil
+	result.GroupRatio = toMap(root["group_ratio"])
+	result.UsableGroups = toMap(root["usable_group"])
+	if rawVendors, ok := root["vendors"].([]any); ok {
+		for _, item := range rawVendors {
+			if m := toMap(item); len(m) > 0 {
+				result.Vendors = append(result.Vendors, m)
+			}
+		}
+	}
+	rawData, _ := common.Marshal(root["data"])
+	result.Models = modelEntries(listFromData(rawData))
+	if len(result.Models) == 0 {
+		// Some forks return models nested under data.models.
+		dataMap := toMap(root["data"])
+		for _, key := range []string{"models", "items", "list", "records"} {
+			if arr, ok := dataMap[key].([]any); ok && len(arr) > 0 {
+				result.Models = modelEntries(arr)
+				break
+			}
+		}
+	}
+	return result, nil
+}
+
+// Models returns upstream model pricing entries.
+func (g *UpstreamGateway) Models(ctx context.Context, token string) ([]UpstreamModelEntry, error) {
+	pricing, err := g.Pricing(ctx, token)
+	if err != nil {
+		return nil, err
+	}
+	return pricing.Models, nil
 }
 
 // Usage returns the upstream usage statistics in upstream-specific shape.
@@ -625,6 +882,128 @@ func (g *UpstreamGateway) Usage(ctx context.Context, token string) (any, error) 
 	var raw any
 	_ = common.Unmarshal(data, &raw)
 	return raw, nil
+}
+
+// UsageSummary returns a normalized usage summary for the requested period.
+func (g *UpstreamGateway) UsageSummary(ctx context.Context, token, period string) (*UpstreamUsageStats, error) {
+	if period == "" {
+		period = "today"
+	}
+	stats := &UpstreamUsageStats{Period: period, QuotaUnit: 500000}
+	if g.isYuyu(ctx) {
+		stats.QuotaUnit = 1
+		data, _, err := g.do(ctx, token, http.MethodGet, "/usage/stats?period="+url.QueryEscape(period), nil)
+		if err != nil {
+			return nil, err
+		}
+		m := toMap(data)
+		stats.Quota = pickAny(m, "total_cost", "cost", "quota", "spent")
+		stats.Cost = pickAny(m, "total_cost", "cost")
+		stats.RequestCount = pickAny(m, "request_count", "requests", "total_requests", "count")
+		stats.PromptTokens = pickAny(m, "prompt_tokens", "input_tokens")
+		stats.CompletionTokens = pickAny(m, "completion_tokens", "output_tokens")
+		stats.TotalTokens = pickAny(m, "total_tokens", "tokens")
+		stats.RPM = m["rpm"]
+		stats.TPM = m["tpm"]
+		return stats, nil
+	}
+	if g.kind == UpstreamKindSub2API {
+		stats.QuotaUnit = 1
+	}
+	params := url.Values{}
+	now := time.Now()
+	switch period {
+	case "7d":
+		params.Set("start_timestamp", strconv.FormatInt(now.AddDate(0, 0, -7).Unix(), 10))
+	case "30d":
+		params.Set("start_timestamp", strconv.FormatInt(now.AddDate(0, 0, -30).Unix(), 10))
+	case "today":
+		y, mo, d := now.Date()
+		params.Set("start_timestamp", strconv.FormatInt(time.Date(y, mo, d, 0, 0, 0, 0, now.Location()).Unix(), 10))
+	}
+	params.Set("end_timestamp", strconv.FormatInt(now.Unix(), 10))
+	params.Set("type", "2")
+	path := "/log/self/stat"
+	if g.kind == UpstreamKindSub2API {
+		path = "/usage/stats"
+	}
+	data, _, err := g.do(ctx, token, http.MethodGet, path+"?"+params.Encode(), nil)
+	if err != nil {
+		return nil, err
+	}
+	m := toMap(data)
+	stats.Quota = pickAny(m, "quota", "total_cost", "cost")
+	stats.Cost = pickAny(m, "total_cost", "cost")
+	stats.RequestCount = pickAny(m, "total", "count", "request_count")
+	stats.RPM = m["rpm"]
+	stats.TPM = m["tpm"]
+	stats.QPM = m["qpm"]
+	return stats, nil
+}
+
+// Logs returns a page of normalized usage records from the upstream console.
+func (g *UpstreamGateway) Logs(ctx context.Context, token string, query UpstreamLogQuery) (*UpstreamLogPage, error) {
+	if query.Page <= 0 {
+		query.Page = 1
+	}
+	if query.PageSize <= 0 || query.PageSize > 100 {
+		query.PageSize = 20
+	}
+	page := &UpstreamLogPage{Items: []UpstreamLogEntry{}, Page: query.Page, PageSize: query.PageSize}
+	if g.isYuyu(ctx) {
+		params := url.Values{}
+		params.Set("page", strconv.Itoa(query.Page))
+		params.Set("page_size", strconv.Itoa(query.PageSize))
+		if query.APIKeyID != "" {
+			params.Set("api_key_id", query.APIKeyID)
+		}
+		if query.StartTimestamp > 0 {
+			params.Set("start_date", time.Unix(query.StartTimestamp, 0).Format("2006-01-02"))
+		}
+		if query.EndTimestamp > 0 {
+			params.Set("end_date", time.Unix(query.EndTimestamp, 0).Format("2006-01-02"))
+		}
+		data, _, err := g.do(ctx, token, http.MethodGet, "/usage?"+params.Encode(), nil)
+		if err != nil {
+			return nil, err
+		}
+		raw, _ := common.Marshal(data)
+		fillLogPage(page, raw)
+		return page, nil
+	}
+
+	params := url.Values{}
+	params.Set("p", strconv.Itoa(query.Page))
+	params.Set("page_size", strconv.Itoa(query.PageSize))
+	if query.ModelName != "" {
+		params.Set("model_name", query.ModelName)
+	}
+	if query.TokenName != "" {
+		params.Set("token_name", query.TokenName)
+	}
+	if query.Group != "" {
+		params.Set("group", query.Group)
+	}
+	if query.Type != "" {
+		params.Set("type", query.Type)
+	}
+	if query.StartTimestamp > 0 {
+		params.Set("start_timestamp", strconv.FormatInt(query.StartTimestamp, 10))
+	}
+	if query.EndTimestamp > 0 {
+		params.Set("end_timestamp", strconv.FormatInt(query.EndTimestamp, 10))
+	}
+	path := "/log/self"
+	if g.kind == UpstreamKindSub2API {
+		path = "/usage/logs"
+	}
+	data, _, err := g.do(ctx, token, http.MethodGet, path+"?"+params.Encode(), nil)
+	if err != nil {
+		return nil, err
+	}
+	raw, _ := common.Marshal(data)
+	fillLogPage(page, raw)
+	return page, nil
 }
 
 // ChangePassword updates the upstream account password.
@@ -768,17 +1147,164 @@ func modelEntries(items []any) []UpstreamModelEntry {
 			continue
 		}
 		m := toMap(item)
-		id := asString(m["id"])
-		name := asString(m["model_name"])
-		if name == "" {
-			name = asString(m["name"])
-		}
+		id := asString(pickAny(m, "id", "model_name", "model_id", "name"))
+		name := asString(pickAny(m, "model_name", "name", "id", "model_id"))
 		if id == "" {
 			id = name
 		}
-		entries = append(entries, UpstreamModelEntry{ID: id, Name: name, Raw: m})
+		if name == "" {
+			name = id
+		}
+		entry := UpstreamModelEntry{
+			ID:                 id,
+			Name:               name,
+			Vendor:             asString(pickAny(m, "vendor", "brand", "owner", "owner_by", "vendor_name")),
+			Description:        asString(pickAny(m, "description", "desc")),
+			Icon:               asString(m["icon"]),
+			Tags:               stringifyTags(m["tags"]),
+			QuotaType:          m["quota_type"],
+			ModelRatio:         pickAny(m, "model_ratio", "input_ratio", "ratio", "multiplier"),
+			CompletionRatio:    pickAny(m, "completion_ratio", "output_ratio"),
+			CacheRatio:         pickAny(m, "cache_ratio", "cache_read_ratio"),
+			ModelPrice:         pickAny(m, "model_price", "price", "unit_price", "fixed_price"),
+			EnableGroups:       toStringList(pickAny(m, "enable_groups", "groups")),
+			SupportedEndpoints: toStringList(pickAny(m, "supported_endpoint_types", "supported_endpoints", "endpoints")),
+			OwnerBy:            asString(m["owner_by"]),
+			Raw:                m,
+		}
+		entries = append(entries, entry)
 	}
 	return entries
+}
+
+func stringifyTags(v any) string {
+	switch t := v.(type) {
+	case string:
+		return t
+	case []any:
+		parts := make([]string, 0, len(t))
+		for _, item := range t {
+			if s := asString(item); s != "" {
+				parts = append(parts, s)
+			}
+		}
+		return strings.Join(parts, ",")
+	default:
+		return asString(v)
+	}
+}
+
+// listFromAnyMap falls back to scanning a map payload for a list of models.
+func listFromAnyMap(data json.RawMessage) []any {
+	m := toMap(data)
+	for _, key := range []string{"models", "items", "list", "records", "data", "brands", "model_list"} {
+		switch t := m[key].(type) {
+		case []any:
+			if len(t) > 0 {
+				return t
+			}
+		case map[string]any:
+			for _, v := range t {
+				if arr, ok := v.([]any); ok && len(arr) > 0 {
+					return arr
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// fillLogPage parses logs from either classic New API ({items,total,page}) or
+// aggregator payloads (items/records/list or flat arrays).
+func fillLogPage(page *UpstreamLogPage, raw json.RawMessage) {
+	m := toMap(raw)
+	items := listFromData(raw)
+	if len(items) == 0 {
+		for _, key := range []string{"list", "data", "logs", "usage", "rows"} {
+			if arr, ok := m[key].([]any); ok && len(arr) > 0 {
+				items = arr
+				break
+			}
+		}
+	}
+	page.Items = make([]UpstreamLogEntry, 0, len(items))
+	for _, item := range items {
+		page.Items = append(page.Items, normalizeLogEntry(toMap(item)))
+	}
+	if total, ok := intValue(pickAny(m, "total", "count")); ok {
+		page.Total = int64(total)
+	}
+	if totalFloat, ok := floatValue(pickAny(m, "total", "count")); ok {
+		page.Total = int64(totalFloat)
+	}
+	if len(items) > 0 && page.Total == 0 {
+		page.Total = int64(page.PageSize)
+		if len(items) < page.PageSize && page.Page == 1 {
+			page.Total = int64(len(items))
+		}
+	}
+}
+
+func normalizeLogEntry(m map[string]any) UpstreamLogEntry {
+	entry := UpstreamLogEntry{
+		ID:               pickAny(m, "id", "request_id", "log_id"),
+		CreatedAt:        int64Value(pickAny(m, "created_at", "created_time", "timestamp", "time", "request_time")),
+		Type:             m["type"],
+		ModelName:        asString(pickAny(m, "model_name", "model", "model_id")),
+		TokenName:        asString(pickAny(m, "token_name", "token")),
+		KeyName:          asString(pickAny(m, "key_name", "api_key_name", "api_key")),
+		Group:            asString(m["group"]),
+		Channel:          pickAny(m, "channel", "channel_id", "channel_name", "vendor"),
+		PromptTokens:     int(int64Value(pickAny(m, "prompt_tokens", "input_tokens", "prompt"))),
+		CompletionTokens: int(int64Value(pickAny(m, "completion_tokens", "output_tokens", "completion"))),
+		Quota:            m["quota"],
+		Cost:             pickAny(m, "cost", "total_cost", "amount", "charge", "price"),
+		Content:          asString(pickAny(m, "content", "detail", "error_message")),
+		RequestID:        asString(pickAny(m, "request_id", "requestId")),
+		IP:               asString(m["ip"]),
+		IsStream:         asBool(m["is_stream"]),
+		DurationMS:       pickAny(m, "duration_ms", "use_time", "latency_ms", "elapsed_ms"),
+		Status:           pickAny(m, "status", "status_code", "success", "error_code"),
+	}
+	return entry
+}
+
+func int64Value(v any) int64 {
+	switch t := v.(type) {
+	case float64:
+		return int64(t)
+	case int:
+		return int64(t)
+	case int64:
+		return t
+	case json.Number:
+		n, _ := t.Int64()
+		return n
+	case string:
+		n, _ := strconv.ParseInt(strings.TrimSpace(t), 10, 64)
+		if n == 0 {
+			if f, err := strconv.ParseFloat(strings.TrimSpace(t), 64); err == nil {
+				return int64(f)
+			}
+		}
+		return n
+	default:
+		return 0
+	}
+}
+
+func floatValue(v any) (float64, bool) {
+	switch t := v.(type) {
+	case float64:
+		return t, true
+	case int:
+		return float64(t), true
+	case string:
+		f, err := strconv.ParseFloat(strings.TrimSpace(t), 64)
+		return f, err == nil
+	default:
+		return 0, false
+	}
 }
 
 func asString(v any) string {

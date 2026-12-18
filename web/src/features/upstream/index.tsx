@@ -2,22 +2,31 @@
 Copyright (C) 2023-2026 QuantumNous
 GNU Affero General Public License v3.0+
 */
-import { Pencil, Plus, Trash2, Wallet } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  AlertCircle,
+  Boxes,
+  CheckCircle2,
+  Globe,
+  KeyRound,
+  Layers,
+  Loader2,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Search,
+  Server,
+  Trash2,
+} from 'lucide-react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
-import { Badge } from '@/components/ui/badge'
+import { SectionPageLayout } from '@/components/layout'
 import { Button } from '@/components/ui/button'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
+import { Input } from '@/components/ui/input'
+import { cn } from '@/lib/utils'
 
 import {
   deleteUpstreamAccount,
@@ -27,193 +36,392 @@ import {
   type UpstreamAccountDetail,
 } from './api'
 import { UpstreamAccountDialog } from './account-dialog'
+import { extractUrlHost, formatTimestamp, typeLabelKey } from './format'
 import { UpstreamManageDrawer } from './manage-drawer'
 
-function typeLabel(type: string): string {
-  switch (type) {
-    case 'newapi':
-      return 'New API'
-    case 'oneapi':
-      return 'OneAPI (New API compatible)'
-    case 'sub2api':
-      return 'Sub2API'
-    case 'aggregator':
-      return 'Aggregator (鱼鱼 API / ShareLLM)'
-    default:
-      return type
-  }
+function AccountIcon({ type, className }: { type: string; className?: string }) {
+  if (type === 'aggregator') return <Globe className={className} />
+  if (type === 'sub2api') return <Boxes className={className} />
+  return <Server className={className} />
 }
 
-export function UpstreamAccountsPanel() {
+function AccountCardSkeleton() {
+  return (
+    <div className='bg-card rounded-xl border p-4'>
+      <div className='flex items-center gap-3'>
+        <div className='bg-muted size-10 animate-pulse rounded-xl' />
+        <div className='flex-1 space-y-2'>
+          <div className='bg-muted h-3.5 w-32 animate-pulse rounded' />
+          <div className='bg-muted h-3 w-24 animate-pulse rounded' />
+        </div>
+      </div>
+      <div className='bg-muted mt-4 h-8 w-full animate-pulse rounded-lg' />
+      <div className='mt-4 flex gap-2'>
+        <div className='bg-muted h-8 flex-1 animate-pulse rounded-lg' />
+        <div className='bg-muted h-8 w-16 animate-pulse rounded-lg' />
+      </div>
+    </div>
+  )
+}
+
+export function UpstreamAccounts() {
   const { t } = useTranslation()
-  const [accounts, setAccounts] = useState<UpstreamAccount[]>([])
-  const [loading, setLoading] = useState(false)
+  const queryClient = useQueryClient()
+  const [search, setSearch] = useState('')
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<UpstreamAccountDetail | null>(null)
-  const [manageAccount, setManageAccount] = useState<UpstreamAccountDetail | null>(null)
-  const [deleting, setDeleting] = useState<UpstreamAccount | null>(null)
+  const [editLoadingId, setEditLoadingId] = useState<number | null>(null)
+  const [manageAccount, setManageAccount] = useState<UpstreamAccount | null>(null)
+  const [deletingAccount, setDeletingAccount] = useState<UpstreamAccount | null>(null)
+  const [isDeleting, setIsDeleting] = useState(false)
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    try {
+  const accountsQuery = useQuery({
+    queryKey: ['upstream-accounts'],
+    queryFn: async () => {
       const res = await listUpstreamAccounts()
-      if (res.success) setAccounts(res.data ?? [])
-      else toast.error(res.message || t('Failed to load accounts'))
-    } catch {
-      toast.error(t('Failed to load accounts'))
+      if (!res?.success) throw new Error(res?.message || t('Failed to load accounts'))
+      return res.data ?? []
+    },
+    staleTime: 15_000,
+    retry: false,
+  })
+
+  const accounts = accountsQuery.data ?? []
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    if (!q) return accounts
+    return accounts.filter(
+      (item) =>
+        (item.name || '').toLowerCase().includes(q) ||
+        (item.base_url || '').toLowerCase().includes(q) ||
+        (item.upstream_type || '').toLowerCase().includes(q)
+    )
+  }, [accounts, search])
+
+  const connectedCount = accounts.filter((a) => !a.last_error && a.last_checked_at).length
+  const issueCount = accounts.filter((a) => Boolean(a.last_error)).length
+
+  const refresh = () => {
+    queryClient.invalidateQueries({ queryKey: ['upstream-accounts'] })
+  }
+
+  const openEdit = async (account: UpstreamAccount) => {
+    setEditLoadingId(account.id)
+    try {
+      const res = await getUpstreamAccount(account.id)
+      if (!res?.success || !res.data) {
+        throw new Error(res?.message || t('Failed to load account'))
+      }
+      setEditing(res.data)
+      setDialogOpen(true)
+    } catch (error) {
+      toast.error((error as Error)?.message || t('Failed to load account'))
     } finally {
-      setLoading(false)
+      setEditLoadingId(null)
     }
-  }, [t])
-
-  useEffect(() => {
-    void load()
-  }, [load])
-
-  async function handleManage(account: UpstreamAccount) {
-    const res = await getUpstreamAccount(account.id)
-    if (!res.success || !res.data) {
-      toast.error(res.message || t('Failed to load account'))
-      return
-    }
-    setManageAccount(res.data)
   }
 
-  async function handleEdit(account: UpstreamAccount) {
-    const res = await getUpstreamAccount(account.id)
-    if (!res.success || !res.data) {
-      toast.error(res.message || t('Failed to load account'))
-      return
+  const confirmDelete = async () => {
+    if (!deletingAccount) return
+    setIsDeleting(true)
+    try {
+      const res = await deleteUpstreamAccount(deletingAccount.id)
+      if (!res?.success) throw new Error(res?.message || t('Failed to delete account'))
+      toast.success(t('Account deleted'))
+      if (manageAccount?.id === deletingAccount.id) setManageAccount(null)
+      setDeletingAccount(null)
+      refresh()
+    } catch (error) {
+      toast.error((error as Error)?.message || t('Failed to delete account'))
+    } finally {
+      setIsDeleting(false)
     }
-    setEditing(res.data)
-    setDialogOpen(true)
-  }
-
-  async function handleDelete() {
-    if (!deleting) return
-    const res = await deleteUpstreamAccount(deleting.id)
-    if (!res.success) {
-      toast.error(res.message || t('Delete failed'))
-      return
-    }
-    toast.success(t('Deleted'))
-    setDeleting(null)
-    void load()
   }
 
   return (
-    <div className='space-y-4'>
-      <div className='flex items-center justify-between'>
+    <SectionPageLayout>
+      <SectionPageLayout.Title>
+        <span className='flex items-center gap-2'>
+          <Globe className='size-5' />
+          {t('Upstream Accounts')}
+        </span>
+      </SectionPageLayout.Title>
+      <SectionPageLayout.Actions>
         <div className='flex items-center gap-2'>
-          <Wallet className='size-4 text-muted-foreground' />
-          <span className='text-sm font-medium'>{t('Upstream Accounts')}</span>
-          <Badge variant='outline'>{accounts.length}</Badge>
+          <Button
+            type='button'
+            variant='outline'
+            size='sm'
+            className='h-9 gap-1.5'
+            onClick={refresh}
+            disabled={accountsQuery.isFetching}
+          >
+            <RefreshCw
+              className={cn('size-3.5', accountsQuery.isFetching && 'animate-spin')}
+            />
+            <span className='hidden sm:inline'>{t('Refresh')}</span>
+          </Button>
+          <Button
+            type='button'
+            size='sm'
+            className='h-9 gap-1.5'
+            onClick={() => {
+              setEditing(null)
+              setDialogOpen(true)
+            }}
+          >
+            <Plus className='size-4' />
+            {t('Add Account')}
+          </Button>
         </div>
-        <Button
-          size='sm'
-          onClick={() => {
-            setEditing(null)
-            setDialogOpen(true)
-          }}
-        >
-          <Plus className='size-4' /> {t('Add Account')}
-        </Button>
-      </div>
+      </SectionPageLayout.Actions>
 
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>{t('Name')}</TableHead>
-            <TableHead>{t('Type')}</TableHead>
-            <TableHead>{t('Base URL')}</TableHead>
-            <TableHead>{t('Account')}</TableHead>
-            <TableHead>{t('Last Checked')}</TableHead>
-            <TableHead className='text-right'>{t('Actions')}</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {accounts.map((account) => (
-            <TableRow key={account.id}>
-              <TableCell>{account.name}</TableCell>
-              <TableCell>
-                <Badge variant='outline'>{t(typeLabel(account.upstream_type))}</Badge>
-              </TableCell>
-              <TableCell className='max-w-60 truncate font-mono text-xs'>
-                {account.base_url}
-              </TableCell>
-              <TableCell className='text-xs'>#{account.id}</TableCell>
-              <TableCell className='text-xs'>
-                {account.last_checked_at
-                  ? new Date(account.last_checked_at * 1000).toLocaleString()
-                  : '—'}
-                {account.last_error && (
-                  <div className='text-destructive max-w-56 truncate'>{account.last_error}</div>
+      <SectionPageLayout.Content>
+        <div className='space-y-4'>
+          <div className='flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'>
+            <div className='flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs'>
+              <span className='text-muted-foreground'>
+                {t('{{count}} accounts', { count: accounts.length })}
+              </span>
+              {accounts.length > 0 && (
+                <>
+                  <span className='inline-flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400'>
+                    <CheckCircle2 className='size-3.5' />
+                    {t('{{count}} connected', { count: connectedCount })}
+                  </span>
+                  {issueCount > 0 && (
+                    <span className='text-destructive inline-flex items-center gap-1.5'>
+                      <AlertCircle className='size-3.5' />
+                      {t('{{count}} need attention', { count: issueCount })}
+                    </span>
+                  )}
+                </>
+              )}
+            </div>
+            {accounts.length > 0 && (
+              <div className='relative w-full sm:w-60'>
+                <Search className='text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2' />
+                <Input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder={t('Search accounts')}
+                  className='h-9 pl-8'
+                />
+              </div>
+            )}
+          </div>
+
+          {accountsQuery.isLoading ? (
+            <div className='grid gap-3 sm:grid-cols-2 xl:grid-cols-3'>
+              {Array.from({ length: 3 }).map((_, i) => (
+                <AccountCardSkeleton key={i} />
+              ))}
+            </div>
+          ) : accountsQuery.isError ? (
+            <div className='border-destructive/30 bg-destructive/5 flex flex-col items-center gap-2 rounded-xl border px-4 py-10 text-center'>
+              <AlertCircle className='text-destructive size-6' />
+              <div className='text-sm font-medium'>{t('Failed to load accounts')}</div>
+              <div className='text-muted-foreground max-w-md text-xs break-words'>
+                {(accountsQuery.error as Error)?.message || ''}
+              </div>
+              <Button
+                type='button'
+                variant='outline'
+                size='sm'
+                className='mt-1 h-8 gap-1.5'
+                onClick={() => accountsQuery.refetch()}
+              >
+                <RefreshCw className='size-3.5' />
+                {t('Retry')}
+              </Button>
+            </div>
+          ) : accounts.length === 0 ? (
+            <div className='flex flex-col items-center justify-center rounded-xl border border-dashed px-4 py-14 text-center'>
+              <span className='bg-primary/10 text-primary flex size-12 items-center justify-center rounded-2xl'>
+                <Globe className='size-6' />
+              </span>
+              <div className='mt-3 text-base font-semibold'>{t('No upstream accounts yet')}</div>
+              <p className='text-muted-foreground mt-1 max-w-sm text-xs leading-relaxed'>
+                {t(
+                  'Add an upstream New API, Sub2API or aggregator account to manage its profile, keys, models and usage from one place.'
                 )}
-              </TableCell>
-              <TableCell className='text-right'>
-                <div className='flex justify-end gap-1'>
-                  <Button size='sm' variant='outline' onClick={() => void handleManage(account)}>
-                    <Wallet className='size-3.5' /> {t('Manage')}
-                  </Button>
-                  <Button
-                    size='icon'
-                    variant='ghost'
-                    aria-label={t('Edit')}
-                    onClick={() => void handleEdit(account)}
+              </p>
+              <Button
+                type='button'
+                size='sm'
+                className='mt-4 h-9 gap-1.5'
+                onClick={() => {
+                  setEditing(null)
+                  setDialogOpen(true)
+                }}
+              >
+                <Plus className='size-4' />
+                {t('Add Account')}
+              </Button>
+            </div>
+          ) : filtered.length === 0 ? (
+            <div className='text-muted-foreground flex flex-col items-center justify-center rounded-xl border border-dashed px-4 py-12 text-center text-xs'>
+              <Search className='mb-2 size-5 opacity-60' />
+              {t('No matching accounts')}
+            </div>
+          ) : (
+            <div className='grid gap-3 sm:grid-cols-2 xl:grid-cols-3'>
+              {filtered.map((account) => {
+                const hasError = Boolean(account.last_error)
+                const isConnected = !hasError && Boolean(account.last_checked_at)
+                return (
+                  <div
+                    key={account.id}
+                    className='bg-card group hover:border-primary/30 relative flex flex-col rounded-xl border p-4 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md'
                   >
-                    <Pencil className='size-4' />
-                  </Button>
-                  <Button
-                    size='icon'
-                    variant='ghost'
-                    className='text-destructive'
-                    aria-label={t('Delete')}
-                    onClick={() => setDeleting(account)}
-                  >
-                    <Trash2 className='size-4' />
-                  </Button>
-                </div>
-              </TableCell>
-            </TableRow>
-          ))}
-          {accounts.length === 0 && (
-            <TableRow>
-              <TableCell colSpan={6} className='text-center text-muted-foreground'>
-                {loading ? t('Loading...') : t('No upstream accounts')}
-              </TableCell>
-            </TableRow>
+                    <div className='flex items-start gap-3'>
+                      <span className='bg-primary/10 text-primary flex size-10 shrink-0 items-center justify-center rounded-xl transition-transform duration-200 group-hover:scale-105'>
+                        <AccountIcon type={account.upstream_type} className='size-5' />
+                      </span>
+                      <div className='min-w-0 flex-1'>
+                        <div className='flex items-center gap-2'>
+                          <div className='truncate text-sm font-semibold'>{account.name}</div>
+                        </div>
+                        <div className='mt-1 flex flex-wrap items-center gap-1.5'>
+                          <span className='bg-muted text-muted-foreground inline-flex rounded-md px-1.5 py-0.5 text-[10px] font-medium'>
+                            {t(typeLabelKey(account.upstream_type))}
+                          </span>
+                          {hasError ? (
+                            <span className='text-destructive inline-flex items-center gap-1 text-[11px] font-medium'>
+                              <span className='bg-destructive inline-block size-1.5 rounded-full' />
+                              {t('Connection issue')}
+                            </span>
+                          ) : isConnected ? (
+                            <span className='inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400'>
+                              <span className='inline-block size-1.5 rounded-full bg-emerald-500' />
+                              {t('Connected')}
+                            </span>
+                          ) : (
+                            <span className='text-muted-foreground inline-flex items-center gap-1 text-[11px]'>
+                              <span className='bg-muted-foreground/40 inline-block size-1.5 rounded-full' />
+                              {t('Not checked')}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div className='flex shrink-0 items-center gap-0.5 opacity-70 transition-opacity group-hover:opacity-100'>
+                        <Button
+                          type='button'
+                          variant='ghost'
+                          size='icon-sm'
+                          className='size-8'
+                          onClick={() => openEdit(account)}
+                          disabled={editLoadingId === account.id}
+                          aria-label={t('Edit')}
+                        >
+                          {editLoadingId === account.id ? (
+                            <Loader2 className='size-3.5 animate-spin' />
+                          ) : (
+                            <Pencil className='size-3.5' />
+                          )}
+                        </Button>
+                        <Button
+                          type='button'
+                          variant='ghost'
+                          size='icon-sm'
+                          className='text-muted-foreground hover:text-destructive size-8'
+                          onClick={() => setDeletingAccount(account)}
+                          aria-label={t('Delete')}
+                        >
+                          <Trash2 className='size-3.5' />
+                        </Button>
+                      </div>
+                    </div>
+
+                    <div className='mt-3 grid gap-1.5 rounded-lg bg-muted/40 px-3 py-2.5 text-xs'>
+                      <div className='flex items-center gap-1.5'>
+                        <Globe className='text-muted-foreground size-3.5 shrink-0' />
+                        <span className='truncate font-medium'>{extractUrlHost(account.base_url)}</span>
+                      </div>
+                      <div className='text-muted-foreground truncate font-mono text-[11px]' title={account.base_url}>
+                        {account.base_url}
+                      </div>
+                    </div>
+
+                    {hasError && (
+                      <div className='text-destructive mt-2 line-clamp-2 text-[11px] leading-relaxed'>
+                        {account.last_error}
+                      </div>
+                    )}
+
+                    <div className='mt-3 flex items-center justify-between gap-2 border-t pt-3'>
+                      <span className='text-muted-foreground truncate text-[11px]'>
+                        {account.last_checked_at
+                          ? t('Checked {{time}}', {
+                              time: formatTimestamp(account.last_checked_at),
+                            })
+                          : t('Not checked yet')}
+                      </span>
+                      <div className='flex shrink-0 items-center gap-1'>
+                        <Button
+                          type='button'
+                          variant='ghost'
+                          size='sm'
+                          className='h-8 gap-1 px-2 text-xs'
+                          onClick={() => setManageAccount(account)}
+                        >
+                          <KeyRound className='size-3.5' />
+                          {t('Keys')}
+                        </Button>
+                        <Button
+                          type='button'
+                          size='sm'
+                          className='h-8 gap-1 text-xs'
+                          onClick={() => setManageAccount(account)}
+                        >
+                          <Layers className='size-3.5' />
+                          {t('Open console')}
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
           )}
-        </TableBody>
-      </Table>
+        </div>
+      </SectionPageLayout.Content>
 
       <UpstreamAccountDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         account={editing}
-        onSaved={() => void load()}
+        onSaved={refresh}
       />
 
-      {manageAccount && (
-        <UpstreamManageDrawer
-          open={Boolean(manageAccount)}
-          onOpenChange={(open) => {
-            if (!open) setManageAccount(null)
-          }}
-          account={manageAccount}
-          onChanged={() => void load()}
-        />
-      )}
+      <UpstreamManageDrawer
+        open={Boolean(manageAccount)}
+        onOpenChange={(open) => {
+          if (!open) setManageAccount(null)
+        }}
+        account={manageAccount}
+        onMutated={refresh}
+      />
 
       <ConfirmDialog
-        open={Boolean(deleting)}
+        open={Boolean(deletingAccount)}
         onOpenChange={(open) => {
-          if (!open) setDeleting(null)
+          if (!open) setDeletingAccount(null)
         }}
-        title={t('Delete upstream account?')}
-        desc={t('This removes the stored credentials from this console. The upstream account itself is not deleted.')}
+        title={t('Delete upstream account')}
+        desc={
+          <span>
+            {t(
+              'Delete "{{name}}" from the account list? The upstream account itself is not affected.',
+              { name: deletingAccount?.name || '—' }
+            )}
+          </span>
+        }
+        confirmText={t('Delete')}
         destructive
-        handleConfirm={() => void handleDelete()}
+        isLoading={isDeleting}
+        handleConfirm={confirmDelete}
       />
-    </div>
+    </SectionPageLayout>
   )
 }

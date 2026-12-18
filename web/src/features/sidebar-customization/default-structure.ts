@@ -178,6 +178,13 @@ export const DEFAULT_SIDEBAR_STRUCTURE: SidebarStructureSection[] = [
     id: 'admin',
     items: [
       { id: 'channels', title: 'Channels', url: '/channels', icon: 'radio' },
+      {
+        id: 'upstream-accounts',
+        title: 'Upstream Accounts',
+        url: '/upstream-accounts',
+        icon: 'globe',
+        required_role: 100,
+      },
       { id: 'models', title: 'Models', url: '/models/metadata', icon: 'box' },
       {
         // access_v2：用户列表 / 洞察与访问控制 收进同一页

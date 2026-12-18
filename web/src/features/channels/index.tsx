@@ -18,13 +18,11 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { Settings2, Wallet } from 'lucide-react'
-import { useState } from 'react'
+import { Settings2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { SectionPageLayout } from '@/components/layout'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
 import {
   Tooltip,
   TooltipContent,
@@ -33,7 +31,6 @@ import {
 import { ROLE } from '@/lib/roles'
 import { requireServerSuccess } from '@/lib/server-error-message'
 import { useAuthStore } from '@/stores/auth-store'
-import { UpstreamAccountsPanel } from '@/features/upstream'
 
 import { getChannelOps } from './api'
 import { ChannelsDialogs } from './components/channels-dialogs'
@@ -43,7 +40,6 @@ import { ChannelsTable } from './components/channels-table'
 
 export function Channels() {
   const { t } = useTranslation()
-  const [view, setView] = useState<'channels' | 'upstream'>('channels')
   const isRoot = useAuthStore(
     (state) => state.auth.user?.role === ROLE.SUPER_ADMIN
   )
@@ -99,18 +95,10 @@ export function Channels() {
           </span>
         </SectionPageLayout.Title>
         <SectionPageLayout.Actions>
-          <Button
-            size='sm'
-            variant={view === 'upstream' ? 'secondary' : 'outline'}
-            onClick={() => setView(view === 'upstream' ? 'channels' : 'upstream')}
-          >
-            <Wallet className='size-4' />
-            <span className='max-sm:hidden'>{t('Upstream Accounts')}</span>
-          </Button>
-          {view === 'channels' && <ChannelsPrimaryButtons />}
+          <ChannelsPrimaryButtons />
         </SectionPageLayout.Actions>
         <SectionPageLayout.Content>
-          {view === 'upstream' ? <UpstreamAccountsPanel /> : <ChannelsTable />}
+          <ChannelsTable />
         </SectionPageLayout.Content>
       </SectionPageLayout>
 

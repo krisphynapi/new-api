@@ -497,7 +497,7 @@ func GetUpstreamGroups(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": groups})
 }
 
-// GetUpstreamModels proxies upstream model pricing/usage records.
+// GetUpstreamModels proxies upstream model pricing and group multipliers.
 func GetUpstreamModels(c *gin.Context) {
 	acc, ok := loadUpstreamAccountParam(c)
 	if !ok {
@@ -508,17 +508,17 @@ func GetUpstreamModels(c *gin.Context) {
 		proxyUpstreamError(c, acc, err)
 		return
 	}
-	ctx, cancel := context.WithTimeout(c.Request.Context(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 45*time.Second)
 	defer cancel()
-	models, err := gateway.Models(ctx, token)
+	pricing, err := gateway.Pricing(ctx, token)
 	if err != nil {
 		proxyUpstreamError(c, acc, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"success": true, "data": models})
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": pricing})
 }
 
-// GetUpstreamUsage proxies upstream usage statistics.
+// GetUpstreamUsage proxies upstream usage statistics for a period.
 func GetUpstreamUsage(c *gin.Context) {
 	acc, ok := loadUpstreamAccountParam(c)
 	if !ok {
@@ -531,12 +531,54 @@ func GetUpstreamUsage(c *gin.Context) {
 	}
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 30*time.Second)
 	defer cancel()
-	usage, err := gateway.Usage(ctx, token)
+	period := strings.TrimSpace(c.DefaultQuery("period", "today"))
+	usage, err := gateway.UsageSummary(ctx, token, period)
 	if err != nil {
 		proxyUpstreamError(c, acc, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": usage})
+}
+
+// GetUpstreamLogs proxies a filtered page of upstream usage records.
+func GetUpstreamLogs(c *gin.Context) {
+	acc, ok := loadUpstreamAccountParam(c)
+	if !ok {
+		return
+	}
+	gateway, token, err := upstreamSession(c, acc)
+	if err != nil {
+		proxyUpstreamError(c, acc, err)
+		return
+	}
+	query := service.UpstreamLogQuery{
+		ModelName: strings.TrimSpace(c.Query("model_name")),
+		TokenName: strings.TrimSpace(c.Query("token_name")),
+		Group:     strings.TrimSpace(c.Query("group")),
+		Type:      strings.TrimSpace(c.Query("type")),
+		Period:    strings.TrimSpace(c.Query("period")),
+		APIKeyID:  strings.TrimSpace(c.Query("api_key_id")),
+	}
+	if v, err := strconv.Atoi(c.DefaultQuery("page", "1")); err == nil {
+		query.Page = v
+	}
+	if v, err := strconv.Atoi(c.DefaultQuery("page_size", "20")); err == nil {
+		query.PageSize = v
+	}
+	if v, err := strconv.ParseInt(c.Query("start_timestamp"), 10, 64); err == nil {
+		query.StartTimestamp = v
+	}
+	if v, err := strconv.ParseInt(c.Query("end_timestamp"), 10, 64); err == nil {
+		query.EndTimestamp = v
+	}
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 30*time.Second)
+	defer cancel()
+	page, err := gateway.Logs(ctx, token, query)
+	if err != nil {
+		proxyUpstreamError(c, acc, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": page})
 }
 
 // ChangeUpstreamPassword updates the password on the upstream console and
