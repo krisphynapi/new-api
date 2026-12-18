@@ -22,9 +22,20 @@ export type UpstreamAccount = {
   updated_at?: number
 }
 
+export type UpstreamAuthType = 'password' | 'token'
+
 export type UpstreamAccountDetail = UpstreamAccount & {
+  auth_type?: UpstreamAuthType
   username: string
   password: string
+  access_token?: string
+}
+
+export type UpstreamLoginConfig = {
+  upstream_type?: string
+  turnstile_enabled: boolean
+  turnstile_site_key?: string
+  provider?: string
 }
 
 export type UpstreamAccountProfile = {
@@ -160,8 +171,11 @@ export type UpstreamAccountPayload = {
   name?: string
   upstream_type?: UpstreamAccountType
   base_url: string
-  username: string
-  password: string
+  auth_type?: UpstreamAuthType
+  username?: string
+  password?: string
+  access_token?: string
+  turnstile_token?: string
 }
 
 export type UpstreamKeyPayload = {
@@ -209,6 +223,14 @@ export async function getUpstreamAccount(
   id: number
 ): Promise<Envelope<UpstreamAccountDetail>> {
   const res = await api.get(`/api/upstream/accounts/${id}`, requestConfig)
+  return res.data
+}
+
+export async function getUpstreamLoginConfig(payload: {
+  base_url: string
+  upstream_type?: UpstreamAccountType
+}): Promise<Envelope<UpstreamLoginConfig>> {
+  const res = await api.post('/api/upstream/login-config', payload, requestConfig)
   return res.data
 }
 

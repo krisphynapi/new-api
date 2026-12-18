@@ -8181,7 +8181,7 @@
     "Security & Limits": "セキュリティと制限",
     "Security & risk control": "セキュリティとリスク管理",
     "Security Check": "セキュリティチェック",
-    "Security verification": "セキュリティ確認",
+    "Security verification": "セキュリティ認証",
     "Security verification has expired. Please verify again.": "セキュリティ確認の有効期限が切れました。再度確認してください。",
     "Security verification is no longer valid. Please verify again.": "セキュリティ確認が無効になりました。再度確認してください。",
     "See complete channel keys. Without it keys are masked in every response and only root can reveal them after secure verification.": "完全なチャネルキーを閲覧します。権限がない場合、すべての応答でキーはマスクされ、root のみが安全確認後に表示できます。",
@@ -11069,6 +11069,14 @@
     "price up": "値上げ",
     "removed": "削除",
     "{{count}} models tracked": "{{count}} モデルを追跡中",
-    "{{count}} upstream accounts failed to sync": "{{count}} 個の上流アカウントの同期に失敗"
+    "{{count}} upstream accounts failed to sync": "{{count}} 個の上流アカウントの同期に失敗",
+    "Authentication method": "認証方法",
+    "Account & password": "アカウントとパスワード",
+    "Access token": "アクセストークン",
+    "Paste an access token from the upstream console": "上流コンソールで作成したアクセストークンを貼り付け",
+    "Use a personal access token created in the upstream console (for New API: Security & Access). No password or Turnstile verification is needed.": "上流コンソールで作成した個人アクセストークンを使用します（New API では「セキュリティとアクセス」）。パスワードや Turnstile 認証は不要です。",
+    "Please enter the upstream access token": "上流のアクセストークンを入力してください",
+    "This upstream requires Cloudflare Turnstile verification. Complete it before signing in.": "この上流では Cloudflare Turnstile 認証が必要です。ログイン前に認証を完了してください。",
+    "Please complete the security verification first": "先にセキュリティ認証を完了してください"
   }
 }

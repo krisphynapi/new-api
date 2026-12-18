@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -16,11 +17,19 @@ import (
 )
 
 type upstreamAccountRequest struct {
-	Name         string `json:"name"`
+	Name           string `json:"name"`
+	UpstreamType   string `json:"upstream_type"`
+	BaseURL        string `json:"base_url"`
+	AuthType       string `json:"auth_type"`
+	Username       string `json:"username"`
+	Password       string `json:"password"`
+	AccessToken    string `json:"access_token"`
+	TurnstileToken string `json:"turnstile_token"`
+}
+
+type upstreamLoginConfigRequest struct {
 	UpstreamType string `json:"upstream_type"`
 	BaseURL      string `json:"base_url"`
-	Username     string `json:"username"`
-	Password     string `json:"password"`
 }
 
 type upstreamKeyCreateRequest struct {
@@ -62,6 +71,17 @@ func validUpstreamAccountType(t string) bool {
 	return t == service.UpstreamKindNewAPI || t == service.UpstreamKindOneAPI || t == service.UpstreamKindSub2API || t == service.UpstreamKindAggregator
 }
 
+func normalizeUpstreamAuthType(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case model.UpstreamAuthTypeToken:
+		return model.UpstreamAuthTypeToken
+	case model.UpstreamAuthTypePassword, "":
+		return model.UpstreamAuthTypePassword
+	default:
+		return ""
+	}
+}
+
 func normalizeUpstreamBaseURL(raw string) string {
 	u := strings.TrimSpace(raw)
 	if u == "" {
@@ -87,21 +107,13 @@ func decryptUpstreamAccount(acc *model.UpstreamAccount) (string, string, string)
 	return username, password, acc.BaseURL
 }
 
-// upstreamSession logs into the stored upstream account and returns a ready
-// gateway plus its session token.
+// upstreamSession returns a ready gateway authenticated with the persisted
+// upstream session, refreshing or logging in only when the cached session is
+// missing or expired.
 func upstreamSession(c *gin.Context, acc *model.UpstreamAccount) (*service.UpstreamGateway, string, error) {
-	username, password, baseURL := decryptUpstreamAccount(acc)
-	if username == "" || password == "" || baseURL == "" {
-		return nil, "", errors.New("stored upstream credential is invalid")
-	}
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 30*time.Second)
 	defer cancel()
-	gateway := service.NewUpstreamGateway(acc.UpstreamType, baseURL)
-	token, err := gateway.Login(ctx, username, password)
-	if err != nil {
-		return nil, "", err
-	}
-	return gateway, token, nil
+	return service.EnsureUpstreamAccountSession(ctx, acc)
 }
 
 // ListUpstreamAccounts returns all managed upstream accounts.
@@ -114,8 +126,8 @@ func ListUpstreamAccounts(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": items})
 }
 
-// CreateUpstreamAccount verifies the credentials against the upstream, then
-// encrypts and persists the account.
+// CreateUpstreamAccount verifies the credentials (or access token) against
+// the upstream, then encrypts and persists the account.
 func CreateUpstreamAccount(c *gin.Context) {
 	var req upstreamAccountRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -123,17 +135,40 @@ func CreateUpstreamAccount(c *gin.Context) {
 		return
 	}
 	baseURL := normalizeUpstreamBaseURL(req.BaseURL)
-	if strings.TrimSpace(baseURL) == "" || strings.TrimSpace(req.Username) == "" || req.Password == "" {
-		c.JSON(http.StatusOK, gin.H{"success": false, "message": "base_url, username and password are required"})
+	if strings.TrimSpace(baseURL) == "" {
+		c.JSON(http.StatusOK, gin.H{"success": false, "message": "base_url is required"})
+		return
+	}
+	authType := normalizeUpstreamAuthType(req.AuthType)
+	if authType == "" {
+		c.JSON(http.StatusOK, gin.H{"success": false, "message": "unsupported auth_type"})
+		return
+	}
+	username := strings.TrimSpace(req.Username)
+	password := req.Password
+	accessToken := strings.TrimSpace(req.AccessToken)
+	if authType == model.UpstreamAuthTypeToken {
+		if accessToken == "" {
+			c.JSON(http.StatusOK, gin.H{"success": false, "message": "access_token is required"})
+			return
+		}
+	} else if username == "" || password == "" {
+		c.JSON(http.StatusOK, gin.H{"success": false, "message": "username and password are required"})
 		return
 	}
 
 	kind := strings.TrimSpace(req.UpstreamType)
 	if !validUpstreamAccountType(kind) {
-		// Infer the console type from the panel fingerprints.
+		// Infer the console type from panel fingerprints. When a Turnstile token
+		// is supplied, skip credential login probes so turnstile-protected panels
+		// are identified purely by their public fingerprint.
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 30*time.Second)
 		defer cancel()
-		detected := service.DetectUpstream(ctx, baseURL, req.Username, req.Password)
+		detectUser, detectPass := username, password
+		if authType == model.UpstreamAuthTypeToken || strings.TrimSpace(req.TurnstileToken) != "" {
+			detectUser, detectPass = "", ""
+		}
+		detected := service.DetectUpstream(ctx, baseURL, detectUser, detectPass)
 		if detected.Kind == service.UpstreamKindCustom || detected.Kind == "" {
 			c.JSON(http.StatusOK, gin.H{"success": false, "message": "unrecognized upstream console; only New API, OneAPI, Sub2API and aggregator consoles are supported"})
 			return
@@ -144,46 +179,87 @@ func CreateUpstreamAccount(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 30*time.Second)
 	defer cancel()
 	gateway := service.NewUpstreamGateway(kind, baseURL)
-	token, err := gateway.Login(ctx, req.Username, req.Password)
+
+	now := time.Now().Unix()
+	name := strings.TrimSpace(req.Name)
+	acc := &model.UpstreamAccount{
+		Name:          name,
+		UpstreamType:  kind,
+		BaseURL:       baseURL,
+		LastCheckedAt: now,
+	}
+
+	if authType == model.UpstreamAuthTypeToken {
+		if _, err := gateway.Account(ctx, accessToken); err != nil {
+			c.JSON(http.StatusOK, gin.H{"success": false, "message": "access token verification failed: " + err.Error()})
+			return
+		}
+		if err := service.ApplyUpstreamAccessToken(acc, accessToken); err != nil {
+			common.ApiError(c, err)
+			return
+		}
+		if name == "" {
+			acc.Name = upstreamDefaultName(baseURL)
+		}
+		if err := model.SaveUpsertUpstreamAccount(acc); err != nil {
+			common.ApiError(c, err)
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{"id": acc.ID}})
+		return
+	}
+
+	loginResult, err := gateway.LoginWithOptions(ctx, username, password, service.UpstreamLoginOptions{
+		TurnstileToken: strings.TrimSpace(req.TurnstileToken),
+	})
 	if err != nil {
 		if errors.Is(err, service.ErrCloudflareProtected) {
 			c.JSON(http.StatusOK, gin.H{"success": false, "message": "upstream is protected by cloudflare challenge"})
 			return
 		}
-		c.JSON(http.StatusOK, gin.H{"success": false, "message": "credential verification failed: " + err.Error()})
+		c.JSON(http.StatusOK, gin.H{
+			"success":            false,
+			"message":            "credential verification failed: " + err.Error(),
+			"turnstile_required": service.IsUpstreamTurnstileError(err),
+		})
 		return
 	}
-	_ = token
 
-	userEnc, userNonce, err := common.EncryptCredential(req.Username)
-	if err != nil {
-		common.ApiError(c, err)
-		return
-	}
-	passEnc, passNonce, err := common.EncryptCredential(req.Password)
-	if err != nil {
-		common.ApiError(c, err)
-		return
-	}
-	name := strings.TrimSpace(req.Name)
 	if name == "" {
-		name = req.Username
+		name = username
 	}
-	now := time.Now().Unix()
-	acc := &model.UpstreamAccount{
-		Name:          name,
-		UpstreamType:  kind,
-		BaseURL:       baseURL,
-		UsernameEnc:   userEnc,
-		PasswordEnc:   passEnc,
-		Nonce:         userNonce + "|" + passNonce,
-		LastCheckedAt: now,
+	userEnc, userNonce, err := common.EncryptCredential(username)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	passEnc, passNonce, err := common.EncryptCredential(password)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	acc.Name = name
+	acc.AuthType = model.UpstreamAuthTypePassword
+	acc.UsernameEnc = userEnc
+	acc.PasswordEnc = passEnc
+	acc.Nonce = userNonce + "|" + passNonce
+	if err := service.ApplyUpstreamLoginResult(acc, loginResult); err != nil {
+		common.ApiError(c, err)
+		return
 	}
 	if err := model.SaveUpsertUpstreamAccount(acc); err != nil {
 		common.ApiError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{"id": acc.ID}})
+}
+
+func upstreamDefaultName(baseURL string) string {
+	u, err := url.Parse(baseURL)
+	if err == nil && u.Hostname() != "" {
+		return u.Hostname()
+	}
+	return baseURL
 }
 
 // UpdateUpstreamAccount refreshes the stored name, URL and/or credentials.
@@ -208,6 +284,71 @@ func UpdateUpstreamAccount(c *gin.Context) {
 	if baseURL == "" {
 		baseURL = acc.BaseURL
 	}
+	kind := strings.TrimSpace(req.UpstreamType)
+	if kind == "" {
+		kind = acc.UpstreamType
+	}
+	if !validUpstreamAccountType(kind) {
+		c.JSON(http.StatusOK, gin.H{"success": false, "message": "unsupported upstream_type"})
+		return
+	}
+
+	authType := strings.TrimSpace(req.AuthType)
+	if authType == "" {
+		switch {
+		case strings.TrimSpace(req.AccessToken) != "" && req.Password == "":
+			authType = model.UpstreamAuthTypeToken
+		case acc.EffectiveUpstreamAuthType() == model.UpstreamAuthTypeToken && req.Password == "":
+			authType = model.UpstreamAuthTypeToken
+		default:
+			authType = model.UpstreamAuthTypePassword
+		}
+	}
+	authType = normalizeUpstreamAuthType(authType)
+	if authType == "" {
+		c.JSON(http.StatusOK, gin.H{"success": false, "message": "unsupported auth_type"})
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 30*time.Second)
+	defer cancel()
+	gateway := service.NewUpstreamGateway(kind, baseURL)
+
+	if authType == model.UpstreamAuthTypeToken {
+		accessToken := strings.TrimSpace(req.AccessToken)
+		if accessToken == "" && acc.EffectiveUpstreamAuthType() == model.UpstreamAuthTypeToken {
+			accessToken = service.DecryptUpstreamAccessToken(acc)
+		}
+		if accessToken == "" {
+			c.JSON(http.StatusOK, gin.H{"success": false, "message": "access_token is required"})
+			return
+		}
+		if _, err := gateway.Account(ctx, accessToken); err != nil {
+			c.JSON(http.StatusOK, gin.H{"success": false, "message": "access token verification failed: " + err.Error()})
+			return
+		}
+		if err := service.ApplyUpstreamAccessToken(acc, accessToken); err != nil {
+			common.ApiError(c, err)
+			return
+		}
+		acc.BaseURL = baseURL
+		acc.UpstreamType = kind
+		acc.UsernameEnc = ""
+		acc.PasswordEnc = ""
+		acc.Nonce = ""
+		if strings.TrimSpace(req.Name) != "" {
+			acc.Name = strings.TrimSpace(req.Name)
+		}
+		acc.LastCheckedAt = time.Now().Unix()
+		acc.LastError = ""
+		if err := model.SaveUpsertUpstreamAccount(acc); err != nil {
+			common.ApiError(c, err)
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"success": true})
+		return
+	}
+
 	username := strings.TrimSpace(req.Username)
 	if username == "" {
 		oldUser, _, _ := decryptUpstreamAccount(acc)
@@ -223,20 +364,15 @@ func UpdateUpstreamAccount(c *gin.Context) {
 		return
 	}
 
-	kind := strings.TrimSpace(req.UpstreamType)
-	if kind == "" {
-		kind = acc.UpstreamType
-	}
-	if !validUpstreamAccountType(kind) {
-		c.JSON(http.StatusOK, gin.H{"success": false, "message": "unsupported upstream_type"})
-		return
-	}
-
-	ctx, cancel := context.WithTimeout(c.Request.Context(), 30*time.Second)
-	defer cancel()
-	gateway := service.NewUpstreamGateway(kind, baseURL)
-	if _, err := gateway.Login(ctx, username, password); err != nil {
-		c.JSON(http.StatusOK, gin.H{"success": false, "message": "credential verification failed: " + err.Error()})
+	loginResult, err := gateway.LoginWithOptions(ctx, username, password, service.UpstreamLoginOptions{
+		TurnstileToken: strings.TrimSpace(req.TurnstileToken),
+	})
+	if err != nil {
+		c.JSON(http.StatusOK, gin.H{
+			"success":            false,
+			"message":            "credential verification failed: " + err.Error(),
+			"turnstile_required": service.IsUpstreamTurnstileError(err),
+		})
 		return
 	}
 
@@ -252,6 +388,7 @@ func UpdateUpstreamAccount(c *gin.Context) {
 	}
 	acc.BaseURL = baseURL
 	acc.UpstreamType = kind
+	acc.AuthType = model.UpstreamAuthTypePassword
 	acc.UsernameEnc = userEnc
 	acc.PasswordEnc = passEnc
 	acc.Nonce = userNonce + "|" + passNonce
@@ -260,6 +397,10 @@ func UpdateUpstreamAccount(c *gin.Context) {
 	}
 	acc.LastCheckedAt = time.Now().Unix()
 	acc.LastError = ""
+	if err := service.ApplyUpstreamLoginResult(acc, loginResult); err != nil {
+		common.ApiError(c, err)
+		return
+	}
 	if err := model.SaveUpsertUpstreamAccount(acc); err != nil {
 		common.ApiError(c, err)
 		return
@@ -295,13 +436,20 @@ func GetUpstreamAccount(c *gin.Context) {
 		return
 	}
 	username, password, baseURL := decryptUpstreamAccount(acc)
+	authType := acc.EffectiveUpstreamAuthType()
+	accessToken := ""
+	if authType == model.UpstreamAuthTypeToken {
+		accessToken = service.DecryptUpstreamAccessToken(acc)
+	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{
 		"id":              acc.ID,
 		"name":            acc.Name,
 		"upstream_type":   acc.UpstreamType,
 		"base_url":        baseURL,
+		"auth_type":       authType,
 		"username":        username,
 		"password":        password,
+		"access_token":    accessToken,
 		"last_checked_at": acc.LastCheckedAt,
 		"last_error":      acc.LastError,
 	}})
@@ -881,4 +1029,27 @@ func numericInt64(v any) (int64, bool) {
 		return i, err == nil
 	}
 	return 0, false
+}
+
+// GetUpstreamLoginConfig probes an upstream's public login settings so the
+// admin dialog can render the Turnstile widget when the site requires it.
+func GetUpstreamLoginConfig(c *gin.Context) {
+	var req upstreamLoginConfigRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	baseURL := normalizeUpstreamBaseURL(req.BaseURL)
+	if baseURL == "" {
+		c.JSON(http.StatusOK, gin.H{"success": false, "message": "base_url is required"})
+		return
+	}
+	kind := strings.TrimSpace(req.UpstreamType)
+	if kind != "" && !validUpstreamAccountType(kind) {
+		kind = ""
+	}
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 20*time.Second)
+	defer cancel()
+	cfg := service.DetectUpstreamLoginConfig(ctx, baseURL, kind)
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": cfg})
 }

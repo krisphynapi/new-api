@@ -8181,7 +8181,7 @@
     "Security & Limits": "Безопасность и лимиты",
     "Security & risk control": "Безопасность и контроль рисков",
     "Security Check": "Проверка безопасности",
-    "Security verification": "Подтверждение безопасности",
+    "Security verification": "Проверка безопасности",
     "Security verification has expired. Please verify again.": "Срок подтверждения безопасности истёк. Подтвердите личность снова.",
     "Security verification is no longer valid. Please verify again.": "Подтверждение безопасности больше не действует. Пройдите его снова.",
     "See complete channel keys. Without it keys are masked in every response and only root can reveal them after secure verification.": "Просмотр полных ключей каналов. Без этого права ключи маскируются во всех ответах, и только root может открыть их после проверки.",
@@ -11069,6 +11069,14 @@
     "price up": "цена повышена",
     "removed": "удалено",
     "{{count}} models tracked": "Отслеживается моделей: {{count}}",
-    "{{count}} upstream accounts failed to sync": "Не удалось синхронизировать {{count}} аккаунтов"
+    "{{count}} upstream accounts failed to sync": "Не удалось синхронизировать {{count}} аккаунтов",
+    "Authentication method": "Способ аутентификации",
+    "Account & password": "Аккаунт и пароль",
+    "Access token": "Токен доступа",
+    "Paste an access token from the upstream console": "Вставьте токен доступа, созданный в панели источника",
+    "Use a personal access token created in the upstream console (for New API: Security & Access). No password or Turnstile verification is needed.": "Используйте персональный токен доступа из панели источника (в New API: «Безопасность и доступ»). Пароль и проверка Turnstile не требуются.",
+    "Please enter the upstream access token": "Введите токен доступа источника",
+    "This upstream requires Cloudflare Turnstile verification. Complete it before signing in.": "Этот источник требует проверки Cloudflare Turnstile. Пройдите её перед входом.",
+    "Please complete the security verification first": "Сначала пройдите проверку безопасности"
   }
 }

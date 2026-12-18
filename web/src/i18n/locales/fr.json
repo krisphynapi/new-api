@@ -11069,6 +11069,14 @@
     "price up": "hausse de prix",
     "removed": "retiré",
     "{{count}} models tracked": "{{count}} modèles suivis",
-    "{{count}} upstream accounts failed to sync": "Échec de synchronisation pour {{count}} comptes en amont"
+    "{{count}} upstream accounts failed to sync": "Échec de synchronisation pour {{count}} comptes en amont",
+    "Authentication method": "Méthode d'authentification",
+    "Account & password": "Compte et mot de passe",
+    "Access token": "Jeton d'accès",
+    "Paste an access token from the upstream console": "Collez un jeton d’accès créé dans la console en amont",
+    "Use a personal access token created in the upstream console (for New API: Security & Access). No password or Turnstile verification is needed.": "Utilisez un jeton d’accès personnel créé dans la console en amont (pour New API : Sécurité et accès). Aucun mot de passe ni vérification Turnstile requis.",
+    "Please enter the upstream access token": "Veuillez saisir le jeton d’accès en amont",
+    "This upstream requires Cloudflare Turnstile verification. Complete it before signing in.": "Cette source en amont exige la vérification Cloudflare Turnstile. Complétez-la avant de vous connecter.",
+    "Please complete the security verification first": "Veuillez d’abord effectuer la vérification de sécurité"
   }
 }

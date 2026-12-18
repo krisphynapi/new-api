@@ -11069,6 +11069,14 @@
     "price up": "tăng giá",
     "removed": "đã gỡ",
     "{{count}} models tracked": "Đang theo dõi {{count}} mô hình",
-    "{{count}} upstream accounts failed to sync": "{{count}} tài khoản thượng nguồn đồng bộ thất bại"
+    "{{count}} upstream accounts failed to sync": "{{count}} tài khoản thượng nguồn đồng bộ thất bại",
+    "Authentication method": "Phương thức xác thực",
+    "Account & password": "Tài khoản và mật khẩu",
+    "Access token": "Token truy cập",
+    "Paste an access token from the upstream console": "Dán token truy cập được tạo trong bảng điều khiển nguồn",
+    "Use a personal access token created in the upstream console (for New API: Security & Access). No password or Turnstile verification is needed.": "Dùng token truy cập cá nhân được tạo trong bảng điều khiển nguồn (với New API: Bảo mật & Truy cập). Không cần mật khẩu hay xác thực Turnstile.",
+    "Please enter the upstream access token": "Vui lòng nhập token truy cập của nguồn",
+    "This upstream requires Cloudflare Turnstile verification. Complete it before signing in.": "Nguồn này yêu cầu xác minh Cloudflare Turnstile. Hãy hoàn tất trước khi đăng nhập.",
+    "Please complete the security verification first": "Vui lòng hoàn tất xác minh bảo mật trước"
   }
 }

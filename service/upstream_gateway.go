@@ -153,6 +153,16 @@ type UpstreamGateway struct {
 	kind       string
 	flavor     string
 	httpClient *http.Client
+
+	// reauth is installed by the persisted-session layer so a request that
+	// hits HTTP 401 can refresh the access token once and transparently retry.
+	reauth func(ctx context.Context, failedToken string) (string, error)
+}
+
+// SetReauth installs the callback used to refresh an expired or revoked
+// access token. The callback must be safe for concurrent use.
+func (g *UpstreamGateway) SetReauth(fn func(ctx context.Context, failedToken string) (string, error)) {
+	g.reauth = fn
 }
 
 // cookieSessionToken marks a session authenticated through the cookie jar
@@ -244,8 +254,19 @@ func (e *upstreamEnvelope) ok() bool {
 	return e.Success
 }
 
-// do performs a JSON request and returns the decoded data payload.
+// do performs a JSON request and returns the decoded data payload. On HTTP 401
+// it asks the installed reauth callback for a fresh token and retries once.
 func (g *UpstreamGateway) do(ctx context.Context, token, method, path string, payload any) (json.RawMessage, int, error) {
+	data, status, err := g.doOnce(ctx, token, method, path, payload)
+	if status == http.StatusUnauthorized && token != "" && token != cookieSessionToken && g.reauth != nil {
+		if fresh, rerr := g.reauth(ctx, token); rerr == nil && fresh != "" && fresh != token {
+			return g.doOnce(ctx, fresh, method, path, payload)
+		}
+	}
+	return data, status, err
+}
+
+func (g *UpstreamGateway) doOnce(ctx context.Context, token, method, path string, payload any) (json.RawMessage, int, error) {
 	var reader io.Reader
 	if payload != nil {
 		b, err := common.Marshal(payload)
@@ -293,17 +314,27 @@ func (g *UpstreamGateway) do(ctx context.Context, token, method, path string, pa
 // doRoot performs a JSON request and returns the full top-level envelope map
 // (needed by endpoints such as /pricing that return metadata beside data).
 func (g *UpstreamGateway) doRoot(ctx context.Context, token, method, path string, payload any) (map[string]any, error) {
+	root, status, err := g.doRootOnce(ctx, token, method, path, payload)
+	if status == http.StatusUnauthorized && token != "" && token != cookieSessionToken && g.reauth != nil {
+		if fresh, rerr := g.reauth(ctx, token); rerr == nil && fresh != "" && fresh != token {
+			root, _, err = g.doRootOnce(ctx, fresh, method, path, payload)
+		}
+	}
+	return root, err
+}
+
+func (g *UpstreamGateway) doRootOnce(ctx context.Context, token, method, path string, payload any) (map[string]any, int, error) {
 	var reader io.Reader
 	if payload != nil {
 		b, err := common.Marshal(payload)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		reader = bytes.NewReader(b)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, g.apiPath(ctx, path), reader)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	if payload != nil {
 		req.Header.Set("Content-Type", "application/json")
@@ -313,19 +344,19 @@ func (g *UpstreamGateway) doRoot(ctx context.Context, token, method, path string
 	}
 	resp, err := g.httpClient.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	if isCloudflareChallenge(resp.StatusCode, resp.Header, body) {
-		return nil, ErrCloudflareProtected
+		return nil, resp.StatusCode, ErrCloudflareProtected
 	}
 	var root map[string]any
 	if err := common.Unmarshal(body, &root); err != nil {
-		return nil, fmt.Errorf("upstream returned a non-JSON response (status %d)", resp.StatusCode)
+		return nil, resp.StatusCode, fmt.Errorf("upstream returned a non-JSON response (status %d)", resp.StatusCode)
 	}
 	code := strings.Trim(strings.TrimSpace(asString(root["code"])), `"`)
 	ok := false
@@ -339,48 +370,144 @@ func (g *UpstreamGateway) doRoot(ctx context.Context, token, method, path string
 		if msg == "" {
 			msg = fmt.Sprintf("upstream request rejected with status %d", resp.StatusCode)
 		}
-		return nil, errors.New(msg)
+		return nil, resp.StatusCode, errors.New(msg)
 	}
-	return root, nil
+	return root, resp.StatusCode, nil
+}
+
+// UpstreamLoginOptions carries challenge material required by some panels.
+type UpstreamLoginOptions struct {
+	TurnstileToken string
+}
+
+// UpstreamLoginResult is the persisted authentication material returned by a
+// panel login or token refresh.
+type UpstreamLoginResult struct {
+	Token         string
+	RefreshToken  string
+	ExpiresIn     int64
+	TokenType     string
+	CookieSession bool
+}
+
+func parseTokenExpiresIn(v any) int64 {
+	switch n := v.(type) {
+	case float64:
+		return int64(n)
+	case int64:
+		return n
+	case int:
+		return int64(n)
+	case string:
+		var parsed int64
+		for _, ch := range strings.TrimSpace(n) {
+			if ch < '0' || ch > '9' {
+				return 0
+			}
+			parsed = parsed*10 + int64(ch-'0')
+		}
+		return parsed
+	}
+	return 0
+}
+
+func parseUpstreamLoginResult(data json.RawMessage, cookieFallback bool) (*UpstreamLoginResult, error) {
+	var parsed struct {
+		AccessToken  string `json:"access_token"`
+		RefreshToken string `json:"refresh_token"`
+		ExpiresIn    any    `json:"expires_in"`
+		TokenType    string `json:"token_type"`
+	}
+	if len(data) > 0 && string(data) != "null" {
+		if err := common.Unmarshal(data, &parsed); err != nil {
+			return nil, err
+		}
+	}
+	if parsed.AccessToken == "" {
+		if cookieFallback {
+			// Cookie-session shells may not hand out a bearer token; the session
+			// cookie captured in the jar authenticates subsequent calls.
+			return &UpstreamLoginResult{Token: cookieSessionToken, CookieSession: true}, nil
+		}
+		return nil, errors.New("upstream login did not return an access token")
+	}
+	return &UpstreamLoginResult{
+		Token:        parsed.AccessToken,
+		RefreshToken: parsed.RefreshToken,
+		ExpiresIn:    parseTokenExpiresIn(parsed.ExpiresIn),
+		TokenType:    parsed.TokenType,
+	}, nil
 }
 
 // Login authenticates against the upstream panel and returns an access token.
 func (g *UpstreamGateway) Login(ctx context.Context, username, password string) (string, error) {
-	var body map[string]string
-	var path string
-	flavor := g.AggregatorFlavor(ctx)
-	switch {
-	case g.kind == UpstreamKindSub2API || g.isYuyu(ctx):
-		path = "/auth/login"
-		body = map[string]string{"email": username, "password": password}
-	case g.kind == UpstreamKindAggregator && flavor == AggregatorFlavorShareLLM:
-		// ShareLLM is a New API fork with Cloudflare Turnstile enforced on the
-		// password login form; the turnstile token travels as a query parameter.
-		path = "/user/login?turnstile="
-		body = map[string]string{"username": username, "password": password}
-	default:
-		path = "/user/login"
-		body = map[string]string{"username": username, "password": password}
-	}
-	data, _, err := g.do(ctx, "", http.MethodPost, path, body)
+	res, err := g.LoginWithOptions(ctx, username, password, UpstreamLoginOptions{})
 	if err != nil {
 		return "", err
 	}
-	var parsed struct {
-		AccessToken string `json:"access_token"`
-	}
-	if err := common.Unmarshal(data, &parsed); err != nil {
-		return "", err
-	}
-	if parsed.AccessToken == "" {
-		if g.kind == UpstreamKindAggregator && flavor == AggregatorFlavorShareLLM {
-			// Cookie-session shells may not hand out a bearer token; the session
-			// cookie captured in the jar authenticates subsequent calls.
-			return cookieSessionToken, nil
+	return res.Token, nil
+}
+
+// LoginWithOptions authenticates against the upstream panel, forwarding a
+// Turnstile token when the panel requires one, and returns the full session
+// material (including refresh token when the panel issues one).
+func (g *UpstreamGateway) LoginWithOptions(ctx context.Context, username, password string, opts UpstreamLoginOptions) (*UpstreamLoginResult, error) {
+	flavor := g.AggregatorFlavor(ctx)
+	sub2 := g.kind == UpstreamKindSub2API || g.isYuyu(ctx)
+	var payload map[string]any
+	path := "/user/login"
+	cookieFallback := false
+	switch {
+	case sub2:
+		path = "/auth/login"
+		payload = map[string]any{"email": username, "password": password}
+		if strings.TrimSpace(opts.TurnstileToken) != "" {
+			payload["turnstile_token"] = strings.TrimSpace(opts.TurnstileToken)
 		}
-		return "", errors.New("upstream login did not return an access token")
+	case g.kind == UpstreamKindAggregator && flavor == AggregatorFlavorShareLLM:
+		// ShareLLM is a New API fork with Cloudflare Turnstile enforced on the
+		// password login form; the turnstile token travels as a query parameter.
+		cookieFallback = true
+		payload = map[string]any{"username": username, "password": password}
+		if strings.TrimSpace(opts.TurnstileToken) != "" {
+			path = "/user/login?turnstile=" + url.QueryEscape(strings.TrimSpace(opts.TurnstileToken))
+		}
+	default:
+		payload = map[string]any{"username": username, "password": password}
+		if strings.TrimSpace(opts.TurnstileToken) != "" {
+			// Classic New API / One API validate Turnstile from the query string.
+			path = "/user/login?turnstile=" + url.QueryEscape(strings.TrimSpace(opts.TurnstileToken))
+		}
 	}
-	return parsed.AccessToken, nil
+	data, _, err := g.do(ctx, "", http.MethodPost, path, payload)
+	if err != nil {
+		return nil, err
+	}
+	return parseUpstreamLoginResult(data, cookieFallback)
+}
+
+// RefreshToken exchanges a Sub2API-style refresh token for a new access token.
+func (g *UpstreamGateway) RefreshToken(ctx context.Context, refreshToken string) (*UpstreamLoginResult, error) {
+	if g.kind != UpstreamKindSub2API && !g.isYuyu(ctx) {
+		return nil, errors.New("upstream does not support token refresh")
+	}
+	if strings.TrimSpace(refreshToken) == "" {
+		return nil, errors.New("upstream refresh token is empty")
+	}
+	data, _, err := g.do(ctx, "", http.MethodPost, "/auth/refresh", map[string]any{
+		"refresh_token": refreshToken,
+	})
+	if err != nil {
+		return nil, err
+	}
+	res, err := parseUpstreamLoginResult(data, false)
+	if err != nil {
+		return nil, err
+	}
+	if res.RefreshToken == "" {
+		res.RefreshToken = refreshToken
+	}
+	return res, nil
 }
 
 // Account fetches the normalized upstream profile.

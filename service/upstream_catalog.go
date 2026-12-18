@@ -405,20 +405,7 @@ func SyncUpstreamAccountCatalog(ctx context.Context, account *model.UpstreamAcco
 	if account == nil {
 		return nil, errors.New("account is nil")
 	}
-	parts := strings.SplitN(account.Nonce, "|", 2)
-	if len(parts) != 2 {
-		return nil, errors.New("stored upstream credential is invalid")
-	}
-	username, err := common.DecryptCredential(account.UsernameEnc, parts[0])
-	if err != nil || username == "" {
-		return nil, errors.New("stored upstream credential is invalid")
-	}
-	password, err := common.DecryptCredential(account.PasswordEnc, parts[1])
-	if err != nil || password == "" {
-		return nil, errors.New("stored upstream credential is invalid")
-	}
-	gateway := NewUpstreamGateway(account.UpstreamType, account.BaseURL)
-	token, err := gateway.Login(ctx, username, password)
+	gateway, token, err := EnsureUpstreamAccountSession(ctx, account)
 	if err != nil {
 		account.LastError = err.Error()
 		_ = model.SaveUpsertUpstreamAccount(account)
@@ -446,15 +433,9 @@ func syncUpstreamAccountStats(ctx context.Context, account *model.UpstreamAccoun
 	res.OK = true
 	res.Models = result.ModelsCount
 	res.Events = len(result.Events)
-	// Refresh cached profile and today's usage as part of the periodic monitor.
-	parts := strings.SplitN(account.Nonce, "|", 2)
-	if len(parts) != 2 {
-		return res, nil
-	}
-	username, _ := common.DecryptCredential(account.UsernameEnc, parts[0])
-	password, _ := common.DecryptCredential(account.PasswordEnc, parts[1])
-	gateway := NewUpstreamGateway(account.UpstreamType, account.BaseURL)
-	token, err := gateway.Login(ctx, username, password)
+	// Refresh cached profile and today's usage as part of the periodic monitor,
+	// reusing the persisted session instead of logging in a second time.
+	gateway, token, err := EnsureUpstreamAccountSession(ctx, account)
 	if err != nil {
 		return res, nil
 	}

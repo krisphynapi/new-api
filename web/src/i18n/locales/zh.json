@@ -11125,6 +11125,14 @@
     "price up": "涨价",
     "removed": "下架",
     "{{count}} models tracked": "跟踪 {{count}} 个模型",
-    "{{count}} upstream accounts failed to sync": "{{count}} 个上游账号同步失败"
+    "{{count}} upstream accounts failed to sync": "{{count}} 个上游账号同步失败",
+    "Authentication method": "登录方式",
+    "Account & password": "账号密码",
+    "Access token": "访问令牌",
+    "Paste an access token from the upstream console": "粘贴上游控制台创建的访问令牌",
+    "Use a personal access token created in the upstream console (for New API: Security & Access). No password or Turnstile verification is needed.": "使用在上游控制台创建的个人访问令牌（New API 位于「安全与访问」页面），无需密码或 Turnstile 验证。",
+    "Please enter the upstream access token": "请输入上游访问令牌",
+    "This upstream requires Cloudflare Turnstile verification. Complete it before signing in.": "该上游启用了 Cloudflare Turnstile 验证，请完成人机验证后再登录。",
+    "Please complete the security verification first": "请先完成安全验证"
   }
 }
