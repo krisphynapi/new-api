@@ -385,43 +385,43 @@ export function UpstreamAccounts() {
             </div>
           )}
         </div>
+
+        <UpstreamAccountDialog
+          open={dialogOpen}
+          onOpenChange={setDialogOpen}
+          account={editing}
+          onSaved={refresh}
+        />
+
+        <UpstreamManageDrawer
+          open={Boolean(manageAccount)}
+          onOpenChange={(open) => {
+            if (!open) setManageAccount(null)
+          }}
+          account={manageAccount}
+          onMutated={refresh}
+        />
+
+        <ConfirmDialog
+          open={Boolean(deletingAccount)}
+          onOpenChange={(open) => {
+            if (!open) setDeletingAccount(null)
+          }}
+          title={t('Delete upstream account')}
+          desc={
+            <span>
+              {t(
+                'Delete "{{name}}" from the account list? The upstream account itself is not affected.',
+                { name: deletingAccount?.name || '—' }
+              )}
+            </span>
+          }
+          confirmText={t('Delete')}
+          destructive
+          isLoading={isDeleting}
+          handleConfirm={confirmDelete}
+        />
       </SectionPageLayout.Content>
-
-      <UpstreamAccountDialog
-        open={dialogOpen}
-        onOpenChange={setDialogOpen}
-        account={editing}
-        onSaved={refresh}
-      />
-
-      <UpstreamManageDrawer
-        open={Boolean(manageAccount)}
-        onOpenChange={(open) => {
-          if (!open) setManageAccount(null)
-        }}
-        account={manageAccount}
-        onMutated={refresh}
-      />
-
-      <ConfirmDialog
-        open={Boolean(deletingAccount)}
-        onOpenChange={(open) => {
-          if (!open) setDeletingAccount(null)
-        }}
-        title={t('Delete upstream account')}
-        desc={
-          <span>
-            {t(
-              'Delete "{{name}}" from the account list? The upstream account itself is not affected.',
-              { name: deletingAccount?.name || '—' }
-            )}
-          </span>
-        }
-        confirmText={t('Delete')}
-        destructive
-        isLoading={isDeleting}
-        handleConfirm={confirmDelete}
-      />
     </SectionPageLayout>
   )
 }
