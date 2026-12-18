@@ -948,6 +948,27 @@ export async function verifyUpstreamCredential(
   return res.data
 }
 
+export type UpstreamDetectionKind = 'newapi' | 'sub2api' | 'oneapi' | 'aggregator' | 'custom'
+
+export type UpstreamDetectionResult = {
+  kind: UpstreamDetectionKind
+  flavor?: string
+  confidence: 'high' | 'medium' | 'low'
+  authenticated: boolean
+  evidence: string[]
+  message: string
+}
+
+export async function detectUpstreamConsole(
+  payload: { base_url: string; username?: string; password?: string }
+): Promise<{ success: boolean; message?: string; data?: UpstreamDetectionResult }> {
+  const res = await api.post('/api/channel/upstream/detect', payload, {
+    skipBusinessError: true,
+    skipErrorHandler: true,
+  })
+  return res.data
+}
+
 export async function saveUpstreamCredential(
   channelId: number,
   payload: UpstreamCredentialPayload

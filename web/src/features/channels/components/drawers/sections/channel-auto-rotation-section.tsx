@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -20,11 +21,40 @@ import {
 
 import {
   deleteUpstreamCredential,
+  detectUpstreamConsole,
   getUpstreamCredential,
   saveUpstreamCredential,
   verifyUpstreamCredential,
   type UpstreamCredentialPayload,
+  type UpstreamDetectionKind,
+  type UpstreamDetectionResult,
 } from '../../../api'
+
+function detectionKindLabel(kind: UpstreamDetectionKind): string {
+  switch (kind) {
+    case 'newapi':
+      return 'New API'
+    case 'sub2api':
+      return 'Sub2API'
+    case 'oneapi':
+      return 'OneAPI (New API compatible)'
+    case 'aggregator':
+      return 'Aggregator (鱼鱼 API / ShareLLM)'
+    default:
+      return 'Custom / modified'
+  }
+}
+
+function detectionConfidenceVariant(confidence: string) {
+  switch (confidence) {
+    case 'high':
+      return 'secondary' as const
+    case 'medium':
+      return 'warning' as const
+    default:
+      return 'outline' as const
+  }
+}
 
 type Props = {
   channelId: number | null
@@ -44,6 +74,8 @@ export function ChannelAutoRotationSection(props: Props) {
   const [password, setPassword] = useState('')
   const [rotateHours, setRotateHours] = useState(168)
   const [verifying, setVerifying] = useState(false)
+  const [detecting, setDetecting] = useState(false)
+  const [detection, setDetection] = useState<UpstreamDetectionResult | null>(null)
   const [verified, setVerified] = useState(false)
   const [enabled, setEnabled] = useState(false)
   const [keyName, setKeyName] = useState('')
@@ -109,6 +141,41 @@ export function ChannelAutoRotationSection(props: Props) {
       toast.error(t('Verification failed'))
     } finally {
       setVerifying(false)
+    }
+  }
+
+  async function handleDetect() {
+    if (!payload.base_url) {
+      toast.error(t('Please fill the upstream base URL first'))
+      return
+    }
+    setDetecting(true)
+    setDetection(null)
+    try {
+      const res = await detectUpstreamConsole({
+        base_url: payload.base_url,
+        username: payload.username || undefined,
+        password: payload.password || undefined,
+      })
+      if (!res.success || !res.data) {
+        toast.error(res.message || t('Detection failed'))
+        return
+      }
+      setDetection(res.data)
+      if (res.data.kind === 'newapi' || res.data.kind === 'oneapi') {
+        setUpstreamType('newapi')
+      } else if (res.data.kind === 'sub2api') {
+        setUpstreamType('sub2api')
+      }
+      if (res.data.authenticated) {
+        toast.success(t(res.data.message))
+      } else {
+        toast.info(t(res.data.message))
+      }
+    } catch (e) {
+      toast.error(t('Detection failed'))
+    } finally {
+      setDetecting(false)
     }
   }
 
@@ -238,7 +305,39 @@ export function ChannelAutoRotationSection(props: Props) {
             {t('Verified')}: {keyName}
           </div>
         )}
+        {detection && (
+          <div className='space-y-1.5 text-xs'>
+            <div className='flex flex-wrap items-center gap-2'>
+              <span className='text-muted-foreground'>{t('Detected type')}:</span>
+              <Badge variant='outline'>
+                {t(detectionKindLabel(detection.kind))}
+              </Badge>
+              <Badge variant={detectionConfidenceVariant(detection.confidence)}>
+                {t(detection.confidence)}
+              </Badge>
+            </div>
+            {detection.message && (
+              <div className='text-muted-foreground'>{detection.message}</div>
+            )}
+            {detection.evidence.length > 0 && (
+              <ul className='text-muted-foreground list-inside list-disc space-y-0.5'>
+                {detection.evidence.map((ev) => (
+                  <li key={ev}>{ev}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
         <div className='flex flex-wrap items-center gap-2'>
+          <Button
+            type='button'
+            variant='outline'
+            size='sm'
+            onClick={handleDetect}
+            disabled={detecting}
+          >
+            {detecting ? t('Detecting...') : t('Detect type')}
+          </Button>
           <Button
             type='button'
             variant='outline'

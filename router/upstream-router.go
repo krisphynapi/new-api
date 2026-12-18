@@ -1,0 +1,28 @@
+package router
+
+import (
+	"github.com/QuantumNous/new-api/controller"
+	"github.com/QuantumNous/new-api/middleware"
+	"github.com/gin-gonic/gin"
+)
+
+func registerUpstreamRoutes(apiRouter *gin.RouterGroup) {
+	upstreamRoute := apiRouter.Group("/upstream/accounts")
+	upstreamRoute.Use(middleware.AdminAuth(), middleware.RootAuth())
+
+	upstreamRoute.GET("", controller.ListUpstreamAccounts)
+	upstreamRoute.POST("", middleware.CriticalRateLimit(), controller.CreateUpstreamAccount)
+	upstreamRoute.GET("/:id", controller.GetUpstreamAccount)
+	upstreamRoute.PUT("/:id", middleware.CriticalRateLimit(), controller.UpdateUpstreamAccount)
+	upstreamRoute.DELETE("/:id", controller.DeleteUpstreamAccount)
+
+	upstreamRoute.GET("/:id/profile", controller.GetUpstreamProfile)
+	upstreamRoute.GET("/:id/keys", controller.ListUpstreamKeys)
+	upstreamRoute.POST("/:id/keys", middleware.CriticalRateLimit(), controller.CreateUpstreamKey)
+	upstreamRoute.PUT("/:id/keys/:keyId", middleware.CriticalRateLimit(), controller.UpdateUpstreamKey)
+	upstreamRoute.DELETE("/:id/keys/:keyId", controller.DeleteUpstreamKey)
+	upstreamRoute.GET("/:id/groups", controller.GetUpstreamGroups)
+	upstreamRoute.GET("/:id/models", controller.GetUpstreamModels)
+	upstreamRoute.GET("/:id/usage", controller.GetUpstreamUsage)
+	upstreamRoute.POST("/:id/password", middleware.CriticalRateLimit(), controller.ChangeUpstreamPassword)
+}

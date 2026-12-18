@@ -1,0 +1,128 @@
+package service
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+)
+
+func newSub2Server() *httptest.Server {
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v1/auth/login":
+			w.Write([]byte(`{"code":0,"data":{"access_token":"sub2-tok"}}`))
+		case "/api/v1/keys":
+			w.WriteHeader(http.StatusUnauthorized)
+			w.Write([]byte(`{"code":401,"message":"unauthorized"}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+}
+
+func newClassicServer(tokenList string) *httptest.Server {
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/user/login":
+			w.Write([]byte(`{"success":true,"message":"","data":{"access_token":"classic-tok"}}`))
+		case "/api/token/":
+			w.Write([]byte(`{"success":true,"data":` + tokenList + `}`))
+		case "/api/status":
+			w.Write([]byte(`{"success":true,"data":{}}`))
+		case "/":
+			w.Header().Set("Content-Type", "text/html")
+			w.Write([]byte(`<title>New API</title><script src="/static/js/index.js"></script>`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+}
+
+func TestDetectSub2APIWithCredentials(t *testing.T) {
+	srv := newSub2Server()
+	defer srv.Close()
+
+	d := DetectUpstream(context.Background(), srv.URL, "u@example.com", "pass")
+	if d.Kind != UpstreamKindSub2API {
+		t.Fatalf("kind = %s, want sub2api; evidence=%v", d.Kind, d.Evidence)
+	}
+	if d.Confidence != "high" || !d.Authenticated {
+		t.Fatalf("confidence=%s authenticated=%v", d.Confidence, d.Authenticated)
+	}
+}
+
+func TestDetectNewAPIWithCredentials(t *testing.T) {
+	srv := newClassicServer(`{"items":[]}`)
+	defer srv.Close()
+
+	d := DetectUpstream(context.Background(), srv.URL, "admin", "pass")
+	if d.Kind != UpstreamKindNewAPI {
+		t.Fatalf("kind = %s, want newapi; evidence=%v", d.Kind, d.Evidence)
+	}
+	if d.Confidence != "high" || !d.Authenticated {
+		t.Fatalf("confidence=%s authenticated=%v", d.Confidence, d.Authenticated)
+	}
+}
+
+func TestDetectOneAPIWithCredentials(t *testing.T) {
+	srv := newClassicServer(`[]`)
+	defer srv.Close()
+
+	d := DetectUpstream(context.Background(), srv.URL, "admin", "pass")
+	if d.Kind != UpstreamKindOneAPI {
+		t.Fatalf("kind = %s, want oneapi; evidence=%v", d.Kind, d.Evidence)
+	}
+	if d.Confidence != "high" || !d.Authenticated {
+		t.Fatalf("confidence=%s authenticated=%v", d.Confidence, d.Authenticated)
+	}
+}
+
+func TestDetectCustomOpaqueConsole(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/":
+			w.Header().Set("Content-Type", "text/html")
+			w.Write([]byte(`<title>Portal</title><script src="/assets/app.js"></script>`))
+		case "/api/user/login":
+			w.Header().Set("Content-Type", "application/json")
+			w.Write([]byte(`{"code":200,"msg":"ok"}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	d := DetectUpstream(context.Background(), srv.URL, "admin", "pass")
+	if d.Kind != UpstreamKindCustom {
+		t.Fatalf("kind = %s, want custom; evidence=%v", d.Kind, d.Evidence)
+	}
+}
+
+func TestDetectNewAPIFingerprintWithoutCredentials(t *testing.T) {
+	srv := newClassicServer(`{"items":[]}`)
+	defer srv.Close()
+
+	d := DetectUpstream(context.Background(), srv.URL, "", "")
+	if d.Kind != UpstreamKindNewAPI {
+		t.Fatalf("kind = %s, want newapi; evidence=%v", d.Kind, d.Evidence)
+	}
+	if d.Confidence != "medium" || d.Authenticated {
+		t.Fatalf("confidence=%s authenticated=%v", d.Confidence, d.Authenticated)
+	}
+}
+
+func TestDetectSub2PanelMarkerWithoutCredentials(t *testing.T) {
+	srv := newSub2Server()
+	defer srv.Close()
+
+	d := DetectUpstream(context.Background(), srv.URL, "", "")
+	if d.Kind != UpstreamKindSub2API {
+		t.Fatalf("kind = %s, want sub2api; evidence=%v", d.Kind, d.Evidence)
+	}
+	if d.Confidence != "medium" {
+		t.Fatalf("confidence = %s, want medium", d.Confidence)
+	}
+}

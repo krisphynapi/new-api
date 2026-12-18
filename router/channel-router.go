@@ -55,6 +55,11 @@ func registerChannelRoutes(apiRouter *gin.RouterGroup) {
 		middleware.CriticalRateLimit(),
 		controller.VerifyUpstreamCredential,
 	)
+	channelRoute.POST("/upstream/detect",
+		middleware.RootAuth(),
+		middleware.CriticalRateLimit(),
+		controller.DetectUpstreamConsole,
+	)
 	channelRoute.POST("/:id/upstream-credential",
 		middleware.RootAuth(),
 		middleware.CriticalRateLimit(),
