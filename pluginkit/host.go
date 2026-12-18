@@ -42,7 +42,7 @@ var newAPIReservedKeys = []string{
 	"oauth", "otp", "pg", "playground", "pricing", "privacy-policy", "product-names", "profile",
 	"qq-bindings", "questionnaires", "rankings",
 	"redemption-codes", "register", "request-processing", "reset", "rice", "security", "setup", "sign-in",
-	"sign-up", "subscriptions", "suno", "system-info", "system-settings", "task-plugins", "tickets", "usage-logs",
+	"sign-up", "subscriptions", "suno", "system-info", "system-settings", "task-plugins", "tickets", "upstream-accounts", "usage-logs",
 	"user", "user-agreement", "users", "v1", "v1beta", "wallet", "wild-monkey",
 }
 

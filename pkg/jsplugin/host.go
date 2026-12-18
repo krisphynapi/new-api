@@ -70,6 +70,7 @@ var reservedRouteNamespaces = []string{
 	"/questionnaires",
 	"/rice",
 	"/tickets",
+	"/upstream-accounts",
 	"/wild-monkey",
 }
 
