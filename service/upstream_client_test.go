@@ -133,3 +133,26 @@ func TestSpecFromKeyCopiesAllAttributes(t *testing.T) {
 		t.Fatalf("spec mismatch: %+v", spec)
 	}
 }
+
+func TestUpstreamClassicCreateKeyFallsBackToList(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/api/token/":
+			w.Write([]byte(`{"success":true,"data":"sk-classic"}`))
+		case r.Method == http.MethodGet && r.URL.Path == "/api/token/":
+			w.Write([]byte(`{"success":true,"data":{"items":[{"id":31,"name":"classic-new","key":"sk-masked","status":1,"group":"default"}]}}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+	c := NewUpstreamGateway("newapi", srv.URL)
+	k, err := c.CreateKey(context.Background(), "tok", KeySpec{Name: "classic-new", GroupID: "default"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if k.ID != "31" || k.Name != "classic-new" || k.Key != "sk-classic" || k.Status != "active" {
+		t.Fatalf("unexpected created key: %+v", k)
+	}
+}

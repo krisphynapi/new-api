@@ -544,8 +544,42 @@ func (g *UpstreamGateway) CreateKey(ctx context.Context, token string, spec KeyS
 	if err != nil {
 		return nil, err
 	}
-	// Classic responses may wrap the token under data.token.
+	// Classic responses may wrap the token under data.token, or return the
+	// plaintext key while omitting id/name. Fall back to the fresh key list so
+	// the caller always receives a usable id and name.
 	k := normalizeKey(unwrapToken(toMap(data)))
+	if k.Key == "" {
+		raw := toMap(data)
+		if tokenStr, ok := raw["token"].(string); ok {
+			k.Key = strings.TrimSpace(tokenStr)
+		}
+	}
+	if k.Key == "" && len(data) > 0 {
+		var plain string
+		if err := common.Unmarshal(data, &plain); err == nil && strings.HasPrefix(strings.TrimSpace(plain), "sk-") {
+			k.Key = strings.TrimSpace(plain)
+		}
+	}
+	if k.Name == "" {
+		k.Name = spec.Name
+	}
+	if k.GroupID == nil {
+		k.GroupID = spec.GroupID
+	}
+	if k.ID == "" {
+		if keys, listErr := g.ListKeys(ctx, token); listErr == nil {
+			for _, item := range keys {
+				if item.Name != spec.Name {
+					continue
+				}
+				if k.Key != "" {
+					item.Key = k.Key
+				}
+				k = item
+				break
+			}
+		}
+	}
 	return &k, nil
 }
 
