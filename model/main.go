@@ -361,6 +361,7 @@ func migrateDB() error {
 		&Option{},
 		&LoginEncryptionKey{},
 		&ChannelUpstreamCredential{},
+		&UpstreamAccount{},
 		&ChannelSmartHealth{},
 		&RiceBalance{},
 		&RiceModelLimit{},

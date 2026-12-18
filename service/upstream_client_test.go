@@ -109,7 +109,8 @@ func TestUpstreamCreateUpdateDeleteKey(t *testing.T) {
 	if len(wl) != 1 || wl[0] != "1.2.3.4" {
 		t.Fatalf("whitelist not copied: %+v", created)
 	}
-	if err := c.UpdateKey(context.Background(), "tok", "2", KeyPatch{IPWhitelist: []string{"5.6.7.8"}}); err != nil {
+	whitelist := []string{"5.6.7.8"}
+	if err := c.UpdateKey(context.Background(), "tok", "2", KeyPatch{IPWhitelist: &whitelist}); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.DeleteKey(context.Background(), "tok", "2"); err != nil {

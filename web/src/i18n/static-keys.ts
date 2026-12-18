@@ -1001,4 +1001,15 @@ export const STATIC_I18N_KEYS = [
   'fingerprint_decision_partial',
   'fingerprint_decision_unscorable',
   'fingerprint_decision_not_model',
+  // 上游控制台类型识别：类型与置信度枚举由接口返回，键名在运行期拼接。
+  'Sub2API',
+  'OneAPI (New API compatible)',
+  'Aggregator (鱼鱼 API / ShareLLM)',
+  'Custom / modified',
+  'high',
+  'medium',
+  'low',
+  // 上游密钥状态枚举由接口返回，键名在运行期拼接。
+  'active',
+  'inactive',
 ] as const

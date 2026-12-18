@@ -17,39 +17,59 @@ import (
 // Rotation must skip such channels instead of hammering them.
 var ErrCloudflareProtected = errors.New("upstream console is protected by cloudflare challenge")
 
-// UpstreamKey is the subset of an upstream API key we need for rotation.
+// UpstreamKey is the subset of an upstream API key we need for rotation and
+// for the aggregated upstream management console.
 type UpstreamKey struct {
 	ID          string   `json:"id"`
 	Key         string   `json:"key"`
 	Name        string   `json:"name"`
 	GroupID     any      `json:"group_id"`
-	Status      string   `json:"status"`
+	GroupName   string   `json:"group_name"`
+	Status      string   `json:"status"` // active | inactive
 	IPWhitelist []string `json:"ip_whitelist"`
 	IPBlacklist []string `json:"ip_blacklist"`
 	Quota       any      `json:"quota"`
+	UsedQuota   any      `json:"used_quota"`
 	ExpiresAt   any      `json:"expires_at"`
 	RateLimit5H any      `json:"rate_limit_5h"`
 	RateLimit1D any      `json:"rate_limit_1d"`
 	RateLimit7D any      `json:"rate_limit_7d"`
+	ModelLimits string   `json:"model_limits"`
+	Unlimited   bool     `json:"unlimited_quota"`
+	CreatedTime any      `json:"created_time"`
 }
 
-// KeySpec carries all attributes copied from an existing key when creating its replacement.
+// KeySpec carries all attributes used when creating an upstream key.
 type KeySpec struct {
-	Name        string
-	GroupID     any
-	IPWhitelist []string
-	IPBlacklist []string
-	Quota       any
-	ExpiresAt   any
-	RateLimit5H any
-	RateLimit1D any
-	RateLimit7D any
+	Name          string
+	GroupID       any
+	IPWhitelist   []string
+	IPBlacklist   []string
+	Quota         any
+	ExpiresAt     any
+	ExpiresInDays any
+	RateLimit5H   any
+	RateLimit1D   any
+	RateLimit7D   any
+	ModelLimits   string
+	Unlimited     bool
+	CustomKey     string
 }
 
-// KeyPatch is the set of fields updated on an existing upstream key.
+// KeyPatch is the set of fields updated on an existing upstream key. Nil
+// pointer fields mean "leave unchanged"; empty slices clear the list.
 type KeyPatch struct {
-	IPWhitelist []string
-	IPBlacklist []string
+	Name        *string
+	GroupID     *any
+	Status      *string
+	IPWhitelist *[]string
+	IPBlacklist *[]string
+	Quota       *any
+	ExpiresAt   *any
+	ModelLimits *string
+	RateLimit5H *any
+	RateLimit1D *any
+	RateLimit7D *any
 }
 
 // UpstreamClient talks to an upstream console that exposes the NewAPI-style
@@ -230,9 +250,12 @@ func (c *UpstreamClient) CreateKey(ctx context.Context, token string, spec KeySp
 
 // UpdateKey applies IP restrictions to an existing key.
 func (c *UpstreamClient) UpdateKey(ctx context.Context, token string, id string, patch KeyPatch) error {
-	payload := map[string]any{
-		"ip_whitelist": patch.IPWhitelist,
-		"ip_blacklist": patch.IPBlacklist,
+	payload := map[string]any{}
+	if patch.IPWhitelist != nil {
+		payload["ip_whitelist"] = *patch.IPWhitelist
+	}
+	if patch.IPBlacklist != nil {
+		payload["ip_blacklist"] = *patch.IPBlacklist
 	}
 	_, _, status, err := c.doJSON(ctx, token, http.MethodPut, "/keys/"+id, payload)
 	if err != nil {
