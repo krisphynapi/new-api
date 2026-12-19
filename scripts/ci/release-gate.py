@@ -40,6 +40,10 @@ WEB_ARGS = ["--skip-migrations"]
 WORKER_ARGS = WEB_ARGS + ["--worker-only"]
 
 
+def is_primary(config):
+    return config.get("release_role") in ("primary", "standalone")
+
+
 class ReleaseError(Exception):
     pass
 
@@ -587,8 +591,8 @@ class ReleaseNode:
         return started
 
     def worker_port(self):
-        if self.config.get("release_role") != "primary":
-            raise ReleaseError("Only the cluster coordinator may manage the master worker")
+        if not is_primary(self.config):
+            raise ReleaseError("Only the production coordinator may manage the master worker")
         port = self.config.get("worker_port")
         _, current, previous = self.route_state()
         reserved = {8080, 3039, 3040, current, previous, *self.config["slot_ports"]}
@@ -603,10 +607,10 @@ class ReleaseNode:
         workers = {}
         masters = []
         slots = released_slots()
-        port = self.worker_port() if self.config["release_role"] == "primary" else None
+        port = self.worker_port() if is_primary(self.config) else None
         destination = postgres_destination(serving)
         if destination is None:
-            raise ReleaseError("Could not determine the cluster PostgreSQL destination")
+            raise ReleaseError("Could not determine the production PostgreSQL destination")
         known_web = {slot["Id"] for slot in slots}
         for line in containers:
             container_id, name, status, *labels = line.split()
@@ -618,10 +622,10 @@ class ReleaseNode:
                 elif status in ("running", "restarting", "paused"):
                     container = inspect(DOCKER, "container", container_id)
                     if web_master(container) and postgres_destination(container) == destination:
-                        raise ReleaseError(f"Unmanaged container {name} is a master on the cluster PostgreSQL database")
+                        raise ReleaseError(f"Unmanaged container {name} is a master on the production PostgreSQL database")
                 continue
             tag = labels[0] if labels else ""
-            if (self.config["release_role"] != "primary" or not re.fullmatch(r"[a-f0-9]{40}", tag)
+            if (not is_primary(self.config) or not re.fullmatch(r"[a-f0-9]{40}", tag)
                     or name != WORKER_PREFIX + tag or not self.receipt(tag).is_file()):
                 raise ReleaseError(f"Unexpected master worker container {name}")
             receipt = json.loads(self.receipt(tag).read_text())
@@ -650,7 +654,7 @@ class ReleaseNode:
     def active_worker(self, serving):
         workers, masters = self.workers(serving)
         running = [entry for entry in workers.values() if entry[1]["State"]["Running"]]
-        if web_master(serving) and self.config["release_role"] == "primary":
+        if web_master(serving) and is_primary(self.config):
             if masters == [serving["Id"]] and not running:
                 return None
         elif not masters:
@@ -754,7 +758,7 @@ class ReleaseNode:
         serving = self.container(current)
         if serving["HostConfig"].get("AutoRemove"):
             raise ReleaseError("The active slot must retain its container when stopped for rollback")
-        if self.config["release_role"] == "primary":
+        if is_primary(self.config):
             self.worker_port()
         self.active_worker(serving)
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}", self.config["node_name"]):
@@ -794,7 +798,7 @@ class ReleaseNode:
         serving = self.container(current)
         receipt = {"old_port": current, "old_id": serving["Id"], "old_previous": previous,
                    "new_port": port, "new_id": None}
-        if self.config["release_role"] == "primary":
+        if is_primary(self.config):
             bootstrap = web_master(serving)
             receipt.update(old_worker_id=self.active_worker(serving), new_worker_id=None,
                            old_master=bootstrap, worker_image=local_id, worker_stop_pending=False,
@@ -835,7 +839,7 @@ class ReleaseNode:
             self.health(current)
         elif self.container(receipt["old_port"])["Id"] != receipt["old_id"]:
             raise ReleaseError("The exact rollback container is no longer available")
-        elif self.config.get("release_role") == "primary":
+        elif is_primary(self.config):
             workers, _ = self.workers(serving)
             if (receipt.get("new_worker_id") not in workers
                     or (receipt["old_worker_id"] and receipt["old_worker_id"] not in workers)):
@@ -1032,17 +1036,23 @@ def edge_request(node, command, stream):
 
 
 def cluster_request(node, command, tag):
-    peer = node.config["edge_ssh"]
-    ssh = [
-        "/usr/bin/ssh", "-F", "/dev/null", "-T", "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes",
-        "-o", "StrictHostKeyChecking=yes", "-o", "GlobalKnownHostsFile=/dev/null",
-        "-o", f"UserKnownHostsFile={peer['known_hosts']}", "-i", peer["identity"],
-        "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4",
-        "-l", peer["user"], "--", peer["host"],
-    ]
+    standalone = node.config.get("release_role") == "standalone"
+    peer = node.config.get("edge_ssh")
+    ssh = None
+    if not standalone:
+        if not isinstance(peer, dict):
+            raise ReleaseError("Configure edge_ssh for a dual-node production release")
+        ssh = [
+            "/usr/bin/ssh", "-F", "/dev/null", "-T", "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes",
+            "-o", "StrictHostKeyChecking=yes", "-o", "GlobalKnownHostsFile=/dev/null",
+            "-o", f"UserKnownHostsFile={peer['known_hosts']}", "-i", peer["identity"],
+            "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4",
+            "-l", peer["user"], "--", peer["host"],
+        ]
     if command == b"cluster-status":
         node.preflight()
-        run(ssh + ["edge-status"], input=b"")
+        if ssh is not None:
+            run(ssh + ["edge-status"], input=b"")
         return
 
     state = node.state
@@ -1064,16 +1074,18 @@ def cluster_request(node, command, tag):
         target = rollback[1].decode()
         original_approval = state / f"cluster-{target}.tag"
         if not (state / f"used-{target}").is_file() or not node.receipt(target).is_file():
-            raise ReleaseError("Rollback must name a completed cluster deployment")
+            raise ReleaseError("Rollback must name a completed production deployment")
         original_tag = base64.b64decode(original_approval.read_bytes(), validate=True)
-        # Reject stale targets on both nodes before a new manual rollback changes either route.
+        # Reject stale targets before a new manual rollback changes the route.
         if transaction is None:
             _, original_revision, original_payload = read_signed_tag(state, node.config["allowed_signers"], original_tag)
             node.verify(target, original_revision, deploy_image(original_payload), live=False)
-            run(ssh + ["edge-rollback-check"], input=original_tag)
+            if ssh is not None:
+                run(ssh + ["edge-rollback-check"], input=original_tag)
             replace_file(pending, json.dumps({"tag": tag_id, "phase": "rollback"}))
         node.rollback(target)
-        run(ssh + ["edge-rollback"], input=original_tag)
+        if ssh is not None:
+            run(ssh + ["edge-rollback"], input=original_tag)
         replace_file(used, "")
         pending.unlink()
         return
@@ -1093,33 +1105,41 @@ def cluster_request(node, command, tag):
             if (build["revision"], build["image"], build["previous_revision"]) != (revision, image, node.active_revision()):
                 raise ReleaseError("The approved build no longer matches the image or active revision")
         port = node.preflight()
-        run(ssh + ["edge-status"], input=b"")
+        if ssh is not None:
+            run(ssh + ["edge-status"], input=b"")
         replace_file(approval, base64.b64encode(tag).decode())
         transaction = {"tag": tag_id, "phase": "prepare"}
         replace_file(pending, json.dumps(transaction))
         print(f"release_tag_id={tag_id}", flush=True)
         try:
-            local_id = import_image(state, revision, image, (tag, lambda archive: run(
-                ssh + ["edge-load"], stdin=archive, timeout=660,
-            )))
-            # Image transfer can take minutes. Check both hosts again before any migration.
+            if ssh is None:
+                local_id = import_image(state, revision, image)
+            else:
+                local_id = import_image(state, revision, image, (tag, lambda archive: run(
+                    ssh + ["edge-load"], stdin=archive, timeout=660,
+                )))
+            # Image transfer can take minutes. Check the host again before any migration.
             port = node.preflight()
-            run(ssh + ["edge-status"], input=b"")
+            if ssh is not None:
+                run(ssh + ["edge-status"], input=b"")
             _, current_port, _ = node.route_state()
             with application_env_file(node.config, state, node.container(current_port)) as env_file:
                 migrate_candidate(node.config, state, env_file, port, local_id)
-            transaction["phase"] = "edge"
-            replace_file(pending, json.dumps(transaction))
-            run(ssh + ["edge-switch"], input=tag, timeout=650)
+            if ssh is not None:
+                transaction["phase"] = "edge"
+                replace_file(pending, json.dumps(transaction))
+                run(ssh + ["edge-switch"], input=tag, timeout=650)
             transaction["phase"] = "primary"
             replace_file(pending, json.dumps(transaction))
             node.deploy(tag_id, revision, image)
-            run(ssh + ["edge-verify"], input=tag)
+            if ssh is not None:
+                run(ssh + ["edge-verify"], input=tag)
             node.verify(tag_id, revision, image)
             wait_ready(node.config["public_url"], time.monotonic() + 25)
             node.promote_worker(tag_id, local_id)
         except RELEASE_FAILURES + (KeyboardInterrupt,) as error:
-            print(f"Cluster deployment failed: {error}", file=sys.stderr, flush=True)
+            label = "Production" if ssh is None else "Cluster"
+            print(f"{label} deployment failed: {error}", file=sys.stderr, flush=True)
         else:
             replace_file(used, "")
             pending.unlink()
@@ -1133,7 +1153,7 @@ def cluster_request(node, command, tag):
             node.rollback(tag_id)
         except RELEASE_FAILURES as error:
             failures.append(f"primary: {error}")
-    if transaction["phase"] in ("primary", "edge"):
+    if ssh is not None and transaction["phase"] in ("primary", "edge"):
         try:
             run(ssh + ["edge-rollback"], input=tag, timeout=240)
         except RELEASE_FAILURES as error:
@@ -1142,8 +1162,9 @@ def cluster_request(node, command, tag):
         raise ReleaseError(f"Rollback incomplete for {tag_id}; rerun the same signed workflow. {'; '.join(failures)}")
     replace_file(aborted, "")
     pending.unlink()
+    if ssh is None:
+        raise ReleaseError("Production rollout stopped and the route is back on its previous release")
     raise ReleaseError("Cluster rollout stopped and both routes are back on their previous releases")
-
 
 def acquire_release_lock(lock, command, timeout=30):
     deadline = time.monotonic() + timeout
@@ -1178,8 +1199,8 @@ def main():
             return
         node = ReleaseNode(config, route, state)
         if command in (b"cluster-status", b"cluster-release", b"cluster-fetch"):
-            if config.get("release_role") != "primary":
-                raise ReleaseError("This host is not the cluster release coordinator")
+            if config.get("release_role") not in ("primary", "standalone"):
+                raise ReleaseError("This host is not the production release coordinator")
             if command == b"cluster-fetch":
                 fetch_github_image(node, stream)
             else:
@@ -1202,7 +1223,7 @@ def main():
             return
         slots = released_slots()
         if command == b"maintain":
-            if config.get("release_role") == "primary" and (state / "cluster-pending.json").exists():
+            if is_primary(config) and (state / "cluster-pending.json").exists():
                 return
             if (config.get("release_role") == "edge" and previous is not None
                     and all(slot_port(slot) != previous for slot in slots)):
@@ -1214,7 +1235,7 @@ def main():
                     if not bootstrap["HostConfig"].get("AutoRemove"):
                         slots.append(bootstrap)
             maintain(config, current, previous, slots)
-            if config.get("release_role") == "primary":
+            if is_primary(config):
                 serving = node.container(current)
                 active = node.active_worker(serving)
                 if active:

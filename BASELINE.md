@@ -1,8 +1,8 @@
 # New API 基线与发布
 
-唯一主线为 GitHub [`krisphynapi/new-api`](https://github.com/krisphynapi/new-api) 的 `origin/main`。开发分支、服务器上的旧源码和正在运行的容器都不能替代主线。生产版本以两台机器的活动槽、镜像 revision、程序 SHA-256 和主节点 worker 为准。
+唯一主线为 GitHub [`krisphynapi/new-api`](https://github.com/krisphynapi/new-api) 的 `origin/main`。开发分支、服务器上的旧源码和正在运行的容器都不能替代主线。生产版本以生产节点的活动槽、镜像 revision、程序 SHA-256 和唯一后台 worker 为准。旧双节点仅作为备用或回退环境。
 
-开发流程见 [CONTRIBUTING.md](CONTRIBUTING.md)。构建、双节点预检、签名发布和应用回滚见 [发布手册](scripts/ci/README.md)。测试站使用隔离数据库。生产数据库只向前迁移。
+开发流程见 [CONTRIBUTING.md](CONTRIBUTING.md)。构建、生产预检、签名发布和应用回滚见 [发布手册](scripts/ci/README.md)。测试站使用隔离数据库。生产数据库只向前迁移。
 
 ## 2026-12-10 历史融合记录
 

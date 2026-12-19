@@ -31,7 +31,7 @@ jobs:
         with:
           ref: ${{ github.ref }}
           persist-credentials: false
-      - name: Check both production nodes
+      - name: Check production release gate
         if: github.event_name == 'workflow_dispatch'
         env:
           NEW_API_CI_SSH_USER: new-api-github
