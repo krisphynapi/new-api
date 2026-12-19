@@ -322,10 +322,12 @@ class ClusterReleaseTest(unittest.TestCase):
                 raise subprocess.TimeoutExpired(args, 1)
             self.change_route("edge", "blue")
 
-    def transfer_image(self, _state, revision, image, distribution):
-        self.assertEqual((revision, image, distribution[0]), (REVISION, IMAGE, TAG))
+    def transfer_image(self, _state, revision, image, distribution=None):
+        self.assertEqual((revision, image), (REVISION, IMAGE))
         self.events.append("primary-load")
-        distribution[1](io.BytesIO(b"archive"))
+        if distribution is not None:
+            self.assertEqual(distribution[0], TAG)
+            distribution[1](io.BytesIO(b"archive"))
         return IMAGE
 
     def migrate(self, *_):
@@ -415,6 +417,52 @@ class ClusterReleaseTest(unittest.TestCase):
             gate.cluster_request(self.node, b"cluster-release", b"signed rollback")
         self.node.rollback.assert_called_once_with(TAG_ID)
         self.assertEqual(self.events[-4:], ["edge-rollback-check", "primary:blue", "edge-rollback", "edge:blue"])
+        self.assertTrue((self.state / f"used-{rollback_tag_id}").is_file())
+
+    def configure_standalone(self):
+        self.node.config.pop("edge_ssh", None)
+        self.node.config["release_role"] = "standalone"
+
+    def test_standalone_status_checks_only_local_gate(self):
+        self.configure_standalone()
+        gate.cluster_request(self.node, b"cluster-status", b"")
+        self.node.preflight.assert_called_once_with()
+        self.assertEqual(self.events, [])
+
+    def test_standalone_release_does_not_contact_edge(self):
+        self.configure_standalone()
+        self.release()
+        self.assertEqual(self.events, ["primary-load", "migrate", "primary:green", "worker:green"])
+        self.node.deploy.assert_called_once_with(TAG_ID, REVISION, IMAGE)
+        self.node.verify.assert_called_once_with(TAG_ID, REVISION, IMAGE)
+        self.node.promote_worker.assert_called_once_with(TAG_ID, IMAGE)
+        self.assertEqual(self.routes, {"primary": "green", "edge": "blue"})
+        self.assertTrue((self.state / f"used-{TAG_ID}").is_file())
+        self.assertFalse(self.pending.exists())
+
+    def test_standalone_failure_rolls_back_local_route_only(self):
+        self.configure_standalone()
+        self.failure = "primary:green"
+        with self.assertRaisesRegex(gate.ReleaseError, "route is back"):
+            self.release()
+        self.assertEqual(self.events[-2:], ["primary:green", "primary:blue"])
+        self.assertEqual(self.routes, {"primary": "blue", "edge": "blue"})
+        self.assertTrue((self.state / f"aborted-{TAG_ID}").is_file())
+
+    def test_standalone_manual_rollback_does_not_contact_edge(self):
+        self.configure_standalone()
+        self.release()
+        rollback_tag_id = "4" * 40
+        self.node.receipt.return_value = self.state / f"node-{TAG_ID}.json"
+        self.node.receipt.return_value.touch()
+        with patch.object(gate, "read_signed_tag", side_effect=[
+            (rollback_tag_id, REVISION, f"rollback {TAG_ID}".encode()),
+            (TAG_ID, REVISION, f"deploy {IMAGE}".encode()),
+        ]):
+            gate.cluster_request(self.node, b"cluster-release", b"signed rollback")
+        self.node.rollback.assert_called_once_with(TAG_ID)
+        self.assertEqual(self.events[-1], "primary:blue")
+        self.assertNotIn("edge-rollback", self.events)
         self.assertTrue((self.state / f"used-{rollback_tag_id}").is_file())
 
     def test_fragmented_tag_read_leaves_the_archive_unread(self):
@@ -603,6 +651,10 @@ class WorkerLifecycleTest(unittest.TestCase):
                 "new_id": "blue", "new_worker_id": "previous-worker", "worker_image": "old-image",
             }))
         self.node.receipt(TAG_ID).write_text(json.dumps(receipt))
+
+    def test_standalone_owns_master_worker(self):
+        self.node.config["release_role"] = "standalone"
+        self.assertEqual(self.node.worker_port(), 3042)
 
     def test_bootstrap_drains_before_stopping_legacy_master_and_can_restore_it(self):
         self.receipt(bootstrap=True)
