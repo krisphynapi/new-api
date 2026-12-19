@@ -506,14 +506,14 @@ test.each(['card', 'table'] as const)(
 )
 
 test.each(['card', 'table'] as const)(
-  '%s view: non-root admin with ops:write cannot toggle plugin status',
+  '%s view: admin with ops:read only cannot toggle plugin status',
   async (view) => {
     useAuthStore.getState().auth.setUser({
       id: 2,
       username: 'ops-admin',
       role: ROLE.ADMIN,
       permissions: {
-        admin_permissions: { ops: { read: true, write: true } },
+        admin_permissions: { ops: { read: true } },
       },
     })
     const user = userEvent.setup()
@@ -529,13 +529,13 @@ test.each(['card', 'table'] as const)(
   }
 )
 
-test('table view: non-root admin with ops:write only sees Details in the actions menu', async () => {
+test('table view: admin with only ops:read sees Details but no write actions', async () => {
   useAuthStore.getState().auth.setUser({
     id: 2,
     username: 'ops-admin',
     role: ROLE.ADMIN,
     permissions: {
-      admin_permissions: { ops: { read: true, write: true } },
+      admin_permissions: { ops: { read: true } },
     },
   })
   const user = userEvent.setup()
@@ -549,4 +549,23 @@ test('table view: non-root admin with ops:write only sees Details in the actions
   expect(
     screen.queryByRole('menuitem', { name: 'Delete active custom version' })
   ).not.toBeInTheDocument()
+})
+
+test('table view: admin with ops:write sees upload and delete actions', async () => {
+  useAuthStore.getState().auth.setUser({
+    id: 2,
+    username: 'ops-admin',
+    role: ROLE.ADMIN,
+    permissions: { admin_permissions: { ops: { read: true, write: true } } },
+  })
+  const user = userEvent.setup()
+  renderPlugins(true, 'table', 'override_over_factory')
+
+  await user.click(screen.getAllByRole('button', { name: 'Open menu' })[0])
+  expect(
+    screen.getByRole('menuitem', { name: 'Upload new version' })
+  ).toBeVisible()
+  expect(
+    screen.getByRole('menuitem', { name: 'Delete active custom version' })
+  ).toBeVisible()
 })

@@ -38,7 +38,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { NodeSyncIndicator } from '@/features/system-info/components/node-sync-indicator'
 import { hasPermission } from '@/lib/admin-permissions'
 import { handleServerError } from '@/lib/handle-server-error'
-import { ROLE } from '@/lib/roles'
 import { useAuthStore } from '@/stores/auth-store'
 
 import {
@@ -62,8 +61,9 @@ export function TaskPlugins() {
   const search = route.useSearch()
   const navigate = route.useNavigate()
   const currentUser = useAuthStore((s) => s.auth.user)
-  const canManage = currentUser?.role === ROLE.SUPER_ADMIN
+  const canManage = hasPermission(currentUser, 'ops', 'write')
   const canReadOptions = hasPermission(currentUser, 'option', 'read')
+  const canWriteOptions = hasPermission(currentUser, 'option', 'write')
   const [detail, setDetail] = useState<TaskPluginListItem | null>(null)
   const [tab, setTab] = useState('installed')
   const [uploadKey, setUploadKey] = useState<string | null>(null)
@@ -119,11 +119,12 @@ export function TaskPlugins() {
                 checked={enabledQuery.data ?? false}
                 disabled={
                   !canManage ||
+                  !canWriteOptions ||
                   enabledQuery.isLoading ||
                   enabledMutation.isPending
                 }
                 onCheckedChange={(checked) => {
-                  if (!canManage) return
+                  if (!canManage || !canWriteOptions) return
                   if (checked) enabledMutation.mutate(true)
                   else setConfirmDisable(true)
                 }}
@@ -213,48 +214,48 @@ export function TaskPlugins() {
         }}
       />
       {canManage && (
-        <>
-          <UploadDialog
-            open={uploadOpen}
-            onOpenChange={setUploadOpen}
-            initialKey={uploadKey ?? undefined}
-          />
-          <ConfirmDialog
-            open={confirmDisable}
-            onOpenChange={setConfirmDisable}
-            title={t('Turn off plugin tasks and channels?')}
-            desc={
-              <div className='space-y-2'>
-                <p>
-                  {t(
-                    'Plugin tasks and channels stop at once. Unfinished tasks end when they time out. Request processing keeps running.'
-                  )}
-                </p>
-                <ul className='list-disc pl-5'>
-                  {(pluginsQuery.data ?? [])
-                    .filter((plugin) => plugin.source === 'override')
-                    .map((plugin) => (
-                      <li key={plugin.meta.key}>
-                        {localizedPluginName(plugin.meta, i18n.language)} (
-                        {plugin.meta.key}):{' '}
-                        {t('{{channels}} channels, {{tasks}} in-flight tasks', {
-                          channels: plugin.channel_count,
-                          tasks: plugin.in_flight_count,
-                        })}
-                      </li>
-                    ))}
-                </ul>
-              </div>
-            }
-            destructive
-            handleConfirm={() =>
-              enabledMutation.mutate(false, {
-                onSuccess: () => setConfirmDisable(false),
-              })
-            }
-            confirmText={t('Disable')}
-          />
-        </>
+        <UploadDialog
+          open={uploadOpen}
+          onOpenChange={setUploadOpen}
+          initialKey={uploadKey ?? undefined}
+        />
+      )}
+      {canManage && canWriteOptions && (
+        <ConfirmDialog
+          open={confirmDisable}
+          onOpenChange={setConfirmDisable}
+          title={t('Turn off plugin tasks and channels?')}
+          desc={
+            <div className='space-y-2'>
+              <p>
+                {t(
+                  'Plugin tasks and channels stop at once. Unfinished tasks end when they time out. Request processing keeps running.'
+                )}
+              </p>
+              <ul className='list-disc pl-5'>
+                {(pluginsQuery.data ?? [])
+                  .filter((plugin) => plugin.source === 'override')
+                  .map((plugin) => (
+                    <li key={plugin.meta.key}>
+                      {localizedPluginName(plugin.meta, i18n.language)} (
+                      {plugin.meta.key}):{' '}
+                      {t('{{channels}} channels, {{tasks}} in-flight tasks', {
+                        channels: plugin.channel_count,
+                        tasks: plugin.in_flight_count,
+                      })}
+                    </li>
+                  ))}
+              </ul>
+            </div>
+          }
+          destructive
+          handleConfirm={() =>
+            enabledMutation.mutate(false, {
+              onSuccess: () => setConfirmDisable(false),
+            })
+          }
+          confirmText={t('Disable')}
+        />
       )}
     </>
   )

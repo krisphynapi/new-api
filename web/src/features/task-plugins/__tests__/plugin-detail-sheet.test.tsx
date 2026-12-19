@@ -976,13 +976,13 @@ describe('PluginDetailSheet request processing part', () => {
 })
 
 describe('PluginDetailSheet read-only access', () => {
-  test('non-root admin with ops:write keeps read tabs but cannot access sandbox or version activation', async () => {
+  test('admin with ops:read only keeps read tabs but cannot access sandbox or version activation', async () => {
     useAuthStore.getState().auth.setUser({
       id: 2,
       username: 'ops-admin',
       role: ROLE.ADMIN,
       permissions: {
-        admin_permissions: { ops: { read: true, write: true } },
+        admin_permissions: { ops: { read: true } },
       },
     })
     const user = userEvent.setup()

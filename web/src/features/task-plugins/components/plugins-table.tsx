@@ -35,9 +35,9 @@ import {
 import { Switch } from '@/components/ui/switch'
 import { getChannelTypeLabel } from '@/features/channels/lib'
 import { MODEL_PRICING_ISSUES_QUERY_KEY } from '@/features/system-settings/models/pricing-issues'
+import { hasPermission } from '@/lib/admin-permissions'
 import { handleServerError } from '@/lib/handle-server-error'
 import { resolveLocalizedText } from '@/lib/localized-text'
-import { ROLE } from '@/lib/roles'
 import { useAuthStore } from '@/stores/auth-store'
 
 import {
@@ -84,7 +84,7 @@ export function PluginsTable(props: PluginsTableProps) {
   const { t, i18n } = useTranslation()
   const queryClient = useQueryClient()
   const currentUser = useAuthStore((s) => s.auth.user)
-  const canManage = currentUser?.role === ROLE.SUPER_ADMIN
+  const canManage = hasPermission(currentUser, 'ops', 'write')
   const [deleteTarget, setDeleteTarget] = useState<TaskPluginListItem | null>(
     null
   )

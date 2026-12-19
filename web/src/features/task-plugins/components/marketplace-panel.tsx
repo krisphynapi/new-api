@@ -33,8 +33,8 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { toIntlLocale } from '@/i18n/languages'
+import { hasPermission } from '@/lib/admin-permissions'
 import { formatNumber } from '@/lib/format'
-import { ROLE } from '@/lib/roles'
 import { useAuthStore } from '@/stores/auth-store'
 
 import { listMarketplaceSources, listTaskPlugins } from '../api'
@@ -91,7 +91,7 @@ export function MarketplacePanel(props: MarketplacePanelProps) {
   const { t, i18n } = useTranslation()
   const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
   const currentUser = useAuthStore((s) => s.auth.user)
-  const canManage = currentUser?.role === ROLE.SUPER_ADMIN
+  const canManage = hasPermission(currentUser, 'ops', 'write')
   const [sourcesOpen, setSourcesOpen] = useState(false)
   const [group, setGroup] = useState<MarketplaceGroup | null>(null)
   const [selectedSourceUrl, setSelectedSourceUrl] = useState('')
