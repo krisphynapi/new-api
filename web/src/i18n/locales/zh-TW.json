@@ -7512,7 +7512,7 @@
     "Review prices": "檢查價格",
     "Review queue": "审核队列",
     "Review refund applications. No automatic payment is performed.": "審核退款申請。本操作不會自動撥款。",
-    "Review refund requests. No automatic payment is performed.": "Review refund requests. No automatic payment is performed.",
+    "Review refund requests. No automatic payment is performed.": "審核退款申請。不會自動執行付款。",
     "Review selected changes": "核對所選變更",
     "Review the affected Passkeys and confirm the domain removal. If the settings or impact have changed, confirmation is required again.": "請核對受影響的通行金鑰並確認刪除網域。設定或影響範圍變更後，需要重新確認。",
     "Review the affected records before applying. Pricing, channels, and model names are preserved.": "套用前請檢查受影響的記錄。定價、管道與模型名稱維持原值。",
