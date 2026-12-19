@@ -19,8 +19,10 @@ For commercial licensing, please contact support@quantumnous.com
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
+import { ROLE } from '@/lib/roles'
+import { useAuthStore } from '@/stores/auth-store'
 import { usePluginSiteStore } from '@/stores/plugin-site-store'
 
 import type { MarketplaceInstallTarget } from '../components/marketplace-install-dialog'
@@ -45,9 +47,14 @@ vi.mock('../components/marketplace-install-dialog', () => ({
 vi.mock('../components/marketplace-plugin-card', () => ({
   MarketplacePluginCard: (props: {
     plugin: { key: string }
-    onInstall: () => void
+    onInstall?: () => void
+    readOnly?: boolean
   }) => (
-    <button type='button' onClick={props.onInstall}>
+    <button
+      type='button'
+      data-readonly={props.readOnly ? 'true' : 'false'}
+      onClick={props.onInstall}
+    >
       Card {props.plugin.key}
     </button>
   ),
@@ -130,11 +137,20 @@ async function menuChoices(user: ReturnType<typeof userEvent.setup>) {
   return names
 }
 
+beforeEach(() => {
+  useAuthStore.getState().auth.setUser({
+    id: 1,
+    username: 'root',
+    role: ROLE.SUPER_ADMIN,
+  })
+})
+
 afterEach(() => {
   for (const queryClient of queryClients) queryClient.clear()
   queryClients.length = 0
   vi.unstubAllGlobals()
   usePluginSiteStore.setState({ site: 'ai' })
+  useAuthStore.getState().auth.reset()
 })
 
 describe('MarketplacePanel source switch', () => {
@@ -583,5 +599,102 @@ describe('MarketplacePanel download site', () => {
     )
     expect(sourceMenu()).toHaveTextContent('Main site (www.newapi.ai)')
     expect(usePluginSiteStore.getState().site).toBe('ai')
+  })
+})
+
+describe('MarketplacePanel read-only access', () => {
+  test('hides Manage sources button when no sources exist for non-root admin with ops:write', async () => {
+    useAuthStore.getState().auth.setUser({
+      id: 2,
+      username: 'ops-admin',
+      role: ROLE.ADMIN,
+      permissions: {
+        admin_permissions: { ops: { read: true, write: true } },
+      },
+    })
+    renderPanel([])
+
+    expect(
+      await screen.findByText('No marketplace sources configured.')
+    ).toBeVisible()
+    expect(
+      screen.queryByRole('button', { name: 'Manage sources' })
+    ).not.toBeInTheDocument()
+  })
+
+  test('hides Manage sources menu item, Update all button, and install actions for non-root admin with ops:write', async () => {
+    useAuthStore.getState().auth.setUser({
+      id: 2,
+      username: 'ops-admin',
+      role: ROLE.ADMIN,
+      permissions: {
+        admin_permissions: { ops: { read: true, write: true } },
+      },
+    })
+    const fetchMock = vi.fn(async () =>
+      Response.json({
+        indexVersion: 1,
+        name: officialIndex.name,
+        plugins: [
+          {
+            key: 'sora',
+            name: 'Sora',
+            latest: '2.0.0',
+            code: '10000001',
+            versions: [{ version: '2.0.0', path: 'sora/2.0.0/plugin.js' }],
+          },
+        ],
+      })
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const user = userEvent.setup()
+    const queryClient = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false, staleTime: Number.POSITIVE_INFINITY },
+      },
+    })
+    queryClient.setQueryData(['task-plugin-marketplace-sources'], [
+      officialSource,
+    ])
+    queryClient.setQueryData(['task-plugins'], [
+      {
+        meta: {
+          key: 'sora',
+          name: 'Sora',
+          version: '1.0.0',
+          apiVersion: 1,
+          author: { name: 'official' },
+          models: [],
+          fetchMode: 'per_task',
+        },
+        source: 'override',
+        enabled: true,
+        active: true,
+        source_hash: '',
+        remark: '',
+        runtime_status: 'registered',
+        channel_count: 0,
+        in_flight_count: 0,
+      },
+    ])
+    queryClients.push(queryClient)
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MarketplacePanel onKindChange={() => undefined} />
+      </QueryClientProvider>
+    )
+
+    const card = await screen.findByRole('button', { name: 'Card sora' })
+    expect(card).toHaveAttribute('data-readonly', 'true')
+    await user.click(card)
+    expect(screen.queryByText(/^Installing/)).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Update all/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Skipped/ })).toBeNull()
+
+    await user.click(sourceMenu())
+    expect(
+      screen.queryByRole('menuitem', { name: 'Manage sources' })
+    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('separator')).not.toBeInTheDocument()
   })
 })

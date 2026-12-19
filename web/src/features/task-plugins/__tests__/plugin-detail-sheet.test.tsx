@@ -21,9 +21,11 @@ import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { Toaster } from 'sonner'
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { api } from '@/lib/api'
+import { ROLE } from '@/lib/roles'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { PluginDetailSheet } from '../components/plugin-detail-sheet'
 import type {
@@ -99,9 +101,19 @@ function endpointRow(path: string): HTMLElement {
   return row
 }
 
+beforeEach(() => {
+  useAuthStore.getState().auth.setUser({
+    id: 1,
+    username: 'root',
+    role: ROLE.SUPER_ADMIN,
+  })
+})
+
 afterEach(() => {
   for (const queryClient of queryClients) queryClient.clear()
   queryClients.length = 0
+  useAuthStore.getState().auth.reset()
+  vi.restoreAllMocks()
 })
 
 describe('PluginDetailSheet metadata fields', () => {
@@ -960,5 +972,73 @@ describe('PluginDetailSheet request processing part', () => {
     expect(screen.queryByRole('region', { name: 'Endpoints' })).toBeNull()
     expect(screen.queryByRole('tab', { name: 'Billing parameters' })).toBeNull()
     expect(screen.queryByRole('tab', { name: 'Plugin sandbox' })).toBeNull()
+  })
+})
+
+describe('PluginDetailSheet read-only access', () => {
+  test('non-root admin with ops:write keeps read tabs but cannot access sandbox or version activation', async () => {
+    useAuthStore.getState().auth.setUser({
+      id: 2,
+      username: 'ops-admin',
+      role: ROLE.ADMIN,
+      permissions: {
+        admin_permissions: { ops: { read: true, write: true } },
+      },
+    })
+    const user = userEvent.setup()
+    const fixture = renderSheet({})
+    const versions: TaskPluginRecord[] = [
+      {
+        id: 2,
+        key: 'kling',
+        api_version: 1,
+        version: '1.2.3',
+        source: '',
+        source_hash: '1.2.3',
+        enabled: true,
+        active: true,
+        created_at: 2,
+        remark: 'Current',
+      },
+      {
+        id: 1,
+        key: 'kling',
+        api_version: 1,
+        version: '1.0.0',
+        source: '',
+        source_hash: '1.0.0',
+        enabled: true,
+        active: false,
+        created_at: 1,
+        remark: 'Previous',
+      },
+    ]
+    await act(async () => {
+      fixture.queryClient.setQueryData(
+        ['task-plugin-versions', 'kling'],
+        versions
+      )
+    })
+
+    expect(screen.getByRole('tab', { name: 'Overview' })).toBeVisible()
+    expect(screen.getByRole('tab', { name: 'Billing parameters' })).toBeVisible()
+    expect(screen.getByRole('tab', { name: 'Plugin source' })).toBeVisible()
+    expect(screen.getByRole('tab', { name: 'Version history' })).toBeVisible()
+    expect(screen.getByRole('tab', { name: 'Source diff' })).toBeVisible()
+    expect(screen.queryByRole('tab', { name: 'Plugin sandbox' })).toBeNull()
+    expect(
+      screen.queryByRole('textbox', { name: 'Arguments JSON', hidden: true })
+    ).toBeNull()
+
+    await user.click(screen.getByRole('tab', { name: 'Version history' }))
+    expect(
+      screen.queryByRole('columnheader', { name: 'Actions' })
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Activate / Roll back' })
+    ).not.toBeInTheDocument()
+    expect(screen.getByText('1.0.0')).toBeVisible()
+    expect(screen.getByText('Previous')).toBeVisible()
+    expect(screen.getByText('Active')).toBeVisible()
   })
 })

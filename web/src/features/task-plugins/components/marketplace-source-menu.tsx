@@ -43,7 +43,8 @@ type MarketplaceSourceMenuProps = {
   sources: MarketplaceSource[]
   selected: MarketplaceSource
   onSelect: (source: MarketplaceSource) => void
-  onManage: () => void
+  onManage?: () => void
+  readOnly?: boolean
 }
 
 type SourceChoice = {
@@ -137,11 +138,15 @@ export function MarketplaceSourceMenu(props: MarketplaceSourceMenuProps) {
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={props.onManage}>
-          <Settings2 aria-hidden='true' />
-          {t('Manage sources')}
-        </DropdownMenuItem>
+        {!props.readOnly && props.onManage && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={props.onManage}>
+              <Settings2 aria-hidden='true' />
+              {t('Manage sources')}
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )

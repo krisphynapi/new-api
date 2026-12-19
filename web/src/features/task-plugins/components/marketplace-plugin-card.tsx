@@ -56,7 +56,8 @@ type MarketplacePluginCardProps = {
   indexUrl?: string
   installState: InstallState
   installed?: TaskPluginListItem
-  onInstall: () => void
+  onInstall?: () => void
+  readOnly?: boolean
 }
 
 export function MarketplacePluginCard(props: MarketplacePluginCardProps) {
@@ -163,19 +164,21 @@ export function MarketplacePluginCard(props: MarketplacePluginCardProps) {
         </div>
       )}
 
-      <div className='mt-auto border-t pt-2'>
-        <Button
-          size='sm'
-          variant={
-            props.installState.status === 'up_to_date' ? 'outline' : 'default'
-          }
-          className='w-full'
-          onClick={props.onInstall}
-        >
-          <Download />
-          {t('Install')}
-        </Button>
-      </div>
+      {!props.readOnly && (
+        <div className='mt-auto border-t pt-2'>
+          <Button
+            size='sm'
+            variant={
+              props.installState.status === 'up_to_date' ? 'outline' : 'default'
+            }
+            className='w-full'
+            onClick={props.onInstall}
+          >
+            <Download />
+            {t('Install')}
+          </Button>
+        </div>
+      )}
     </div>
   )
 }

@@ -34,6 +34,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { toIntlLocale } from '@/i18n/languages'
 import { formatNumber } from '@/lib/format'
+import { ROLE } from '@/lib/roles'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { listMarketplaceSources, listTaskPlugins } from '../api'
 import {
@@ -88,6 +90,8 @@ type MarketplaceGroup = 'official' | 'community'
 export function MarketplacePanel(props: MarketplacePanelProps) {
   const { t, i18n } = useTranslation()
   const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
+  const currentUser = useAuthStore((s) => s.auth.user)
+  const canManage = currentUser?.role === ROLE.SUPER_ADMIN
   const [sourcesOpen, setSourcesOpen] = useState(false)
   const [group, setGroup] = useState<MarketplaceGroup | null>(null)
   const [selectedSourceUrl, setSelectedSourceUrl] = useState('')
@@ -162,6 +166,10 @@ export function MarketplacePanel(props: MarketplacePanelProps) {
   const missingHashes = indexQuery.data
     ? !indexHasIntegrityHashes(indexQuery.data)
     : false
+  const handleInstall = (target: MarketplaceInstallTarget) => {
+    if (!canManage) return
+    setInstallTarget(target)
+  }
 
   return (
     <>
@@ -216,7 +224,8 @@ export function MarketplacePanel(props: MarketplacePanelProps) {
             match={codeMatch}
             kind={kind}
             installed={installedQuery.data ?? []}
-            onInstall={setInstallTarget}
+            readOnly={!canManage}
+            onInstall={handleInstall}
             onClear={() => setCodeMatch(null)}
           />
         )}
@@ -236,9 +245,11 @@ export function MarketplacePanel(props: MarketplacePanelProps) {
                 </code>
               )}
             </EmptyHeader>
-            <Button onClick={() => setSourcesOpen(true)}>
-              {t('Manage sources')}
-            </Button>
+            {canManage && (
+              <Button onClick={() => setSourcesOpen(true)}>
+                {t('Manage sources')}
+              </Button>
+            )}
           </Empty>
         )}
 
@@ -267,7 +278,8 @@ export function MarketplacePanel(props: MarketplacePanelProps) {
                   sources={groupSources}
                   selected={selectedSource}
                   onSelect={(source) => setSelectedSourceUrl(source.index_url)}
-                  onManage={() => setSourcesOpen(true)}
+                  onManage={canManage ? () => setSourcesOpen(true) : undefined}
+                  readOnly={!canManage}
                 />
                 <Button
                   variant='outline'
@@ -278,7 +290,7 @@ export function MarketplacePanel(props: MarketplacePanelProps) {
                   <RefreshCw />
                   {t('Refresh')}
                 </Button>
-                {updates.length > 0 && (
+                {canManage && updates.length > 0 && (
                   <Button
                     size='sm'
                     variant={updateCount ? 'default' : 'outline'}
@@ -325,29 +337,34 @@ export function MarketplacePanel(props: MarketplacePanelProps) {
               error={indexQuery.error}
               installed={installedQuery.data ?? []}
               kind={kind}
-              onInstall={setInstallTarget}
+              readOnly={!canManage}
+              onInstall={handleInstall}
             />
           </section>
         )}
       </div>
 
-      <MarketplaceSourcesDialog
-        open={sourcesOpen}
-        onOpenChange={setSourcesOpen}
-      />
-      {updateSelection && (
-        <MarketplaceUpdatesDialog
-          {...updateSelection}
-          onClose={() => setUpdateSelection(null)}
-        />
+      {canManage && (
+        <>
+          <MarketplaceSourcesDialog
+            open={sourcesOpen}
+            onOpenChange={setSourcesOpen}
+          />
+          {updateSelection && (
+            <MarketplaceUpdatesDialog
+              {...updateSelection}
+              onClose={() => setUpdateSelection(null)}
+            />
+          )}
+          <MarketplaceInstallDialog
+            key={`${installTarget?.plugin.key ?? ''}-${installTarget?.version ?? ''}`}
+            target={installTarget}
+            onOpenChange={(open) => {
+              if (!open) setInstallTarget(null)
+            }}
+          />
+        </>
       )}
-      <MarketplaceInstallDialog
-        key={`${installTarget?.plugin.key ?? ''}-${installTarget?.version ?? ''}`}
-        target={installTarget}
-        onOpenChange={(open) => {
-          if (!open) setInstallTarget(null)
-        }}
-      />
     </>
   )
 }
@@ -356,6 +373,7 @@ type PluginCodeResultProps = {
   match: PluginCodeMatch
   kind: PluginKind
   installed: Awaited<ReturnType<typeof listTaskPlugins>>
+  readOnly?: boolean
   onInstall: (target: MarketplaceInstallTarget) => void
   onClear: () => void
 }
@@ -393,6 +411,7 @@ function PluginCodeResult(props: PluginCodeResultProps) {
           installed={props.installed.find(
             (item) => item.meta.key === plugin.key
           )}
+          readOnly={props.readOnly}
           onInstall={() =>
             props.onInstall({
               source,
@@ -414,6 +433,7 @@ type MarketplaceSourceSectionProps = {
   error: Error | null
   installed: Awaited<ReturnType<typeof listTaskPlugins>>
   kind: PluginKind
+  readOnly?: boolean
   onInstall: (target: MarketplaceInstallTarget) => void
 }
 
@@ -452,6 +472,7 @@ function MarketplaceSourceSection(props: MarketplaceSourceSectionProps) {
         indexUrl={props.source.index_url}
         installState={installState}
         installed={props.installed.find((item) => item.meta.key === plugin.key)}
+        readOnly={props.readOnly}
         onInstall={() =>
           props.onInstall({
             source: props.source,

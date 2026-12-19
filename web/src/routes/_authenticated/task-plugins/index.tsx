@@ -20,13 +20,15 @@ import { createFileRoute, redirect } from '@tanstack/react-router'
 
 import { TaskPlugins } from '@/features/task-plugins'
 import { taskPluginsSearchSchema } from '@/features/task-plugins/lib/plugin-kinds'
-import { ROLE } from '@/lib/roles'
+import { hasPermission } from '@/lib/admin-permissions'
 import { useAuthStore } from '@/stores/auth-store'
 
 export const Route = createFileRoute('/_authenticated/task-plugins/')({
   beforeLoad: () => {
     const { auth } = useAuthStore.getState()
-    if (auth.user?.role !== ROLE.SUPER_ADMIN) throw redirect({ to: '/403' })
+    if (!hasPermission(auth.user, 'ops', 'read')) {
+      throw redirect({ to: '/403' })
+    }
   },
   validateSearch: taskPluginsSearchSchema,
   component: TaskPlugins,

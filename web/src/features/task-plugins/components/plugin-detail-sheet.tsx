@@ -48,6 +48,8 @@ For commercial licensing, please contact support@quantumnous.com
 import { MODEL_PRICING_ISSUES_QUERY_KEY } from '@/features/system-settings/models/pricing-issues'
 import { handleServerError } from '@/lib/handle-server-error'
 import { resolveLocalizedText } from '@/lib/localized-text'
+import { ROLE } from '@/lib/roles'
+import { useAuthStore } from '@/stores/auth-store'
 
 import {
   activateTaskPlugin,
@@ -88,6 +90,8 @@ export function PluginDetailSheet(props: PluginDetailSheetProps) {
 function PluginDetailContent(props: { plugin: TaskPluginListItem }) {
   const { t, i18n } = useTranslation()
   const queryClient = useQueryClient()
+  const currentUser = useAuthStore((s) => s.auth.user)
+  const canManage = currentUser?.role === ROLE.SUPER_ADMIN
   const key = props.plugin?.meta.key ?? ''
   const [activeTab, setActiveTab] = useState('overview')
   const [sandboxVisited, setSandboxVisited] = useState(false)
@@ -126,7 +130,8 @@ function PluginDetailContent(props: { plugin: TaskPluginListItem }) {
   const parts = resolvePluginParts(detail ?? props.plugin)
   // A provider-only plugin has no billing parameters or task sandbox.
   const tab =
-    !parts.task && (activeTab === 'billing' || activeTab === 'sandbox')
+    (!parts.task && (activeTab === 'billing' || activeTab === 'sandbox')) ||
+    (!canManage && activeTab === 'sandbox')
       ? 'overview'
       : activeTab
   const description = resolveLocalizedText(
@@ -237,6 +242,7 @@ function PluginDetailContent(props: { plugin: TaskPluginListItem }) {
       <Tabs
         value={tab}
         onValueChange={(value) => {
+          if (value === 'sandbox' && !canManage) return
           setActiveTab(String(value))
           if (value === 'sandbox') setSandboxVisited(true)
         }}
@@ -257,7 +263,7 @@ function PluginDetailContent(props: { plugin: TaskPluginListItem }) {
             <TabsTrigger value='source'>{t('Plugin source')}</TabsTrigger>
             <TabsTrigger value='versions'>{t('Version history')}</TabsTrigger>
             <TabsTrigger value='diff'>{t('Source diff')}</TabsTrigger>
-            {parts.task && (
+            {canManage && parts.task && (
               <TabsTrigger value='sandbox'>{t('Plugin sandbox')}</TabsTrigger>
             )}
           </TabsList>
@@ -322,7 +328,9 @@ function PluginDetailContent(props: { plugin: TaskPluginListItem }) {
                   <TableHead>{t('Version')}</TableHead>
                   <TableHead>{t('Remark')}</TableHead>
                   <TableHead>{t('Status')}</TableHead>
-                  <TableHead className='text-right'>{t('Actions')}</TableHead>
+                  {canManage && (
+                    <TableHead className='text-right'>{t('Actions')}</TableHead>
+                  )}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -335,17 +343,19 @@ function PluginDetailContent(props: { plugin: TaskPluginListItem }) {
                     <TableCell>
                       {version.active ? <Badge>{t('Active')}</Badge> : '—'}
                     </TableCell>
-                    <TableCell className='text-right'>
-                      <Button
-                        size='sm'
-                        variant='outline'
-                        disabled={version.active || activateMutation.isPending}
-                        onClick={() => activateMutation.mutate(version.version)}
-                      >
-                        <RotateCcw />
-                        {t('Activate / Roll back')}
-                      </Button>
-                    </TableCell>
+                    {canManage && (
+                      <TableCell className='text-right'>
+                        <Button
+                          size='sm'
+                          variant='outline'
+                          disabled={version.active || activateMutation.isPending}
+                          onClick={() => activateMutation.mutate(version.version)}
+                        >
+                          <RotateCcw />
+                          {t('Activate / Roll back')}
+                        </Button>
+                      </TableCell>
+                    )}
                   </TableRow>
                 ))}
               </TableBody>
@@ -393,13 +403,15 @@ function PluginDetailContent(props: { plugin: TaskPluginListItem }) {
             </>
           )}
         </TabsContent>
-        <TabsContent
-          value='sandbox'
-          keepMounted={sandboxVisited}
-          className={panelClassName}
-        >
-          {sandboxVisited && <PluginSandbox pluginKey={key} />}
-        </TabsContent>
+        {canManage && (
+          <TabsContent
+            value='sandbox'
+            keepMounted={sandboxVisited}
+            className={panelClassName}
+          >
+            {sandboxVisited && <PluginSandbox pluginKey={key} />}
+          </TabsContent>
+        )}
       </Tabs>
     </SheetContent>
   )
