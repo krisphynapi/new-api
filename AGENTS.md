@@ -8,6 +8,14 @@ Keep replies to what the task needs; leave out unrequested asides and suggestion
 - Build the backend and frontend, commit the changes, then follow [the production runbook](scripts/ci/README.md). Production uses a verified GitHub Actions image and a signed `prod-*` tag. Do not copy files into running containers.
 - Database migrations are forward-only. Rollback restores the previous application containers, routing and worker. See [BASELINE.md](BASELINE.md) for history.
 
+## Production Operations
+
+- The current production deployment is a single standalone host at `38.246.233.206` (`release_role: standalone`). `api.krisphyn.cc` and `test.krisphyn.cc` resolve there. The test site currently shares the production PostgreSQL database, Redis, Docker network, and `/data/new-api-data` volume, so treat test work as production-affecting. Do not run destructive tests or start a second `master` worker without explicit approval and a real isolated test stack.
+- `154.12.50.60` and `38.97.254.1` are legacy hosts retained as cold backups until their remaining terms expire. They must not receive production DNS, signed release traffic, or CI deployments. Their old PostgreSQL and Redis replication pair is decoupled from current production and is not a hot standby for it. Do not stop, wipe, or change unrelated services on those hosts without explicit approval.
+- On the production host, Docker and containerd data, 1Panel, the release configuration and state, application data, backups, and swap belong on `/data`. Verify `/data` is mounted before starting or restarting these services, and keep images, databases, logs, and backups off the root filesystem.
+- Production uses the 1Panel-managed OpenResty, PostgreSQL, and Redis. Keep the primary PostgreSQL container on the Debian `postgres:16.15` image. Do not switch to Alpine, because the different collation implementation breaks unique-index ordering for the migrated database. Verify the running image rather than relying only on the 1Panel application version label.
+- The GitHub `production` environment must reference the current production host through `NEW_API_CI_SSH_HOST`, `NEW_API_CI_SSH_KNOWN_HOSTS`, and `NEW_API_CI_SSH_KEY`. The signed release smoke check reads `/etc/new-api-release/smoke.json` with the dedicated CI token. When the CI user's group changes, update the token group, the token model allowlist, and the smoke request model together, clear the token and user caches, and verify a real streaming request against the production URL before releasing.
+
 ## Overview
 
 This is an AI API gateway/proxy built with Go. It aggregates 40+ upstream AI providers (OpenAI, Claude, Gemini, Azure, AWS Bedrock, etc.) behind a unified API, with user management, billing, rate limiting, and an admin dashboard.
