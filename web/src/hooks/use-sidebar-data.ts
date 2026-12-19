@@ -52,10 +52,21 @@ import {
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
-import type { SidebarBadges, SidebarData } from '@/components/layout/types'
+import { normalizeHref } from '@/components/layout/lib/url-utils'
+import type { NavLink, SidebarBadges, SidebarData } from '@/components/layout/types'
 import { applySidebarStructure } from '@/features/sidebar-customization/structure'
 import { useSidebarStructure } from '@/features/sidebar-customization/use-sidebar-structure'
 import { useStatus } from '@/hooks/use-status'
+import { ROLE } from '@/lib/roles'
+
+const UPSTREAM_ACCOUNTS_URL = '/upstream-accounts'
+
+function isUpstreamAccountsLink(item: { url?: unknown }): boolean {
+  return (
+    typeof item.url === 'string' &&
+    normalizeHref(item.url.split('#')[0]) === UPSTREAM_ACCOUNTS_URL
+  )
+}
 
 /**
  * Root navigation groups for the application sidebar.
@@ -114,6 +125,13 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
 
   // spec 182：管理员自定义的侧边栏结构（母项/子项/图标/顺序）覆盖同名分组。
   const customStructure = useSidebarStructure()
+  const upstreamAccounts: NavLink = {
+    id: 'upstream-accounts',
+    title: t('Upstream Accounts'),
+    url: UPSTREAM_ACCOUNTS_URL,
+    icon: Globe,
+    requiredRole: ROLE.SUPER_ADMIN,
+  }
 
   const navGroups: SidebarData['navGroups'] = [
     {
@@ -279,13 +297,7 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
           icon: Radio,
           requiredPermission: { resource: 'channel', action: 'read' },
         },
-        {
-          id: 'upstream-accounts',
-          title: t('Upstream Accounts'),
-          url: '/upstream-accounts',
-          icon: Globe,
-          requiredRole: 100,
-        },
+        upstreamAccounts,
         {
           id: 'models',
           title: t('Models'),
@@ -394,11 +406,41 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
     },
   ]
 
-  // spec 182：套用管理员自定义的侧边栏结构
-  const structuredGroups = applySidebarStructure(navGroups, customStructure, (key) =>
-    t(key)
+  const structuredGroups = applySidebarStructure(
+    navGroups,
+    customStructure,
+    (key) => t(key)
   )
+  const hasUpstreamAccounts = structuredGroups.some((group) =>
+    group.items.some(
+      (item) =>
+        isUpstreamAccountsLink(item) || item.items?.some(isUpstreamAccountsLink)
+    )
+  )
+  const protectUpstreamLink = <T extends { url?: unknown; requiredRole?: number }>(
+    item: T
+  ): T =>
+    isUpstreamAccountsLink(item)
+      ? {
+          ...item,
+          requiredRole: Math.max(item.requiredRole ?? 0, ROLE.SUPER_ADMIN),
+          configUrls: [UPSTREAM_ACCOUNTS_URL],
+        }
+      : item
+
   return {
-    navGroups: structuredGroups,
+    navGroups: structuredGroups.map((group) => {
+      const items = group.items.map((item) =>
+        item.items
+          ? { ...item, items: item.items.map(protectUpstreamLink) }
+          : protectUpstreamLink(item)
+      )
+      // Older saved admin menus replace the whole group and omit this entry.
+      if (group.id === 'admin' && !hasUpstreamAccounts) {
+        const channelsIndex = items.findIndex((item) => item.url === '/channels')
+        items.splice(channelsIndex === -1 ? items.length : channelsIndex + 1, 0, upstreamAccounts)
+      }
+      return { ...group, items }
+    }),
   }
 }
