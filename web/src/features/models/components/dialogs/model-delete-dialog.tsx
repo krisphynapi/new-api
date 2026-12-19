@@ -30,6 +30,8 @@ import {
   invalidateModelPricing,
 } from '@/features/model-pricing/api'
 import { createServerError, getServerMessage } from '@/lib/server-error-message'
+import { ROLE } from '@/lib/roles'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { deleteModel, deleteModels } from '../../api'
 import type { Model } from '../../types'
@@ -46,6 +48,10 @@ export function ModelDeleteDialog(props: ModelDeleteDialogProps) {
   const checkboxId = useId()
   const pricingCheckboxId = useId()
   const canEditPricing = useCanEditModelPricing()
+  const isRoot = useAuthStore(
+    (state) => state.auth.user?.role === ROLE.SUPER_ADMIN
+  )
+  const canRemovePricing = isRoot && canEditPricing
   const supportsChannelRemoval = props.models.every(
     (model) => model.name_rule === 0
   )
@@ -60,12 +66,12 @@ export function ModelDeleteDialog(props: ModelDeleteDialogProps) {
           ? await deleteModel(
               ids[0],
               removeFromChannels && supportsChannelRemoval,
-              removePricing && canEditPricing
+              removePricing && canRemovePricing
             )
           : await deleteModels(
               ids,
               removeFromChannels && supportsChannelRemoval,
-              removePricing && canEditPricing
+              removePricing && canRemovePricing
             )
       if (!response.success) {
         throw createServerError(response, t('Failed to delete model'))
@@ -135,18 +141,20 @@ export function ModelDeleteDialog(props: ModelDeleteDialogProps) {
             id={pricingCheckboxId}
             className='mt-0.5'
             checked={removePricing}
-            disabled={mutation.isPending || !canEditPricing}
+            disabled={mutation.isPending || !canRemovePricing}
             onCheckedChange={(checked) => setRemovePricing(checked === true)}
           />
           <Label htmlFor={pricingCheckboxId} className='leading-normal'>
             {t('Also remove pricing')}
           </Label>
         </div>
-        {(removePricing || !canEditPricing) && (
+        {(removePricing || !canRemovePricing) && (
           <p className='text-muted-foreground text-sm'>
-            {canEditPricing
+            {canRemovePricing
               ? t('Built-in pricing may become effective again.')
-              : t('Model pricing is managed by a super administrator.')}
+              : t(
+                  'Model pricing can only be removed by a super administrator.'
+                )}
           </p>
         )}
         {mutation.isError && (

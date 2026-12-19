@@ -195,13 +195,25 @@ it('lets a super administrator remove pricing independently of channel removal',
 })
 
 it('keeps pricing removal unavailable to an ordinary administrator', () => {
-  useAuthStore.getState().auth.setUser({ id: 2, username: 'admin', role: 10 })
+  useAuthStore.getState().auth.setUser({
+    id: 2,
+    username: 'admin',
+    role: 10,
+    permissions: {
+      admin_permissions: {
+        settings_billing: { read: true, write: true },
+        option: { pricing_write: true },
+      },
+    },
+  })
   mount()
   expect(
     screen.getByRole('checkbox', { name: 'Also remove pricing' })
   ).toHaveAttribute('aria-disabled', 'true')
   expect(
-    screen.getByText('Model pricing is managed by a super administrator.')
+    screen.getByText(
+      'Model pricing can only be removed by a super administrator.'
+    )
   ).toBeVisible()
 })
 

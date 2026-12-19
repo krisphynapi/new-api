@@ -23,8 +23,12 @@ import { toast } from 'sonner'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { api } from '@/lib/api'
+import { ROLE } from '@/lib/roles'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { ModelSquareOrderDialog } from '../components/dialogs/model-square-order-dialog'
+import { ModelsPrimaryButtons } from '../components/models-primary-buttons'
+import { ModelsProvider } from '../components/models-provider'
 
 function mockApi(
   saved: Record<string, string> | Promise<Record<string, string>>,
@@ -53,7 +57,20 @@ function mockApi(
   return vi.spyOn(api, 'put').mockResolvedValue({ data: { success: true } })
 }
 
-function renderDialog(onOpenChange = vi.fn(), initiallyOpen = true) {
+function renderDialog(
+  onOpenChange = vi.fn(),
+  initiallyOpen = true,
+  permissions: Record<string, Record<string, boolean>> = {
+    settings_models: { read: true, write: true },
+    model: { read: true },
+  }
+) {
+  useAuthStore.getState().auth.setUser({
+    id: 1,
+    username: 'tester',
+    role: ROLE.ADMIN,
+    permissions: { admin_permissions: permissions },
+  })
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
@@ -77,6 +94,7 @@ function renderDialog(onOpenChange = vi.fn(), initiallyOpen = true) {
 
 afterEach(() => {
   vi.restoreAllMocks()
+  useAuthStore.getState().auth.reset()
 })
 
 describe('model square order dialog', () => {
@@ -98,6 +116,17 @@ describe('model square order dialog', () => {
       await screen.findByRole('button', { name: 'Remove beta' })
     ).toBeVisible()
     expect(usageMode).toBeEnabled()
+  })
+
+  it('shows the save action disabled without model settings write permission', async () => {
+    mockApi({ 'model_square_setting.sort_mode': 'manual' })
+    renderDialog(vi.fn(), true, {
+      settings_models: { read: true },
+      model: { read: true },
+    })
+
+    await screen.findByRole('button', { name: 'Manual order' })
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
   })
 
   it('keeps list edits as a draft and saves only the changed setting', async () => {
@@ -218,6 +247,16 @@ describe('model square order dialog', () => {
     expect(rows()[1]).toHaveTextContent(/^3.*gamma.*3$/)
   })
 
+  it('does not request square usage without model read permission', async () => {
+    mockApi({ 'model_square_setting.sort_mode': 'usage' })
+    renderDialog(vi.fn(), true, {
+      settings_models: { read: true, write: true },
+    })
+
+    await screen.findByRole('button', { name: 'Save' })
+    expect(api.get).not.toHaveBeenCalledWith('/api/models/square_usage')
+  })
+
   it('says the order falls back to names when there is no usage', async () => {
     mockApi({ 'model_square_setting.sort_mode': 'usage' })
     renderDialog()
@@ -225,5 +264,65 @@ describe('model square order dialog', () => {
     expect(
       await screen.findByText('No usage data, so models are ordered by name.')
     ).toBeVisible()
+  })
+})
+
+describe('model square order button visibility', () => {
+  function renderPrimaryButtons(
+    role: number,
+    adminPermissions: Record<string, Record<string, boolean>> = {}
+  ) {
+    useAuthStore.getState().auth.setUser({
+      id: 1,
+      username: 'tester',
+      role,
+      permissions: { admin_permissions: adminPermissions },
+    })
+    render(
+      <ModelsProvider>
+        <ModelsPrimaryButtons />
+      </ModelsProvider>
+    )
+  }
+
+  it('shows the button for root users', () => {
+    renderPrimaryButtons(ROLE.SUPER_ADMIN)
+    expect(
+      screen.getByRole('button', { name: 'Model square order' })
+    ).toBeVisible()
+  })
+
+  it('shows the button for admins with model settings read and write permissions', () => {
+    renderPrimaryButtons(ROLE.ADMIN, {
+      settings_models: { read: true, write: true },
+    })
+    expect(
+      screen.getByRole('button', { name: 'Model square order' })
+    ).toBeVisible()
+  })
+
+  it('hides the button for admins with only model settings read permission', () => {
+    renderPrimaryButtons(ROLE.ADMIN, {
+      settings_models: { read: true },
+    })
+    expect(
+      screen.queryByRole('button', { name: 'Model square order' })
+    ).not.toBeInTheDocument()
+  })
+
+  it('hides the button for admins with the old option permissions', () => {
+    renderPrimaryButtons(ROLE.ADMIN, {
+      option: { read: true, write: true },
+    })
+    expect(
+      screen.queryByRole('button', { name: 'Model square order' })
+    ).not.toBeInTheDocument()
+  })
+
+  it('hides the button for admins with neither option read nor write permission', () => {
+    renderPrimaryButtons(ROLE.ADMIN, {})
+    expect(
+      screen.queryByRole('button', { name: 'Model square order' })
+    ).not.toBeInTheDocument()
   })
 })
