@@ -21,7 +21,10 @@ import { createHash, webcrypto } from 'node:crypto'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+
+import { ROLE } from '@/lib/roles'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { MarketplacePanel } from '../components/marketplace-panel'
 import { DEFAULT_MARKETPLACE_INDEX_URL } from '../lib/marketplace'
@@ -112,9 +115,18 @@ function openMarket(keys: string[]) {
   return { user: userEvent.setup(), fetchMock, normalFetch, index, installed }
 }
 
+beforeEach(() => {
+  useAuthStore.getState().auth.setUser({
+    id: 1,
+    username: 'root',
+    role: ROLE.SUPER_ADMIN,
+  })
+})
+
 afterEach(() => {
   for (const client of clients) client.clear()
   clients.length = 0
+  useAuthStore.getState().auth.reset()
   vi.unstubAllGlobals()
   vi.resetAllMocks()
 })
