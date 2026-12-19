@@ -25,6 +25,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 import {
   DataTableRowActionMenu,
   StaticDataTable,
+  type StaticDataTableColumn,
 } from '@/components/data-table'
 import {
   sideDrawerContentClassName,
@@ -48,9 +49,11 @@ import {
   SheetDescription,
 } from '@/components/ui/sheet'
 import { Switch } from '@/components/ui/switch'
+import { hasPermission } from '@/lib/admin-permissions'
 import { formatQuota } from '@/lib/format'
 import { handleServerError } from '@/lib/handle-server-error'
 import { getServerMessage } from '@/lib/server-error-message'
+import { useAuthStore } from '@/stores/auth-store'
 
 import {
   getAdminPlans,
@@ -107,6 +110,18 @@ function SubscriptionStatusBadge(props: {
 
 export function UserSubscriptionsDialog(props: Props) {
   const { t } = useTranslation()
+  const currentUser = useAuthStore((state) => state.auth.user)
+  const canReadPlans = hasPermission(currentUser, 'billing_plan', 'plan_read')
+  const canBind = hasPermission(
+    currentUser,
+    'billing_subscription',
+    'subscription_bind'
+  )
+  const canInvalidate = hasPermission(
+    currentUser,
+    'billing_subscription',
+    'subscription_invalidate'
+  )
   const [loading, setLoading] = useState(false)
   const [creating, setCreating] = useState(false)
   const [plans, setPlans] = useState<PlanRecord[]>([])
@@ -136,12 +151,14 @@ export function UserSubscriptionsDialog(props: Props) {
     setLoading(true)
     try {
       const [plansRes, subsRes] = await Promise.all([
-        getAdminPlans(),
+        canReadPlans ? getAdminPlans() : Promise.resolve(null),
         getUserSubscriptions(props.user.id),
       ])
-      if (plansRes.success) {
+      if (!canReadPlans) {
+        setPlans([])
+      } else if (plansRes?.success) {
         setPlans(plansRes.data || [])
-      } else {
+      } else if (plansRes) {
         handleServerError(plansRes)
       }
       if (subsRes.success) {
@@ -154,7 +171,7 @@ export function UserSubscriptionsDialog(props: Props) {
     } finally {
       setLoading(false)
     }
-  }, [props.user?.id, t])
+  }, [props.user?.id, canReadPlans, t])
 
   useEffect(() => {
     if (props.open && props.user?.id) {
@@ -244,6 +261,140 @@ export function UserSubscriptionsDialog(props: Props) {
     }
   }
 
+  const columns: StaticDataTableColumn<UserSubscriptionRecord>[] = [
+    {
+      id: 'id',
+      header: t('ID'),
+      cell: (record) => <TableId value={record.subscription.id} />,
+    },
+    {
+      id: 'plan',
+      header: t('Plan'),
+      cell: (record) => {
+        const sub = record.subscription
+
+        return (
+          <div>
+            <div className='font-medium'>
+              {planTitleMap.get(sub.plan_id) || `#${sub.plan_id}`}
+            </div>
+            <div className='text-muted-foreground text-sm'>
+              {t('Source')}: {sub.source || '-'}
+            </div>
+          </div>
+        )
+      },
+    },
+    {
+      id: 'status',
+      header: t('Status'),
+      cell: (record) => (
+        <SubscriptionStatusBadge sub={record.subscription} t={t} />
+      ),
+    },
+    {
+      id: 'validity',
+      header: t('Validity'),
+      cell: (record) => {
+        const sub = record.subscription
+
+        return (
+          <div className='text-sm'>
+            <div>
+              {t('Start')}: {formatTimestamp(sub.start_time)}
+            </div>
+            <div>
+              {t('End')}: {formatTimestamp(sub.end_time)}
+            </div>
+          </div>
+        )
+      },
+    },
+    {
+      id: 'quota',
+      header: t('Total Quota'),
+      cell: (record) => {
+        const sub = record.subscription
+        const total = Number(sub.amount_total || 0)
+        const used = Number(sub.amount_used || 0)
+        return total > 0
+          ? `${formatQuota(used)}/${formatQuota(total)}`
+          : t('Unlimited')
+      },
+    },
+  ]
+
+  if (canBind || canInvalidate) {
+    columns.push({
+      id: 'actions',
+      header: t('Actions'),
+      className: 'text-right',
+      cellClassName: 'text-right',
+      cell: (record) => {
+        const sub = record.subscription
+        const now = Date.now() / 1000
+        const isExpired = (sub.end_time || 0) > 0 && sub.end_time < now
+        const isActive = sub.status === 'active' && !isExpired
+
+        return (
+          <DataTableRowActionMenu ariaLabel={t('Actions')}>
+            {canBind ? (
+              <DropdownMenuItem
+                disabled={!isActive}
+                onClick={() => {
+                  setAdvanceResetTime(true)
+                  setResetAction({
+                    planId: sub.plan_id,
+                    planTitle:
+                      planTitleMap.get(sub.plan_id) || `#${sub.plan_id}`,
+                  })
+                }}
+              >
+                {t('Reset quota')}
+                <DropdownMenuShortcut>
+                  <RotateCcw size={16} />
+                </DropdownMenuShortcut>
+              </DropdownMenuItem>
+            ) : null}
+            {canInvalidate ? (
+              <DropdownMenuItem
+                disabled={!isActive}
+                onClick={() =>
+                  setConfirmAction({
+                    type: 'invalidate',
+                    subId: sub.id,
+                  })
+                }
+              >
+                {t('Invalidate')}
+                <DropdownMenuShortcut>
+                  <Ban size={16} />
+                </DropdownMenuShortcut>
+              </DropdownMenuItem>
+            ) : null}
+            {canInvalidate ? <DropdownMenuSeparator /> : null}
+            {canInvalidate ? (
+              <DropdownMenuItem
+                variant='destructive'
+                onClick={() =>
+                  setConfirmAction({
+                    type: 'delete',
+                    subId: sub.id,
+                  })
+                }
+              >
+                {t('Delete')}
+                <DropdownMenuShortcut>
+                  <Trash2 size={16} />
+                </DropdownMenuShortcut>
+              </DropdownMenuItem>
+            ) : null}
+          </DataTableRowActionMenu>
+        )
+      },
+    })
+  }
+
   return (
     <>
       <Sheet open={props.open} onOpenChange={props.onOpenChange}>
@@ -256,25 +407,27 @@ export function UserSubscriptionsDialog(props: Props) {
           </SheetHeader>
 
           <div className={sideDrawerFormClassName()}>
-            <div className='flex gap-2'>
-              <Combobox
-                options={plans.map((p) => ({
-                  value: String(p.plan.id),
-                  label: `${p.plan.title} ($${Number(p.plan.price_amount || 0).toFixed(2)})`,
-                }))}
-                value={selectedPlanId}
-                onValueChange={(v) => v !== null && setSelectedPlanId(v)}
-                className='flex-1'
-                placeholder={t('Select subscription plan')}
-              />
-              <Button
-                onClick={handleCreate}
-                disabled={creating || !selectedPlanId}
-              >
-                <Plus className='mr-1 h-4 w-4' />
-                {t('Add subscription')}
-              </Button>
-            </div>
+            {canBind && canReadPlans ? (
+              <div className='flex gap-2'>
+                <Combobox
+                  options={plans.map((p) => ({
+                    value: String(p.plan.id),
+                    label: `${p.plan.title} ($${Number(p.plan.price_amount || 0).toFixed(2)})`,
+                  }))}
+                  value={selectedPlanId}
+                  onValueChange={(v) => v !== null && setSelectedPlanId(v)}
+                  className='flex-1'
+                  placeholder={t('Select subscription plan')}
+                />
+                <Button
+                  onClick={handleCreate}
+                  disabled={creating || !selectedPlanId}
+                >
+                  <Plus className='mr-1 h-4 w-4' />
+                  {t('Add subscription')}
+                </Button>
+              </div>
+            ) : null}
 
             <StaticDataTable
               data={loading ? [] : subs}
@@ -283,132 +436,7 @@ export function UserSubscriptionsDialog(props: Props) {
               emptyContent={
                 loading ? t('Loading...') : t('No subscription records')
               }
-              columns={[
-                {
-                  id: 'id',
-                  header: t('ID'),
-                  cell: (record) => <TableId value={record.subscription.id} />,
-                },
-                {
-                  id: 'plan',
-                  header: t('Plan'),
-                  cell: (record) => {
-                    const sub = record.subscription
-
-                    return (
-                      <div>
-                        <div className='font-medium'>
-                          {planTitleMap.get(sub.plan_id) || `#${sub.plan_id}`}
-                        </div>
-                        <div className='text-muted-foreground text-sm'>
-                          {t('Source')}: {sub.source || '-'}
-                        </div>
-                      </div>
-                    )
-                  },
-                },
-                {
-                  id: 'status',
-                  header: t('Status'),
-                  cell: (record) => (
-                    <SubscriptionStatusBadge sub={record.subscription} t={t} />
-                  ),
-                },
-                {
-                  id: 'validity',
-                  header: t('Validity'),
-                  cell: (record) => {
-                    const sub = record.subscription
-
-                    return (
-                      <div className='text-sm'>
-                        <div>
-                          {t('Start')}: {formatTimestamp(sub.start_time)}
-                        </div>
-                        <div>
-                          {t('End')}: {formatTimestamp(sub.end_time)}
-                        </div>
-                      </div>
-                    )
-                  },
-                },
-                {
-                  id: 'quota',
-                  header: t('Total Quota'),
-                  cell: (record) => {
-                    const sub = record.subscription
-                    const total = Number(sub.amount_total || 0)
-                    const used = Number(sub.amount_used || 0)
-                    return total > 0
-                      ? `${formatQuota(used)}/${formatQuota(total)}`
-                      : t('Unlimited')
-                  },
-                },
-                {
-                  id: 'actions',
-                  header: t('Actions'),
-                  className: 'text-right',
-                  cellClassName: 'text-right',
-                  cell: (record) => {
-                    const sub = record.subscription
-                    const now = Date.now() / 1000
-                    const isExpired =
-                      (sub.end_time || 0) > 0 && sub.end_time < now
-                    const isActive = sub.status === 'active' && !isExpired
-
-                    return (
-                      <DataTableRowActionMenu ariaLabel={t('Actions')}>
-                        <DropdownMenuItem
-                          disabled={!isActive}
-                          onClick={() => {
-                            setAdvanceResetTime(true)
-                            setResetAction({
-                              planId: sub.plan_id,
-                              planTitle:
-                                planTitleMap.get(sub.plan_id) ||
-                                `#${sub.plan_id}`,
-                            })
-                          }}
-                        >
-                          {t('Reset quota')}
-                          <DropdownMenuShortcut>
-                            <RotateCcw size={16} />
-                          </DropdownMenuShortcut>
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          disabled={!isActive}
-                          onClick={() =>
-                            setConfirmAction({
-                              type: 'invalidate',
-                              subId: sub.id,
-                            })
-                          }
-                        >
-                          {t('Invalidate')}
-                          <DropdownMenuShortcut>
-                            <Ban size={16} />
-                          </DropdownMenuShortcut>
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                          variant='destructive'
-                          onClick={() =>
-                            setConfirmAction({
-                              type: 'delete',
-                              subId: sub.id,
-                            })
-                          }
-                        >
-                          {t('Delete')}
-                          <DropdownMenuShortcut>
-                            <Trash2 size={16} />
-                          </DropdownMenuShortcut>
-                        </DropdownMenuItem>
-                      </DataTableRowActionMenu>
-                    )
-                  },
-                },
-              ]}
+              columns={columns}
             />
           </div>
         </SheetContent>
