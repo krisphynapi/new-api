@@ -222,13 +222,13 @@ func UserCriticalRateLimit(scope string) func(c *gin.Context) {
 }
 
 // OAuthRateLimit OAuth 授权/回调专用限流：登录与绑定会自然重试，不能用
-// CriticalRateLimit（默认 20 次/20 分钟，共享出口 IP 很容易被 429）。
+// CriticalRateLimit（默认 120 次/20 分钟，共享出口 IP 仍可能被 429）。
 func OAuthRateLimit() func(c *gin.Context) {
 	return rateLimitFactory(120, 60, "OAUTH")
 }
 
 // BotRateLimit 机器人回调专用限流：机器人替全体用户查绑定、签到，请求都
-// 来自同一个出口 IP，CriticalRateLimit 的 20 次/20 分钟很容易把正常签到
+// 来自同一个出口 IP，CriticalRateLimit 的 120 次/20 分钟仍可能把正常签到
 // 打成 429。入口仍由控制器内的 X-Bot-Token 强校验，这里只做滥用兜底。
 func BotRateLimit() func(c *gin.Context) {
 	return rateLimitFactory(120, 60, "BOT")
