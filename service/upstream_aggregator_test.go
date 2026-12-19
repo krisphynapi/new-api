@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -473,5 +474,75 @@ func TestDetectAggregatorFlavor(t *testing.T) {
 	defer srv.Close()
 	if f := DetectAggregatorFlavor(context.Background(), srv.URL, nil); f != AggregatorFlavorShareLLM {
 		t.Fatalf("flavor=%s, want sharellm", f)
+	}
+}
+
+func TestSub2APIModelPlazaPricingAndGroups(t *testing.T) {
+	const plazaPayload = `{"code":0,"message":"success","data":{"groups":[
+		{"id":1,"name":"default","description":"std","rate_multiplier":1.5,"user_rate_multiplier":1.2,"models":[
+			{"name":"claude-sonnet","platform":"anthropic","pricing":{"billing_mode":"token","input_price":0.000003,"output_price":0.000015,"cache_read_price":0.0000003}}
+		]},
+		{"id":2,"name":"vip","description":"vip","rate_multiplier":2,"models":[
+			{"name":"claude-sonnet","platform":"anthropic","pricing":{"billing_mode":"token","input_price":0.000003,"output_price":0.000015}},
+			{"name":"gpt-image","platform":"openai","pricing":{"billing_mode":"image","input_price":null,"output_price":null,"per_request_price":0.04}}
+		]}
+	]}}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v1/model-plaza":
+			w.Write([]byte(plazaPayload))
+		case "/api/v1/usage":
+			w.Write([]byte(`{"code":0,"message":"success","data":{"items":[{"id":1,"model":"claude-sonnet","input_tokens":10,"output_tokens":5,"total_cost":0.01,"actual_cost":0.01,"duration_ms":120}],"total":1,"page":1,"page_size":20}}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+			w.Write([]byte(`{"code":404,"message":"not found"}`))
+		}
+	}))
+	defer srv.Close()
+	ctx := context.Background()
+
+	g := NewUpstreamGateway(UpstreamKindSub2API, srv.URL)
+	pricing, err := g.Pricing(ctx, "tok")
+	if err != nil {
+		t.Fatalf("pricing: %v", err)
+	}
+	if len(pricing.Models) != 2 {
+		t.Fatalf("models=%+v", pricing.Models)
+	}
+	byName := map[string]UpstreamModelEntry{}
+	for _, m := range pricing.Models {
+		byName[m.Name] = m
+	}
+	sonnet := byName["claude-sonnet"]
+	if sonnet.ModelRatio != 1.5 {
+		t.Fatalf("sonnet ratio=%v want 1.5", sonnet.ModelRatio)
+	}
+	if v, ok := floatValue(sonnet.CompletionRatio); !ok || math.Abs(v-5) > 1e-6 {
+		t.Fatalf("sonnet completion=%v want 5", sonnet.CompletionRatio)
+	}
+	if v, ok := floatValue(sonnet.CacheRatio); !ok || math.Abs(v-0.1) > 1e-6 {
+		t.Fatalf("sonnet cache=%v want 0.1", sonnet.CacheRatio)
+	}
+	if len(sonnet.EnableGroups) != 2 || sonnet.EnableGroups[0] != "default" || sonnet.EnableGroups[1] != "vip" {
+		t.Fatalf("sonnet groups=%v", sonnet.EnableGroups)
+	}
+	img := byName["gpt-image"]
+	if img.QuotaType != 1 || img.ModelPrice != 0.04 {
+		t.Fatalf("image fixed pricing=%+v", img)
+	}
+	if pricing.GroupRatio["default"] != 1.2 || pricing.GroupRatio["vip"] != 2.0 {
+		t.Fatalf("group ratios=%v", pricing.GroupRatio)
+	}
+
+	// /groups/available is absent on this mock, so Groups falls back to the plaza groups.
+	groups, err := g.Groups(ctx, "tok")
+	if err != nil || len(groups) != 2 || groups[0].Name != "default" {
+		t.Fatalf("groups=%+v err=%v", groups, err)
+	}
+
+	page, err := g.Logs(ctx, "tok", UpstreamLogQuery{Page: 1, PageSize: 20})
+	if err != nil || len(page.Items) != 1 || page.Items[0].ModelName != "claude-sonnet" || page.Total != 1 {
+		t.Fatalf("logs page=%+v err=%v", page, err)
 	}
 }

@@ -255,13 +255,41 @@ func (p *detectProbe) fingerprint(ctx context.Context) (statusOK bool, sub2Panel
 	return statusOK, sub2Panel, newapiSPA, vueSPA
 }
 
+// stockSub2PublicSettingKeys lists fields that only the stock Sub2API
+// public-settings payload carries. 鱼鱼 API's marketplace shell exposes just a
+// minimal subset (registration_enabled / site_name), so seeing any of these
+// keys means the site is a regular Sub2API console instead.
+var stockSub2PublicSettingKeys = []string{
+	"email_verify_enabled",
+	"totp_enabled",
+	"passkey_enabled",
+	"model_plaza_enabled",
+	"available_channels_enabled",
+	"server_timezone",
+	"table_default_page_size",
+	"site_subtitle",
+}
+
+func isStockSub2PublicSettings(m map[string]any) bool {
+	for _, key := range stockSub2PublicSettingKeys {
+		if _, ok := m[key]; ok {
+			return true
+		}
+	}
+	return false
+}
+
 // aggregatorFingerprint detects the two aggregated-marketplace shells:
 //
 //   - 鱼鱼 API: sub2api-shaped panel exposing unauthenticated
-//     GET /api/v1/settings/public with a `{code:0,data:{...}}` envelope.
+//     GET /api/v1/settings/public with a `{code:0,data:{...}}` envelope and
+//     only the minimal marketplace settings payload.
 //   - ShareLLM: New API fork whose GET /api/status carries marketplace-only
 //     keys (platform_commission_rate / contributor_earnings_freeze_hours /
 //     private_channel_traffic_price).
+//
+// Stock Sub2API consoles also answer /api/v1/settings/public, but with the
+// full Sub2API public-settings schema; those must stay classified as sub2api.
 func (p *detectProbe) aggregatorFingerprint(ctx context.Context) (yuyu bool, sharellm bool) {
 	if body, status, _, err := p.do(ctx, http.MethodGet, "/api/v1/settings/public", "", nil); err == nil && status == http.StatusOK {
 		var env struct {
@@ -269,8 +297,12 @@ func (p *detectProbe) aggregatorFingerprint(ctx context.Context) (yuyu bool, sha
 			Data map[string]any  `json:"data"`
 		}
 		if common.Unmarshal(body, &env) == nil && strings.Trim(strings.TrimSpace(string(env.Code)), `"`) == "0" && env.Data != nil {
-			yuyu = true
-			p.add("GET /api/v1/settings/public → %d, marketplace public settings (鱼鱼 API marker)", status)
+			if isStockSub2PublicSettings(env.Data) {
+				p.add("GET /api/v1/settings/public → %d, full Sub2API public settings", status)
+			} else {
+				yuyu = true
+				p.add("GET /api/v1/settings/public → %d, minimal marketplace public settings (鱼鱼 API marker)", status)
+			}
 		}
 	}
 	if body, status, _, err := p.do(ctx, http.MethodGet, "/api/status", "", nil); err == nil && status == http.StatusOK {

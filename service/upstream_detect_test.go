@@ -126,3 +126,30 @@ func TestDetectSub2PanelMarkerWithoutCredentials(t *testing.T) {
 		t.Fatalf("confidence = %s, want medium", d.Confidence)
 	}
 }
+
+func TestDetectStockSub2APIWithPublicSettings(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v1/settings/public":
+			w.Write([]byte(`{"code":0,"message":"success","data":{"site_name":"Sub2API","email_verify_enabled":false,"totp_enabled":false,"model_plaza_enabled":true,"available_channels_enabled":false,"server_timezone":"Asia/Shanghai"}}`))
+		case "/api/v1/auth/login":
+			w.Write([]byte(`{"code":0,"data":{"access_token":"sub2-tok"}}`))
+		case "/api/v1/keys":
+			w.WriteHeader(http.StatusUnauthorized)
+			w.Write([]byte(`{"code":401,"message":"unauthorized"}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	withCreds := DetectUpstream(context.Background(), srv.URL, "u@example.com", "pass")
+	if withCreds.Kind != UpstreamKindSub2API || withCreds.Confidence != "high" {
+		t.Fatalf("stock sub2api with creds: kind=%s confidence=%s evidence=%v", withCreds.Kind, withCreds.Confidence, withCreds.Evidence)
+	}
+	withoutCreds := DetectUpstream(context.Background(), srv.URL, "", "")
+	if withoutCreds.Kind != UpstreamKindSub2API || withoutCreds.Flavor != "" {
+		t.Fatalf("stock sub2api without creds: kind=%s flavor=%s evidence=%v", withoutCreds.Kind, withoutCreds.Flavor, withoutCreds.Evidence)
+	}
+}
