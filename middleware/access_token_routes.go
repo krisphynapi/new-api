@@ -628,6 +628,13 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	"POST /api/fingerprint/sample":      accessTokenSessionRule,
 	"DELETE /api/fingerprint/jobs/:id":  accessTokenSessionRule,
 	"POST /api/fingerprint/jobs/delete": accessTokenSessionRule,
+	// 检测中心测试区：提交测试、查看列表与投票都走浏览器会话。
+	"GET /api/fingerprint/probe/pricing":        accessTokenSessionRule,
+	"GET /api/fingerprint/probe/jobs":           accessTokenSessionRule,
+	"GET /api/fingerprint/probe/jobs/:id":       accessTokenSessionRule,
+	"POST /api/fingerprint/probe/jobs":          accessTokenSessionRule,
+	"POST /api/fingerprint/probe/jobs/:id/vote": accessTokenSessionRule,
+	"DELETE /api/fingerprint/probe/jobs/:id":    accessTokenSessionRule,
 
 	// 补货、售后和卖家上传。保持用户端只接受浏览器会话。
 	"GET /api/market/admin/restock-requests":              accessTokenSessionRule,
