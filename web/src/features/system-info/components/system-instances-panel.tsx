@@ -57,10 +57,12 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 import { toIntlLocale } from '@/i18n/languages'
+import { hasPermission } from '@/lib/admin-permissions'
 import { formatTimestampRelative, formatTimestampToDate } from '@/lib/format'
 import { handleServerError } from '@/lib/handle-server-error'
 import { createServerError } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
+import { useAuthStore } from '@/stores/auth-store'
 
 import {
   deleteStaleSystemInstance,
@@ -325,6 +327,7 @@ function SyncCell(props: SyncCellProps) {
 type SystemInstancesTableProps = {
   instances: SystemInstance[]
   sync?: NodeSync
+  canWriteOps: boolean
   deletingNodeName: string | null
   isDeletingInstance: boolean
   onDeleteStaleInstance: (instance: SystemInstance) => void
@@ -364,12 +367,19 @@ function SystemInstancesList(props: SystemInstancesTableProps) {
             <TableHead className='h-9 w-[170px] text-xs'>
               {t('Started')}
             </TableHead>
-            <TableHead className='h-9 w-[170px] text-xs'>
+            <TableHead
+              className={cn(
+                'h-9 w-[170px] text-xs',
+                !props.canWriteOps && 'pr-4'
+              )}
+            >
               {t('Last Seen')}
             </TableHead>
-            <TableHead className='h-9 w-[90px] pr-4 text-right text-xs'>
-              {t('Actions')}
-            </TableHead>
+            {props.canWriteOps && (
+              <TableHead className='h-9 w-[90px] pr-4 text-right text-xs'>
+                {t('Actions')}
+              </TableHead>
+            )}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -536,7 +546,10 @@ function SystemInstancesList(props: SystemInstancesTableProps) {
                   {formatTimestampToDate(instance.started_at)}
                 </TableCell>
                 <TableCell
-                  className='text-muted-foreground py-2.5 align-middle text-xs whitespace-nowrap'
+                  className={cn(
+                    'text-muted-foreground py-2.5 align-middle text-xs whitespace-nowrap',
+                    !props.canWriteOps && 'pr-4'
+                  )}
                   title={formatTimestampToDate(instance.last_seen_at)}
                 >
                   {formatTimestampRelative(
@@ -545,45 +558,50 @@ function SystemInstancesList(props: SystemInstancesTableProps) {
                     toIntlLocale(i18n.language)
                   )}
                 </TableCell>
-                <TableCell className='py-2.5 pr-4 text-right align-middle'>
-                  {instance.status === 'stale' ? (
-                    <TooltipProvider delay={100}>
-                      <Tooltip>
-                        <TooltipTrigger
-                          render={
-                            <Button
-                              type='button'
-                              variant='destructive'
-                              size='icon-xs'
-                              onClick={() =>
-                                props.onDeleteStaleInstance(instance)
-                              }
-                              disabled={
-                                props.isDeletingInstance ||
-                                isDeletingThisInstance
-                              }
-                              aria-label={t('Delete stale instance')}
-                            >
-                              {isDeletingThisInstance ? (
-                                <Loader2
-                                  className='size-3 animate-spin'
-                                  aria-hidden='true'
-                                />
-                              ) : (
-                                <Trash2 className='size-3' aria-hidden='true' />
-                              )}
-                            </Button>
-                          }
-                        />
-                        <TooltipContent>
-                          {t('Delete stale instance')}
-                        </TooltipContent>
-                      </Tooltip>
-                    </TooltipProvider>
-                  ) : (
-                    <span className='text-muted-foreground text-xs'>-</span>
-                  )}
-                </TableCell>
+                {props.canWriteOps && (
+                  <TableCell className='py-2.5 pr-4 text-right align-middle'>
+                    {instance.status === 'stale' ? (
+                      <TooltipProvider delay={100}>
+                        <Tooltip>
+                          <TooltipTrigger
+                            render={
+                              <Button
+                                type='button'
+                                variant='destructive'
+                                size='icon-xs'
+                                onClick={() =>
+                                  props.onDeleteStaleInstance(instance)
+                                }
+                                disabled={
+                                  props.isDeletingInstance ||
+                                  isDeletingThisInstance
+                                }
+                                aria-label={t('Delete stale instance')}
+                              >
+                                {isDeletingThisInstance ? (
+                                  <Loader2
+                                    className='size-3 animate-spin'
+                                    aria-hidden='true'
+                                  />
+                                ) : (
+                                  <Trash2
+                                    className='size-3'
+                                    aria-hidden='true'
+                                  />
+                                )}
+                              </Button>
+                            }
+                          />
+                          <TooltipContent>
+                            {t('Delete stale instance')}
+                          </TooltipContent>
+                        </Tooltip>
+                      </TooltipProvider>
+                    ) : (
+                      <span className='text-muted-foreground text-xs'>-</span>
+                    )}
+                  </TableCell>
+                )}
               </TableRow>
             )
           })}
@@ -595,6 +613,8 @@ function SystemInstancesList(props: SystemInstancesTableProps) {
 
 export function SystemInstancesPanel() {
   const { t } = useTranslation()
+  const currentUser = useAuthStore((state) => state.auth.user)
+  const canWriteOps = hasPermission(currentUser, 'ops', 'write')
   const queryClient = useQueryClient()
   const [deleteTarget, setDeleteTarget] = useState<SystemInstance | null>(null)
   const [deleteAllConfirmOpen, setDeleteAllConfirmOpen] = useState(false)
@@ -722,6 +742,7 @@ export function SystemInstancesPanel() {
         <SystemInstancesList
           instances={instances}
           sync={syncQuery.data}
+          canWriteOps={canWriteOps}
           deletingNodeName={deletingNodeName}
           isDeletingInstance={
             isMutatingInstance || deleteStaleInstancesMutation.isPending
@@ -757,7 +778,7 @@ export function SystemInstancesPanel() {
                 seconds: INSTANCE_POLL_INTERVAL_MS / 1000,
               })}
             </span>
-            {hasStaleInstances ? (
+            {canWriteOps && hasStaleInstances ? (
               <Button
                 type='button'
                 variant='destructive'
@@ -807,48 +828,54 @@ export function SystemInstancesPanel() {
         <div aria-busy={instancesQuery.isFetching}>{instancesContent}</div>
       </section>
 
-      <ConfirmDialog
-        open={deleteAllConfirmOpen}
-        onOpenChange={setDeleteAllConfirmOpen}
-        title={t('Delete stale instances')}
-        desc={t(
-          'Delete {{count}} stale instance records? Online instances will not be deleted.',
-          { count: staleInstances.length }
-        )}
-        destructive
-        isLoading={deleteStaleInstancesMutation.isPending}
-        confirmText={
-          deleteStaleInstancesMutation.isPending
-            ? t('Deleting...')
-            : t('Delete')
-        }
-        handleConfirm={() => deleteStaleInstancesMutation.mutate()}
-      />
+      {canWriteOps && (
+        <>
+          <ConfirmDialog
+            open={deleteAllConfirmOpen}
+            onOpenChange={setDeleteAllConfirmOpen}
+            title={t('Delete stale instances')}
+            desc={t(
+              'Delete {{count}} stale instance records? Online instances will not be deleted.',
+              { count: staleInstances.length }
+            )}
+            destructive
+            isLoading={deleteStaleInstancesMutation.isPending}
+            confirmText={
+              deleteStaleInstancesMutation.isPending
+                ? t('Deleting...')
+                : t('Delete')
+            }
+            handleConfirm={() => deleteStaleInstancesMutation.mutate()}
+          />
 
-      <ConfirmDialog
-        open={deleteTarget !== null}
-        onOpenChange={(open) => {
-          if (!open) setDeleteTarget(null)
-        }}
-        title={t('Delete stale instance')}
-        desc={
-          deleteTarget
-            ? t(
-                'Delete stale instance "{{name}}"? If it has reported again, it will not be deleted.',
-                { name: getNodeName(deleteTarget) }
-              )
-            : ''
-        }
-        destructive
-        isLoading={deleteStaleInstanceMutation.isPending}
-        confirmText={
-          deleteStaleInstanceMutation.isPending ? t('Deleting...') : t('Delete')
-        }
-        handleConfirm={() => {
-          if (!deleteTarget) return
-          deleteStaleInstanceMutation.mutate(deleteTarget.node_name)
-        }}
-      />
+          <ConfirmDialog
+            open={deleteTarget !== null}
+            onOpenChange={(open) => {
+              if (!open) setDeleteTarget(null)
+            }}
+            title={t('Delete stale instance')}
+            desc={
+              deleteTarget
+                ? t(
+                    'Delete stale instance "{{name}}"? If it has reported again, it will not be deleted.',
+                    { name: getNodeName(deleteTarget) }
+                  )
+                : ''
+            }
+            destructive
+            isLoading={deleteStaleInstanceMutation.isPending}
+            confirmText={
+              deleteStaleInstanceMutation.isPending
+                ? t('Deleting...')
+                : t('Delete')
+            }
+            handleConfirm={() => {
+              if (!deleteTarget) return
+              deleteStaleInstanceMutation.mutate(deleteTarget.node_name)
+            }}
+          />
+        </>
+      )}
     </>
   )
 }
