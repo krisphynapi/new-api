@@ -22,6 +22,68 @@ REVISION = "2" * 40
 IMAGE = "sha256:" + "3" * 64
 
 
+class ReleaseLockTest(unittest.TestCase):
+    def test_maintenance_skips_a_busy_release_lock(self):
+        lock = io.StringIO()
+        with patch.object(gate.fcntl, "flock", side_effect=BlockingIOError), patch.object(
+            gate.time, "monotonic", return_value=0
+        ), patch.object(gate.time, "sleep") as sleep:
+            self.assertFalse(gate.acquire_release_lock(lock, b"maintain"))
+        sleep.assert_not_called()
+
+    def test_edge_preflight_waits_for_maintenance_and_acquires_lock(self):
+        lock = io.StringIO()
+        attempts = 0
+
+        def flock(*_args):
+            nonlocal attempts
+            attempts += 1
+            if attempts == 1:
+                raise BlockingIOError
+
+        with patch.object(gate.fcntl, "flock", side_effect=flock), patch.object(
+            gate.time, "monotonic", side_effect=[0, 0, 1]
+        ), patch.object(gate.time, "sleep") as sleep:
+            self.assertTrue(gate.acquire_release_lock(lock, b"edge-status", timeout=5))
+        self.assertEqual(attempts, 2)
+        sleep.assert_called_once_with(1)
+
+    def test_edge_image_load_waits_for_maintenance_and_acquires_lock(self):
+        lock = io.StringIO()
+        attempts = 0
+
+        def flock(*_args):
+            nonlocal attempts
+            attempts += 1
+            if attempts == 1:
+                raise BlockingIOError
+
+        with patch.object(gate.fcntl, "flock", side_effect=flock), patch.object(
+            gate.time, "monotonic", side_effect=[0, 0, 1]
+        ), patch.object(gate.time, "sleep") as sleep:
+            self.assertTrue(gate.acquire_release_lock(lock, b"edge-load", timeout=5))
+        self.assertEqual(attempts, 2)
+        sleep.assert_called_once_with(1)
+
+    def test_mutating_release_fails_immediately_when_lock_is_busy(self):
+        lock = io.StringIO()
+        with patch.object(gate.fcntl, "flock", side_effect=BlockingIOError), patch.object(
+            gate.time, "monotonic", return_value=0
+        ), patch.object(gate.time, "sleep") as sleep:
+            with self.assertRaisesRegex(gate.ReleaseError, "Another release operation is running"):
+                gate.acquire_release_lock(lock, b"edge-switch", timeout=5)
+        sleep.assert_not_called()
+
+    def test_status_lock_wait_times_out_instead_of_spinning_forever(self):
+        lock = io.StringIO()
+        with patch.object(gate.fcntl, "flock", side_effect=BlockingIOError), patch.object(
+            gate.time, "monotonic", side_effect=[0, 0, 1, 5]
+        ), patch.object(gate.time, "sleep") as sleep:
+            with self.assertRaisesRegex(gate.ReleaseError, "Timed out waiting"):
+                gate.acquire_release_lock(lock, b"edge-status", timeout=2)
+        self.assertEqual(sleep.call_count, 2)
+
+
 class CandidatePortTest(unittest.TestCase):
     def test_skips_stale_names_and_unmanaged_bindings_without_removing_anything(self):
         names = b"new-api-slot-3038\nnew-api-migration-3039\nunmanaged\n"
