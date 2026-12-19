@@ -209,14 +209,18 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
 
   const isDisabled = user.status === USER_STATUS.DISABLED
   const canEditUsers = hasPermission(currentUser, 'user', 'write')
-  const canToggleUser = canEditUsers
+  const canToggleUser = hasPermission(currentUser, 'user', 'status_write')
   const canManageRoles = hasPermission(currentUser, 'user', 'role_manage')
   const canResetUserSecurity = hasPermission(
     currentUser,
     'user',
     'two_fa_reset'
   )
-  const canReadBilling = hasPermission(currentUser, 'billing', 'read')
+  const canReadBilling = hasPermission(
+    currentUser,
+    'billing_subscription',
+    'subscription_read'
+  )
   const canManagePreDeleted = hasPermission(currentUser, 'user', 'pre_delete')
   const isAdmin = user.role >= USER_ROLE.ADMIN
   const isRoot = user.role === USER_ROLE.ROOT
