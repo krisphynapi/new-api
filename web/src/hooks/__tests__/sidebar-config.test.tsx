@@ -363,7 +363,9 @@ describe('admin sidebar fine-grained permissions', () => {
     adminPermissions: Record<string, Record<string, boolean>>,
     sidebarStructure?: object,
     initialUrl = '/dashboard/overview',
-    systemSidebarStructure?: object
+    systemSidebarStructure?: object,
+    role: number = ROLE.ADMIN,
+    sidebarModulesAdmin = ''
   ): Promise<string[]> {
     vi.spyOn(api, 'get').mockImplementation(async () => ({
       data: { success: true, data: {} },
@@ -371,11 +373,14 @@ describe('admin sidebar fine-grained permissions', () => {
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     })
+    if (sidebarStructure) {
+      client.setQueryData(['sidebar-structure'], sidebarStructure)
+    }
     if (systemSidebarStructure) {
       client.setQueryData(['sidebar-structure', 'system'], systemSidebarStructure)
     }
     client.setQueryData(['status'], {
-      SidebarModulesAdmin: '',
+      SidebarModulesAdmin: sidebarModulesAdmin,
       ...(sidebarStructure
         ? { SidebarStructure: JSON.stringify(sidebarStructure) }
         : {}),
@@ -385,8 +390,8 @@ describe('admin sidebar fine-grained permissions', () => {
     })
     useAuthStore.getState().auth.setUser({
       id: 2,
-      username: 'subadmin',
-      role: ROLE.ADMIN,
+      username: 'operator',
+      role,
       permissions: { admin_permissions: adminPermissions },
     })
 
@@ -426,6 +431,84 @@ describe('admin sidebar fine-grained permissions', () => {
     await screen.findByTestId('admin-ids')
     return ids
   }
+
+  it('restores the upstream accounts link for root without resetting a saved admin menu', async () => {
+    const ids = await renderAdminSidebarItems(
+      {},
+      {
+        sections: [{
+          id: 'admin',
+          items: [
+            { id: 'channels', title: 'My channels', url: '/channels' },
+            { id: 'models', title: 'My models', url: '/models/metadata' },
+          ],
+        }],
+      },
+      undefined,
+      undefined,
+      ROLE.SUPER_ADMIN
+    )
+    expect(ids).toEqual(['channels', 'upstream-accounts', 'models'])
+    expect(screen.getAllByTestId('nav-url').map((item) => item.textContent)).toContain(
+      '/upstream-accounts'
+    )
+  })
+
+  it('does not duplicate an upstream accounts link already nested under a custom menu', async () => {
+    const ids = await renderAdminSidebarItems(
+      {},
+      {
+        sections: [{
+          id: 'admin',
+          items: [{
+            id: 'custom-channels',
+            title: 'My channels',
+            items: [{ id: 'vendor-accounts', title: 'My upstreams', url: '/upstream-accounts/' }],
+          }],
+        }],
+      },
+      undefined,
+      undefined,
+      ROLE.SUPER_ADMIN
+    )
+    expect(ids).toEqual(['custom-channels', 'vendor-accounts'])
+    expect(screen.getAllByTestId('nav-url').map((item) => item.textContent)).toEqual([
+      '/upstream-accounts/',
+    ])
+  })
+
+  it('keeps a saved upstream accounts shortcut root-only even without a saved role', async () => {
+    const ids = await renderAdminSidebarItems(
+      { channel: { read: true } },
+      {
+        sections: [{
+          id: 'admin',
+          items: [
+            { id: 'channels', title: 'Channels', url: '/channels' },
+            { id: 'vendor-accounts', title: 'My upstreams', url: '/upstream-accounts?tab=accounts' },
+          ],
+        }],
+      }
+    )
+    expect(ids).toEqual(['channels'])
+  })
+
+  it('does not show the restored upstream accounts link when the channels module is disabled', async () => {
+    const ids = await renderAdminSidebarItems(
+      {},
+      {
+        sections: [{
+          id: 'admin',
+          items: [{ id: 'models', title: 'Models', url: '/models/metadata' }],
+        }],
+      },
+      undefined,
+      undefined,
+      ROLE.SUPER_ADMIN,
+      JSON.stringify({ admin: { enabled: true, channel: false } })
+    )
+    expect(ids).toEqual(['models'])
+  })
 
   it.each([
     ['billing_order', 'order_read'],
