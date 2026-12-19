@@ -456,6 +456,9 @@ func migrateDB() error {
 		// 模型指纹检测：公开结果台账 + 服务端任务队列（测试人只入库不对外）。
 		&FingerprintRecord{},
 		&FingerprintJob{},
+		// 检测中心：连通性 / 工具调用 / 长上下文 / 智商（SVG 校验码）测试任务与点赞。
+		&FingerprintProbeJob{},
+		&FingerprintProbeVote{},
 	)
 	if err != nil {
 		return err

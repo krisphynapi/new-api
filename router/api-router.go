@@ -569,10 +569,16 @@ func SetApiRouter(router *gin.Engine) {
 			fingerprintRoute.GET("/records", controller.ListFingerprintRecords)
 			fingerprintRoute.GET("/jobs", controller.ListFingerprintJobs)
 			fingerprintRoute.GET("/jobs/:id", controller.GetFingerprintJob)
+			fingerprintRoute.GET("/probe/jobs/:id/render", controller.RenderFingerprintProbe)
 			fingerprintAuthRoute := fingerprintRoute.Group("")
 			fingerprintAuthRoute.Use(middleware.UserAuth())
 			{
 				fingerprintAuthRoute.GET("/catalog", controller.FingerprintCatalog)
+				fingerprintAuthRoute.GET("/probe/pricing", controller.FingerprintProbePricing)
+				fingerprintAuthRoute.GET("/probe/jobs", controller.ListFingerprintProbeJobs)
+				fingerprintAuthRoute.GET("/probe/jobs/:id", controller.GetFingerprintProbeJob)
+				fingerprintAuthRoute.POST("/probe/jobs", middleware.CriticalRateLimit(), controller.CreateFingerprintProbeJob)
+				fingerprintAuthRoute.POST("/probe/jobs/:id/vote", controller.VoteFingerprintProbeJob)
 				fingerprintAuthRoute.POST("/sample", middleware.CriticalRateLimit(), controller.FingerprintSample)
 				fingerprintAuthRoute.POST("/records", middleware.CriticalRateLimit(), controller.CreateFingerprintRecord)
 				fingerprintAuthRoute.POST("/jobs", middleware.CriticalRateLimit(), controller.CreateFingerprintJob)
@@ -583,6 +589,7 @@ func SetApiRouter(router *gin.Engine) {
 			{
 				fingerprintAdminRoute.DELETE("/jobs/:id", controller.DeleteFingerprintJob)
 				fingerprintAdminRoute.POST("/jobs/delete", controller.DeleteFingerprintJobs)
+				fingerprintAdminRoute.DELETE("/probe/jobs/:id", controller.DeleteFingerprintProbeJob)
 			}
 		}
 		// Market（卡密市场）：用户拿站内额度买内容，付款即发货。
