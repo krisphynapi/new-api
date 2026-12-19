@@ -307,7 +307,10 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
           id: 'model-management',
           title: t('Model Management'),
           icon: HeartPulse,
-          requiredPermission: { resource: 'ops', action: 'read' },
+          requiredAnyPermission: [
+            { resource: 'model', action: 'read' },
+            { resource: 'priority_queue', action: 'read' },
+          ],
           items: [
             {
               // spec 190：「性能管理」改名「状态管理」（对应模型状态页的调整项）
@@ -315,7 +318,10 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
               title: t('Status Management'),
               url: '/monitor-admin',
               icon: Gauge,
-              requiredPermission: { resource: 'ops', action: 'read' },
+              requiredAnyPermission: [
+                { resource: 'model', action: 'read' },
+                { resource: 'priority_queue', action: 'read' },
+              ],
             },
           ],
         },
@@ -325,7 +331,13 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
           title: t('Commerce & Payments'),
           url: '/commerce',
           icon: ShoppingBag,
-          requiredPermission: { resource: 'billing', action: 'read' },
+          requiredAnyPermission: [
+            { resource: 'billing_order', action: 'order_read' },
+            { resource: 'billing_recharge', action: 'recharge_read' },
+            { resource: 'billing_refund', action: 'refund_read' },
+            { resource: 'billing_plan', action: 'plan_read' },
+            { resource: 'redemption', action: 'read' },
+          ],
         },
         {
           id: 'system-info',
@@ -351,10 +363,18 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
         {
           id: 'system-settings',
           title: t('System Settings'),
-          url: '/system-settings/site',
+          url: '/system-settings',
           activeUrls: ['/system-settings'],
           icon: Settings,
-          requiredPermission: { resource: 'option', action: 'read' },
+          requiredAnyPermission: [
+            { resource: 'settings_site', action: 'read' },
+            { resource: 'settings_content', action: 'read' },
+            { resource: 'settings_policy', action: 'read' },
+            { resource: 'settings_support', action: 'read' },
+            { resource: 'settings_models', action: 'read' },
+            { resource: 'settings_billing', action: 'read' },
+            { resource: 'settings_operations', action: 'read' },
+          ],
           badge: badges.modelPricing,
         },
       ],
