@@ -122,6 +122,7 @@ export function BillingSettings() {
   return (
     <SettingsPage
       routePath='/_authenticated/system-settings/billing/$section'
+      settingsArea='billing'
       defaultSettings={defaultBillingSettings}
       defaultSection={BILLING_DEFAULT_SECTION}
       getSectionContent={getBillingSectionContent}

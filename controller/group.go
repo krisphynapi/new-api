@@ -4,8 +4,10 @@ import (
 	"net/http"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/middleware"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/service/authz"
 	"github.com/QuantumNous/new-api/setting"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
@@ -24,6 +26,10 @@ func SaveGroupSettings(c *gin.Context) {
 		return
 	}
 	for key := range request.Values {
+		if !middleware.CanAccessSettings(c, authz.SettingsOptionAccess(key, authz.ActionWrite)) {
+			common.ApiErrorStatus(c, http.StatusForbidden, common.NewMessage("Unauthorized, insufficient privileges"))
+			return
+		}
 		switch key {
 		case "GroupRatio", "TopupGroupRatio", "UserUsableGroups", "GroupGroupRatio", "AutoGroups", "MaxTokenAutoGroups", "DefaultUseAutoGroup", "group_ratio_setting.group_special_usable_group", "group_ratio_setting.group_media_tags", "group_ratio_setting.monitor_excluded_groups", "declaration_setting.overseas_groups", "declaration_setting.enabled":
 		default:

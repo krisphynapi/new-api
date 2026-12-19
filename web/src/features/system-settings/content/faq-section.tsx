@@ -53,6 +53,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { handleServerError } from '@/lib/handle-server-error'
 
 import { SettingsSwitchField } from '../components/settings-form-layout'
+import { useSettingsCanWrite } from '../components/settings-page-context'
 import { SettingsSection } from '../components/settings-section'
 import { useUpdateOption } from '../hooks/use-update-option'
 
@@ -84,6 +85,7 @@ const FAQ_FORM_ID = 'faq-form'
 
 export function FAQSection({ enabled, data }: FAQSectionProps) {
   const { t } = useTranslation()
+  const canWrite = useSettingsCanWrite()
   const updateOption = useUpdateOption()
   const [faqList, setFaqList] = useState<FAQ[]>([])
   const [isEnabled, setIsEnabled] = useState(enabled)
@@ -123,6 +125,7 @@ export function FAQSection({ enabled, data }: FAQSectionProps) {
   }, [enabled])
 
   const handleToggleEnabled = async (checked: boolean) => {
+    if (!canWrite) return
     try {
       await updateOption.mutateAsync({
         key: 'console_setting.faq_enabled',
@@ -136,6 +139,7 @@ export function FAQSection({ enabled, data }: FAQSectionProps) {
   }
 
   const handleAdd = () => {
+    if (!canWrite) return
     setEditingFaq(null)
     form.reset({
       question: '',
@@ -145,6 +149,7 @@ export function FAQSection({ enabled, data }: FAQSectionProps) {
   }
 
   const handleEdit = (faq: FAQ) => {
+    if (!canWrite) return
     setEditingFaq(faq)
     form.reset({
       question: faq.question,
@@ -154,12 +159,14 @@ export function FAQSection({ enabled, data }: FAQSectionProps) {
   }
 
   const handleDelete = (faq: FAQ) => {
+    if (!canWrite) return
     setEditingFaq(faq)
     setDeleteTarget('single')
     setShowDeleteDialog(true)
   }
 
   const handleBatchDelete = () => {
+    if (!canWrite) return
     if (selectedIds.length === 0) {
       toast.error(t('Please select items to delete'))
       return
@@ -169,6 +176,7 @@ export function FAQSection({ enabled, data }: FAQSectionProps) {
   }
 
   const confirmDelete = () => {
+    if (!canWrite) return
     if (deleteTarget === 'single' && editingFaq) {
       setFaqList((prev) => prev.filter((item) => item.id !== editingFaq.id))
       setHasChanges(true)
@@ -190,6 +198,7 @@ export function FAQSection({ enabled, data }: FAQSectionProps) {
   }
 
   const handleSubmitForm = (values: FAQFormValues) => {
+    if (!canWrite) return
     if (editingFaq) {
       setFaqList((prev) =>
         prev.map((item) =>
@@ -207,6 +216,7 @@ export function FAQSection({ enabled, data }: FAQSectionProps) {
   }
 
   const handleSaveAll = async () => {
+    if (!canWrite) return
     try {
       await updateOption.mutateAsync({
         key: 'console_setting.faq',
@@ -234,7 +244,7 @@ export function FAQSection({ enabled, data }: FAQSectionProps) {
       <div className='space-y-4'>
         <div className='flex flex-wrap items-center justify-between gap-2'>
           <div className='flex flex-wrap items-center gap-2'>
-            <Button onClick={handleAdd} size='sm'>
+            <Button onClick={handleAdd} size='sm' disabled={!canWrite}>
               <Plus className='mr-2 h-4 w-4' />
               {t('Add FAQ')}
             </Button>
@@ -242,7 +252,7 @@ export function FAQSection({ enabled, data }: FAQSectionProps) {
               onClick={handleBatchDelete}
               size='sm'
               variant='destructive'
-              disabled={selectedIds.length === 0}
+              disabled={!canWrite || selectedIds.length === 0}
             >
               <Trash2 className='mr-2 h-4 w-4' />
               {t('Delete (')}
@@ -252,7 +262,7 @@ export function FAQSection({ enabled, data }: FAQSectionProps) {
               onClick={handleSaveAll}
               size='sm'
               variant='secondary'
-              disabled={!hasChanges || updateOption.isPending}
+              disabled={!canWrite || !hasChanges || updateOption.isPending}
             >
               <Save className='mr-2 h-4 w-4' />
               {updateOption.isPending ? t('Saving...') : t('Save Settings')}

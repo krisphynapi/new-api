@@ -46,6 +46,8 @@ import {
 import { api } from '@/lib/api'
 import dayjs from '@/lib/dayjs'
 import { handleServerError } from '@/lib/handle-server-error'
+import { hasPermission } from '@/lib/admin-permissions'
+import { useAuthStore } from '@/stores/auth-store'
 import { requireServerSuccess } from '@/lib/server-error-message'
 
 type ServerLogInfo = {
@@ -76,6 +78,9 @@ function formatBytes(bytes: number, decimals = 2): string {
  */
 export function ServerLogFiles() {
   const { t } = useTranslation()
+  const currentUser = useAuthStore((state) => state.auth.user)
+  const canReadOps = hasPermission(currentUser, 'ops', 'read')
+  const canWriteOps = hasPermission(currentUser, 'ops', 'write')
   const titleId = useId()
   const [serverLogInfo, setServerLogInfo] = useState<ServerLogInfo | null>(null)
   const [serverLogCleanupMode, setServerLogCleanupMode] = useState('by_count')
@@ -93,8 +98,9 @@ export function ServerLogFiles() {
   }, [])
 
   useEffect(() => {
+    if (!canReadOps) return
     fetchServerLogInfo()
-  }, [fetchServerLogInfo])
+  }, [canReadOps, fetchServerLogInfo])
 
   const cleanupServerLogFiles = async () => {
     if (
@@ -129,6 +135,8 @@ export function ServerLogFiles() {
       setServerLogCleanupLoading(false)
     }
   }
+
+  if (!canReadOps) return null
 
   return (
     <div
@@ -193,6 +201,7 @@ export function ServerLogFiles() {
                     { value: 'by_days', label: t('Retain last N days') },
                   ]}
                   value={serverLogCleanupMode}
+                  disabled={!canWriteOps}
                   onValueChange={(value) =>
                     value !== null && setServerLogCleanupMode(value)
                   }
@@ -227,6 +236,7 @@ export function ServerLogFiles() {
                     setServerLogCleanupValue(Number(event.target.value))
                   }
                   className='w-[120px]'
+                  disabled={!canWriteOps}
                 />
               </div>
               <AlertDialog>
@@ -236,7 +246,7 @@ export function ServerLogFiles() {
                       type='button'
                       variant='destructive'
                       size='sm'
-                      disabled={serverLogCleanupLoading}
+                      disabled={!canWriteOps || serverLogCleanupLoading}
                     />
                   }
                 >
@@ -270,6 +280,7 @@ export function ServerLogFiles() {
                     <AlertDialogAction
                       variant='destructive'
                       onClick={cleanupServerLogFiles}
+                      disabled={!canWriteOps}
                     >
                       {t('Confirm Cleanup')}
                     </AlertDialogAction>

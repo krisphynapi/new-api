@@ -19,18 +19,22 @@ For commercial licensing, please contact support@quantumnous.com
 import { createFileRoute, redirect } from '@tanstack/react-router'
 
 import { SystemSettings } from '@/features/system-settings'
-import { ROLE } from '@/lib/roles'
+import {
+  canAccessSettingsPath,
+  getFirstAllowedSettingsUrl,
+} from '@/lib/settings-permissions'
 import { useAuthStore } from '@/stores/auth-store'
 
 export const Route = createFileRoute('/_authenticated/system-settings')({
-  beforeLoad: () => {
-    const { auth } = useAuthStore.getState()
-
-    if (auth.user?.role !== ROLE.SUPER_ADMIN) {
-      throw redirect({
-        to: '/403',
-      })
+  beforeLoad: ({ location }) => {
+    const user = useAuthStore.getState().auth.user
+    if (location.pathname === '/system-settings') {
+      const destination = getFirstAllowedSettingsUrl(user)
+      throw redirect({ href: destination ?? '/403' })
     }
+    if (canAccessSettingsPath(user, location.pathname)) return
+    const destination = getFirstAllowedSettingsUrl(user)
+    throw redirect({ href: destination ?? '/403' })
   },
   component: SystemSettings,
 })

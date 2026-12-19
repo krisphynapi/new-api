@@ -82,7 +82,8 @@ const BOARDS: Array<{ key: MonitorMetricKey; label: string }> = [
   { key: 'throughput', label: 'Throughput ranking' },
 ]
 
-export function ModelMonitorSettingsSection() {
+export function ModelMonitorSettingsSection(props: { readOnly?: boolean }) {
+  const readOnly = props.readOnly ?? false
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const [config, setConfig] = useState<MonitorConfig | null>(() =>
@@ -252,6 +253,7 @@ export function ModelMonitorSettingsSection() {
   }
 
   const save = async () => {
+    if (readOnly) return
     setSaving(true)
     const ok = await saveMonitorConfig(config)
     setSaving(false)
@@ -264,9 +266,9 @@ export function ModelMonitorSettingsSection() {
   }
 
   const inputCls =
-    'h-8 w-full rounded-md border border-input bg-background px-2 text-xs outline-none focus:border-primary'
+    'h-8 w-full rounded-md border border-input bg-background px-2 text-xs outline-none focus:border-primary disabled:cursor-not-allowed disabled:opacity-50'
   const narrowCls =
-    'h-8 w-16 rounded-md border border-input bg-background px-2 text-center text-xs outline-none focus:border-primary'
+    'h-8 w-16 rounded-md border border-input bg-background px-2 text-center text-xs outline-none focus:border-primary disabled:cursor-not-allowed disabled:opacity-50'
   const selectCls = inputCls + ' appearance-none pr-6'
 
   return (
@@ -293,8 +295,9 @@ export function ModelMonitorSettingsSection() {
                 <label key={group} className='flex items-center gap-2 text-xs'>
                   <Checkbox
                     checked={visible}
-                    disabled={savingGroups}
+                    disabled={readOnly || savingGroups}
                     onCheckedChange={(checked) => {
+                      if (readOnly) return
                       const nextHidden = (checked === true
                         ? hiddenGroups.filter((g) => g !== group)
                         : [...hiddenGroups, group]
@@ -331,6 +334,7 @@ export function ModelMonitorSettingsSection() {
             <input
               type='number'
               className={inputCls}
+              disabled={readOnly}
               value={config.thresholds.green}
               onChange={(e) => setThreshold('green', e.target.value)}
             />
@@ -342,6 +346,7 @@ export function ModelMonitorSettingsSection() {
             <input
               type='number'
               className={inputCls}
+              disabled={readOnly}
               value={config.thresholds.yellow}
               onChange={(e) => setThreshold('yellow', e.target.value)}
             />
@@ -366,6 +371,7 @@ export function ModelMonitorSettingsSection() {
               <input
                 type='number'
                 className={inputCls}
+                disabled={readOnly}
                 value={value}
                 onChange={(e) => setProbe(key, e.target.value)}
               />
@@ -403,6 +409,7 @@ export function ModelMonitorSettingsSection() {
               <input
                 type='number'
                 className={inputCls}
+                disabled={readOnly}
                 value={value}
                 onChange={(e) => setProbe(key, e.target.value)}
               />
@@ -443,11 +450,12 @@ export function ModelMonitorSettingsSection() {
                   <button
                     key={tone}
                     type='button'
+                    disabled={readOnly}
                     onClick={() => setTone(key, tone)}
                     aria-label={TONE_LABEL[tone]}
                     title={TONE_LABEL[tone]}
                     className={cn(
-                      'inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[11px] transition',
+                      'inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[11px] transition disabled:cursor-not-allowed disabled:opacity-50',
                       config.tones[key] === tone
                         ? 'border-primary bg-primary/10 text-primary'
                         : 'text-muted-foreground hover:bg-muted'
@@ -474,6 +482,7 @@ export function ModelMonitorSettingsSection() {
           <label className='flex items-center gap-2'>
             <input
               type='checkbox'
+              disabled={readOnly}
               checked={config.pingEnabled !== false}
               onChange={(e) => setPingEnabled(e.target.checked)}
             />
@@ -496,6 +505,7 @@ export function ModelMonitorSettingsSection() {
             <label className='flex items-center gap-2 pb-2'>
               <input
                 type='checkbox'
+                disabled={readOnly}
                 checked={config.pingRequest?.stream !== false}
                 onChange={(e) => setPingRequest({ stream: e.target.checked })}
               />
@@ -506,6 +516,7 @@ export function ModelMonitorSettingsSection() {
             <label className='flex items-center gap-2 pb-2'>
               <input
                 type='checkbox'
+                disabled={readOnly}
                 checked={config.pingRequest?.toolCall === true}
                 onChange={(e) => setPingRequest({ toolCall: e.target.checked })}
               />
@@ -521,6 +532,7 @@ export function ModelMonitorSettingsSection() {
                 type='number'
                 min={1}
                 className={inputCls + ' w-24'}
+                disabled={readOnly}
                 value={config.pingRequest?.randomLength ?? 20}
                 onChange={(e) =>
                   setPingRequest({ randomLength: Number(e.target.value) || 0 })
@@ -539,6 +551,7 @@ export function ModelMonitorSettingsSection() {
               type='number'
               min={1}
               className={narrowCls}
+              disabled={readOnly}
               value={config.pingLimit.count}
               onChange={(e) =>
                 setPingLimit({ count: Number(e.target.value) || 1 })
@@ -550,6 +563,7 @@ export function ModelMonitorSettingsSection() {
               type='number'
               min={1}
               className={narrowCls}
+              disabled={readOnly}
               value={config.pingLimit.window}
               onChange={(e) =>
                 setPingLimit({ window: Number(e.target.value) || 1 })
@@ -574,6 +588,7 @@ export function ModelMonitorSettingsSection() {
                       type='number'
                       min={1}
                       className={narrowCls}
+                      disabled={readOnly}
                       value={config.pingTypeLimits[type].count}
                       onChange={(e) =>
                         setTypeLimit(type, 'count', e.target.value)
@@ -587,6 +602,7 @@ export function ModelMonitorSettingsSection() {
                       type='number'
                       min={1}
                       className={narrowCls}
+                      disabled={readOnly}
                       value={config.pingTypeLimits[type].window}
                       onChange={(e) =>
                         setTypeLimit(type, 'window', e.target.value)
@@ -617,6 +633,7 @@ export function ModelMonitorSettingsSection() {
             models={filteredModels}
             limits={config.pingLimits}
             fallback={config.pingLimit}
+            readOnly={readOnly}
             onChange={setModelPingLimit}
             onClear={clearModelPingLimit}
           />
@@ -662,6 +679,7 @@ export function ModelMonitorSettingsSection() {
                           type='number'
                           min={0}
                           className={narrowCls}
+                          disabled={readOnly}
                           value={board.weights[metric]}
                           onChange={(e) =>
                             updateBoard(key, {
@@ -691,6 +709,7 @@ export function ModelMonitorSettingsSection() {
                   </span>
                   <select
                     className={selectCls}
+                    disabled={readOnly}
                     value={board.sortDir}
                     onChange={(e) =>
                       updateBoard(key, {
@@ -713,6 +732,7 @@ export function ModelMonitorSettingsSection() {
                     type='button'
                     size='sm'
                     variant='outline'
+                    disabled={readOnly}
                     onClick={() => addCondition(key)}
                     className='h-7 gap-1 rounded-full px-2.5 text-xs'
                   >
@@ -739,6 +759,7 @@ export function ModelMonitorSettingsSection() {
                         <div className='grid grid-cols-2 gap-2 pt-2 sm:flex sm:flex-wrap sm:items-center'>
                           <input
                             type='checkbox'
+                            disabled={readOnly}
                             checked={condition.enabled}
                             onChange={() =>
                               updateCondition(key, condition.id, {
@@ -749,6 +770,7 @@ export function ModelMonitorSettingsSection() {
                           />
                           <select
                             className={selectCls + ' sm:w-36'}
+                            disabled={readOnly}
                             value={condition.metric}
                             onChange={(e) =>
                               updateCondition(key, condition.id, {
@@ -766,6 +788,7 @@ export function ModelMonitorSettingsSection() {
                           </select>
                           <select
                             className={selectCls + ' sm:w-20'}
+                            disabled={readOnly}
                             value={condition.op}
                             onChange={(e) =>
                               updateCondition(key, condition.id, {
@@ -779,6 +802,7 @@ export function ModelMonitorSettingsSection() {
                           <input
                             type='number'
                             className={inputCls + ' sm:w-24'}
+                            disabled={readOnly}
                             value={condition.value}
                             onChange={(e) =>
                               updateCondition(key, condition.id, {
@@ -790,6 +814,7 @@ export function ModelMonitorSettingsSection() {
                             type='button'
                             size='icon'
                             variant='ghost'
+                            disabled={readOnly}
                             onClick={() => removeCondition(key, condition.id)}
                             className='text-muted-foreground hover:text-red-500 size-7 justify-self-end rounded-full'
                             aria-label={t('Delete')}
@@ -808,12 +833,14 @@ export function ModelMonitorSettingsSection() {
       })}
 
       {/* 保存按钮（portal 到页面右上角） */}
-      <SettingsPageFormActions
-        onSave={save}
-        isSaving={saving}
-        saveLabel='Save'
-        savingLabel='Saving…'
-      />
+      {!readOnly && (
+        <SettingsPageFormActions
+          onSave={save}
+          isSaving={saving}
+          saveLabel='Save'
+          savingLabel='Saving…'
+        />
+      )}
     </div>
   )
 }
@@ -823,6 +850,7 @@ function ModelLimitList(props: {
   models: string[]
   limits: Record<string, MonitorPingLimit>
   fallback: MonitorPingLimit
+  readOnly: boolean
   onChange: (model: string, key: 'count' | 'window', raw: string) => void
   onClear: (model: string) => void
 }) {
@@ -835,7 +863,7 @@ function ModelLimitList(props: {
     overscan: 6,
   })
   const narrowCls =
-    'h-8 w-16 rounded-md border border-input bg-background px-2 text-center text-xs outline-none focus:border-primary'
+    'h-8 w-16 rounded-md border border-input bg-background px-2 text-center text-xs outline-none focus:border-primary disabled:cursor-not-allowed disabled:opacity-50'
 
   if (props.models.length === 0) {
     return (
@@ -873,6 +901,7 @@ function ModelLimitList(props: {
                     type='number'
                     min={1}
                     className={narrowCls}
+                    disabled={props.readOnly}
                     value={limit.count}
                     onChange={(e) =>
                       props.onChange(modelName, 'count', e.target.value)
@@ -886,6 +915,7 @@ function ModelLimitList(props: {
                     type='number'
                     min={1}
                     className={narrowCls}
+                    disabled={props.readOnly}
                     value={limit.window}
                     onChange={(e) =>
                       props.onChange(modelName, 'window', e.target.value)
@@ -899,6 +929,7 @@ function ModelLimitList(props: {
                       type='button'
                       size='icon'
                       variant='ghost'
+                      disabled={props.readOnly}
                       onClick={() => props.onClear(modelName)}
                       className='text-muted-foreground hover:text-red-500 size-7 rounded-full'
                       aria-label={t('Remove override')}

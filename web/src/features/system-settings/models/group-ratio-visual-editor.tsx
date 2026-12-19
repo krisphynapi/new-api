@@ -685,8 +685,9 @@ function GroupPricingTable({
                     }}
                     onBlur={(event) => {
                       const original = event.currentTarget.dataset.originalName
-                      if (original && original !== row.name.trim())
+                      if (original && original !== row.name.trim()) {
                         onRename?.(original, row.name.trim())
+                      }
                     }}
                     onChange={(event) =>
                       updateRow(row._id, 'name', event.target.value)

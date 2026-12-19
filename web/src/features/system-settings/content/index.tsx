@@ -94,6 +94,7 @@ export function ContentSettings() {
   return (
     <SettingsPage
       routePath='/_authenticated/system-settings/content/$section'
+      settingsArea='content'
       defaultSettings={defaultContentSettings}
       defaultSection={CONTENT_DEFAULT_SECTION}
       getSectionContent={getContentSectionContent}

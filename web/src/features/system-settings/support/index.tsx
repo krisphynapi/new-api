@@ -28,6 +28,7 @@ export function SupportSettings() {
   return (
     <SettingsPage
       routePath='/_authenticated/system-settings/support/$section'
+      settingsArea='support'
       defaultSettings={{}}
       defaultSection={SUPPORT_DEFAULT_SECTION}
       getSectionContent={getSupportSectionContent}

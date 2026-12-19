@@ -91,6 +91,9 @@ func passkeyDomainRequest(t *testing.T, path string, payload any, identity servi
 	body, err := common.Marshal(payload)
 	require.NoError(t, err)
 	return securityEnrollmentRequest(http.MethodPost, path, string(body), "", identity, func(c *gin.Context) {
+		if strings.HasPrefix(path, "/api/option/") {
+			c.Set("role", common.RoleRootUser)
+		}
 		c.Request.Header.Set("Origin", origin)
 		handler(c)
 	})

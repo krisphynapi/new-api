@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/middleware"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/service/authz"
@@ -39,30 +40,6 @@ var completionRatioMetaOptionKeys = []string{
 
 func isPaymentComplianceOptionKey(key string) bool {
 	return strings.HasPrefix(key, "payment_setting.compliance_")
-}
-
-// isPricingOptionKey 判断某个 option 是否直接影响用户被扣的额度/金额。
-// spec 339：这类 key 必须单独持有 option.pricing_write，防止只拿到
-// option.write 的管理员通过通用 PUT /api/option/ 绕过价格授权。
-func isPricingOptionKey(key string) bool {
-	if slices.Contains(completionRatioMetaOptionKeys, key) {
-		return true
-	}
-	switch key {
-	case "GroupRatio", "GroupGroupRatio", "TopupGroupRatio",
-		"QuotaPerUnit", "QuotaForNewUser", "QuotaForInviter", "QuotaForInvitee",
-		"CheckinQuota", "checkin_setting.min_quota", "checkin_setting.max_quota",
-		"PaymentPrices", "PriceAmount":
-		return true
-	}
-	// Enabling daily quota grants or restricting the check-in channel is an economic permission.
-	if key == "checkin_setting.enabled" || key == "checkin_setting.qq_only" {
-		return true
-	}
-	// 支付/计费策略前缀
-	return strings.HasPrefix(key, "payment_setting.") ||
-		strings.HasPrefix(key, "billing_setting.") ||
-		strings.HasPrefix(key, "ratio_config.")
 }
 
 func isPositiveOptionValue(value string) bool {
@@ -108,11 +85,14 @@ func buildCompletionRatioMetaValue(optionValues map[string]string) string {
 }
 
 func GetOptions(c *gin.Context) {
-	var options []*model.Option
+	options := make([]*model.Option, 0)
 	optionValues := make(map[string]string)
-	common.OptionMapRWMutex.Lock()
+	common.OptionMapRWMutex.RLock()
 	for k, v := range common.OptionMap {
-		if k == "theme.frontend" || k == "billing_setting.billing_mode" || k == "billing_setting.billing_expr" || k == "ResendKeyConfigured" || k == "EmailAccountPool" {
+		if !middleware.CanAccessSettings(c, authz.SettingsOptionAccess(k, authz.ActionRead)) {
+			continue
+		}
+		if k == "theme.frontend" || k == "billing_setting.billing_mode" || k == "billing_setting.billing_expr" || k == "ResendKeyConfigured" || k == "EmailAccountPool" || k == "CompletionRatioMeta" || k == ticket_setting.ApiKeyConfiguredOptionKey || k == request_plugin_setting.InstancesOption {
 			continue
 		}
 		value := common.Interface2String(v)
@@ -133,23 +113,30 @@ func GetOptions(c *gin.Context) {
 			optionValues[k] = value
 		}
 	}
-	options = append(options, &model.Option{
-		Key: "ResendKeyConfigured", Value: strconv.FormatBool(strings.TrimSpace(common.OptionMap["ResendApiKey"]) != ""),
-	})
+	if middleware.CanAccessSettings(c, authz.SettingsOptionAccess("ResendKeyConfigured", authz.ActionRead)) {
+		options = append(options, &model.Option{
+			Key: "ResendKeyConfigured", Value: strconv.FormatBool(strings.TrimSpace(common.OptionMap["ResendApiKey"]) != ""),
+		})
+	}
 	// ticket_setting.api_key 命中敏感键过滤，不会回显明文。
 	// 这里给出一个只读的「是否已配置」标志，让设置页能区分
 	// 「尚未配置」与「已配置但不回显」，并把留空解释为保持原值。
-	options = append(options, &model.Option{
-		Key:   ticket_setting.ApiKeyConfiguredOptionKey,
-		Value: strconv.FormatBool(strings.TrimSpace(common.OptionMap[ticket_setting.APIKeyOptionKey]) != ""),
-	})
-	common.OptionMapRWMutex.Unlock()
+	if middleware.CanAccessSettings(c, authz.SettingsOptionAccess(ticket_setting.ApiKeyConfiguredOptionKey, authz.ActionRead)) {
+		options = append(options, &model.Option{
+			Key:   ticket_setting.ApiKeyConfiguredOptionKey,
+			Value: strconv.FormatBool(strings.TrimSpace(common.OptionMap[ticket_setting.APIKeyOptionKey]) != ""),
+		})
+	}
+	common.OptionMapRWMutex.RUnlock()
 	// Display the same effective expressions used by pricing and settlement,
 	// including built-in defaults absent from persisted administrator options.
 	for key, values := range map[string]map[string]string{
 		"billing_setting.billing_mode": billing_setting.GetBillingModeCopy(),
 		"billing_setting.billing_expr": billing_setting.GetBillingExprCopy(),
 	} {
+		if !middleware.CanAccessSettings(c, authz.SettingsOptionAccess(key, authz.ActionRead)) {
+			continue
+		}
 		encoded, err := common.Marshal(values)
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": err.Error()})
@@ -157,10 +144,12 @@ func GetOptions(c *gin.Context) {
 		}
 		options = append(options, &model.Option{Key: key, Value: string(encoded)})
 	}
-	options = append(options, &model.Option{
-		Key:   "CompletionRatioMeta",
-		Value: buildCompletionRatioMetaValue(optionValues),
-	})
+	if middleware.CanAccessSettings(c, authz.SettingsOptionAccess("CompletionRatioMeta", authz.ActionRead)) {
+		options = append(options, &model.Option{
+			Key:   "CompletionRatioMeta",
+			Value: buildCompletionRatioMetaValue(optionValues),
+		})
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
@@ -224,6 +213,11 @@ func UpdateOption(c *gin.Context) {
 		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid parameters"))
 		return
 	}
+	access := authz.SettingsOptionAccess(option.Key, authz.ActionWrite)
+	if !middleware.CanAccessSettings(c, access) {
+		common.ApiErrorStatus(c, http.StatusForbidden, common.NewMessage("Unauthorized, insufficient privileges"))
+		return
+	}
 	switch option.Value.(type) {
 	case bool:
 		option.Value = common.Interface2String(option.Value.(bool))
@@ -250,14 +244,6 @@ func UpdateOption(c *gin.Context) {
 			common.ApiErrorT(c, "Request plugin instances cannot be changed through the general settings API")
 			return
 		}
-	}
-	// spec 339：价格类 option 必须单独持有 option.pricing_write。
-	// 否则只拿到 option.write 的管理员仍可通过通用 PUT /api/option/ 改
-	// GroupRatio / ModelRatio 来间接改价，绕过细粒度授权。
-	if isPricingOptionKey(option.Key) &&
-		!authz.Can(c.GetInt("id"), c.GetInt("role"), authz.OptionPricingWrite) {
-		common.ApiErrorMsg(c, "修改价格类设置需要「编辑价格」权限（option.pricing_write）")
-		return
 	}
 	if option.Key == "TaskPublicAddress" && option.Value.(string) != "" {
 		if err := service.ValidateTaskArtifactBaseURL(option.Value.(string)); err != nil {

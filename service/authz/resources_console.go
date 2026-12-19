@@ -179,16 +179,6 @@ func init() {
 		LabelKey: "System Settings",
 		Actions: []ActionDefinition{
 			{
-				Action:         ActionRead,
-				LabelKey:       "View system settings",
-				DescriptionKey: "Read site, content, model, integration, request-policy, and pricing settings.",
-			},
-			{
-				Action:         ActionWrite,
-				LabelKey:       "Edit system settings",
-				DescriptionKey: "Change site, content, integration, and request-policy settings.",
-			},
-			{
 				Action:         ActionPricingWrite,
 				LabelKey:       "Edit pricing",
 				DescriptionKey: "Change model ratios, group ratios, pricing configs and reset model ratios. Directly affects how much users are charged. Economic grant.",

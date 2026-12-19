@@ -22,6 +22,11 @@ import { useTranslation } from 'react-i18next'
 
 import { ErrorState } from '@/components/error-state'
 import { SectionPageLayout } from '@/components/layout'
+import {
+  canReadSettings,
+  type SettingsArea,
+} from '@/lib/settings-permissions'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { useSystemOptions, getOptionValue } from '../hooks/use-system-options'
 import type { SystemOption } from '../types'
@@ -50,11 +55,14 @@ type SettingsPageProps<
     settings: TSettings,
     raw: SystemOption[] | undefined
   ) => TSettings
+  settingsArea?: SettingsArea
 }
 
 type SettingsPageFrameProps = {
   title: ReactNode
   children: ReactNode
+  settingsArea?: SettingsArea
+  section: string
 }
 
 function SettingsPageFrame(props: SettingsPageFrameProps) {
@@ -67,6 +75,8 @@ function SettingsPageFrame(props: SettingsPageFrameProps) {
     <SettingsPageProvider
       actionsContainer={actionsContainer}
       titleStatusContainer={titleStatusContainer}
+      settingsArea={props.settingsArea}
+      section={props.section}
     >
       <SectionPageLayout>
         <SectionPageLayout.Title>
@@ -111,12 +121,17 @@ export function SettingsPage<
   extraArgs,
   loadingMessage = 'Loading settings...',
   resolveSettings,
+  settingsArea,
 }: SettingsPageProps<TSettings, TSectionId, TExtraArgs>) {
   const { t } = useTranslation()
-  const { data, isLoading, isError, refetch } = useSystemOptions()
+  const user = useAuthStore((state) => state.auth.user)
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const params = useParams({ from: routePath as any })
   const activeSection = (params?.section ?? defaultSection) as TSectionId
+  const canRead = settingsArea
+    ? canReadSettings(user, settingsArea, activeSection)
+    : true
+  const { data, isLoading, isError, refetch } = useSystemOptions(canRead)
   const sectionMeta = getSectionMeta(activeSection)
 
   const settings = useMemo(() => {
@@ -129,9 +144,15 @@ export function SettingsPage<
       : baseSettings
   }, [data?.data, defaultSettings, resolveSettings])
 
+  if (!canRead) return null
+
   if (isLoading) {
     return (
-      <SettingsPageFrame title={t(sectionMeta.titleKey)}>
+      <SettingsPageFrame
+        title={t(sectionMeta.titleKey)}
+        settingsArea={settingsArea ?? undefined}
+        section={activeSection}
+      >
         <div className='text-muted-foreground flex min-h-40 items-center justify-center text-sm'>
           {t(loadingMessage)}
         </div>
@@ -141,7 +162,11 @@ export function SettingsPage<
 
   if (isError && !data) {
     return (
-      <SettingsPageFrame title={t(sectionMeta.titleKey)}>
+      <SettingsPageFrame
+        title={t(sectionMeta.titleKey)}
+        settingsArea={settingsArea ?? undefined}
+        section={activeSection}
+      >
         <ErrorState
           title={t('Failed to load settings')}
           onRetry={() => void refetch()}
@@ -157,7 +182,11 @@ export function SettingsPage<
   )
 
   return (
-    <SettingsPageFrame title={t(sectionMeta.titleKey)}>
+    <SettingsPageFrame
+      title={t(sectionMeta.titleKey)}
+      settingsArea={settingsArea}
+      section={activeSection}
+    >
       <SectionErrorBoundary label={t(sectionMeta.titleKey)}>
         {sectionContent}
       </SectionErrorBoundary>

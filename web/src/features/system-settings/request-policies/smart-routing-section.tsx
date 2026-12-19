@@ -25,7 +25,10 @@ import { SettingsCard } from '../components/settings-card'
 import {
   SettingsSwitchField,
 } from '../components/settings-form-layout'
-import { SettingsPageFormActions } from '../components/settings-page-context'
+import {
+  SettingsPageFormActions,
+  useSettingsCanWrite,
+} from '../components/settings-page-context'
 import { safeNumberFieldProps } from '../utils/numeric-field'
 import { getPolicyConfig, type PolicyConfig } from './api'
 import {
@@ -59,6 +62,7 @@ export function SmartRoutingSection() {
 
 function SmartRoutingEditor(props: { config: PolicyConfig }) {
   const { t } = useTranslation()
+  const canWrite = useSettingsCanWrite()
   const mutation = useSavePolicy()
   const schema = useMemo(() => createSmartRoutingSchema(t), [t])
   const defaults = useMemo(
@@ -78,6 +82,8 @@ function SmartRoutingEditor(props: { config: PolicyConfig }) {
   })
 
   const save = async (submitted: SmartRoutingFormValues) => {
+    if (!canWrite) return
+
     const next = smartRoutingOptions(submitted)
     const delta = Object.fromEntries(
       Object.entries(next).filter(

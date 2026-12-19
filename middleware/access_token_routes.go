@@ -266,43 +266,44 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	"GET /api/subscription/admin/referral-rebates":            accessTokenScopeRule("billing:read"),
 	"POST /api/subscription/admin/referral-rebates/:id/retry": accessTokenScopeRule("billing:write"),
 
+	// Settings rules marked any are scoped in RequireSettingsRoute or by option key.
 	// router/api-router.go: /api/option
-	"GET /api/option/":                                           accessTokenScopeRule("option:read"),
+	"GET /api/option/":                                           accessTokenAnyRule,
 	"GET /api/option/rice":                                       accessTokenScopeRule("option:read"),
 	"PUT /api/option/rice":                                       accessTokenScopeRule("option:write"),
-	"GET /api/option/request_policy":                             accessTokenScopeRule("option:read"),
-	"PATCH /api/option/request_policy":                           accessTokenScopeRule("option:write"),
-	"PUT /api/option/":                                           accessTokenScopeRule("option:write"),
-	"PUT /api/option/groups":                                     accessTokenScopeRule("option:write"),
-	"PUT /api/option/passkey/domains":                            accessTokenScopeRule("option:write"),
-	"GET /api/option/model_pricing":                              accessTokenScopeRule("option:read"),
-	"GET /api/option/model_pricing/issues":                       accessTokenScopeRule("option:read"),
-	"PATCH /api/option/model_pricing":                            accessTokenScopeRule("option:write"),
-	"POST /api/option/model_pricing/convert":                     accessTokenScopeRule("option:read"),
-	"POST /api/option/model_pricing/preview":                     accessTokenScopeRule("option:read"),
+	"GET /api/option/request_policy":                             accessTokenAnyRule,
+	"PATCH /api/option/request_policy":                           accessTokenAnyRule,
+	"PUT /api/option/":                                           accessTokenAnyRule,
+	"PUT /api/option/groups":                                     accessTokenAnyRule,
+	"PUT /api/option/passkey/domains":                            accessTokenAnyRule,
+	"GET /api/option/model_pricing":                              accessTokenAnyRule,
+	"GET /api/option/model_pricing/issues":                       accessTokenAnyRule,
+	"PATCH /api/option/model_pricing":                            accessTokenAnyRule,
+	"POST /api/option/model_pricing/convert":                     accessTokenAnyRule,
+	"POST /api/option/model_pricing/preview":                     accessTokenAnyRule,
 	"POST /api/option/payment_compliance":                        accessTokenSessionRule,
-	"GET /api/option/channel_affinity_cache":                     accessTokenScopeRule("option:read"),
-	"DELETE /api/option/channel_affinity_cache":                  accessTokenScopeRule("option:write"),
-	"POST /api/option/rest_model_ratio":                          accessTokenScopeRule("option:write"),
-	"GET /api/option/waffo-pancake/catalog":                      accessTokenScopeRule("option:read"),
-	"POST /api/option/waffo-pancake/pair":                        accessTokenScopeRule("option:write"),
-	"POST /api/option/waffo-pancake/save":                        accessTokenScopeRule("option:write"),
-	"POST /api/option/waffo-pancake/subscription-product":        accessTokenScopeRule("option:write"),
-	"GET /api/option/waffo-pancake/subscription-product-options": accessTokenScopeRule("option:read"),
+	"GET /api/option/channel_affinity_cache":                     accessTokenAnyRule,
+	"DELETE /api/option/channel_affinity_cache":                  accessTokenAnyRule,
+	"POST /api/option/rest_model_ratio":                          accessTokenAnyRule,
+	"GET /api/option/waffo-pancake/catalog":                      accessTokenAnyRule,
+	"POST /api/option/waffo-pancake/pair":                        accessTokenAnyRule,
+	"POST /api/option/waffo-pancake/save":                        accessTokenAnyRule,
+	"POST /api/option/waffo-pancake/subscription-product":        accessTokenAnyRule,
+	"GET /api/option/waffo-pancake/subscription-product-options": accessTokenAnyRule,
 	// 邮箱账号池 / 邀请声明文案
-	"GET /api/option/email-pool":           accessTokenScopeRule("option:read"),
-	"PUT /api/option/email-pool":           accessTokenScopeRule("option:write"),
-	"GET /api/option/referral_declaration": accessTokenScopeRule("option:read"),
+	"GET /api/option/email-pool":           accessTokenAnyRule,
+	"PUT /api/option/email-pool":           accessTokenAnyRule,
+	"GET /api/option/referral_declaration": accessTokenAnyRule,
 
 	// router/api-router.go: /api/custom-oauth-provider, /api/ratio_sync
-	"POST /api/custom-oauth-provider/discovery": accessTokenScopeRule("option:write"),
-	"GET /api/custom-oauth-provider/":           accessTokenScopeRule("option:read"),
-	"GET /api/custom-oauth-provider/:id":        accessTokenScopeRule("option:read"),
-	"POST /api/custom-oauth-provider/":          accessTokenScopeRule("option:write"),
-	"PUT /api/custom-oauth-provider/:id":        accessTokenScopeRule("option:write"),
-	"DELETE /api/custom-oauth-provider/:id":     accessTokenScopeRule("option:write"),
-	"GET /api/ratio_sync/channels":              accessTokenScopeRule("option:read"),
-	"POST /api/ratio_sync/fetch":                accessTokenScopeRule("option:write"),
+	"POST /api/custom-oauth-provider/discovery": accessTokenAnyRule,
+	"GET /api/custom-oauth-provider/":           accessTokenAnyRule,
+	"GET /api/custom-oauth-provider/:id":        accessTokenAnyRule,
+	"POST /api/custom-oauth-provider/":          accessTokenAnyRule,
+	"PUT /api/custom-oauth-provider/:id":        accessTokenAnyRule,
+	"DELETE /api/custom-oauth-provider/:id":     accessTokenAnyRule,
+	"GET /api/ratio_sync/channels":              accessTokenAnyRule,
+	"POST /api/ratio_sync/fetch":                accessTokenAnyRule,
 
 	// router/api-router.go: /api/performance, /api/system-task, /api/system-info
 	"GET /api/performance/stats":                   accessTokenScopeRule("ops:read"),
@@ -473,8 +474,8 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	"POST /api/vendors/icon": accessTokenScopeRule("model:write"),
 
 	// 系统设置：邮件测试
-	"GET /api/option/email_test/scenarios": accessTokenScopeRule("option:read"),
-	"POST /api/option/email_test/send":     accessTokenScopeRule("option:write"),
+	"GET /api/option/email_test/scenarios": accessTokenAnyRule,
+	"POST /api/option/email_test/send":     accessTokenAnyRule,
 
 	// router/api-router.go: /api/image-tasks（用户自己的生图 / 音频 / 视频任务与提示词库）
 	"POST /api/image-tasks/":                      accessTokenScopeRule("usage:write"),
@@ -497,7 +498,7 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 
 	// router/api-router.go: /api/model-monitor（测活，仅 root）
 	"GET /api/model-monitor/models":     accessTokenScopeRule("model:read"),
-	"GET /api/model-monitor/config":     accessTokenScopeRule("model:read"),
+	"GET /api/model-monitor/config":     accessTokenAnyRule, // Scoped by RequireSettingsRoute.
 	"GET /api/model-monitor/ping/state": accessTokenScopeRule("model:read"),
 	// 主动出站探测属运维动作
 	"POST /api/model-monitor/ping": accessTokenScopeRule("ops:write"),
@@ -595,7 +596,7 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	"GET /api/system-info/live/history":          accessTokenScopeRule(service.AccessTokenScopeOf(authz.OpsRead)),
 	"GET /api/account-access/tokens":             accessTokenScopeRule(service.AccessTokenScopeOf(authz.RiskRead)),
 	"POST /api/account-access/tokens/:id/revoke": accessTokenScopeRule(service.AccessTokenScopeOf(authz.RiskWrite)),
-	"POST /api/option/announcement-image":        accessTokenScopeRule(service.AccessTokenScopeOf(authz.OptionWrite)),
+	"POST /api/option/announcement-image":        accessTokenAnyRule,
 	"GET /api/lucky-wheel/admin/config":          accessTokenScopeRule(service.AccessTokenScopeOf(authz.LuckyWheelRead)),
 	"PUT /api/lucky-wheel/admin/config":          accessTokenScopeRule(service.AccessTokenScopeOf(authz.LuckyWheelConfigure)),
 	"GET /api/lucky-wheel/admin/draws":           accessTokenScopeRule(service.AccessTokenScopeOf(authz.LuckyWheelRead)),

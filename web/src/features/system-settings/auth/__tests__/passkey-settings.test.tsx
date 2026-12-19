@@ -32,10 +32,12 @@ import { createInstance, type i18n } from 'i18next'
 import { useState, type ReactNode } from 'react'
 import { I18nextProvider } from 'react-i18next'
 import { toast } from 'sonner'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import zh from '@/i18n/locales/zh.json'
 import { api } from '@/lib/api'
+import { ROLE } from '@/lib/roles'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { SettingsPageProvider } from '../../components/settings-page-context'
 import type { PasskeyDomainChange } from '../../types'
@@ -116,6 +118,16 @@ function Fixture(props: {
 }
 
 beforeEach(async () => {
+  useAuthStore.getState().auth.setUser({
+    id: 1,
+    username: 'settings-test-admin',
+    role: ROLE.SUPER_ADMIN,
+    permissions: {
+      admin_permissions: {
+        settings_auth: { read: true, write: true },
+      },
+    },
+  })
   testI18n = createInstance()
   await testI18n.init({
     lng: 'en',
@@ -127,6 +139,10 @@ beforeEach(async () => {
   vi.spyOn(api, 'get').mockResolvedValue({
     data: { success: true, data: { passkey_rp_id: window.location.hostname } },
   })
+})
+
+afterEach(() => {
+  useAuthStore.getState().auth.reset()
 })
 
 describe('Passkey website guidance', () => {
