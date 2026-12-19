@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test } from 'vitest'
 
@@ -50,4 +50,35 @@ test('hinted options show the hint in the dropdown and mark their chips without 
   expect(screen.getByRole('option', { name: 'plain' })).not.toHaveTextContent(
     'Redirects to upstream'
   )
+})
+
+test('option labels take the flexible column while suffixes and hints stay in fixed right-aligned columns', async () => {
+  const user = userEvent.setup()
+  render(
+    <MultiSelect
+      options={[
+        { value: 'a', label: 'Short label', hint: 'Description A' },
+        { value: 'b', label: 'A much longer group label', hint: 'Description B' },
+      ]}
+      selected={[]}
+      onChange={() => undefined}
+      renderOptionSuffix={() => (
+        <span data-testid='suffix' className='flex shrink-0 items-center' />
+      )}
+    />
+  )
+
+  await user.click(screen.getByRole('combobox'))
+  const [first, second] = screen.getAllByRole('option')
+  const firstLabel = within(first).getByText('Short label')
+  const firstHint = within(first).getByText('Description A')
+  const firstSuffix = within(first).getByTestId('suffix')
+
+  expect(firstLabel).toHaveClass('min-w-0', 'flex-1', 'truncate')
+  expect(firstSuffix).toHaveClass('shrink-0')
+  expect(firstHint).toHaveClass('w-40', 'shrink-0', 'truncate', 'text-right')
+
+  const secondLabel = within(second).getByText('A much longer group label')
+  expect(secondLabel).toHaveClass('flex-1')
+  expect(within(second).getByText('Description B')).toHaveClass('w-40')
 })

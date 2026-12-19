@@ -457,12 +457,12 @@ export function MultiSelect(props: MultiSelectProps) {
                           {icon}
                         </span>
                       )}
-                      <span className='truncate'>{label}</span>
+                      <span className='min-w-0 flex-1 truncate'>{label}</span>
                       {props.renderOptionSuffix?.(item)}
                       {hint && (
                         <span
                           aria-hidden='true'
-                          className='text-muted-foreground ml-auto max-w-40 shrink-0 truncate text-xs'
+                          className='text-muted-foreground w-40 shrink-0 truncate text-right text-xs'
                         >
                           {hint}
                         </span>
