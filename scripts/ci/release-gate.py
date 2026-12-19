@@ -514,18 +514,48 @@ def smoke_stream(config):
     # Keep the token out of argv and the response out of the CI log.
     curl_config = f'header = "Authorization: Bearer {token}"\n'.encode()
     args = local_curl(url) + [
-        "--config", "-", "--max-time", "30", "--max-filesize", "65536",
-        "--json", json.dumps(request), "--write-out", "\n%{content_type}",
+        "--config", "-", "--max-time", "45", "--max-filesize", "65536",
+        "--json", json.dumps(request), "--write-out", "\n%{http_code}\n%{content_type}",
         url + "/v1/chat/completions",
     ]
-    response = run(args, input=curl_config, capture_output=True).stdout
-    body, _, content_type = response.rpartition(b"\n")
-    events = [line[5:].strip() for line in body.splitlines() if line.startswith(b"data:")]
-    chunks = [json.loads(event) for event in events[:-1]]
-    if (not content_type.startswith(b"text/event-stream") or not chunks or events[-1] != b"[DONE]"
-            or any(not isinstance(chunk, dict) or "error" in chunk for chunk in chunks)
-            or not any(chunk.get("choices") for chunk in chunks)):
-        raise ReleaseError("The local streaming API smoke check did not return a completion")
+    transient_statuses = {408, 425, 429, 500, 502, 503, 504}
+    transient_curl_errors = {28, 52, 55, 56}
+    last_error = ""
+    for attempt in range(3):
+        try:
+            result = run(args, input=curl_config, capture_output=True)
+            response = result.stdout if hasattr(result, "stdout") else result
+        except subprocess.CalledProcessError as error:
+            code = error.returncode
+            detail = "upstream request did not complete"
+            last_error = f"curl exit {code}: {detail}"
+            if code not in transient_curl_errors or attempt == 2:
+                raise ReleaseError(f"Streaming API smoke request failed: {last_error}") from None
+        else:
+            parts = response.rsplit(b"\n", 2)
+            if len(parts) == 3:
+                body, status_line, content_type = parts
+            else:
+                body, status_line, content_type = response, b"", b""
+            status = int(status_line) if status_line.isdigit() else 0
+            events = [line[5:].strip() for line in body.splitlines() if line.startswith(b"data:")]
+            try:
+                chunks = [json.loads(event) for event in events[:-1]]
+            except json.JSONDecodeError:
+                chunks = []
+            if (status == 200 and content_type.startswith(b"text/event-stream") and chunks and events[-1] == b"[DONE]"
+                    and not any(not isinstance(chunk, dict) or "error" in chunk for chunk in chunks)
+                    and any(chunk.get("choices") for chunk in chunks)):
+                return
+            detail = body[:512].decode("utf-8", "replace").strip()
+            detail = re.sub(r'(?i)(bearer\s+)[^\s,"]+', r'\1[redacted]', detail)
+            detail = re.sub(r'(?i)(api[_-]?key["\s:=]+)[^\s,"]+', r'\1[redacted]', detail)
+            last_error = f"HTTP {status}, content-type {content_type.decode('ascii', 'replace') or 'missing'}"
+            if detail:
+                last_error += f": {detail}"
+            if status not in transient_statuses or attempt == 2:
+                raise ReleaseError(f"Streaming API smoke check failed: {last_error}")
+        time.sleep(2 ** (attempt + 1))
 
 
 class ReleaseNode:

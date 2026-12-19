@@ -84,6 +84,56 @@ class ReleaseLockTest(unittest.TestCase):
         self.assertEqual(sleep.call_count, 2)
 
 
+class SmokeStreamTest(unittest.TestCase):
+    config = {
+        "public_url": "https://gateway.invalid",
+        "smoke_file": "/unused",
+    }
+    success = b'data: {"choices":[{"delta":{"content":"OK"}}]}\n\ndata: [DONE]\n\n200\ntext/event-stream; charset=utf-8'
+
+    def setUp(self):
+        self.read_config = patch.object(gate, "smoke_configuration", return_value=("fixture-secret", {
+            "model": "gemini-3.8-flash", "stream": True,
+        }))
+        self.read_config.start()
+        self.addCleanup(self.read_config.stop)
+        self.sleep = patch.object(gate.time, "sleep")
+        self.sleep.start()
+        self.addCleanup(self.sleep.stop)
+
+    def test_retries_transient_upstream_http_and_sse_timeout_failures(self):
+        responses = [
+            self.success.replace(b"200\n", b"503\n").replace(b"text/event-stream", b"application/json"),
+            subprocess.CalledProcessError(28, "curl", stderr=b"Operation timed out"),
+            self.success,
+        ]
+        with patch.object(gate, "local_curl", return_value=["curl"]), patch.object(
+            gate, "run", side_effect=responses,
+        ) as run:
+            gate.smoke_stream(self.config)
+        self.assertEqual(run.call_count, 3)
+        self.assertEqual(run.call_args.kwargs["input"], b'header = "Authorization: Bearer fixture-secret"\n')
+
+    def test_fails_fast_on_permanent_http_error_and_reports_safe_response(self):
+        response = b'{"error":{"message":"permission denied"}}\n401\napplication/json'
+        with patch.object(gate, "local_curl", return_value=["curl"]), patch.object(
+            gate, "run", return_value=Mock(stdout=response),
+        ) as run:
+            with self.assertRaisesRegex(gate.ReleaseError, r"HTTP 401, content-type application/json.*permission denied"):
+                gate.smoke_stream(self.config)
+        run.assert_called_once()
+
+    def test_does_not_log_authorization_values_from_error_responses(self):
+        response = b'{"error":"Bearer upstream-secret api_key=other-secret"}\n429\napplication/json'
+        with patch.object(gate, "local_curl", return_value=["curl"]), patch.object(
+            gate, "run", return_value=Mock(stdout=response),
+        ), patch.object(gate.time, "sleep"):
+            with self.assertRaises(gate.ReleaseError) as error:
+                gate.smoke_stream(self.config)
+        self.assertNotIn("upstream-secret", str(error.exception))
+        self.assertNotIn("other-secret", str(error.exception))
+
+
 class CandidatePortTest(unittest.TestCase):
     def test_skips_stale_names_and_unmanaged_bindings_without_removing_anything(self):
         names = b"new-api-slot-3038\nnew-api-migration-3039\nunmanaged\n"
