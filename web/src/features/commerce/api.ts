@@ -132,10 +132,11 @@ export async function getCommerceStats(
   return res.data?.data ?? null
 }
 
-export function useCommerceStats(params: CommerceStatsParams) {
+export function useCommerceStats(params: CommerceStatsParams, enabled = true) {
   return useQuery({
     queryKey: ['commerce-stats', params],
     queryFn: () => getCommerceStats(params),
+    enabled,
     staleTime: 30_000,
   })
 }

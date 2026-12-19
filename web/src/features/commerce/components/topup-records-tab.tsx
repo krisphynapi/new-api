@@ -39,8 +39,10 @@ import {
   isApiSuccess,
 } from '@/features/wallet/api'
 import type { TopupRecord } from '@/features/wallet/types'
+import { hasPermission } from '@/lib/admin-permissions'
 import { formatTimestampToDate } from '@/lib/format'
 import { handleServerError } from '@/lib/handle-server-error'
+import { useAuthStore } from '@/stores/auth-store'
 
 const PAGE_SIZE = 20
 
@@ -78,6 +80,12 @@ function topupStatusLabel(status: string): string {
  */
 export function TopupRecordsTab() {
   const { t } = useTranslation()
+  const currentUser = useAuthStore((state) => state.auth.user)
+  const canCompleteOrder = hasPermission(
+    currentUser,
+    'billing_order',
+    'order_write'
+  )
   const [page, setPage] = useState(1)
   const [keyword, setKeyword] = useState('')
   const [keywordInput, setKeywordInput] = useState('')
@@ -191,7 +199,9 @@ export function TopupRecordsTab() {
                 <TableHead>{t('Status')}</TableHead>
                 <TableHead>{t('Created')}</TableHead>
                 <TableHead>{t('Completed')}</TableHead>
-                <TableHead>{t('Actions')}</TableHead>
+                {canCompleteOrder ? (
+                  <TableHead>{t('Actions')}</TableHead>
+                ) : null}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -223,23 +233,26 @@ export function TopupRecordsTab() {
                       ? formatTimestampToDate(item.complete_time)
                       : '-'}
                   </TableCell>
-                  <TableCell>
-                    {item.status === 'pending' ? (
-                      <Button
-                        size='sm'
-                        variant='outline'
-                        className='h-7 text-xs'
-                        disabled={completingNo === item.trade_no}
-                        onClick={() => void handleComplete(item.trade_no)}
-                      >
-                        {completingNo === item.trade_no
-                          ? t('Completing…')
-                          : t('Complete')}
-                      </Button>
-                    ) : (
-                      <span className='text-muted-foreground text-xs'>-</span>
-                    )}
-                  </TableCell>
+                  {canCompleteOrder ? (
+                    <TableCell>
+                      {item.status === 'pending' ? (
+                        <Button
+                          type='button'
+                          size='sm'
+                          variant='outline'
+                          className='h-7 text-xs'
+                          disabled={completingNo === item.trade_no}
+                          onClick={() => void handleComplete(item.trade_no)}
+                        >
+                          {completingNo === item.trade_no
+                            ? t('Completing…')
+                            : t('Complete')}
+                        </Button>
+                      ) : (
+                        <span className='text-muted-foreground text-xs'>-</span>
+                      )}
+                    </TableCell>
+                  ) : null}
                 </TableRow>
               ))}
             </TableBody>

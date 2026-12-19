@@ -16,15 +16,18 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { render, screen } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { ROLE } from '@/lib/roles'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { Commerce } from '../index'
 
-vi.mock('@/stores/auth-store', () => ({
-  useAuthStore: (selector: (state: unknown) => unknown) =>
-    selector({ auth: { user: { id: 1, role: 100 } } }),
+vi.mock('@tanstack/react-router', () => ({
+  useNavigate: () => vi.fn(),
+  useRouter: () => ({ history: { go: vi.fn() } }),
 }))
 
 vi.mock('../components/receipt-ledger', () => ({
@@ -106,9 +109,15 @@ const apiCalls = vi.hoisted(() => ({
 }))
 
 vi.mock('../api', () => ({
-  useCommerceStats: (params: { start?: number; end?: number }) => {
-    apiCalls.stats.push(params)
-    return { data: stats }
+  useCommerceStats: (
+    params: { start?: number; end?: number },
+    enabled = true
+  ) => {
+    if (enabled) {
+      apiCalls.stats.push(params)
+      return { data: stats }
+    }
+    return { data: undefined }
   },
 }))
 
@@ -148,7 +157,23 @@ vi.mock('@/features/redemption-codes/components/redemptions-dialogs', () => ({
   RedemptionsDialogs: () => null,
 }))
 
+vi.mock('../components/refund-requests-tab', () => ({
+  RefundRequestsTab: () => <div data-testid='refunds-tab' />,
+}))
+
 describe('Commerce fused page', () => {
+  beforeEach(() => {
+    apiCalls.stats.length = 0
+    useAuthStore
+      .getState()
+      .auth.setUser({ id: 1, username: 'root', role: ROLE.SUPER_ADMIN })
+  })
+
+  afterEach(() => {
+    cleanup()
+    useAuthStore.getState().auth.reset()
+  })
+
   it('switches between revenue breakdowns and management tabs on one page', async () => {
     const user = userEvent.setup()
     render(<Commerce />)
@@ -193,5 +218,78 @@ describe('Commerce fused page', () => {
     expect(statsToggle).toHaveAttribute('aria-expanded', 'false')
     await user.click(statsToggle)
     expect(statsToggle).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('lands on the refund tab and skips ledger and stats when the admin only has billing_refund:refund_read', () => {
+    useAuthStore.getState().auth.setUser({
+      id: 2,
+      username: 'refund-viewer',
+      role: ROLE.ADMIN,
+      permissions: {
+        admin_permissions: {
+          billing_refund: { refund_read: true },
+        },
+      },
+    })
+    render(<Commerce />)
+
+    expect(screen.getByTestId('refunds-tab')).toBeVisible()
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+      'Refund requests',
+    ])
+    expect(screen.queryByRole('region', { name: 'Monthly ledger' })).toBeNull()
+    expect(screen.queryByText('Order statistics')).toBeNull()
+    expect(apiCalls.stats).toHaveLength(0)
+  })
+
+  it('lands on plans or redemptions directly when granted only that read permission', () => {
+    useAuthStore.getState().auth.setUser({
+      id: 3,
+      username: 'plan-viewer',
+      role: ROLE.ADMIN,
+      permissions: {
+        admin_permissions: {
+          billing_plan: { plan_read: true },
+        },
+      },
+    })
+    const view = render(<Commerce />)
+    expect(screen.getByTestId('plans-table')).toBeVisible()
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+      'Subscription plans',
+    ])
+    expect(apiCalls.stats).toHaveLength(0)
+    view.unmount()
+
+    useAuthStore.getState().auth.setUser({
+      id: 4,
+      username: 'redemption-viewer',
+      role: ROLE.ADMIN,
+      permissions: {
+        admin_permissions: {
+          redemption: { read: true },
+        },
+      },
+    })
+    render(<Commerce />)
+    expect(screen.getByTestId('redemptions-table')).toBeVisible()
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+      'Redemption codes',
+    ])
+    expect(apiCalls.stats).toHaveLength(0)
+  })
+
+  it('shows Access Forbidden without calling stats or ledger when the admin has no billing permissions', () => {
+    useAuthStore.getState().auth.setUser({
+      id: 5,
+      username: 'empty-admin',
+      role: ROLE.ADMIN,
+      permissions: { admin_permissions: {} },
+    })
+    render(<Commerce />)
+
+    expect(screen.getByText('Access Forbidden')).toBeVisible()
+    expect(screen.queryByRole('region', { name: 'Monthly ledger' })).toBeNull()
+    expect(apiCalls.stats).toHaveLength(0)
   })
 })
