@@ -11,6 +11,7 @@ func registerUpstreamRoutes(apiRouter *gin.RouterGroup) {
 	monitorRoute.Use(middleware.AdminAuth(), middleware.RootAuth())
 	monitorRoute.GET("/dashboard", controller.GetUpstreamDashboard)
 	monitorRoute.POST("/sync", middleware.CriticalRateLimit(), controller.SyncAllUpstreamAccounts)
+	monitorRoute.POST("/login-config", middleware.CriticalRateLimit(), controller.GetUpstreamLoginConfig)
 
 	upstreamRoute := apiRouter.Group("/upstream/accounts")
 	upstreamRoute.Use(middleware.AdminAuth(), middleware.RootAuth())

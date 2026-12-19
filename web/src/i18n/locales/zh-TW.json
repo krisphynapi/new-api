@@ -11116,6 +11116,14 @@
     "price up": "漲價",
     "removed": "下架",
     "{{count}} models tracked": "追蹤 {{count}} 個模型",
-    "{{count}} upstream accounts failed to sync": "{{count}} 個上游帳號同步失敗"
+    "{{count}} upstream accounts failed to sync": "{{count}} 個上游帳號同步失敗",
+    "Authentication method": "登入方式",
+    "Account & password": "帳號密碼",
+    "Access token": "存取權杖",
+    "Paste an access token from the upstream console": "貼上上游控制台建立的存取權杖",
+    "Use a personal access token created in the upstream console (for New API: Security & Access). No password or Turnstile verification is needed.": "使用在上游控制台建立的個人存取權杖（New API 位於「安全與存取」頁面），無需密碼或 Turnstile 驗證。",
+    "Please enter the upstream access token": "請輸入上游存取權杖",
+    "This upstream requires Cloudflare Turnstile verification. Complete it before signing in.": "此上游啟用了 Cloudflare Turnstile 驗證，請完成人機驗證後再登入。",
+    "Please complete the security verification first": "請先完成安全驗證"
   }
 }

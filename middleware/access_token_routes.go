@@ -570,6 +570,7 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	"POST /api/upstream/accounts/:id/password":            accessTokenSessionRule,
 	"GET /api/upstream/dashboard":                         accessTokenSessionRule,
 	"POST /api/upstream/sync":                             accessTokenSessionRule,
+	"POST /api/upstream/login-config":                     accessTokenSessionRule,
 	"GET /api/upstream/accounts/:id/model-changes":        accessTokenSessionRule,
 	"POST /api/upstream/accounts/:id/model-changes/check": accessTokenSessionRule,
 	"POST /api/ticket/upload":                             accessTokenSessionRule,

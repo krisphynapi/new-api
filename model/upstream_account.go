@@ -13,17 +13,26 @@ import (
 // ciphertext produced by common.EncryptCredential, with Nonce carrying the
 // base64 nonces.
 type UpstreamAccount struct {
-	ID            int    `gorm:"primaryKey" json:"id"`
-	Name          string `gorm:"type:varchar(128);not null" json:"name"`
-	UpstreamType  string `gorm:"type:varchar(32);not null" json:"upstream_type"` // newapi | oneapi | sub2api | aggregator
-	BaseURL       string `gorm:"type:text;not null" json:"base_url"`
-	UsernameEnc   string `gorm:"type:text;not null" json:"-"`
-	PasswordEnc   string `gorm:"type:text;not null" json:"-"`
-	Nonce         string `gorm:"type:text;not null" json:"-"`
-	LastCheckedAt int64  `gorm:"not null" json:"last_checked_at"`
-	LastError     string `gorm:"type:text" json:"last_error"`
-	CreatedAt     int64  `gorm:"not null" json:"created_at"`
-	UpdatedAt     int64  `gorm:"not null" json:"updated_at"`
+	ID           int    `gorm:"primaryKey" json:"id"`
+	Name         string `gorm:"type:varchar(128);not null" json:"name"`
+	UpstreamType string `gorm:"type:varchar(32);not null" json:"upstream_type"` // newapi | oneapi | sub2api | aggregator
+	BaseURL      string `gorm:"type:text;not null" json:"base_url"`
+	UsernameEnc  string `gorm:"type:text;not null" json:"-"`
+	PasswordEnc  string `gorm:"type:text;not null" json:"-"`
+	Nonce        string `gorm:"type:text;not null" json:"-"`
+	AuthType     string `gorm:"type:varchar(16);not null;default:'password'" json:"auth_type"`
+	// Persisted upstream session material. AccessTokenEnc also holds the
+	// user-supplied credential when AuthType == "token".
+	AccessTokenEnc    string `gorm:"type:text" json:"-"`
+	AccessTokenNonce  string `gorm:"type:text" json:"-"`
+	RefreshTokenEnc   string `gorm:"type:text" json:"-"`
+	RefreshTokenNonce string `gorm:"type:text" json:"-"`
+	SessionExpiresAt  int64  `gorm:"not null;default:0" json:"session_expires_at,omitempty"`
+	SessionUpdatedAt  int64  `gorm:"not null;default:0" json:"-"`
+	LastCheckedAt     int64  `gorm:"not null" json:"last_checked_at"`
+	LastError         string `gorm:"type:text" json:"last_error"`
+	CreatedAt         int64  `gorm:"not null" json:"created_at"`
+	UpdatedAt         int64  `gorm:"not null" json:"updated_at"`
 }
 
 func (a *UpstreamAccount) TableName() string {
@@ -42,6 +51,21 @@ func GetUpstreamAccountByID(id int) (*UpstreamAccount, error) {
 	var a UpstreamAccount
 	err := DB.Where("id = ?", id).First(&a).Error
 	return &a, err
+}
+
+// UpstreamAuthTypePassword and UpstreamAuthTypeToken are the supported ways an
+// upstream account authenticates.
+const (
+	UpstreamAuthTypePassword = "password"
+	UpstreamAuthTypeToken    = "token"
+)
+
+// EffectiveUpstreamAuthType normalizes legacy rows that predate the column.
+func (a *UpstreamAccount) EffectiveUpstreamAuthType() string {
+	if a != nil && a.AuthType == UpstreamAuthTypeToken {
+		return UpstreamAuthTypeToken
+	}
+	return UpstreamAuthTypePassword
 }
 
 // SaveUpsertUpstreamAccount creates or updates an upstream account.

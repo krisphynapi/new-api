@@ -21,7 +21,9 @@ import { useEffect, useRef } from 'react'
 declare global {
   interface Window {
     turnstile?: {
-      render: (element: HTMLElement, options: Record<string, unknown>) => void
+      render: (element: HTMLElement, options: Record<string, unknown>) => string
+      remove?: (widgetId: string) => void
+      reset?: (widgetId: string) => void
     }
   }
 }
@@ -33,6 +35,36 @@ interface TurnstileProps {
   className?: string
 }
 
+let turnstileLoader: Promise<void> | null = null
+
+function loadTurnstileScript(): Promise<void> {
+  if (typeof window === 'undefined') return Promise.resolve()
+  if (window.turnstile) return Promise.resolve()
+  if (turnstileLoader) return turnstileLoader
+  turnstileLoader = new Promise<void>((resolve, reject) => {
+    const scriptId = 'cf-turnstile'
+    const existing = document.getElementById(scriptId) as HTMLScriptElement | null
+    if (existing) {
+      existing.addEventListener('load', () => resolve(), { once: true })
+      return
+    }
+    const s = document.createElement('script')
+    s.id = scriptId
+    s.src =
+      'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
+    s.async = true
+    s.defer = true
+    s.onload = () => resolve()
+    s.onerror = () => {
+      turnstileLoader = null
+      s.remove()
+      reject(new Error('Failed to load Turnstile'))
+    }
+    document.head.appendChild(s)
+  })
+  return turnstileLoader
+}
+
 export function Turnstile({
   siteKey,
   onVerify,
@@ -40,37 +72,46 @@ export function Turnstile({
   className,
 }: TurnstileProps) {
   const ref = useRef<HTMLDivElement | null>(null)
+  const onVerifyRef = useRef(onVerify)
+  const onExpireRef = useRef(onExpire)
 
   useEffect(() => {
-    const render = () => {
-      if (!ref.current || !window.turnstile) return
-      try {
-        window.turnstile.render(ref.current, {
-          sitekey: siteKey,
-          callback: (token: string) => onVerify(token),
-          'error-callback': () => onExpire?.(),
-          'expired-callback': () => onExpire?.(),
-        })
-      } catch {
+    onVerifyRef.current = onVerify
+    onExpireRef.current = onExpire
+  }, [onVerify, onExpire])
+
+  useEffect(() => {
+    let cancelled = false
+    let widgetId: string | undefined
+    if (!siteKey) return
+    loadTurnstileScript()
+      .then(() => {
+        if (cancelled || !ref.current || !window.turnstile) return
+        try {
+          widgetId = window.turnstile.render(ref.current, {
+            sitekey: siteKey,
+            callback: (token: string) => onVerifyRef.current(token),
+            'error-callback': () => onExpireRef.current?.(),
+            'expired-callback': () => onExpireRef.current?.(),
+          })
+        } catch {
+          /* empty */
+        }
+      })
+      .catch(() => {
         /* empty */
+      })
+    return () => {
+      cancelled = true
+      if (widgetId && window.turnstile?.remove) {
+        try {
+          window.turnstile.remove(widgetId)
+        } catch {
+          /* empty */
+        }
       }
     }
-
-    if (window.turnstile) {
-      render()
-      return
-    }
-    const scriptId = 'cf-turnstile'
-    if (document.getElementById(scriptId)) return
-    const s = document.createElement('script')
-    s.id = scriptId
-    s.src =
-      'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
-    s.async = true
-    s.defer = true
-    s.onload = () => render()
-    document.head.appendChild(s)
-  }, [siteKey, onVerify, onExpire])
+  }, [siteKey])
 
   return <div ref={ref} className={className} />
 }

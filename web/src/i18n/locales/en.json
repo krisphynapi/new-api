@@ -11078,6 +11078,14 @@
     "price up": "price up",
     "removed": "removed",
     "{{count}} models tracked": "{{count}} models tracked",
-    "{{count}} upstream accounts failed to sync": "{{count}} upstream accounts failed to sync"
+    "{{count}} upstream accounts failed to sync": "{{count}} upstream accounts failed to sync",
+    "Authentication method": "Authentication method",
+    "Account & password": "Account & password",
+    "Access token": "Access token",
+    "Paste an access token from the upstream console": "Paste an access token from the upstream console",
+    "Use a personal access token created in the upstream console (for New API: Security & Access). No password or Turnstile verification is needed.": "Use a personal access token created in the upstream console (for New API: Security & Access). No password or Turnstile verification is needed.",
+    "Please enter the upstream access token": "Please enter the upstream access token",
+    "This upstream requires Cloudflare Turnstile verification. Complete it before signing in.": "This upstream requires Cloudflare Turnstile verification. Complete it before signing in.",
+    "Please complete the security verification first": "Please complete the security verification first"
   }
 }
