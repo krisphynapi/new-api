@@ -1115,6 +1115,23 @@ def cluster_request(node, command, tag):
     raise ReleaseError("Cluster rollout stopped and both routes are back on their previous releases")
 
 
+def acquire_release_lock(lock, command, timeout=30):
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return True
+        except BlockingIOError:
+            if command == b"maintain":
+                return False
+            if command not in (b"cluster-status", b"edge-status", b"edge-load"):
+                raise ReleaseError("Another release operation is running") from None
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise ReleaseError("Timed out waiting for release maintenance to finish") from None
+            time.sleep(min(1, remaining))
+
+
 def main():
     os.umask(0o077)
     os.environ.clear()
@@ -1127,12 +1144,8 @@ def main():
     stream = os.fdopen(sys.stdin.fileno(), "rb", buffering=0, closefd=False)
     command = stream.readline(32).removesuffix(b"\n")
     with (state / "lock").open("a") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            if command == b"maintain":
-                return
-            raise ReleaseError("Another release operation is running") from None
+        if not acquire_release_lock(lock, command):
+            return
         node = ReleaseNode(config, route, state)
         if command in (b"cluster-status", b"cluster-release", b"cluster-fetch"):
             if config.get("release_role") != "primary":
