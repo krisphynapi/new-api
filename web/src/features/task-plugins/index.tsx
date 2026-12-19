@@ -38,6 +38,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { NodeSyncIndicator } from '@/features/system-info/components/node-sync-indicator'
 import { hasPermission } from '@/lib/admin-permissions'
 import { handleServerError } from '@/lib/handle-server-error'
+import { ROLE } from '@/lib/roles'
 import { useAuthStore } from '@/stores/auth-store'
 
 import {
@@ -62,8 +63,8 @@ export function TaskPlugins() {
   const navigate = route.useNavigate()
   const currentUser = useAuthStore((s) => s.auth.user)
   const canManage = hasPermission(currentUser, 'ops', 'write')
-  const canReadOptions = hasPermission(currentUser, 'option', 'read')
-  const canWriteOptions = hasPermission(currentUser, 'option', 'write')
+  const canReadOptions = currentUser?.role === ROLE.SUPER_ADMIN
+  const canWriteOptions = currentUser?.role === ROLE.SUPER_ADMIN
   const [detail, setDetail] = useState<TaskPluginListItem | null>(null)
   const [tab, setTab] = useState('installed')
   const [uploadKey, setUploadKey] = useState<string | null>(null)
