@@ -63,6 +63,11 @@ func CreateQQBindCode(c *gin.Context) {
 
 // ---------------------------------------------------------------- 机器人端（X-Bot-Token）
 
+// quotaToClover 把底层 quota 换算成用户看到的真实额度（1 🍀 = 500,000 quota）。
+func quotaToClover(quota int64) float64 {
+	return float64(quota) / common.QuotaPerUnit
+}
+
 func qqBotGuard(c *gin.Context) bool {
 	if !model.QQBotEnabled() {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"success": false, "message": "机器人接口未启用"})
@@ -131,7 +136,7 @@ func QQBotLookup(c *gin.Context) {
 		"user_id":  u.Id,
 		"username": u.Username,
 		"group":    u.Group,
-		"quota":    u.Quota,
+		"quota":    quotaToClover(int64(u.Quota)),
 	})
 }
 
@@ -179,11 +184,11 @@ func QQBotCheckin(c *gin.Context) {
 			"message":       msg,
 			"user_id":       userId,
 			"checkin_date":  existing.CheckinDate,
-			"quota_awarded": existing.QuotaAwarded,
+			"quota_awarded": quotaToClover(int64(existing.QuotaAwarded)),
 		})
 		return
 	}
-	model.RecordLog(userId, model.LogTypeSystem, common.NewMessage("QQ 机器人代签到，获得额度 "+strconv.Itoa(ck.QuotaAwarded)))
+	model.RecordLog(userId, model.LogTypeSystem, common.NewMessage("QQ 机器人代签到，获得额度 "+strconv.FormatFloat(quotaToClover(int64(ck.QuotaAwarded)), 'f', -1, 64)+" 🍀"))
 	u, _ := model.GetUserById(userId, false)
 	quota := 0
 	if u != nil {
@@ -198,9 +203,9 @@ func QQBotCheckin(c *gin.Context) {
 		"success":                   true,
 		"reason":                    "checked_in",
 		"user_id":                   userId,
-		"quota_awarded":             ck.QuotaAwarded,
+		"quota_awarded":             quotaToClover(int64(ck.QuotaAwarded)),
 		"checkin_date":              ck.CheckinDate,
-		"quota_now":                 quota,
+		"quota_now":                 quotaToClover(int64(quota)),
 		"reward_expires_at":         expiresAt,
 		"reward_expires_in_seconds": max(int64(0), expiresAt-time.Now().Unix()),
 		"reward_permanent":          permanent,
@@ -268,23 +273,23 @@ func QQBotCheckinStatus(c *gin.Context) {
 	monthRecords := make([]gin.H, 0, len(records))
 	var totalQuota int64
 	for _, record := range records {
-		monthRecords = append(monthRecords, gin.H{"checkin_date": record.CheckinDate, "quota_awarded": record.QuotaAwarded})
+		monthRecords = append(monthRecords, gin.H{"checkin_date": record.CheckinDate, "quota_awarded": quotaToClover(int64(record.QuotaAwarded))})
 	}
 	var totalCheckins int64
 	_ = model.DB.Model(&model.Checkin{}).Where("user_id = ?", user.Id).Count(&totalCheckins).Error
 	_ = model.DB.Model(&model.Checkin{}).Where("user_id = ?", user.Id).Select("COALESCE(SUM(quota_awarded), 0)").Scan(&totalQuota).Error
 	limitedGrants := make([]gin.H, 0, len(grants))
 	for _, grant := range grants {
-		limitedGrants = append(limitedGrants, gin.H{"amount": grant.Amount, "remaining": grant.Remaining, "granted_at": grant.GrantedAt, "expires_at": grant.ExpiresAt, "source": grant.Source})
+		limitedGrants = append(limitedGrants, gin.H{"amount": quotaToClover(grant.Amount), "remaining": quotaToClover(grant.Remaining), "granted_at": grant.GrantedAt, "expires_at": grant.ExpiresAt, "source": grant.Source})
 	}
 	quota := user.Quota
 	common.ApiSuccess(c, gin.H{
 		"user_id": user.Id, "subject": subject,
 		"checked_in_today": stats["checked_in_today"], "checkin_date_today": today,
 		"month": month, "month_records": monthRecords,
-		"total_checkins": totalCheckins, "total_quota_awarded": totalQuota, "quota_now": quota,
+		"total_checkins": totalCheckins, "total_quota_awarded": quotaToClover(totalQuota), "quota_now": quotaToClover(int64(quota)),
 		"reward_permanent":    operation_setting.GetCheckinExpireHours() <= 0,
-		"limited_quota_total": limitedTotal, "earliest_expires_at": earliestExpiresAt,
+		"limited_quota_total": quotaToClover(limitedTotal), "earliest_expires_at": earliestExpiresAt,
 		"limited_grants": limitedGrants,
 	})
 }

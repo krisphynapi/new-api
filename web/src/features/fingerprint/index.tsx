@@ -56,6 +56,8 @@ import {
   type FingerprintUsage,
 } from './api'
 import { FingerprintDetailDialog } from './components/fingerprint-detail-dialog'
+import { ProbeGallery } from './components/probe-gallery'
+import { ProbeTestPanel } from './components/probe-test-panel'
 import { FingerprintPalette } from './components/fingerprint-palette'
 import { FingerprintResult } from './components/fingerprint-result'
 import { useModelMatchCelebration } from './lib/use-model-match-celebration'
@@ -117,6 +119,8 @@ export function Fingerprint() {
   // 记录本身人人可看，删除只给管理员；服务端还有 AdminAuth 兜底。
   const canDelete = (currentUser?.role ?? 0) >= ROLE.ADMIN
 
+  const [pageTab, setPageTab] = useState<'test' | 'gallery'>('test')
+  const [fpTab, setFpTab] = useState<'probe' | 'detect' | 'records'>('probe')
   const [group, setGroup] = useState('')
   const [model, setModel] = useState('')
   const [jobId, setJobId] = useState<number | null>(null)
@@ -339,6 +343,54 @@ export function Fingerprint() {
 
       <SectionPageLayout.Content>
         <div className='space-y-4'>
+          <div className='flex flex-wrap items-center gap-2'>
+            <Button
+              variant={pageTab === 'test' ? 'default' : 'outline'}
+              size='sm'
+              onClick={() => setPageTab('test')}
+            >
+              {t('Test area')}
+            </Button>
+            <Button
+              variant={pageTab === 'gallery' ? 'default' : 'outline'}
+              size='sm'
+              onClick={() => setPageTab('gallery')}
+            >
+              {t('Showcase')}
+            </Button>
+          </div>
+
+          {pageTab === 'gallery' ? (
+            <ProbeGallery />
+          ) : (
+            <>
+              <div className='flex flex-wrap items-center gap-2 border-b pb-2'>
+                <Button
+                  variant={fpTab === 'probe' ? 'secondary' : 'ghost'}
+                  size='sm'
+                  onClick={() => setFpTab('probe')}
+                >
+                  {t('Comprehensive tests')}
+                </Button>
+                <Button
+                  variant={fpTab === 'detect' ? 'secondary' : 'ghost'}
+                  size='sm'
+                  onClick={() => setFpTab('detect')}
+                >
+                  {t('Fingerprint detection')}
+                </Button>
+                <Button
+                  variant={fpTab === 'records' ? 'secondary' : 'ghost'}
+                  size='sm'
+                  onClick={() => setFpTab('records')}
+                >
+                  {t('Detection records')}
+                </Button>
+              </div>
+
+              {fpTab === 'probe' ? <ProbeTestPanel /> : null}
+
+              {fpTab === 'detect' ? (
           <Card>
             <CardHeader>
               <CardTitle>{t('Detect a model')}</CardTitle>
@@ -608,7 +660,9 @@ export function Fingerprint() {
               ) : null}
             </CardContent>
           </Card>
+              ) : null}
 
+              {fpTab === 'records' ? (
           <Card>
             <CardHeader>
               <CardTitle>{t('Detection records')}</CardTitle>
@@ -786,6 +840,9 @@ export function Fingerprint() {
               </div>
             </CardContent>
           </Card>
+              ) : null}
+            </>
+          )}
 
           <FingerprintDetailDialog
             jobId={detailId}

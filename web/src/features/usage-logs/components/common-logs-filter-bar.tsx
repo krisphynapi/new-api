@@ -495,30 +495,24 @@ export function CommonLogsFilterBar<TData>(
   )
   const advancedFilters = (
     <>
-      <LogsFilterField className='space-y-1'>
-        <span className='text-muted-foreground text-xs'>
-          {t('Exclude groups')}
-        </span>
+      <LogsFilterField>
         <MultiSelect
           ariaLabel={t('Exclude groups')}
           options={groupOptions}
           selected={filters.excludeGroups ?? []}
           onChange={(values) => handleChange('excludeGroups', values)}
-          placeholder={t('Select items...')}
+          placeholder={t('Exclude groups')}
           className={sensitiveInputClass}
           allowCreate
         />
       </LogsFilterField>
-      <LogsFilterField className='space-y-1'>
-        <span className='text-muted-foreground text-xs'>
-          {t('Exclude types')}
-        </span>
+      <LogsFilterField>
         <MultiSelect
           ariaLabel={t('Exclude types')}
           options={excludeLogTypeItems}
           selected={filters.excludeTypes ?? []}
           onChange={(values) => handleChange('excludeTypes', values)}
-          placeholder={t('Select items...')}
+          placeholder={t('Exclude types')}
         />
       </LogsFilterField>
       <LogsFilterField>
