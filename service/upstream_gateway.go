@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -847,34 +848,25 @@ func (g *UpstreamGateway) DeleteKey(ctx context.Context, token, keyID string) er
 
 // Groups returns the upstream groups with their multipliers.
 func (g *UpstreamGateway) Groups(ctx context.Context, token string) ([]UpstreamGroup, error) {
-	if g.isYuyu(ctx) {
+	if g.kind == UpstreamKindSub2API || g.isYuyu(ctx) {
+		groups, err := g.sub2AvailableGroups(ctx, token)
+		if err == nil && len(groups) > 0 {
+			return groups, nil
+		}
+		// Fallback: derive the group list from the model plaza payload
+		// (/api/v1/model-plaza). Consoles without /groups/available (or
+		// restricted to it) still expose their visible groups there.
+		if plazaGroups, plazaErr := g.sub2PlazaGroups(ctx, token); plazaErr == nil && len(plazaGroups) > 0 {
+			return plazaGroups, nil
+		}
+		if g.kind == UpstreamKindSub2API {
+			if err != nil {
+				return nil, err
+			}
+			return groups, nil
+		}
 		// 鱼鱼 API keys carry per-key routing preferences rather than groups.
 		return []UpstreamGroup{}, nil
-	}
-	if g.kind == UpstreamKindSub2API {
-		data, _, err := g.do(ctx, token, http.MethodGet, "/groups/available", nil)
-		if err != nil {
-			return nil, err
-		}
-		rates, _, err := g.do(ctx, token, http.MethodGet, "/groups/rates", nil)
-		if err != nil {
-			rates = nil
-		}
-		rateMap := toMap(rates)
-		items := listFromData(data)
-		groups := make([]UpstreamGroup, 0, len(items))
-		for _, item := range items {
-			m := toMap(item)
-			id := m["id"]
-			groups = append(groups, UpstreamGroup{
-				ID:               id,
-				Name:             asString(m["name"]),
-				Description:      asString(pickAny(m, "description", "desc")),
-				RateMultiplier:   m["rate_multiplier"],
-				CustomMultiplier: rateMap[fmt.Sprintf("%v", id)],
-			})
-		}
-		return groups, nil
 	}
 
 	// Classic: group_ratio lives beside data in /pricing; /user/groups answers
@@ -963,47 +955,260 @@ func sortUpstreamGroups(groups []UpstreamGroup) {
 	}
 }
 
+// sub2AvailableGroups reads the Sub2API group list from /groups/available and
+// merges the user-specific rate overrides from /groups/rates.
+func (g *UpstreamGateway) sub2AvailableGroups(ctx context.Context, token string) ([]UpstreamGroup, error) {
+	data, _, err := g.do(ctx, token, http.MethodGet, "/groups/available", nil)
+	if err != nil {
+		return nil, err
+	}
+	rates, _, err := g.do(ctx, token, http.MethodGet, "/groups/rates", nil)
+	if err != nil {
+		rates = nil
+	}
+	rateMap := toMap(rates)
+	items := listFromData(data)
+	groups := make([]UpstreamGroup, 0, len(items))
+	for _, item := range items {
+		m := toMap(item)
+		id := m["id"]
+		groups = append(groups, UpstreamGroup{
+			ID:               id,
+			Name:             asString(m["name"]),
+			Description:      asString(pickAny(m, "description", "desc")),
+			RateMultiplier:   m["rate_multiplier"],
+			CustomMultiplier: rateMap[fmt.Sprintf("%v", id)],
+		})
+	}
+	return groups, nil
+}
+
+// sub2PlazaData fetches the Sub2API model plaza payload (/api/v1/model-plaza,
+// the API behind the /model-plaza web page). The response lists the groups
+// visible to the signed-in account, each carrying its multiplier and the
+// models available in that group with their effective pricing.
+func (g *UpstreamGateway) sub2PlazaData(ctx context.Context, token string) ([]any, error) {
+	data, _, err := g.do(ctx, token, http.MethodGet, "/model-plaza", nil)
+	if err != nil {
+		return nil, err
+	}
+	m := toMap(data)
+	raw, ok := m["groups"].([]any)
+	if !ok || len(raw) == 0 {
+		return nil, errors.New("model plaza returned no groups")
+	}
+	return raw, nil
+}
+
+// sub2PlazaGroups maps the model plaza group list to normalized groups.
+func (g *UpstreamGateway) sub2PlazaGroups(ctx context.Context, token string) ([]UpstreamGroup, error) {
+	rawGroups, err := g.sub2PlazaData(ctx, token)
+	if err != nil {
+		return nil, err
+	}
+	groups := make([]UpstreamGroup, 0, len(rawGroups))
+	for _, raw := range rawGroups {
+		m := toMap(raw)
+		name := strings.TrimSpace(asString(pickAny(m, "name", "group")))
+		if name == "" {
+			continue
+		}
+		groups = append(groups, UpstreamGroup{
+			ID:             pickAny(m, "id", "group_id"),
+			Name:           name,
+			Description:    asString(pickAny(m, "description", "desc")),
+			RateMultiplier: pickAny(m, "user_rate_multiplier", "display_rate_multiplier", "rate_multiplier"),
+		})
+	}
+	sortUpstreamGroups(groups)
+	return groups, nil
+}
+
+// sub2PlazaPricing flattens the model plaza response into the console's
+// pricing catalogue. Models are de-duplicated by name across groups while
+// keeping every group name in EnableGroups.
+func (g *UpstreamGateway) sub2PlazaPricing(ctx context.Context, token string) (*UpstreamPricing, error) {
+	rawGroups, err := g.sub2PlazaData(ctx, token)
+	if err != nil {
+		return nil, err
+	}
+	out := &UpstreamPricing{Models: []UpstreamModelEntry{}, GroupRatio: map[string]any{}, QuotaUnit: 1}
+	type plazaModelAcc struct {
+		entry  UpstreamModelEntry
+		groups map[string]struct{}
+	}
+	acc := map[string]*plazaModelAcc{}
+	order := make([]string, 0)
+	for _, rawGroup := range rawGroups {
+		gm := toMap(rawGroup)
+		groupName := strings.TrimSpace(asString(pickAny(gm, "name", "group")))
+		if groupName != "" {
+			factor := 1.0
+			if v, ok := floatValue(pickAny(gm, "user_rate_multiplier", "display_rate_multiplier", "rate_multiplier")); ok && v > 0 {
+				factor = v
+			}
+			out.GroupRatio[groupName] = factor
+		}
+		modelsRaw, _ := gm["models"].([]any)
+		for _, rawModel := range modelsRaw {
+			mm := toMap(rawModel)
+			name := strings.TrimSpace(asString(pickAny(mm, "name", "model_name", "id")))
+			if name == "" {
+				continue
+			}
+			item, exists := acc[name]
+			if !exists {
+				item = &plazaModelAcc{entry: sub2PlazaModelEntry(name, mm), groups: map[string]struct{}{}}
+				acc[name] = item
+				order = append(order, name)
+			}
+			if groupName != "" {
+				item.groups[groupName] = struct{}{}
+			}
+		}
+	}
+	for _, name := range order {
+		item := acc[name]
+		groups := make([]string, 0, len(item.groups))
+		for group := range item.groups {
+			groups = append(groups, group)
+		}
+		sort.Strings(groups)
+		item.entry.EnableGroups = groups
+		out.Models = append(out.Models, item.entry)
+	}
+	sort.SliceStable(out.Models, func(i, j int) bool { return out.Models[i].Name < out.Models[j].Name })
+	if len(out.Models) == 0 && len(out.GroupRatio) == 0 {
+		return nil, errors.New("model plaza returned an empty catalogue")
+	}
+	return out, nil
+}
+
+// sub2PlazaModelEntry converts one model plaza model entry into the New API
+// ratio convention (ratio 1 = $2/M input tokens) or a fixed per-request price
+// so the console renders it the same way as classic consoles.
+func sub2PlazaModelEntry(name string, m map[string]any) UpstreamModelEntry {
+	entry := UpstreamModelEntry{
+		ID:     name,
+		Name:   name,
+		Vendor: asString(pickAny(m, "platform", "vendor")),
+		Raw:    m,
+	}
+	pricing := toMap(pickAny(m, "pricing", "official_pricing"))
+	if len(pricing) == 0 {
+		return entry
+	}
+	billingMode := strings.ToLower(strings.TrimSpace(asString(pricing["billing_mode"])))
+	perRequest, hasPerRequest := floatValue(pickAny(pricing, "per_request_price", "fixed_price"))
+	inputPrice, hasInput := floatValue(pricing["input_price"])
+	outputPrice, hasOutput := floatValue(pricing["output_price"])
+	cacheRead, hasCacheRead := floatValue(pickAny(pricing, "cache_read_price", "cache_price"))
+	fixed := hasPerRequest && perRequest > 0 &&
+		(!hasInput || inputPrice <= 0 || billingMode == "image" || billingMode == "per_request")
+	if fixed {
+		entry.QuotaType = 1
+		entry.ModelPrice = perRequest
+		return entry
+	}
+	if !hasInput || inputPrice <= 0 {
+		if hasPerRequest && perRequest > 0 {
+			entry.QuotaType = 1
+			entry.ModelPrice = perRequest
+		}
+		return entry
+	}
+	entry.QuotaType = 0
+	entry.ModelRatio = inputPrice * 500000 // USD/token -> New API ratio ($2/M = 1)
+	if hasOutput && outputPrice > 0 {
+		entry.CompletionRatio = outputPrice / inputPrice
+	}
+	if hasCacheRead && cacheRead > 0 {
+		entry.CacheRatio = cacheRead / inputPrice
+	}
+	return entry
+}
+
+// yuyuKeyModels lists the models exposed by the 鱼鱼 API key-model endpoint.
+func (g *UpstreamGateway) yuyuKeyModels(ctx context.Context, token string) ([]UpstreamModelEntry, error) {
+	data, _, err := g.do(ctx, token, http.MethodGet, "/keys/models?include_brand=1", nil)
+	if err != nil {
+		return nil, err
+	}
+	items := listFromData(data)
+	if len(items) == 0 {
+		items = listFromAnyMap(data)
+	}
+	return modelEntries(items), nil
+}
+
+// fillGroupRatio maps upstream groups to their effective multiplier so
+// per-group price change tracking works the same way as New API.
+func (g *UpstreamGateway) fillGroupRatio(ctx context.Context, token string, result *UpstreamPricing) {
+	if result == nil {
+		return
+	}
+	if result.GroupRatio == nil {
+		result.GroupRatio = map[string]any{}
+	}
+	groups, err := g.Groups(ctx, token)
+	if err != nil {
+		return
+	}
+	for _, group := range groups {
+		factor, ok := floatValue(group.CustomMultiplier)
+		if !ok {
+			factor, ok = floatValue(group.RateMultiplier)
+		}
+		if !ok || factor <= 0 {
+			factor = 1
+		}
+		if name := strings.TrimSpace(group.Name); name != "" {
+			result.GroupRatio[name] = factor
+		}
+	}
+}
+
 // Pricing returns the upstream model catalogue with group multipliers and
 // vendor metadata.
 func (g *UpstreamGateway) Pricing(ctx context.Context, token string) (*UpstreamPricing, error) {
 	result := &UpstreamPricing{Models: []UpstreamModelEntry{}, GroupRatio: map[string]any{}, QuotaUnit: 500000}
 	if g.kind == UpstreamKindSub2API {
-		data, _, err := g.do(ctx, token, http.MethodGet, "/usage/dashboard/models", nil)
-		if err != nil {
-			return nil, err
-		}
 		result.QuotaUnit = 1
-		result.Models = modelEntries(listFromData(data))
-		// Sub2API exposes group multipliers through /groups/available and
-		// /groups/rates. Map each group name to its effective multiplier so
-		// per-group price change tracking works the same way as New API.
-		if groups, err := g.Groups(ctx, token); err == nil {
-			for _, group := range groups {
-				factor, ok := floatValue(group.CustomMultiplier)
-				if !ok {
-					factor, ok = floatValue(group.RateMultiplier)
-				}
-				if !ok || factor <= 0 {
-					factor = 1
-				}
-				if name := strings.TrimSpace(group.Name); name != "" {
-					result.GroupRatio[name] = factor
-				}
-			}
+		// Preferred: the model plaza endpoint (/api/v1/model-plaza) carries both
+		// the visible groups with their multipliers and every group's model
+		// catalogue. /usage/dashboard/models only lists models already used in
+		// the account's usage records and is empty for fresh accounts.
+		if plaza, err := g.sub2PlazaPricing(ctx, token); err == nil && (len(plaza.Models) > 0 || len(plaza.GroupRatio) > 0) {
+			return plaza, nil
 		}
+		// Fallback for consoles with the model plaza disabled: the 鱼鱼
+		// API-shaped model list, then the legacy usage-derived model list.
+		if models, err := g.yuyuKeyModels(ctx, token); err == nil && len(models) > 0 {
+			result.Models = models
+			g.fillGroupRatio(ctx, token, result)
+			return result, nil
+		}
+		if data, _, err := g.do(ctx, token, http.MethodGet, "/usage/dashboard/models", nil); err == nil {
+			items := listFromData(data)
+			if len(items) == 0 {
+				items = listFromAnyMap(data)
+			}
+			result.Models = modelEntries(items)
+		}
+		g.fillGroupRatio(ctx, token, result)
 		return result, nil
 	}
 	if g.isYuyu(ctx) {
 		result.QuotaUnit = 1
-		data, _, err := g.do(ctx, token, http.MethodGet, "/keys/models?include_brand=1", nil)
-		if err != nil {
-			return nil, err
+		if models, err := g.yuyuKeyModels(ctx, token); err == nil && len(models) > 0 {
+			result.Models = models
+			g.fillGroupRatio(ctx, token, result)
+			return result, nil
 		}
-		items := listFromData(data)
-		if len(items) == 0 {
-			items = listFromAnyMap(data)
+		if plaza, err := g.sub2PlazaPricing(ctx, token); err == nil && (len(plaza.Models) > 0 || len(plaza.GroupRatio) > 0) {
+			return plaza, nil
 		}
-		result.Models = modelEntries(items)
+		g.fillGroupRatio(ctx, token, result)
 		return result, nil
 	}
 
@@ -1128,6 +1333,42 @@ func (g *UpstreamGateway) Logs(ctx context.Context, token string, query Upstream
 		query.PageSize = 20
 	}
 	page := &UpstreamLogPage{Items: []UpstreamLogEntry{}, Page: query.Page, PageSize: query.PageSize}
+	if g.kind == UpstreamKindSub2API {
+		// Stock Sub2API serves usage records from /api/v1/usage with
+		// page/page_size, model, api_key_id, group_id and date filters.
+		params := url.Values{}
+		params.Set("page", strconv.Itoa(query.Page))
+		params.Set("page_size", strconv.Itoa(query.PageSize))
+		if query.APIKeyID != "" {
+			params.Set("api_key_id", query.APIKeyID)
+		}
+		if query.ModelName != "" {
+			params.Set("model", query.ModelName)
+		}
+		if query.Group != "" {
+			if groups, gerr := g.Groups(ctx, token); gerr == nil {
+				for _, group := range groups {
+					if strings.EqualFold(strings.TrimSpace(group.Name), strings.TrimSpace(query.Group)) {
+						if id := strings.TrimSpace(asString(group.ID)); id != "" {
+							params.Set("group_id", id)
+						}
+						break
+					}
+				}
+			}
+		}
+		if query.StartTimestamp > 0 {
+			params.Set("start_date", time.Unix(query.StartTimestamp, 0).Format("2006-01-02"))
+		}
+		if query.EndTimestamp > 0 {
+			params.Set("end_date", time.Unix(query.EndTimestamp, 0).Format("2006-01-02"))
+		}
+		if data, _, err := g.do(ctx, token, http.MethodGet, "/usage?"+params.Encode(), nil); err == nil {
+			raw, _ := common.Marshal(data)
+			fillLogPage(page, raw)
+			return page, nil
+		}
+	}
 	if g.isYuyu(ctx) {
 		params := url.Values{}
 		params.Set("page", strconv.Itoa(query.Page))

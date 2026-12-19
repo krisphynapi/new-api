@@ -32,13 +32,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { Combobox } from '@/components/ui/combobox'
 import { cn } from '@/lib/utils'
 
 import {
@@ -281,31 +275,25 @@ export function UpstreamAccountDialog({
               <Label className='text-xs font-medium'>
                 {t('Platform type')}
               </Label>
-              <Select
+              <Combobox
+                aria-label={t('Platform type')}
+                options={TYPE_OPTIONS.map((option) => ({
+                  value: option.value || '__auto__',
+                  label: t(option.label),
+                  icon: (
+                    <option.icon className='text-muted-foreground size-3.5' />
+                  ),
+                }))}
                 value={type || '__auto__'}
                 onValueChange={(value) =>
                   setType(
-                    value === '__auto__' ? '' : (value as UpstreamAccountType)
+                    value === '__auto__'
+                      ? ''
+                      : (value as UpstreamAccountType)
                   )
                 }
-              >
-                <SelectTrigger className='h-9 w-full'>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {TYPE_OPTIONS.map((option) => (
-                    <SelectItem
-                      key={option.value || '__auto__'}
-                      value={option.value || '__auto__'}
-                    >
-                      <span className='flex items-center gap-2'>
-                        <option.icon className='text-muted-foreground size-3.5' />
-                        {t(option.label)}
-                      </span>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                className='h-9 w-full'
+              />
             </div>
           </div>
 

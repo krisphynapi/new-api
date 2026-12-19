@@ -18,13 +18,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { Combobox } from '@/components/ui/combobox'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import {
@@ -313,18 +307,17 @@ export function UpstreamKeyDialog({
             {groups.length > 0 && !isAggregator && (
               <div className='grid gap-1.5'>
                 <Label className='text-xs font-medium'>{t('Group')}</Label>
-                <Select value={groupId} onValueChange={(value) => setGroupId(value ?? '')}>
-                  <SelectTrigger className='h-9 w-full'>
-                    <SelectValue placeholder={t('Default group')} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {groups.map((group) => (
-                      <SelectItem key={String(group.id)} value={String(group.id)}>
-                        {group.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <Combobox
+                  aria-label={t('Group')}
+                  placeholder={t('Default group')}
+                  options={groups.map((group) => ({
+                    value: String(group.id),
+                    label: group.name,
+                  }))}
+                  value={groupId}
+                  onValueChange={(value) => setGroupId(value ?? '')}
+                  className='h-9 w-full'
+                />
               </div>
             )}
           </div>

@@ -38,15 +38,9 @@ import { toast } from 'sonner'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Button } from '@/components/ui/button'
+import { Combobox } from '@/components/ui/combobox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import {
   Sheet,
   SheetContent,
@@ -878,21 +872,19 @@ function KeysTab({
             className='h-9 pl-8'
           />
         </div>
-        <Select
+        <Combobox
+          aria-label={t('Status')}
+          options={[
+            { value: 'all', label: t('All statuses') },
+            { value: 'active', label: t('Enabled') },
+            { value: 'inactive', label: t('Disabled') },
+          ]}
           value={statusFilter}
           onValueChange={(value) =>
-            setStatusFilter(value as 'all' | 'active' | 'inactive')
+            setStatusFilter((value ?? 'all') as 'all' | 'active' | 'inactive')
           }
-        >
-          <SelectTrigger className='h-9 w-full sm:w-36'>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value='all'>{t('All statuses')}</SelectItem>
-            <SelectItem value='active'>{t('Enabled')}</SelectItem>
-            <SelectItem value='inactive'>{t('Disabled')}</SelectItem>
-          </SelectContent>
-        </Select>
+          className='h-9 w-full sm:w-36'
+        />
       </div>
 
       {keysQuery.isLoading ? (
@@ -1313,19 +1305,18 @@ function ModelsTab({
           />
         </div>
         {groups.length > 0 && (
-          <Select value={groupFilter} onValueChange={(value) => setGroupFilter(value ?? '__all__')}>
-            <SelectTrigger className='h-9 w-full sm:w-44'>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value='__all__'>{t('All groups')}</SelectItem>
-              {groups.map((group) => (
-                <SelectItem key={group} value={group}>
-                  {group}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <Combobox
+            options={[
+              { value: '__all__', label: t('All groups') },
+              ...groups.map((group) => ({ value: group, label: group })),
+            ]}
+            allowCustomValue
+            aria-label={t('Group')}
+            placeholder={t('Group')}
+            className='h-9 w-full sm:w-44'
+            value={groupFilter}
+            onValueChange={(value) => setGroupFilter(value || '__all__')}
+          />
         )}
       </div>
 
@@ -1814,21 +1805,22 @@ function UsageTab({
                 className='h-9 pl-8'
               />
             </div>
-            <Select value={draftType} onValueChange={(value) => setDraftType(value ?? '__all__')}>
-              <SelectTrigger className='h-9 w-full'>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value='__all__'>{t('All types')}</SelectItem>
-                <SelectItem value='1'>{t('Top-up')}</SelectItem>
-                <SelectItem value='2'>{t('Consume')}</SelectItem>
-                <SelectItem value='3'>{t('Manage')}</SelectItem>
-                <SelectItem value='4'>{t('System')}</SelectItem>
-                <SelectItem value='5'>{t('Error')}</SelectItem>
-                <SelectItem value='6'>{t('Refund')}</SelectItem>
-                <SelectItem value='7'>{t('Login')}</SelectItem>
-              </SelectContent>
-            </Select>
+            <Combobox
+              aria-label={t('Type')}
+              options={[
+                { value: '__all__', label: t('All types') },
+                { value: '1', label: t('Top-up') },
+                { value: '2', label: t('Consume') },
+                { value: '3', label: t('Manage') },
+                { value: '4', label: t('System') },
+                { value: '5', label: t('Error') },
+                { value: '6', label: t('Refund') },
+                { value: '7', label: t('Login') },
+              ]}
+              value={draftType}
+              onValueChange={(value) => setDraftType(value || '__all__')}
+              className='h-9 w-full'
+            />
             <Input
               value={draftToken}
               onChange={(e) => setDraftToken(e.target.value)}
@@ -2208,18 +2200,19 @@ function ChangesTab({
             </button>
           ))}
         </div>
-        <Select value={eventType} onValueChange={(value) => setEventType(value ?? '__all__')}>
-          <SelectTrigger className='h-8 w-40'>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value='__all__'>{t('All changes')}</SelectItem>
-            <SelectItem value='model_added'>{t('Model added')}</SelectItem>
-            <SelectItem value='model_removed'>{t('Model removed')}</SelectItem>
-            <SelectItem value='price_increased'>{t('Price increased')}</SelectItem>
-            <SelectItem value='price_decreased'>{t('Price decreased')}</SelectItem>
-          </SelectContent>
-        </Select>
+        <Combobox
+          aria-label={t('Change type')}
+          options={[
+            { value: '__all__', label: t('All changes') },
+            { value: 'model_added', label: t('Model added') },
+            { value: 'model_removed', label: t('Model removed') },
+            { value: 'price_increased', label: t('Price increased') },
+            { value: 'price_decreased', label: t('Price decreased') },
+          ]}
+          value={eventType}
+          onValueChange={(value) => setEventType(value || '__all__')}
+          className='h-8 w-40'
+        />
       </div>
 
       {changesQuery.isLoading ? (
