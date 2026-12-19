@@ -55,7 +55,10 @@ import {
   SettingsSwitchContent,
   SettingsSwitchItem,
 } from '../components/settings-form-layout'
-import { SettingsPageFormActions } from '../components/settings-page-context'
+import {
+  SettingsPageFormActions,
+  useSettingsCanWrite,
+} from '../components/settings-page-context'
 import { SettingsSection } from '../components/settings-section'
 import { useResetForm } from '../hooks/use-reset-form'
 import { safeNumberFieldProps } from '../utils/numeric-field'
@@ -220,6 +223,7 @@ export function ChannelHealthSection({
   defaultValues,
 }: ChannelHealthSectionProps) {
   const { t } = useTranslation()
+  const canWrite = useSettingsCanWrite()
   const updateOption = useSavePolicy()
   const channelHealthSchema = createChannelHealthSchema(t)
   const baselineRef = useRef<NormalizedChannelHealthValues>(
@@ -270,6 +274,8 @@ export function ChannelHealthSection({
   )
 
   const onSubmit = async (values: ChannelHealthFormValues) => {
+    if (!canWrite) return
+
     const normalized = normalizeFormValues(values)
     const updates = (
       Object.keys(normalized) as Array<keyof NormalizedChannelHealthValues>

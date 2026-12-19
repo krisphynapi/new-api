@@ -33,7 +33,9 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import { hasPermission } from '@/lib/admin-permissions'
 import { handleServerError } from '@/lib/handle-server-error'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { updateRedemptionStatus } from '../api'
 import { REDEMPTION_STATUS, SUCCESS_MESSAGES } from '../constants'
@@ -49,8 +51,12 @@ export function DataTableRowActions<TData>({
   row,
 }: DataTableRowActionsProps<TData>) {
   const { t } = useTranslation()
-  const redemption = redemptionSchema.parse(row.original)
+  const currentUser = useAuthStore((state) => state.auth.user)
   const { setOpen, setCurrentRow, triggerRefresh } = useRedemptions()
+  if (!hasPermission(currentUser, 'redemption', 'write')) {
+    return null
+  }
+  const redemption = redemptionSchema.parse(row.original)
   const isEnabled = redemption.status === REDEMPTION_STATUS.ENABLED
   const isUsed = redemption.status === REDEMPTION_STATUS.USED
   const isExpired = isRedemptionExpired(

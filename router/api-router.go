@@ -64,7 +64,7 @@ func SetApiRouter(router *gin.Engine) {
 			modelMonitorPingRoute.POST("/ping", middleware.RequirePermission(authz.OpsWrite), controller.ModelMonitorPing)
 			modelMonitorPingRoute.GET("/ping/state", middleware.RequirePermission(authz.ModelRead), controller.ModelMonitorPingState)
 			modelMonitorPingRoute.GET("/models", middleware.RequirePermission(authz.ModelRead), controller.ModelMonitorModels)
-			modelMonitorPingRoute.GET("/config", middleware.RequirePermission(authz.ModelRead), controller.ModelMonitorConfig)
+			modelMonitorPingRoute.GET("/config", middleware.RequireSettingsRoute(), controller.ModelMonitorConfig)
 		}
 		// 并发与优先级（spec 191）：付费分组高优先。仅 root 可读写。
 		// Rice 管理面板：用户额度与统计（页面在 /rice/admin）。
@@ -668,56 +668,56 @@ func SetApiRouter(router *gin.Engine) {
 		apiRouter.GET("/subscription/epay/return", controller.SubscriptionEpayReturn)
 		apiRouter.POST("/subscription/epay/return", anonymousRequestBodyLimit, controller.SubscriptionEpayReturn)
 		optionRoute := apiRouter.Group("/option")
-		// spec 253：原本仅 root，现改由 option.read / option.write 逐条控制。
+		// Settings are authorized by section and by option key; sensitive settings remain root-only.
 		// 注意必须保留 UserAuth：RequirePermission 依赖其设置的 id/role，否则 root 也会被拒。
 		optionRoute.Use(middleware.UserAuth())
 		{
-			optionRoute.GET("/", middleware.RequirePermission(authz.OptionRead), controller.GetOptions)
+			optionRoute.GET("/", middleware.RequireSettingsOptions(authz.ActionRead), controller.GetOptions)
 			// Rice 配置：仅管理员（option.read / option.write）可见、可改。
 			optionRoute.GET("/rice", middleware.DisableCache(), middleware.RequirePermission(authz.RiceRead), controller.GetRiceAdminConfig)
 			optionRoute.PUT("/rice", middleware.DisableCache(), middleware.RequirePermission(authz.RiceConfigure), controller.UpdateRiceAdminConfig)
-			optionRoute.GET("/referral_declaration", middleware.RequirePermission(authz.OptionRead), controller.GetReferralDeclaration)
-			optionRoute.GET("/request_policy", middleware.RequirePermission(authz.OptionRead), controller.GetRequestPolicy)
-			optionRoute.PATCH("/request_policy", middleware.RequirePermission(authz.OptionWrite), controller.UpdateRequestPolicy)
-			optionRoute.PUT("/", middleware.RequirePermission(authz.OptionWrite), controller.UpdateOption)
+			optionRoute.GET("/referral_declaration", middleware.RequireSettingsRoute(), controller.GetReferralDeclaration)
+			optionRoute.GET("/request_policy", middleware.RequireSettingsRoute(), controller.GetRequestPolicy)
+			optionRoute.PATCH("/request_policy", middleware.RequireSettingsRoute(), controller.UpdateRequestPolicy)
+			optionRoute.PUT("/", middleware.RequireSettingsOptions(authz.ActionWrite), controller.UpdateOption)
 			// 公告配图上传（公告正文支持 Markdown/HTML，图片走本接口拿 URL）。
-			optionRoute.POST("/announcement-image", middleware.CriticalRateLimit(), middleware.DisableCache(), middleware.RequirePermission(authz.OptionWrite), controller.UploadAnnouncementImage)
-			optionRoute.PUT("/groups", middleware.RequirePermission(authz.OptionWrite), middleware.RequirePermission(authz.OptionPricingWrite), controller.SaveGroupSettings)
-			optionRoute.PUT("/passkey/domains", middleware.RequirePermission(authz.OptionWrite), controller.UpdatePasskeyDomains)
-			optionRoute.GET("/model_pricing", middleware.RequirePermission(authz.OptionRead), controller.GetModelPricingConfig)
-			optionRoute.GET("/model_pricing/issues", middleware.RequirePermission(authz.OptionRead), controller.GetModelPricingIssues)
-			optionRoute.PATCH("/model_pricing", middleware.RequirePermission(authz.OptionPricingWrite), controller.UpdateModelPricingConfig)
-			optionRoute.POST("/model_pricing/convert", middleware.RequirePermission(authz.OptionPricingWrite), controller.PreviewModelPricingConversion)
-			optionRoute.POST("/model_pricing/preview", middleware.RequirePermission(authz.OptionPricingWrite), controller.PreviewModelPricing)
-			optionRoute.POST("/payment_compliance", middleware.RequirePermission(authz.OptionComplianceWrite), controller.ConfirmPaymentCompliance)
-			optionRoute.GET("/channel_affinity_cache", middleware.RequirePermission(authz.OptionRead), controller.GetChannelAffinityCacheStats)
-			optionRoute.DELETE("/channel_affinity_cache", middleware.RequirePermission(authz.OptionWrite), controller.ClearChannelAffinityCache)
-			optionRoute.POST("/rest_model_ratio", middleware.RequirePermission(authz.OptionWrite), controller.ResetModelRatio)
-			optionRoute.GET("/waffo-pancake/catalog", middleware.RequirePermission(authz.OptionRead), controller.ListWaffoPancakeCatalog)
-			optionRoute.POST("/waffo-pancake/pair", middleware.RequirePermission(authz.OptionWrite), controller.CreateWaffoPancakePair)
-			optionRoute.POST("/waffo-pancake/save", middleware.RequirePermission(authz.OptionWrite), controller.SaveWaffoPancake)
-			optionRoute.POST("/waffo-pancake/subscription-product", middleware.RequirePermission(authz.OptionWrite), controller.CreateWaffoPancakeSubscriptionProduct)
-			optionRoute.GET("/waffo-pancake/subscription-product-options", middleware.RequirePermission(authz.OptionRead), controller.ListWaffoPancakeSubscriptionProductOptions)
+			optionRoute.POST("/announcement-image", middleware.CriticalRateLimit(), middleware.DisableCache(), middleware.RequireSettingsRoute(), controller.UploadAnnouncementImage)
+			optionRoute.PUT("/groups", middleware.RequireSettingsRoute(), controller.SaveGroupSettings)
+			optionRoute.PUT("/passkey/domains", middleware.RequireSettingsRoute(), controller.UpdatePasskeyDomains)
+			optionRoute.GET("/model_pricing", middleware.RequireSettingsRoute(), controller.GetModelPricingConfig)
+			optionRoute.GET("/model_pricing/issues", middleware.RequireSettingsRoute(), controller.GetModelPricingIssues)
+			optionRoute.PATCH("/model_pricing", middleware.RequireSettingsRoute(), controller.UpdateModelPricingConfig)
+			optionRoute.POST("/model_pricing/convert", middleware.RequireSettingsRoute(), controller.PreviewModelPricingConversion)
+			optionRoute.POST("/model_pricing/preview", middleware.RequireSettingsRoute(), controller.PreviewModelPricing)
+			optionRoute.POST("/payment_compliance", middleware.RequireSettingsRoute(), controller.ConfirmPaymentCompliance)
+			optionRoute.GET("/channel_affinity_cache", middleware.RequireSettingsRoute(), controller.GetChannelAffinityCacheStats)
+			optionRoute.DELETE("/channel_affinity_cache", middleware.RequireSettingsRoute(), controller.ClearChannelAffinityCache)
+			optionRoute.POST("/rest_model_ratio", middleware.RequireSettingsRoute(), controller.ResetModelRatio)
+			optionRoute.GET("/waffo-pancake/catalog", middleware.RequireSettingsRoute(), controller.ListWaffoPancakeCatalog)
+			optionRoute.POST("/waffo-pancake/pair", middleware.RequireSettingsRoute(), controller.CreateWaffoPancakePair)
+			optionRoute.POST("/waffo-pancake/save", middleware.RequireSettingsRoute(), controller.SaveWaffoPancake)
+			optionRoute.POST("/waffo-pancake/subscription-product", middleware.RequireSettingsRoute(), controller.CreateWaffoPancakeSubscriptionProduct)
+			optionRoute.GET("/waffo-pancake/subscription-product-options", middleware.RequireSettingsRoute(), controller.ListWaffoPancakeSubscriptionProductOptions)
 			// spec 047：邮件模板测试发送（仅 root）——
 			//   scenarios：可测试的场景清单
 			//   test_email：按场景渲染（可选真实发送）一封测试邮件
-			optionRoute.GET("/email-pool", middleware.RequirePermission(authz.OptionRead), controller.GetEmailAccountPool)
-			optionRoute.PUT("/email-pool", middleware.RequirePermission(authz.OptionWrite), controller.UpdateEmailAccountPool)
-			optionRoute.GET("/email_test/scenarios", middleware.RequirePermission(authz.OptionRead), controller.GetEmailTestScenarios)
-			optionRoute.POST("/email_test/send", middleware.CriticalRateLimit(), middleware.RequirePermission(authz.OptionWrite), controller.SendTestEmail)
+			optionRoute.GET("/email-pool", middleware.RequireSettingsRoute(), controller.GetEmailAccountPool)
+			optionRoute.PUT("/email-pool", middleware.RequireSettingsRoute(), controller.UpdateEmailAccountPool)
+			optionRoute.GET("/email_test/scenarios", middleware.RequireSettingsRoute(), controller.GetEmailTestScenarios)
+			optionRoute.POST("/email_test/send", middleware.CriticalRateLimit(), middleware.RequireSettingsRoute(), controller.SendTestEmail)
 		}
 
 		// Custom OAuth provider management (root only)
 		customOAuthRoute := apiRouter.Group("/custom-oauth-provider")
-		// spec 253：改由 option.read / option.write 控制（必须保留 UserAuth 提供身份）。
+		// Authentication provider configuration remains root-only.
 		customOAuthRoute.Use(middleware.UserAuth())
 		{
-			customOAuthRoute.POST("/discovery", middleware.RequirePermission(authz.OptionWrite), controller.FetchCustomOAuthDiscovery)
-			customOAuthRoute.GET("/", middleware.RequirePermission(authz.OptionRead), controller.GetCustomOAuthProviders)
-			customOAuthRoute.GET("/:id", middleware.RequirePermission(authz.OptionRead), controller.GetCustomOAuthProvider)
-			customOAuthRoute.POST("/", middleware.RequirePermission(authz.OptionWrite), controller.CreateCustomOAuthProvider)
-			customOAuthRoute.PUT("/:id", middleware.RequirePermission(authz.OptionWrite), controller.UpdateCustomOAuthProvider)
-			customOAuthRoute.DELETE("/:id", middleware.RequirePermission(authz.OptionWrite), controller.DeleteCustomOAuthProvider)
+			customOAuthRoute.POST("/discovery", middleware.RequireSettingsRoute(), controller.FetchCustomOAuthDiscovery)
+			customOAuthRoute.GET("/", middleware.RequireSettingsRoute(), controller.GetCustomOAuthProviders)
+			customOAuthRoute.GET("/:id", middleware.RequireSettingsRoute(), controller.GetCustomOAuthProvider)
+			customOAuthRoute.POST("/", middleware.RequireSettingsRoute(), controller.CreateCustomOAuthProvider)
+			customOAuthRoute.PUT("/:id", middleware.RequireSettingsRoute(), controller.UpdateCustomOAuthProvider)
+			customOAuthRoute.DELETE("/:id", middleware.RequireSettingsRoute(), controller.DeleteCustomOAuthProvider)
 		}
 		performanceRoute := apiRouter.Group("/performance")
 		// spec 253：改由 ops.read / ops.write 控制。
@@ -731,11 +731,11 @@ func SetApiRouter(router *gin.Engine) {
 			performanceRoute.DELETE("/logs", middleware.RequirePermission(authz.OpsWrite), controller.CleanupLogFiles)
 		}
 		ratioSyncRoute := apiRouter.Group("/ratio_sync")
-		// spec 253：改由 option.read / option.write 控制。
+		// Upstream pricing synchronization belongs to billing settings.
 		ratioSyncRoute.Use(middleware.UserAuth())
 		{
-			ratioSyncRoute.GET("/channels", middleware.RequirePermission(authz.OptionRead), controller.GetSyncableChannels)
-			ratioSyncRoute.POST("/fetch", middleware.RequirePermission(authz.OptionWrite), controller.FetchUpstreamRatios)
+			ratioSyncRoute.GET("/channels", middleware.RequireSettingsRoute(), controller.GetSyncableChannels)
+			ratioSyncRoute.POST("/fetch", middleware.RequireSettingsRoute(), controller.FetchUpstreamRatios)
 		}
 		taskPluginRoute := apiRouter.Group("/plugin/task")
 		// spec 253：改由 ops.read / ops.write 控制。

@@ -45,6 +45,7 @@ export function SecuritySettings() {
   return (
     <SettingsPage
       routePath='/_authenticated/system-settings/security/$section'
+      settingsArea='security'
       defaultSettings={defaultSecuritySettings}
       defaultSection={SECURITY_DEFAULT_SECTION}
       getSectionContent={getSecuritySectionContent}

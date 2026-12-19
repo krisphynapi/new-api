@@ -42,6 +42,8 @@ type BaseNavItem = {
   requiredRole?: number
   /** Fine-grained admin permission required to see this item. */
   requiredPermission?: { resource: string; action: string }
+  /** Fine-grained admin permissions where at least one is required to see this item. */
+  requiredAnyPermission?: Array<{ resource: string; action: string }>
 }
 
 /**

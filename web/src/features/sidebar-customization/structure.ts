@@ -50,6 +50,11 @@ export type SidebarStructure = {
  *
  * 过滤仍然生效：配置里带的 requiredRole 会传给下游，可见性判断照常工作。
  */
+type NavPermissionMeta = Pick<
+  NavItem,
+  'requiredPermission' | 'requiredAnyPermission'
+>
+
 export function applySidebarStructure(
   defaults: NavGroup[],
   structure: SidebarStructure | null | undefined,
@@ -68,8 +73,32 @@ export function applySidebarStructure(
   return defaults.map((group) => {
     const custom = bySection.get(group.id ?? '')
     if (!custom) return group
+    const permissionsById = new Map<string, NavPermissionMeta>()
+    for (const defaultItem of group.items) {
+      const entries =
+        'items' in defaultItem && Array.isArray(defaultItem.items)
+          ? [defaultItem, ...defaultItem.items]
+          : [defaultItem]
+      for (const entry of entries) {
+        if (!entry.id) continue
+        if (
+          entry.requiredPermission === undefined &&
+          entry.requiredAnyPermission === undefined
+        ) {
+          continue
+        }
+        permissionsById.set(entry.id, {
+          ...(entry.requiredPermission !== undefined
+            ? { requiredPermission: entry.requiredPermission }
+            : {}),
+          ...(entry.requiredAnyPermission !== undefined
+            ? { requiredAnyPermission: entry.requiredAnyPermission }
+            : {}),
+        })
+      }
+    }
     const items = custom
-      .map((item) => toNavItem(item, translate))
+      .map((item) => toNavItem(item, translate, permissionsById))
       .filter((item): item is NavItem => item !== null)
     // 配置存在但没有任何合法条目时保留默认，避免配置写错导致整组消失
     if (items.length === 0) return group
@@ -83,7 +112,8 @@ export function applySidebarStructure(
 
 function toNavItem(
   item: SidebarStructureItem,
-  translate?: (key: string) => string
+  translate?: (key: string) => string,
+  permissionsById?: Map<string, NavPermissionMeta>
 ): NavItem | null {
   if (!item || typeof item.title !== 'string' || !item.title.trim()) return null
   const url = typeof item.url === 'string' ? item.url.trim() : ''
@@ -110,10 +140,19 @@ function toNavItem(
 
   const icon = resolveSidebarIcon(item.icon)
   const requiredRole = item.required_role
+  const builtinPermissions = item.id ? permissionsById?.get(item.id) : undefined
+  const permissionProps: NavPermissionMeta = {
+    ...(builtinPermissions?.requiredPermission !== undefined
+      ? { requiredPermission: builtinPermissions.requiredPermission }
+      : {}),
+    ...(builtinPermissions?.requiredAnyPermission !== undefined
+      ? { requiredAnyPermission: builtinPermissions.requiredAnyPermission }
+      : {}),
+  }
 
   const children = Array.isArray(item.items)
     ? item.items
-        .map((child) => toNavItem(child, translate))
+        .map((child) => toNavItem(child, translate, permissionsById))
         .filter((child): child is NavItem => child !== null)
     : []
 
@@ -124,6 +163,7 @@ function toNavItem(
       title,
       icon,
       ...(requiredRole ? { requiredRole } : {}),
+      ...permissionProps,
       items: children.map((child) => ({
         id: 'id' in child ? child.id : undefined,
         title: child.title,
@@ -131,6 +171,12 @@ function toNavItem(
         url: 'url' in child && child.url ? child.url : '',
         ...('requiredRole' in child && child.requiredRole
           ? { requiredRole: child.requiredRole }
+          : {}),
+        ...(child.requiredPermission !== undefined
+          ? { requiredPermission: child.requiredPermission }
+          : {}),
+        ...(child.requiredAnyPermission !== undefined
+          ? { requiredAnyPermission: child.requiredAnyPermission }
           : {}),
       })),
     }
@@ -145,6 +191,7 @@ function toNavItem(
     url,
     icon,
     ...(requiredRole ? { requiredRole } : {}),
+    ...permissionProps,
   }
 }
 

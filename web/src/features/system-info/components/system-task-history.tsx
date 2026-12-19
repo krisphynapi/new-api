@@ -37,8 +37,10 @@ import type {
   SystemTask,
   SystemTaskFilters,
 } from '@/features/system-settings/types'
+import { hasPermission } from '@/lib/admin-permissions'
 import { handleServerError } from '@/lib/handle-server-error'
 import { createServerError } from '@/lib/server-error-message'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { deleteSystemTaskHistory } from '../api'
 import { SYSTEM_TASK_TYPE_LABEL } from '../constants'
@@ -49,6 +51,8 @@ const HISTORY_QUERY_KEY = ['system-info', 'system-tasks', 'history']
 
 export function SystemTaskHistory(props: { activeRefreshAt: number }) {
   const { t } = useTranslation()
+  const currentUser = useAuthStore((state) => state.auth.user)
+  const canWriteOps = hasPermission(currentUser, 'ops', 'write')
   const queryClient = useQueryClient()
   const [filters, setFilters] = useState<
     Pick<SystemTaskFilters, 'type' | 'status'>
@@ -180,19 +184,21 @@ export function SystemTaskHistory(props: { activeRefreshAt: number }) {
           </>
         }
         preActions={
-          <Button
-            variant='destructive'
-            size='sm'
-            disabled={
-              historyQuery.isFetching ||
-              historyQuery.isError ||
-              !historyQuery.data?.total ||
-              cleanupMutation.isPending
-            }
-            onClick={() => setCleanupOpen(true)}
-          >
-            {t('Clean task history')}
-          </Button>
+          canWriteOps ? (
+            <Button
+              variant='destructive'
+              size='sm'
+              disabled={
+                historyQuery.isFetching ||
+                historyQuery.isError ||
+                !historyQuery.data?.total ||
+                cleanupMutation.isPending
+              }
+              onClick={() => setCleanupOpen(true)}
+            >
+              {t('Clean task history')}
+            </Button>
+          ) : undefined
         }
       />
       <div aria-busy={historyQuery.isFetching}>
@@ -221,20 +227,22 @@ export function SystemTaskHistory(props: { activeRefreshAt: number }) {
           </>
         )}
       </div>
-      <ConfirmDialog
-        open={cleanupOpen}
-        onOpenChange={(open) => {
-          if (!cleanupMutation.isPending) setCleanupOpen(open)
-        }}
-        title={t('Clean task history')}
-        desc={t(
-          'Delete completed tasks matching the current filters across all pages? Active tasks and the latest run of each task type are retained for scheduling. This cannot be undone.'
-        )}
-        destructive
-        isLoading={cleanupMutation.isPending}
-        confirmText={cleanupMutation.isPending ? t('Deleting...') : t('Delete')}
-        handleConfirm={() => cleanupMutation.mutate()}
-      />
+      {canWriteOps && (
+        <ConfirmDialog
+          open={cleanupOpen}
+          onOpenChange={(open) => {
+            if (!cleanupMutation.isPending) setCleanupOpen(open)
+          }}
+          title={t('Clean task history')}
+          desc={t(
+            'Delete completed tasks matching the current filters across all pages? Active tasks and the latest run of each task type are retained for scheduling. This cannot be undone.'
+          )}
+          destructive
+          isLoading={cleanupMutation.isPending}
+          confirmText={cleanupMutation.isPending ? t('Deleting...') : t('Delete')}
+          handleConfirm={() => cleanupMutation.mutate()}
+        />
+      )}
     </div>
   )
 }

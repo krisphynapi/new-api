@@ -43,7 +43,9 @@ import {
   useSubscriptionOrders,
   type SubscriptionOrderItem,
 } from '@/features/subscription-orders/api'
+import { hasPermission } from '@/lib/admin-permissions'
 import { formatTimestampToDate } from '@/lib/format'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { TopupRecordsTab } from './topup-records-tab'
 import { UnifiedOrdersTab } from './unified-orders-tab'
@@ -254,25 +256,45 @@ export function SubscriptionOrdersTab() {
  * spec 290：用户反馈「充值了没显示」——原因是充值走钱包 top_ups，
  * 与订阅订单 subscription_orders 是两类收入，之前只展示了后者。
  */
+type OrdersSubTab = 'all' | 'subscription' | 'topup'
+
 export function OrdersTab() {
   const { t } = useTranslation()
+  const currentUser = useAuthStore((state) => state.auth.user)
+  const canReadOrders = hasPermission(
+    currentUser,
+    'billing_order',
+    'order_read'
+  )
+  const canReadRecharges = hasPermission(
+    currentUser,
+    'billing_recharge',
+    'recharge_read'
+  )
+  const subTabs: Array<[OrdersSubTab, string]> = []
+  if (canReadOrders) {
+    subTabs.push(['all', t('All orders')])
+    subTabs.push(['subscription', t('Subscription orders')])
+  }
+  if (canReadRecharges) {
+    subTabs.push(['topup', t('Top-up records')])
+  }
   // 默认展示「全部」：线上收入以钱包充值为准，默认只看订阅订单会让人误以为没有支付记录。
-  const [kind, setKind] = useState<'all' | 'subscription' | 'topup'>('all')
+  const [kind, setKind] = useState<OrdersSubTab>(subTabs[0]?.[0] ?? 'all')
+  if (subTabs.length === 0) return null
+  const activeKind = subTabs.some(([value]) => value === kind)
+    ? kind
+    : subTabs[0][0]
 
   return (
     <div className='space-y-3'>
       <div className='flex items-center gap-1.5'>
-        {(
-          [
-            ['all', t('All orders')],
-            ['subscription', t('Subscription orders')],
-            ['topup', t('Top-up records')],
-          ] as const
-        ).map(([value, label]) => (
+        {subTabs.map(([value, label]) => (
           <Button
             key={value}
+            type='button'
             size='sm'
-            variant={kind === value ? 'default' : 'outline'}
+            variant={activeKind === value ? 'default' : 'outline'}
             className='h-7 rounded-full px-3 text-xs'
             onClick={() => setKind(value)}
           >
@@ -280,9 +302,9 @@ export function OrdersTab() {
           </Button>
         ))}
       </div>
-      {kind === 'all' ? <UnifiedOrdersTab /> : null}
-      {kind === 'subscription' ? <SubscriptionOrdersTab /> : null}
-      {kind === 'topup' ? <TopupRecordsTab /> : null}
+      {activeKind === 'all' ? <UnifiedOrdersTab /> : null}
+      {activeKind === 'subscription' ? <SubscriptionOrdersTab /> : null}
+      {activeKind === 'topup' ? <TopupRecordsTab /> : null}
     </div>
   )
 }

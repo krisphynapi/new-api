@@ -28,17 +28,24 @@ import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
+import {
+  canWriteSettings,
+  type SettingsArea,
+} from '@/lib/settings-permissions'
+import { useAuthStore } from '@/stores/auth-store'
 
 type SettingsPageContextValue = {
   actionsContainer: HTMLDivElement | null
   titleStatusContainer: HTMLSpanElement | null
   suppressSectionHeader: boolean
+  canWrite: boolean
 }
 
 const SettingsPageContext = createContext<SettingsPageContextValue>({
   actionsContainer: null,
   titleStatusContainer: null,
   suppressSectionHeader: false,
+  canWrite: true,
 })
 
 type SettingsPageProviderProps = {
@@ -46,20 +53,36 @@ type SettingsPageProviderProps = {
   titleStatusContainer?: HTMLSpanElement | null
   children: ReactNode
   suppressSectionHeader?: boolean
+  settingsArea?: SettingsArea
+  section?: string
+  canWriteOverride?: boolean
 }
 
 export function SettingsPageProvider(props: SettingsPageProviderProps) {
+  const user = useAuthStore((state) => state.auth.user)
+  const canWrite =
+    props.canWriteOverride ??
+    (props.settingsArea
+      ? canWriteSettings(user, props.settingsArea, props.section)
+      : true)
+
   return (
     <SettingsPageContext.Provider
       value={{
         actionsContainer: props.actionsContainer,
         titleStatusContainer: props.titleStatusContainer ?? null,
         suppressSectionHeader: props.suppressSectionHeader ?? true,
+        canWrite,
       }}
     >
       {props.children}
     </SettingsPageContext.Provider>
   )
+}
+
+// eslint-disable-next-line react-refresh/only-export-components
+export function useSettingsCanWrite() {
+  return useContext(SettingsPageContext).canWrite
 }
 
 export function useSuppressSettingsSectionHeader() {
@@ -87,16 +110,18 @@ type SettingsPageActionsPortalProps = {
 export function SettingsPageActionsPortal(
   props: SettingsPageActionsPortalProps
 ) {
-  const { actionsContainer } = useContext(SettingsPageContext)
+  const { actionsContainer, canWrite } = useContext(SettingsPageContext)
 
   if (!actionsContainer) return null
 
-  return createPortal(
-    <div className='flex flex-wrap items-center justify-end gap-2'>
-      {props.children}
-    </div>,
-    actionsContainer
-  )
+  return canWrite
+    ? createPortal(
+        <div className='flex flex-wrap items-center justify-end gap-2'>
+          {props.children}
+        </div>,
+        actionsContainer
+      )
+    : null
 }
 
 type SettingsPageFormActionsProps = {
@@ -114,11 +139,12 @@ type SettingsPageFormActionsProps = {
 
 export function SettingsPageFormActions(props: SettingsPageFormActionsProps) {
   const { t } = useTranslation()
+  const canWrite = useSettingsCanWrite()
   const saveLabel = props.isSaving
     ? (props.savingLabel ?? 'Saving...')
     : (props.saveLabel ?? 'Save Changes')
 
-  return (
+  return canWrite ? (
     <SettingsPageActionsPortal>
       {props.onReset && (
         <Button
@@ -143,5 +169,5 @@ export function SettingsPageFormActions(props: SettingsPageFormActionsProps) {
         <span>{t(saveLabel)}</span>
       </Button>
     </SettingsPageActionsPortal>
-  )
+  ) : null
 }

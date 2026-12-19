@@ -28,6 +28,8 @@ import { afterEach, expect, test, vi } from 'vitest'
 
 import { useDataTable } from '@/components/data-table'
 import { api } from '@/lib/api'
+import { ROLE } from '@/lib/roles'
+import { type AuthUser, useAuthStore } from '@/stores/auth-store'
 
 import { getRedemptions } from '../../api'
 import type { Redemption } from '../../types'
@@ -78,7 +80,19 @@ function RedemptionList() {
   )
 }
 
-async function setup() {
+async function setup(
+  currentUser: AuthUser = {
+    id: 1,
+    username: 'redemption-operator',
+    role: ROLE.ADMIN,
+    permissions: {
+      admin_permissions: {
+        redemption: { write: true },
+      },
+    },
+  }
+) {
+  useAuthStore.getState().auth.setUser(currentUser)
   let remaining = [...codes]
   vi.spyOn(api, 'get').mockImplementation(async () => ({
     data: {
@@ -114,6 +128,30 @@ afterEach(() => {
   toast.dismiss()
   for (const client of clients) client.clear()
   clients.length = 0
+  useAuthStore.getState().auth.reset()
+  vi.restoreAllMocks()
+})
+
+test('read-only user sees copy button without delete action when codes are selected', async () => {
+  const { user, remove } = await setup({
+    id: 2,
+    username: 'redemption-viewer',
+    role: ROLE.ADMIN,
+    permissions: {
+      admin_permissions: {
+        redemption: { read: true },
+      },
+    },
+  })
+  await user.click(screen.getByRole('checkbox', { name: 'code-11' }))
+  expect(
+    screen.getByRole('button', { name: 'Copy selected codes' })
+  ).toBeVisible()
+  expect(
+    screen.queryByRole('button', { name: 'Delete selected redemption codes' })
+  ).not.toBeInTheDocument()
+  expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+  expect(remove).not.toHaveBeenCalled()
 })
 
 test('shows deletion only for selected codes and cancellation sends no requests', async () => {

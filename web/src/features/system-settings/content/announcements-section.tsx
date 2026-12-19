@@ -26,6 +26,7 @@ import * as z from 'zod'
 
 import { StaticDataTable } from '@/components/data-table/static/static-data-table'
 import { StaticRowActions } from '@/components/data-table/static/static-row-actions'
+import { useSettingsCanWrite } from '../components/settings-page-context'
 import { DateTimePicker } from '@/components/datetime-picker'
 import { Dialog } from '@/components/dialog'
 import { StatusBadge } from '@/components/status-badge'
@@ -140,6 +141,7 @@ export function AnnouncementsSection({
   data,
 }: AnnouncementsSectionProps) {
   const { t, i18n } = useTranslation()
+  const canWrite = useSettingsCanWrite()
   const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
   const updateOption = useUpdateOption()
   const [announcements, setAnnouncements] = useState<Announcement[]>([])
@@ -183,6 +185,7 @@ export function AnnouncementsSection({
   }, [enabled])
 
   const handleToggleEnabled = async (checked: boolean) => {
+    if (!canWrite) return
     try {
       await updateOption.mutateAsync({
         key: 'console_setting.announcements_enabled',
@@ -196,6 +199,7 @@ export function AnnouncementsSection({
   }
 
   const handleAdd = () => {
+    if (!canWrite) return
     setEditingAnnouncement(null)
     form.reset({
       content: '',
@@ -207,6 +211,7 @@ export function AnnouncementsSection({
   }
 
   const handleEdit = (announcement: Announcement) => {
+    if (!canWrite) return
     setEditingAnnouncement(announcement)
     form.reset({
       content: announcement.content,
@@ -218,12 +223,14 @@ export function AnnouncementsSection({
   }
 
   const handleDelete = (announcement: Announcement) => {
+    if (!canWrite) return
     setEditingAnnouncement(announcement)
     setDeleteTarget('single')
     setShowDeleteDialog(true)
   }
 
   const handleBatchDelete = () => {
+    if (!canWrite) return
     if (selectedIds.length === 0) {
       toast.error(t('Please select items to delete'))
       return
@@ -233,6 +240,7 @@ export function AnnouncementsSection({
   }
 
   const confirmDelete = () => {
+    if (!canWrite) return
     if (deleteTarget === 'single' && editingAnnouncement) {
       setAnnouncements((prev) =>
         prev.filter((item) => item.id !== editingAnnouncement.id)
@@ -256,6 +264,7 @@ export function AnnouncementsSection({
   }
 
   const handleSubmitForm = (values: AnnouncementFormValues) => {
+    if (!canWrite) return
     if (editingAnnouncement) {
       setAnnouncements((prev) =>
         prev.map((item) =>
@@ -273,6 +282,7 @@ export function AnnouncementsSection({
   }
 
   const handleSaveAll = async () => {
+    if (!canWrite) return
     try {
       await updateOption.mutateAsync({
         key: 'console_setting.announcements',
@@ -308,7 +318,7 @@ export function AnnouncementsSection({
       <div className='space-y-4'>
         <div className='flex flex-wrap items-center justify-between gap-2'>
           <div className='flex flex-wrap items-center gap-2'>
-            <Button onClick={handleAdd} size='sm'>
+            <Button onClick={handleAdd} size='sm' disabled={!canWrite}>
               <Plus className='mr-2 h-4 w-4' />
               {t('Add Announcement')}
             </Button>
@@ -316,7 +326,7 @@ export function AnnouncementsSection({
               onClick={handleBatchDelete}
               size='sm'
               variant='destructive'
-              disabled={selectedIds.length === 0}
+              disabled={!canWrite || selectedIds.length === 0}
             >
               <Trash2 className='mr-2 h-4 w-4' />
               {t('Delete (')}
@@ -326,7 +336,7 @@ export function AnnouncementsSection({
               onClick={handleSaveAll}
               size='sm'
               variant='secondary'
-              disabled={!hasChanges || updateOption.isPending}
+              disabled={!canWrite || !hasChanges || updateOption.isPending}
             >
               <Save className='mr-2 h-4 w-4' />
               {updateOption.isPending ? t('Saving...') : t('Save Settings')}

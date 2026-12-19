@@ -42,6 +42,7 @@ import {
 } from '@/components/ui/select'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { compareModelUsage } from '@/features/pricing/lib/filters'
+import { hasPermission } from '@/lib/admin-permissions'
 import { updateSystemOption } from '@/features/system-settings/api'
 import {
   getOptionValue,
@@ -57,6 +58,7 @@ import { formatCompactNumber } from '@/lib/format'
 import { handleServerError } from '@/lib/handle-server-error'
 import { getLobeIcon } from '@/lib/lobe-icon'
 import { requireServerSuccess } from '@/lib/server-error-message'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { getModelSquareUsage } from '../../api'
 import { modelsQueryKeys } from '../../lib'
@@ -104,7 +106,11 @@ export function ModelSquareOrderDialog(props: ModelSquareOrderDialogProps) {
   const { t, i18n } = useTranslation()
   const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
   const queryClient = useQueryClient()
-  const optionsQuery = useSystemOptions(props.open)
+  const currentUser = useAuthStore((state) => state.auth.user)
+  const canReadModels = hasPermission(currentUser, 'model', 'read')
+  const canReadOrder = hasPermission(currentUser, 'settings_models', 'read')
+  const canWriteOrder = hasPermission(currentUser, 'settings_models', 'write')
+  const optionsQuery = useSystemOptions(props.open && canReadOrder)
   const [draft, setDraft] = useState<OrderOptions | null>(null)
 
   const saved = getOptionValue(optionsQuery.data?.data, DEFAULT_ORDER)
@@ -119,7 +125,7 @@ export function ModelSquareOrderDialog(props: ModelSquareOrderDialogProps) {
   const usageQuery = useQuery({
     queryKey: modelsQueryKeys.squareUsage(days),
     queryFn: async () => requireServerSuccess(await getModelSquareUsage(days)),
-    enabled: props.open,
+    enabled: props.open && canReadModels,
     placeholderData: keepPreviousData,
   })
   const squareModels = useMemo(
@@ -236,7 +242,10 @@ export function ModelSquareOrderDialog(props: ModelSquareOrderDialogProps) {
           <Button
             onClick={handleSave}
             disabled={
-              draft === null || !optionsQuery.isSuccess || saveOrder.isPending
+              !canWriteOrder ||
+              draft === null ||
+              !optionsQuery.isSuccess ||
+              saveOrder.isPending
             }
           >
             {t('Save')}
@@ -244,7 +253,10 @@ export function ModelSquareOrderDialog(props: ModelSquareOrderDialogProps) {
         </>
       }
     >
-      <FieldSet disabled={!optionsQuery.isSuccess} className='min-w-0 gap-5'>
+      <FieldSet
+        disabled={!optionsQuery.isSuccess || !canWriteOrder}
+        className='min-w-0 gap-5'
+      >
         <div className='flex flex-col gap-2'>
           <div className='text-sm font-medium'>{t('Sort method')}</div>
           <ToggleGroup

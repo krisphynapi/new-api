@@ -26,9 +26,11 @@ import {
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Toaster } from 'sonner'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import { api, type ApiRequestConfig } from '@/lib/api'
+import { ROLE } from '@/lib/roles'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { SystemTasksPanel } from '../components/system-tasks-panel'
 
@@ -55,7 +57,14 @@ function renderPanel() {
   return client
 }
 
+beforeEach(() => {
+  useAuthStore
+    .getState()
+    .auth.setUser({ id: 1, username: 'root', role: ROLE.SUPER_ADMIN })
+})
+
 afterEach(() => {
+  useAuthStore.getState().auth.setUser(null)
   cleanup()
   vi.restoreAllMocks()
 })
@@ -280,5 +289,25 @@ it('refreshes history when the last running task finishes', async () => {
     ).not.toBeInTheDocument()
   )
   expect(screen.getByText('history-runner')).toBeVisible()
+  client.clear()
+})
+
+it('hides task history cleanup when the user only has ops:read', async () => {
+  useAuthStore.getState().auth.setUser({
+    id: 2,
+    username: 'ops-reader',
+    role: ROLE.ADMIN,
+    permissions: { admin_permissions: { ops: { read: true, write: false } } },
+  })
+  vi.spyOn(api, 'get').mockResolvedValue({
+    data: { success: true, data: [task], total: 1 },
+  })
+  const client = renderPanel()
+
+  expect(await screen.findByText('history-runner')).toBeVisible()
+  expect(
+    screen.queryByRole('button', { name: 'Clean task history' })
+  ).toBeNull()
+  expect(screen.queryByRole('alertdialog')).toBeNull()
   client.clear()
 })

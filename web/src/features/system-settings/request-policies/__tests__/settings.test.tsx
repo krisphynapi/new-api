@@ -36,6 +36,8 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { api } from '@/lib/api'
+import { ROLE } from '@/lib/roles'
+import { useAuthStore } from '@/stores/auth-store'
 import { Route as ModelsRoute } from '@/routes/_authenticated/system-settings/models/$section'
 import { Route as OperationsRoute } from '@/routes/_authenticated/system-settings/operations/$section'
 import { Route as PoliciesRoute } from '@/routes/_authenticated/system-settings/request-policies/$section'
@@ -116,6 +118,16 @@ async function renderPolicies(path: string) {
 }
 
 beforeEach(() => {
+  useAuthStore.getState().auth.setUser({
+    id: 1,
+    username: 'settings-test-admin',
+    role: ROLE.ADMIN,
+    permissions: {
+      admin_permissions: {
+        settings_policy: { read: true, write: true },
+      },
+    },
+  })
   vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
   queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -195,6 +207,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   queryClient.clear()
+  useAuthStore.getState().auth.reset()
 })
 
 describe('request policy settings', () => {

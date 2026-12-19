@@ -34,6 +34,7 @@ import {
 } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { TitledCard } from '@/components/ui/titled-card'
+import { ForbiddenError } from '@/features/errors/forbidden'
 import { RedemptionsDialogs } from '@/features/redemption-codes/components/redemptions-dialogs'
 import { RedemptionsPrimaryButtons } from '@/features/redemption-codes/components/redemptions-primary-buttons'
 import { RedemptionsProvider } from '@/features/redemption-codes/components/redemptions-provider'
@@ -46,7 +47,7 @@ import {
 } from '@/features/subscriptions/components/subscriptions-provider'
 import { SubscriptionsTable } from '@/features/subscriptions/components/subscriptions-table'
 import { CompactDateTimeRangePicker } from '@/features/usage-logs/components/compact-date-time-range-picker'
-import { ROLE } from '@/lib/roles'
+import { hasPermission } from '@/lib/admin-permissions'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -220,11 +221,33 @@ type CommerceTab = 'orders' | 'refunds' | 'plans' | 'redemptions'
 export function Commerce() {
   const { t } = useTranslation()
   const currentUser = useAuthStore((state) => state.auth.user)
-  const isRoot = (currentUser?.role ?? 0) >= ROLE.SUPER_ADMIN
+  const canReadOrders = hasPermission(
+    currentUser,
+    'billing_order',
+    'order_read'
+  )
+  const canReadRecharges = hasPermission(
+    currentUser,
+    'billing_recharge',
+    'recharge_read'
+  )
+  const canReadOrdersTab = canReadOrders || canReadRecharges
+  const canReadRefunds = hasPermission(
+    currentUser,
+    'billing_refund',
+    'refund_read'
+  )
+  const canReadPlans = hasPermission(currentUser, 'billing_plan', 'plan_read')
+  const canReadRedemptions = hasPermission(currentUser, 'redemption', 'read')
+  const allowedTabs: CommerceTab[] = []
+  if (canReadOrdersTab) allowedTabs.push('orders')
+  if (canReadRefunds) allowedTabs.push('refunds')
+  if (canReadPlans) allowedTabs.push('plans')
+  if (canReadRedemptions) allowedTabs.push('redemptions')
   const [range, setRange] = useState<CommerceRange>(defaultRange)
-  const statsQuery = useCommerceStats(range)
+  const statsQuery = useCommerceStats(range, canReadOrders)
   const data = statsQuery.data
-  const [tab, setTab] = useState<CommerceTab>('orders')
+  const [tab, setTab] = useState<CommerceTab>(allowedTabs[0] ?? 'orders')
 
   const businessTypeLabel = (type: string): string => {
     if (type === 'topup') return t('Top-up records')
@@ -284,6 +307,11 @@ export function Commerce() {
       ]
     : []
 
+  if (allowedTabs.length === 0) {
+    return <ForbiddenError />
+  }
+  const activeTab = allowedTabs.includes(tab) ? tab : allowedTabs[0]
+
   return (
     <SectionPageLayout>
       <SectionPageLayout.Title>
@@ -291,59 +319,67 @@ export function Commerce() {
       </SectionPageLayout.Title>
       <SectionPageLayout.Content>
         <div className='flex flex-col gap-3 sm:gap-4'>
-          <ReceiptLedger />
-          <CollapsibleCard title={t('Order statistics')}>
-            <div className='space-y-3'>
-              <CommerceRangeBar range={range} onChange={setRange} />
-              <CompositionCard
-                rowsByDim={{
-                  type: typeRows,
-                  provider: providerRows,
-                  plan: planRows,
-                  activeSub: activeSubRows,
-                  topupProvider: topupProviderRows,
-                  redemption: redemptionRows,
-                }}
-              />
-            </div>
-          </CollapsibleCard>
+          {canReadOrders && (
+            <>
+              <ReceiptLedger />
+              <CollapsibleCard title={t('Order statistics')}>
+                <div className='space-y-3'>
+                  <CommerceRangeBar range={range} onChange={setRange} />
+                  <CompositionCard
+                    rowsByDim={{
+                      type: typeRows,
+                      provider: providerRows,
+                      plan: planRows,
+                      activeSub: activeSubRows,
+                      topupProvider: topupProviderRows,
+                      redemption: redemptionRows,
+                    }}
+                  />
+                </div>
+              </CollapsibleCard>
+            </>
+          )}
           <Tabs
-            value={tab}
+            value={activeTab}
             onValueChange={(value) => setTab(value as CommerceTab)}
             className='gap-3'
           >
             <TabsList className='max-w-full flex-wrap justify-start group-data-horizontal/tabs:h-auto'>
-              {isRoot && (
+              {canReadOrdersTab && (
                 <TabsTrigger value='orders' className='gap-1.5 px-3'>
                   <ReceiptText className='size-4' />
                   {t('Order stream')}
                 </TabsTrigger>
               )}
-              {isRoot && (
+              {canReadRefunds && (
                 <TabsTrigger value='refunds' className='gap-1.5 px-3'>
                   <Wallet className='size-4' />
                   {t('Refund requests')}
                 </TabsTrigger>
               )}
-              <TabsTrigger value='plans' className='gap-1.5 px-3'>
-                <Wallet className='size-4' />
-                {t('Subscription plans')}
-                {data ? (
-                  <Badge
-                    variant='secondary'
-                    className='ml-0.5 px-1.5 py-0 text-[10px]'
-                  >
-                    {data.by_plan?.length ?? 0}
-                  </Badge>
-                ) : null}
-              </TabsTrigger>
-              <TabsTrigger value='redemptions' className='gap-1.5 px-3'>
-                <TicketPercent className='size-4' />
-                {t('Redemption codes')}
-              </TabsTrigger>
+              {canReadPlans && (
+                <TabsTrigger value='plans' className='gap-1.5 px-3'>
+                  <Wallet className='size-4' />
+                  {t('Subscription plans')}
+                  {data ? (
+                    <Badge
+                      variant='secondary'
+                      className='ml-0.5 px-1.5 py-0 text-[10px]'
+                    >
+                      {data.by_plan?.length ?? 0}
+                    </Badge>
+                  ) : null}
+                </TabsTrigger>
+              )}
+              {canReadRedemptions && (
+                <TabsTrigger value='redemptions' className='gap-1.5 px-3'>
+                  <TicketPercent className='size-4' />
+                  {t('Redemption codes')}
+                </TabsTrigger>
+              )}
             </TabsList>
 
-            {isRoot && (
+            {canReadOrdersTab && (
               <TabsContent value='orders'>
                 <TitledCard
                   title={t('Order stream')}
@@ -359,7 +395,7 @@ export function Commerce() {
               </TabsContent>
             )}
 
-            {isRoot && (
+            {canReadRefunds && (
               <TabsContent value='refunds'>
                 <TitledCard
                   title={t('Refund requests')}
@@ -375,38 +411,42 @@ export function Commerce() {
               </TabsContent>
             )}
 
-            <TabsContent value='plans'>
-              <SubscriptionsProvider>
-                <TitledCard
-                  title={t('Subscription plans')}
-                  description={t(
-                    'Manage the product plans offered on this site.'
-                  )}
-                  icon={<Wallet className='h-4 w-4' />}
-                  iconTone='chart-2'
-                  action={<SubscriptionsPrimaryButtons />}
-                  disableHoverEffect
-                >
-                  <PlansSection />
-                </TitledCard>
-              </SubscriptionsProvider>
-            </TabsContent>
+            {canReadPlans && (
+              <TabsContent value='plans'>
+                <SubscriptionsProvider>
+                  <TitledCard
+                    title={t('Subscription plans')}
+                    description={t(
+                      'Manage the product plans offered on this site.'
+                    )}
+                    icon={<Wallet className='h-4 w-4' />}
+                    iconTone='chart-2'
+                    action={<SubscriptionsPrimaryButtons />}
+                    disableHoverEffect
+                  >
+                    <PlansSection />
+                  </TitledCard>
+                </SubscriptionsProvider>
+              </TabsContent>
+            )}
 
-            <TabsContent value='redemptions'>
-              <RedemptionsProvider>
-                <TitledCard
-                  title={t('Redemption codes')}
-                  description={t('Issue and manage redemption codes.')}
-                  icon={<TicketPercent className='h-4 w-4' />}
-                  iconTone='chart-3'
-                  action={<RedemptionsPrimaryButtons />}
-                  disableHoverEffect
-                >
-                  <RedemptionsTable />
-                  <RedemptionsDialogs />
-                </TitledCard>
-              </RedemptionsProvider>
-            </TabsContent>
+            {canReadRedemptions && (
+              <TabsContent value='redemptions'>
+                <RedemptionsProvider>
+                  <TitledCard
+                    title={t('Redemption codes')}
+                    description={t('Issue and manage redemption codes.')}
+                    icon={<TicketPercent className='h-4 w-4' />}
+                    iconTone='chart-3'
+                    action={<RedemptionsPrimaryButtons />}
+                    disableHoverEffect
+                  >
+                    <RedemptionsTable />
+                    <RedemptionsDialogs />
+                  </TitledCard>
+                </RedemptionsProvider>
+              </TabsContent>
+            )}
           </Tabs>
         </div>
       </SectionPageLayout.Content>

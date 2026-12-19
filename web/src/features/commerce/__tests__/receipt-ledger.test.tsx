@@ -11,6 +11,8 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 
 import { api } from '@/lib/api'
+import { ROLE } from '@/lib/roles'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { ReceiptLedger } from '../components/receipt-ledger'
 import { monthOf } from '../lib/receipt'
@@ -21,6 +23,7 @@ vi.mock('react-i18next', () => ({
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
+  useAuthStore.getState().auth.reset()
 })
 
 const item = {
@@ -75,7 +78,17 @@ function response(write: boolean, items: unknown[] = [], settled = 0) {
     },
   }
 }
-function show() {
+function show(canWrite = true) {
+  useAuthStore.getState().auth.setUser({
+    id: 1,
+    username: 'operator',
+    role: ROLE.ADMIN,
+    permissions: {
+      admin_permissions: {
+        billing_order: { order_read: true, order_write: canWrite },
+      },
+    },
+  })
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
@@ -90,10 +103,29 @@ it('keeps ledger actions unavailable to readers and shows the current net estima
   vi.spyOn(api, 'get').mockResolvedValue(response(false))
   show()
   expect(await screen.findByText('No records')).toBeTruthy()
-  expect(screen.queryByRole('button', { name: 'Record income' })).toBeNull()
-  expect(screen.queryByRole('button', { name: 'Record expense' })).toBeNull()
+  expect(screen.queryByRole('button', { name: /Record income/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: /Record expense/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Close period' })).toBeNull()
   expect(screen.getByText('Estimated net income')).toBeTruthy()
   expect(screen.getByText('¥1,012.34')).toBeTruthy()
+})
+it('hides all write controls for an order reader even if ledger data says it is writable', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue(response(true, [item]))
+  show(false)
+
+  expect(await screen.findByText('test payment')).toBeVisible()
+  expect(
+    screen.getByRole('button', { name: 'Payment screenshot' })
+  ).toBeVisible()
+  for (const name of [
+    /Record income/,
+    /Record expense/,
+    'Edit',
+    'Void',
+    'Close period',
+  ]) {
+    expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
+  }
 })
 it('records an individual expense and keeps it in the selected ledger period', async () => {
   const get = vi.spyOn(api, 'get').mockResolvedValue(response(true, [], 1))

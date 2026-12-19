@@ -23,6 +23,8 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
 
+import { useSettingsCanWrite } from './settings-page-context'
+
 type SettingsFormGridProps = {
   children: ReactNode
   className?: string
@@ -117,6 +119,8 @@ export function SettingsSwitchField({
   className,
   ...props
 }: SettingsSwitchFieldProps) {
+  const canWrite = useSettingsCanWrite()
+
   return (
     <SettingsSwitchRow className={className} {...props}>
       <SettingsSwitchContent>
@@ -139,7 +143,7 @@ export function SettingsSwitchField({
         }
         checked={checked}
         onCheckedChange={onCheckedChange}
-        disabled={disabled}
+        disabled={disabled || !canWrite}
       />
     </SettingsSwitchRow>
   )

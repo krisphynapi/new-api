@@ -83,6 +83,7 @@ export function TicketSupportSection() {
   const queryClient = useQueryClient()
   const currentUser = useAuthStore((state) => state.auth.user)
   const canWrite = hasPermission(currentUser, 'ticket', 'write')
+  const canReadKnowledge = hasPermission(currentUser, 'ticket', 'read')
 
   const [settings, setSettings] = useState<TicketBotSettings>(
     DEFAULT_BOT_SETTINGS
@@ -348,7 +349,7 @@ export function TicketSupportSection() {
             'These entries are the only facts the support bot may use. Keep them short and concrete.'
           )}
         </p>
-        <KnowledgeManager canWrite={canWrite} />
+        {canReadKnowledge && <KnowledgeManager canWrite={canWrite} />}
       </section>
     </div>
   )

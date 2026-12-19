@@ -358,4 +358,24 @@ describe('MarketplacePluginCard part tags', () => {
     expect(screen.queryByText('Channel')).toBeNull()
     expect(screen.getByText('Task Plugin')).toBeInTheDocument()
   })
+
+  test('hides Install button when readOnly is true', () => {
+    render(
+      <MarketplacePluginCard
+        kind='task'
+        plugin={{
+          key: 'acme',
+          name: 'Acme',
+          latest: '1.0.0',
+          versions: [{ version: '1.0.0', path: 'plugin.js' }],
+        }}
+        installState={{ status: 'not_installed' }}
+        readOnly
+      />
+    )
+
+    expect(
+      screen.queryByRole('button', { name: 'Install' })
+    ).not.toBeInTheDocument()
+  })
 })

@@ -490,6 +490,7 @@ func TestUpdateOptionValidatesEpaySignSettings(t *testing.T) {
 	// The private key is never sent back to the settings page; the public key may be.
 	recorder := httptest.NewRecorder()
 	context, _ := gin.CreateTestContext(recorder)
+	context.Set("role", common.RoleRootUser)
 	context.Request = httptest.NewRequest(http.MethodGet, "/api/option/", nil)
 	GetOptions(context)
 	var response struct {

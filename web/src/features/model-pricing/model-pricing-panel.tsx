@@ -41,6 +41,7 @@ import { useSystemConfigStore } from '@/stores/system-config-store'
 
 import {
   useCanEditModelPricing,
+  useCanReadModelPricing,
   useModelPricing,
   useSaveModelPricing,
   type ModelPricingEntry,
@@ -62,6 +63,7 @@ export function ModelPricingPanel(props: {
     (state) => state.currency
   )
   const canEdit = useCanEditModelPricing()
+  const canRead = useCanReadModelPricing()
   const query = useModelPricing([props.modelName], Boolean(props.modelName))
   const save = useSaveModelPricing()
   const [entry, setEntry] = useState<ModelPricingEntry | null>(null)
@@ -88,7 +90,7 @@ export function ModelPricingPanel(props: {
   }, [query.data, entry, props.modelName])
 
   const persist = async (reset = false) => {
-    if (!entry) return
+    if (!canEdit || !entry) return
     try {
       const draft = reset ? null : await editor.current?.commitDraft()
       if (!reset && !draft) return
@@ -113,10 +115,10 @@ export function ModelPricingPanel(props: {
     }
   }
 
-  if (!canEdit) {
+  if (!canRead) {
     return (
       <div className='text-muted-foreground p-6 text-sm'>
-        {t('Model pricing is managed by a super administrator.')}
+        {t('Model pricing is unavailable to this administrator.')}
       </div>
     )
   }
@@ -156,6 +158,107 @@ export function ModelPricingPanel(props: {
       row.key !== 'price' &&
       row.value !== t('Empty')
   )
+
+  const configuredPricing = modelPricingDisplay({
+    ...entry,
+    effective: entry.configured,
+  })
+  const configured = pricingRow(entry.model_name, entry.configured)
+  const configuredLanes = createInitialLaneState(configured)
+  const configuredDetails = buildPreviewRows(
+    configured,
+    configured.billingMode ?? 'per-token',
+    '',
+    '',
+    configuredLanes.promptPrice,
+    configuredLanes.prices,
+    configuredLanes.enabled,
+    t,
+    currency,
+    entry.cache_write_mode,
+    entry.billing_details
+  ).filter(
+    (row) =>
+      row.key !== 'inputPrice' &&
+      row.key !== 'completion' &&
+      row.key !== 'price' &&
+      row.value !== t('Empty')
+  )
+
+  if (!canEdit) {
+    return (
+      <div className='flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto p-4'>
+        <section aria-label={t('Current Billing')} className='space-y-3'>
+          <div>
+            <h3 className='text-sm font-medium'>{t('Current Billing')}</h3>
+            <p className='text-muted-foreground text-xs'>{t('Read only')}</p>
+          </div>
+          <ModelPriceCell
+            model={effectivePricing}
+            options={{ tokenUnit: 'M' }}
+            showExpression={false}
+          />
+          {isDynamicPricingModel(effectivePricing) ? (
+            <DynamicPricingBreakdown
+              modelName={effectivePricing.model_name}
+              compact
+              billingExpr={effectivePricing.billing_expr}
+              usageSchema={effectivePricing.billing_usage_schema}
+            />
+          ) : (
+            details.length > 0 && (
+              <dl className='grid grid-cols-2 gap-x-4 gap-y-2 text-xs sm:grid-cols-3'>
+                {details.map((row) => (
+                  <div key={row.key}>
+                    <dt className='text-muted-foreground'>{row.label}</dt>
+                    <dd className='mt-1 font-mono tabular-nums'>
+                      {row.value}
+                      {row.unit !== 'none' && ' / 1M'}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            )
+          )}
+        </section>
+        <section
+          aria-label={t('Stored configuration')}
+          className='space-y-3 border-t pt-3'
+        >
+          <div>
+            <h3 className='text-sm font-medium'>{t('Stored configuration')}</h3>
+            <p className='text-muted-foreground text-xs'>
+              {Object.keys(entry.configured).length
+                ? t('Configured')
+                : t('No custom pricing is configured for this model.')}
+            </p>
+          </div>
+          {Object.keys(entry.configured).length > 0 && (
+            <>
+              <ModelPriceCell
+                model={configuredPricing}
+                options={{ tokenUnit: 'M' }}
+                showExpression={false}
+              />
+              {configuredDetails.length > 0 && (
+                <dl className='grid grid-cols-2 gap-x-4 gap-y-2 text-xs sm:grid-cols-3'>
+                  {configuredDetails.map((row) => (
+                    <div key={row.key}>
+                      <dt className='text-muted-foreground'>{row.label}</dt>
+                      <dd className='mt-1 font-mono tabular-nums'>
+                        {row.value}
+                        {row.unit !== 'none' && ' / 1M'}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+            </>
+          )}
+        </section>
+      </div>
+    )
+  }
 
   return (
     <div className='flex min-h-0 min-w-0 flex-1 flex-col gap-3'>

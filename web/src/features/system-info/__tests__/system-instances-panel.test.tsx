@@ -191,3 +191,41 @@ test('hovering a node lists each topic with its state and failures', async () =>
     'search_indexUpdate failedindex busy',
   ])
 })
+
+test('an admin with only ops:read sees instances and sync status without delete buttons', async () => {
+  useAuthStore.getState().auth.setUser({
+    id: 2,
+    username: 'ops-reader',
+    role: ROLE.ADMIN,
+    permissions: { admin_permissions: { ops: { read: true, write: false } } },
+  })
+  renderPanel()
+  const cells = await syncCells()
+
+  expect(cells['node-a']).toHaveTextContent('Synced')
+  expect(screen.getByText('node-d')).toBeVisible()
+  expect(screen.queryByRole('columnheader', { name: 'Actions' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Delete all stale' })).toBeNull()
+  expect(
+    screen.queryByRole('button', { name: 'Delete stale instance' })
+  ).toBeNull()
+})
+
+test('an admin with ops:write sees stale instance delete buttons', async () => {
+  useAuthStore.getState().auth.setUser({
+    id: 3,
+    username: 'ops-writer',
+    role: ROLE.ADMIN,
+    permissions: { admin_permissions: { ops: { read: true, write: true } } },
+  })
+  renderPanel()
+  await syncCells()
+
+  expect(screen.getByRole('columnheader', { name: 'Actions' })).toBeVisible()
+  expect(
+    screen.getByRole('button', { name: 'Delete all stale' })
+  ).toBeVisible()
+  expect(
+    screen.getByRole('button', { name: 'Delete stale instance' })
+  ).toBeVisible()
+})

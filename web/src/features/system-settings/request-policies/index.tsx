@@ -27,6 +27,7 @@ export function RequestPolicies() {
   return (
     <SettingsPage
       routePath='/_authenticated/system-settings/request-policies/$section'
+      settingsArea='request-policies'
       defaultSettings={defaultRequestPolicySettings}
       defaultSection='routing'
       getSectionContent={getPolicySectionContent}

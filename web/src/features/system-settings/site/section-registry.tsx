@@ -16,6 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+/* eslint-disable react-refresh/only-export-components */
 import { useRef } from 'react'
 
 import { SystemInfoSection } from '../general/system-info-section'
@@ -131,6 +132,7 @@ const SITE_SECTIONS = [
 
 export type SiteSectionId = (typeof SITE_SECTIONS)[number]['id']
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const siteRegistry = createSectionRegistry<SiteSectionId, SiteSettings>({
   sections: SITE_SECTIONS,
   defaultSection: 'system-info',

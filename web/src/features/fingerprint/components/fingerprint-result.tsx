@@ -111,11 +111,11 @@ export function FingerprintResult({
                   {t('Top-ranked library candidate')}
                 </span>
                 <span className='text-2xl font-semibold [overflow-wrap:anywhere]'>
-                  {top!.display_name}
+                  {top?.display_name}
                 </span>
-                {top!.family_name && (
+                {top?.family_name && (
                   <span className='text-muted-foreground text-sm'>
-                    {top!.family_name}
+                    {top.family_name}
                   </span>
                 )}
               </div>
@@ -195,7 +195,7 @@ export function FingerprintResult({
               >
                 {all
                   ? t('Show less')
-                  : t('Show all {n}', { n: analysis.results?.length ?? 0 })}
+                  : t('Show all {{n}}', { n: analysis.results?.length ?? 0 })}
               </Button>
             </li>
           )}

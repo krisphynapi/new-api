@@ -52,6 +52,7 @@ import { Input } from '@/components/ui/input'
 import { handleServerError } from '@/lib/handle-server-error'
 
 import { SettingsSwitchField } from '../components/settings-form-layout'
+import { useSettingsCanWrite } from '../components/settings-page-context'
 import { SettingsSection } from '../components/settings-section'
 import { useUpdateOption } from '../hooks/use-update-option'
 
@@ -91,6 +92,7 @@ const UPTIME_KUMA_FORM_ID = 'uptime-kuma-form'
 
 export function UptimeKumaSection({ enabled, data }: UptimeKumaSectionProps) {
   const { t } = useTranslation()
+  const canWrite = useSettingsCanWrite()
   const updateOption = useUpdateOption()
   const uptimeKumaSchema = createUptimeKumaSchema(t)
   const [groups, setGroups] = useState<UptimeKumaGroup[]>([])
@@ -132,6 +134,7 @@ export function UptimeKumaSection({ enabled, data }: UptimeKumaSectionProps) {
   }, [enabled])
 
   const handleToggleEnabled = async (checked: boolean) => {
+    if (!canWrite) return
     try {
       await updateOption.mutateAsync({
         key: 'console_setting.uptime_kuma_enabled',
@@ -145,6 +148,7 @@ export function UptimeKumaSection({ enabled, data }: UptimeKumaSectionProps) {
   }
 
   const handleAdd = () => {
+    if (!canWrite) return
     setEditingGroup(null)
     form.reset({
       categoryName: '',
@@ -155,6 +159,7 @@ export function UptimeKumaSection({ enabled, data }: UptimeKumaSectionProps) {
   }
 
   const handleEdit = (group: UptimeKumaGroup) => {
+    if (!canWrite) return
     setEditingGroup(group)
     form.reset({
       categoryName: group.categoryName,
@@ -165,12 +170,14 @@ export function UptimeKumaSection({ enabled, data }: UptimeKumaSectionProps) {
   }
 
   const handleDelete = (group: UptimeKumaGroup) => {
+    if (!canWrite) return
     setEditingGroup(group)
     setDeleteTarget('single')
     setShowDeleteDialog(true)
   }
 
   const handleBatchDelete = () => {
+    if (!canWrite) return
     if (selectedIds.length === 0) {
       toast.error(t('Please select items to delete'))
       return
@@ -180,6 +187,7 @@ export function UptimeKumaSection({ enabled, data }: UptimeKumaSectionProps) {
   }
 
   const confirmDelete = () => {
+    if (!canWrite) return
     if (deleteTarget === 'single' && editingGroup) {
       setGroups((prev) => prev.filter((item) => item.id !== editingGroup.id))
       setHasChanges(true)
@@ -199,6 +207,7 @@ export function UptimeKumaSection({ enabled, data }: UptimeKumaSectionProps) {
   }
 
   const handleSubmitForm = (values: UptimeKumaFormValues) => {
+    if (!canWrite) return
     if (editingGroup) {
       setGroups((prev) =>
         prev.map((item) =>
@@ -216,6 +225,7 @@ export function UptimeKumaSection({ enabled, data }: UptimeKumaSectionProps) {
   }
 
   const handleSaveAll = async () => {
+    if (!canWrite) return
     try {
       await updateOption.mutateAsync({
         key: 'console_setting.uptime_kuma_groups',
@@ -243,7 +253,7 @@ export function UptimeKumaSection({ enabled, data }: UptimeKumaSectionProps) {
       <div className='space-y-4'>
         <div className='flex flex-wrap items-center justify-between gap-2'>
           <div className='flex flex-wrap items-center gap-2'>
-            <Button onClick={handleAdd} size='sm'>
+            <Button onClick={handleAdd} size='sm' disabled={!canWrite}>
               <Plus className='mr-2 h-4 w-4' />
               {t('Add Group')}
             </Button>
@@ -251,7 +261,7 @@ export function UptimeKumaSection({ enabled, data }: UptimeKumaSectionProps) {
               onClick={handleBatchDelete}
               size='sm'
               variant='destructive'
-              disabled={selectedIds.length === 0}
+              disabled={!canWrite || selectedIds.length === 0}
             >
               <Trash2 className='mr-2 h-4 w-4' />
               {t('Delete (')}
@@ -261,7 +271,7 @@ export function UptimeKumaSection({ enabled, data }: UptimeKumaSectionProps) {
               onClick={handleSaveAll}
               size='sm'
               variant='secondary'
-              disabled={!hasChanges || updateOption.isPending}
+              disabled={!canWrite || !hasChanges || updateOption.isPending}
             >
               <Save className='mr-2 h-4 w-4' />
               {updateOption.isPending ? t('Saving...') : t('Save Settings')}

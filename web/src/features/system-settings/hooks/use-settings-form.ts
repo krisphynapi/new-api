@@ -26,6 +26,8 @@ import {
 } from 'react-hook-form'
 import { toast } from 'sonner'
 
+import { useSettingsCanWrite } from '../components/settings-page-context'
+
 type SettingsFormOptions<T extends FieldValues> = UseFormProps<T> & {
   onSubmit: (data: T, changedFields: Record<string, unknown>) => Promise<void>
   compareValues?: (a: unknown, b: unknown) => boolean
@@ -188,12 +190,17 @@ export function useSettingsForm<T extends FieldValues>({
   defaultValues,
   ...formOptions
 }: SettingsFormOptions<T>) {
+  const canWrite = useSettingsCanWrite()
   const expandedDefaults = useMemo(
     () => expandDotPaths(defaultValues),
     [defaultValues]
   )
 
-  const form = useForm<T>({ ...formOptions, defaultValues: expandedDefaults })
+  const form = useForm<T>({
+    ...formOptions,
+    defaultValues: expandedDefaults,
+    disabled: !canWrite,
+  })
 
   const defaultValuesRef = useRef<T>((expandedDefaults ?? ({} as T)) as T)
   const baselineRef = useRef<Record<string, unknown>>(
@@ -243,6 +250,8 @@ export function useSettingsForm<T extends FieldValues>({
   const compare = compareValues || defaultCompare
 
   const handleSubmit = async (data: T) => {
+    if (!canWrite) return
+
     const dirtyValues = collectDirtyValues(form.formState.dirtyFields, data)
     const changedEntries = Object.entries(dirtyValues).filter(
       ([key, value]) => !compare(value, baselineRef.current[key])
@@ -271,6 +280,7 @@ export function useSettingsForm<T extends FieldValues>({
   }
 
   const handleReset = () => {
+    if (!canWrite) return
     form.reset(defaultValuesRef.current)
     toast.success(i18next.t('Form reset to saved values'))
   }
@@ -280,7 +290,7 @@ export function useSettingsForm<T extends FieldValues>({
     // eslint-disable-next-line react-hooks/refs
     handleSubmit: form.handleSubmit(handleSubmit),
     handleReset,
-    isDirty: form.formState.isDirty,
-    isSubmitting: form.formState.isSubmitting,
+    isDirty: canWrite && form.formState.isDirty,
+    isSubmitting: canWrite && form.formState.isSubmitting,
   }
 }

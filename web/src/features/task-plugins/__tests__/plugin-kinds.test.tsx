@@ -28,6 +28,10 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 
+import { api } from '@/lib/api'
+import { ROLE } from '@/lib/roles'
+import { useAuthStore } from '@/stores/auth-store'
+
 import { TaskPlugins } from '..'
 import { taskPluginsSearchSchema } from '../lib/plugin-kinds'
 import type {
@@ -93,18 +97,21 @@ afterEach(() => {
   cleanup()
   client.clear()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+  useAuthStore.getState().auth.reset()
 })
 
 async function renderPluginsPage(
   initialEntry: string,
-  plugins: TaskPluginListItem[] = installedPlugins
+  plugins: TaskPluginListItem[] = installedPlugins,
+  cacheEnabledOption = true
 ) {
   client = new QueryClient({
     defaultOptions: {
       queries: { retry: false, staleTime: Number.POSITIVE_INFINITY },
     },
   })
-  client.setQueryData(['task-plugin-enabled'], true)
+  if (cacheEnabledOption) client.setQueryData(['task-plugin-enabled'], true)
   client.setQueryData(['task-plugins'], plugins)
   client.setQueryData(
     ['task-plugin-marketplace-sources'],
@@ -134,6 +141,62 @@ async function renderPluginsPage(
   )
   return { router, user: userEvent.setup() }
 }
+
+test('admin with ops and option write can manage plugins but cannot read or change the root-only global switch', async () => {
+  useAuthStore.getState().auth.setUser({
+    id: 2,
+    username: 'ops-admin',
+    role: ROLE.ADMIN,
+    permissions: {
+      admin_permissions: {
+        ops: { read: true, write: true },
+        option: { read: true, write: true },
+      },
+    },
+  })
+  const get = vi.spyOn(api, 'get').mockResolvedValue({
+    data: { success: true, data: [] },
+  })
+  const put = vi.spyOn(api, 'put')
+
+  await renderPluginsPage('/task-plugins', installedPlugins, false)
+
+  expect(await screen.findByRole('button', { name: 'Upload plugin' })).toBeVisible()
+  expect(screen.queryByRole('switch', { name: 'Enable plugins' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Built-in and custom plugins' })).toBeNull()
+  expect(get).not.toHaveBeenCalledWith('/api/option/')
+  expect(put).not.toHaveBeenCalled()
+})
+
+test('root can read and enable the global plugin switch', async () => {
+  useAuthStore.getState().auth.setUser({
+    id: 1,
+    username: 'root',
+    role: ROLE.SUPER_ADMIN,
+  })
+  const get = vi.spyOn(api, 'get').mockResolvedValue({
+    data: { success: true, data: [{ key: 'TaskPluginEnabled', value: 'false' }] },
+  })
+  const put = vi.spyOn(api, 'put').mockResolvedValue({
+    data: { success: true, data: null },
+  })
+  const { user } = await renderPluginsPage('/task-plugins', installedPlugins, false)
+
+  const toggle = await screen.findByRole('switch', { name: 'Enable plugins' })
+  await waitFor(() => expect(toggle).not.toHaveAttribute('aria-disabled', 'true'))
+  expect(get).toHaveBeenCalledWith('/api/option/')
+  expect(toggle).toHaveAttribute('aria-checked', 'false')
+  await user.click(toggle)
+
+  await waitFor(() =>
+    expect(put).toHaveBeenCalledExactlyOnceWith(
+      '/api/option/',
+      { key: 'TaskPluginEnabled', value: 'true' },
+      expect.any(Object)
+    )
+  )
+  expect(toggle).toHaveAttribute('aria-checked', 'true')
+})
 
 test('switching the kind shows only that kind and keeps it in the URL', async () => {
   const { router, user } = await renderPluginsPage('/task-plugins')

@@ -186,16 +186,38 @@ test('a topic the server does not run shows no indicator', async () => {
   expect(screen.queryByRole('button')).toBeNull()
 })
 
-test('a user other than root sends no request and sees nothing', async () => {
-  useAuthStore
-    .getState()
-    .auth.setUser({ id: 2, username: 'admin', role: ROLE.ADMIN })
+test('an admin without ops:read sends no request and sees nothing', async () => {
+  useAuthStore.getState().auth.setUser({
+    id: 2,
+    username: 'admin',
+    role: ROLE.ADMIN,
+    permissions: { admin_permissions: { ops: { read: false } } },
+  })
   response = syncData([node('node-a', {}), node('node-b', {})])
   renderIndicator(['options'])
 
   await Promise.resolve()
   expect(api.get).not.toHaveBeenCalled()
   expect(screen.queryByRole('button')).toBeNull()
+})
+
+test('an admin with ops:read fetches node sync and sees the indicator', async () => {
+  useAuthStore.getState().auth.setUser({
+    id: 3,
+    username: 'ops-reader',
+    role: ROLE.ADMIN,
+    permissions: { admin_permissions: { ops: { read: true } } },
+  })
+  response = syncData([
+    node('node-a', { options: synced }),
+    node('node-b', { options: synced }),
+  ])
+  renderIndicator(['options'])
+
+  expect(
+    await screen.findByRole('button', { name: 'Up to date on 2 nodes' })
+  ).toBeVisible()
+  expect(api.get).toHaveBeenCalledWith('/api/system-info/sync')
 })
 
 test('a saved change refetches the node states at once', async () => {

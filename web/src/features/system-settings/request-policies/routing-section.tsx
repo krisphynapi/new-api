@@ -29,7 +29,10 @@ import {
   SettingsControlChildren,
   SettingsSwitchField,
 } from '../components/settings-form-layout'
-import { SettingsPageFormActions } from '../components/settings-page-context'
+import {
+  SettingsPageFormActions,
+  useSettingsCanWrite,
+} from '../components/settings-page-context'
 import { ChannelAffinitySection } from '../general/channel-affinity'
 import { safeNumberFieldProps } from '../utils/numeric-field'
 import { getPolicyConfig, type PolicyConfig } from './api'
@@ -64,6 +67,7 @@ export function RoutingPolicySection() {
 
 function RoutingPolicyEditor(props: { config: PolicyConfig }) {
   const { t } = useTranslation()
+  const canWrite = useSettingsCanWrite()
   const mutation = useSavePolicy()
   const schema = useMemo(() => createRoutingPolicySchema(t), [t])
   const defaults = useMemo(
@@ -85,6 +89,8 @@ function RoutingPolicyEditor(props: { config: PolicyConfig }) {
   })
 
   const save = async (submitted: RoutingPolicyFormValues) => {
+    if (!canWrite) return
+
     const next = routingPolicyOptions(submitted)
     next.AutomaticRetryStatusCodes = parseHttpStatusCodeRules(
       next.AutomaticRetryStatusCodes

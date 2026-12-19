@@ -63,6 +63,7 @@ import { getBgColorClass } from '@/lib/colors'
 import { handleServerError } from '@/lib/handle-server-error'
 
 import { SettingsSwitchField } from '../components/settings-form-layout'
+import { useSettingsCanWrite } from '../components/settings-page-context'
 import { SettingsSection } from '../components/settings-section'
 import { useUpdateOption } from '../hooks/use-update-option'
 
@@ -124,6 +125,7 @@ function parseApiInfoList(data: string): ApiInfo[] {
 
 export function ApiInfoSection({ enabled, data }: ApiInfoSectionProps) {
   const { t } = useTranslation()
+  const canWrite = useSettingsCanWrite()
   const updateOption = useUpdateOption()
   const apiInfoSchema = createApiInfoSchema(t)
   const parsedApiInfoList = useMemo(() => parseApiInfoList(data), [data])
@@ -151,6 +153,7 @@ export function ApiInfoSection({ enabled, data }: ApiInfoSectionProps) {
   })
 
   const handleToggleEnabled = async (checked: boolean) => {
+    if (!canWrite) return
     try {
       await updateOption.mutateAsync({
         key: 'console_setting.api_info_enabled',
@@ -164,6 +167,7 @@ export function ApiInfoSection({ enabled, data }: ApiInfoSectionProps) {
   }
 
   const handleAdd = () => {
+    if (!canWrite) return
     setEditingApiInfo(null)
     form.reset({
       url: '',
@@ -175,6 +179,7 @@ export function ApiInfoSection({ enabled, data }: ApiInfoSectionProps) {
   }
 
   const handleEdit = (apiInfo: ApiInfo) => {
+    if (!canWrite) return
     setEditingApiInfo(apiInfo)
     form.reset({
       url: apiInfo.url,
@@ -186,12 +191,14 @@ export function ApiInfoSection({ enabled, data }: ApiInfoSectionProps) {
   }
 
   const handleDelete = (apiInfo: ApiInfo) => {
+    if (!canWrite) return
     setEditingApiInfo(apiInfo)
     setDeleteTarget('single')
     setShowDeleteDialog(true)
   }
 
   const handleBatchDelete = () => {
+    if (!canWrite) return
     if (selectedIds.length === 0) {
       toast.error(t('Please select items to delete'))
       return
@@ -201,6 +208,7 @@ export function ApiInfoSection({ enabled, data }: ApiInfoSectionProps) {
   }
 
   const confirmDelete = () => {
+    if (!canWrite) return
     if (deleteTarget === 'single' && editingApiInfo) {
       setDraftApiInfoList(
         apiInfoList.filter((item) => item.id !== editingApiInfo.id)
@@ -222,6 +230,7 @@ export function ApiInfoSection({ enabled, data }: ApiInfoSectionProps) {
   }
 
   const handleSubmitForm = (values: ApiInfoFormValues) => {
+    if (!canWrite) return
     if (editingApiInfo) {
       setDraftApiInfoList(
         apiInfoList.map((item) =>
@@ -238,6 +247,7 @@ export function ApiInfoSection({ enabled, data }: ApiInfoSectionProps) {
   }
 
   const handleSaveAll = async () => {
+    if (!canWrite) return
     try {
       const result = await updateOption.mutateAsync({
         key: 'console_setting.api_info',
@@ -268,7 +278,7 @@ export function ApiInfoSection({ enabled, data }: ApiInfoSectionProps) {
       <div className='space-y-4'>
         <div className='flex flex-wrap items-center justify-between gap-2'>
           <div className='flex flex-wrap items-center gap-2'>
-            <Button onClick={handleAdd} size='sm'>
+            <Button onClick={handleAdd} size='sm' disabled={!canWrite}>
               <Plus className='mr-2 h-4 w-4' />
               {t('Add API')}
             </Button>
@@ -276,7 +286,7 @@ export function ApiInfoSection({ enabled, data }: ApiInfoSectionProps) {
               onClick={handleBatchDelete}
               size='sm'
               variant='destructive'
-              disabled={selectedIds.length === 0}
+              disabled={!canWrite || selectedIds.length === 0}
             >
               <Trash2 className='mr-2 h-4 w-4' />
               {t('Delete (')}
@@ -286,7 +296,7 @@ export function ApiInfoSection({ enabled, data }: ApiInfoSectionProps) {
               onClick={handleSaveAll}
               size='sm'
               variant='secondary'
-              disabled={!hasChanges || updateOption.isPending}
+              disabled={!canWrite || !hasChanges || updateOption.isPending}
             >
               <Save className='mr-2 h-4 w-4' />
               {updateOption.isPending ? t('Saving...') : t('Save Settings')}

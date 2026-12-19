@@ -28,6 +28,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import { api } from '@/lib/api'
+import { useSettingsCanWrite } from '../components/settings-page-context'
 import {
   REFERRAL_DECLARATION_LANGUAGES,
   parseReferralDeclaration,
@@ -46,6 +47,7 @@ const LANGUAGE_LABELS: Record<string, string> = {
 
 export function ReferralDeclarationSection() {
   const { t } = useTranslation()
+  const canWrite = useSettingsCanWrite()
   const [values, setValues] = useState<ReferralDeclarationMap>({})
   const [loaded, setLoaded] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -74,6 +76,7 @@ export function ReferralDeclarationSection() {
   }, [])
 
   const save = async () => {
+    if (!canWrite) return
     setSaving(true)
     try {
       const payload: ReferralDeclarationMap = {}
@@ -128,6 +131,7 @@ export function ReferralDeclarationSection() {
               key={lang}
               type='button'
               onClick={() => setActiveLang(lang)}
+              disabled={!canWrite}
               className={
                 'rounded-md border px-2 py-1 text-xs transition ' +
                 (activeLang === lang
@@ -143,9 +147,10 @@ export function ReferralDeclarationSection() {
       </div>
       <textarea
         value={values[activeLang] ?? ''}
-        onChange={(e) =>
-          setValues((prev) => ({ ...prev, [activeLang]: e.target.value }))
-        }
+          onChange={(e) =>
+            canWrite && setValues((prev) => ({ ...prev, [activeLang]: e.target.value }))
+          }
+        readOnly={!canWrite}
         rows={6}
         placeholder={t('Leave empty to fall back to English')}
         className='w-full rounded-md border border-input bg-background px-2 py-1.5 text-xs leading-5 outline-none focus:border-primary'

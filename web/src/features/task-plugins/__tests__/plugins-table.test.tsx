@@ -20,13 +20,15 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Toaster } from 'sonner'
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 import {
   MODEL_PRICING_ISSUES_QUERY_KEY,
   type ModelPricingIssue,
 } from '@/features/system-settings/models/pricing-issues'
 import { api } from '@/lib/api'
+import { ROLE } from '@/lib/roles'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { PluginsTable } from '../components/plugins-table'
 import { COMMUNITY_MARKETPLACE_INDEX_URL } from '../lib/marketplace'
@@ -35,10 +37,19 @@ import type { TaskPluginListItem } from '../types'
 vi.mock('@/lib/lobe-icon', () => ({ getLobeIcon: () => null }))
 
 const clients: QueryClient[] = []
+beforeEach(() => {
+  useAuthStore.getState().auth.setUser({
+    id: 1,
+    username: 'root',
+    role: ROLE.SUPER_ADMIN,
+  })
+})
 afterEach(() => {
   for (const client of clients) client.clear()
   clients.length = 0
   localStorage.removeItem('task-plugins-view-mode')
+  useAuthStore.getState().auth.reset()
+  vi.restoreAllMocks()
 })
 
 function renderPlugins(
@@ -493,3 +504,68 @@ test.each(['card', 'table'] as const)(
     )
   }
 )
+
+test.each(['card', 'table'] as const)(
+  '%s view: admin with ops:read only cannot toggle plugin status',
+  async (view) => {
+    useAuthStore.getState().auth.setUser({
+      id: 2,
+      username: 'ops-admin',
+      role: ROLE.ADMIN,
+      permissions: {
+        admin_permissions: { ops: { read: true } },
+      },
+    })
+    const user = userEvent.setup()
+    const post = vi.spyOn(api, 'post')
+    const toggle = renderPlugins(true, view, 'override_over_factory')
+
+    expect(toggle).toHaveAttribute('aria-disabled', 'true')
+    expect(toggle).toHaveAttribute('aria-checked', 'true')
+    await user.click(toggle)
+    expect(toggle).toHaveAttribute('aria-checked', 'true')
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(post).not.toHaveBeenCalled()
+  }
+)
+
+test('table view: admin with only ops:read sees Details but no write actions', async () => {
+  useAuthStore.getState().auth.setUser({
+    id: 2,
+    username: 'ops-admin',
+    role: ROLE.ADMIN,
+    permissions: {
+      admin_permissions: { ops: { read: true } },
+    },
+  })
+  const user = userEvent.setup()
+  renderPlugins(true, 'table', 'override_over_factory')
+
+  await user.click(screen.getAllByRole('button', { name: 'Open menu' })[0])
+  expect(screen.getByRole('menuitem', { name: 'Details' })).toBeVisible()
+  expect(
+    screen.queryByRole('menuitem', { name: 'Upload new version' })
+  ).not.toBeInTheDocument()
+  expect(
+    screen.queryByRole('menuitem', { name: 'Delete active custom version' })
+  ).not.toBeInTheDocument()
+})
+
+test('table view: admin with ops:write sees upload and delete actions', async () => {
+  useAuthStore.getState().auth.setUser({
+    id: 2,
+    username: 'ops-admin',
+    role: ROLE.ADMIN,
+    permissions: { admin_permissions: { ops: { read: true, write: true } } },
+  })
+  const user = userEvent.setup()
+  renderPlugins(true, 'table', 'override_over_factory')
+
+  await user.click(screen.getAllByRole('button', { name: 'Open menu' })[0])
+  expect(
+    screen.getByRole('menuitem', { name: 'Upload new version' })
+  ).toBeVisible()
+  expect(
+    screen.getByRole('menuitem', { name: 'Delete active custom version' })
+  ).toBeVisible()
+})

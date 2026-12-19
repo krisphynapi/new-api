@@ -44,6 +44,7 @@ export function SiteSettings() {
   return (
     <SettingsPage
       routePath='/_authenticated/system-settings/site/$section'
+      settingsArea='site'
       defaultSettings={defaultSiteSettings}
       defaultSection={SITE_DEFAULT_SECTION}
       getSectionContent={getSiteSectionContent}

@@ -357,3 +357,240 @@ describe('model pricing badge', () => {
     expect(badgedEntries()).toHaveLength(0)
   })
 })
+
+describe('admin sidebar fine-grained permissions', () => {
+  async function renderAdminSidebarItems(
+    adminPermissions: Record<string, Record<string, boolean>>,
+    sidebarStructure?: object,
+    initialUrl = '/dashboard/overview',
+    systemSidebarStructure?: object
+  ): Promise<string[]> {
+    vi.spyOn(api, 'get').mockImplementation(async () => ({
+      data: { success: true, data: {} },
+    }))
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    })
+    if (systemSidebarStructure) {
+      client.setQueryData(['sidebar-structure', 'system'], systemSidebarStructure)
+    }
+    client.setQueryData(['status'], {
+      SidebarModulesAdmin: '',
+      ...(sidebarStructure
+        ? { SidebarStructure: JSON.stringify(sidebarStructure) }
+        : {}),
+      ...(systemSidebarStructure
+        ? { SidebarStructureSystem: JSON.stringify(systemSidebarStructure) }
+        : {}),
+    })
+    useAuthStore.getState().auth.setUser({
+      id: 2,
+      username: 'subadmin',
+      role: ROLE.ADMIN,
+      permissions: { admin_permissions: adminPermissions },
+    })
+
+    let ids: string[] = []
+    function Probe() {
+      const { navGroups } = useSidebarView()
+      const adminGroup = navGroups.find((group) => group.id === 'admin')
+      const visibleItems = initialUrl.startsWith('/system-settings')
+        ? navGroups.flatMap((group) => group.items)
+        : (adminGroup?.items ?? [])
+      ids = (
+        visibleItems.flatMap((item) => [
+          item.id ?? '',
+          ...(item.items ?? []).map((child) => child.id ?? ''),
+        ])
+      ).filter(Boolean)
+      return (
+        <>
+          <div data-testid='admin-ids'>{ids.join(',')}</div>
+          {visibleItems.flatMap((item) => item.items ?? [item]).map((item) => (
+            <span key={item.id ?? item.url ?? item.title} data-testid='nav-url'>{item.url}</span>
+          ))}
+        </>
+      )
+    }
+
+    const router = createRouter({
+      routeTree: createRootRoute({ component: Probe }),
+      history: createMemoryHistory({ initialEntries: [initialUrl] }),
+    })
+    await router.load()
+    render(
+      <QueryClientProvider client={client}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>
+    )
+    await screen.findByTestId('admin-ids')
+    return ids
+  }
+
+  it.each([
+    ['billing_order', 'order_read'],
+    ['billing_recharge', 'recharge_read'],
+    ['billing_refund', 'refund_read'],
+    ['billing_plan', 'plan_read'],
+    ['redemption', 'read'],
+  ])(
+    'shows Commerce & Payments when admin has %s:%s',
+    async (resource, action) => {
+      const ids = await renderAdminSidebarItems({
+        [resource]: { [action]: true },
+      })
+      expect(ids).toContain('commerce')
+    }
+  )
+
+  it('hides Commerce & Payments when admin lacks all commerce permissions including legacy billing:read', async () => {
+    const ids = await renderAdminSidebarItems({
+      billing: { read: true },
+    })
+    expect(ids).not.toContain('commerce')
+  })
+
+  it.each([
+    ['model', 'read'],
+    ['priority_queue', 'read'],
+  ])(
+    'shows Model Management and Status Management when admin has %s:%s',
+    async (resource, action) => {
+      const ids = await renderAdminSidebarItems({
+        [resource]: { [action]: true },
+      })
+      expect(ids).toContain('model-management')
+      expect(ids).toContain('status-management')
+    }
+  )
+
+  it('hides Model Management and Status Management when admin only has ops:read', async () => {
+    const ids = await renderAdminSidebarItems({
+      ops: { read: true },
+    })
+    expect(ids).not.toContain('model-management')
+    expect(ids).not.toContain('status-management')
+    expect(ids).toContain('system-info')
+    expect(ids).toContain('task-plugins')
+  })
+
+  it('shows Request processing only when admin has task_plugin:bind', async () => {
+    const withBind = await renderAdminSidebarItems({
+      task_plugin: { bind: true },
+    })
+    expect(withBind).toContain('request-processing')
+
+    cleanup()
+    const withOpsOnly = await renderAdminSidebarItems({
+      ops: { read: true },
+    })
+    expect(withOpsOnly).not.toContain('request-processing')
+  })
+
+  it.each([
+    'settings_site',
+    'settings_content',
+    'settings_policy',
+    'settings_support',
+    'settings_models',
+    'settings_billing',
+    'settings_operations',
+  ])('shows System Settings when admin has %s:read', async (resource) => {
+    const ids = await renderAdminSidebarItems({ [resource]: { read: true } })
+    expect(ids).toContain('system-settings')
+  })
+
+  it('hides System Settings for legacy option grants and protected-only settings grants', async () => {
+    const ids = await renderAdminSidebarItems({
+      option: { read: true, write: true },
+      settings_auth: { read: true, write: true },
+      settings_security: { read: true, write: true },
+    })
+    expect(ids).not.toContain('system-settings')
+  })
+
+  it('links a content-only administrator directly to an allowed settings page', async () => {
+    await renderAdminSidebarItems({ settings_content: { read: true } })
+    expect(screen.getAllByTestId('nav-url').map((item) => item.textContent)).toContain(
+      '/system-settings/content/dashboard'
+    )
+  })
+
+  it('filters custom settings links by their destination, including protected query-string links', async () => {
+    await renderAdminSidebarItems(
+      { settings_content: { read: true }, settings_billing: { read: true } },
+      undefined,
+      '/system-settings/content/dashboard',
+      {
+        sections: [{
+          id: 'system-settings',
+          items: [{
+            id: 'custom-settings',
+            title: 'Settings',
+            items: [
+              { id: 'faq', title: 'FAQ', url: '/system-settings/content/faq' },
+              { id: 'oauth', title: 'OAuth', url: '/system-settings/auth/oauth' },
+              { id: 'payment', title: 'Payment', url: '/system-settings/billing/payment?tab=keys' },
+              { id: 'worker', title: 'Worker', url: '/system-settings/operations/worker#config' },
+            ],
+          }],
+        }],
+      }
+    )
+    expect(screen.getAllByTestId('nav-url').map((item) => item.textContent)).toEqual([
+      '/system-settings/content/faq',
+    ])
+  })
+
+  it('preserves requiredAnyPermission and requiredPermission across custom sidebar structure', async () => {
+    const customStructure = {
+      sections: [
+        {
+          id: 'admin',
+          items: [
+            {
+              id: 'model-management',
+              title: 'Models Ops',
+              items: [
+                {
+                  id: 'status-management',
+                  title: 'Status',
+                  url: '/monitor-admin',
+                },
+              ],
+            },
+            {
+              id: 'commerce',
+              title: 'Store',
+              url: '/commerce',
+            },
+            {
+              id: 'request-processing',
+              title: 'Pipelines',
+              url: '/request-processing',
+            },
+          ],
+        },
+      ],
+    }
+
+    const withoutGrants = await renderAdminSidebarItems({}, customStructure)
+    expect(withoutGrants).toEqual([])
+
+    cleanup()
+    const withGrants = await renderAdminSidebarItems(
+      {
+        priority_queue: { read: true },
+        redemption: { read: true },
+        task_plugin: { bind: true },
+      },
+      customStructure
+    )
+    expect(withGrants).toEqual([
+      'model-management',
+      'status-management',
+      'commerce',
+      'request-processing',
+    ])
+  })
+})

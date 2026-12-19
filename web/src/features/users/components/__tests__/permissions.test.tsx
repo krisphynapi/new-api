@@ -17,14 +17,18 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import type { Row } from '@tanstack/react-table'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 
+import type { AdminPermissionMatrix } from '@/lib/admin-permissions'
 import { api } from '@/lib/api'
+import { ROLE } from '@/lib/roles'
 import { useAuthStore } from '@/stores/auth-store'
 
 import type { User } from '../../types'
+import { DataTableRowActions } from '../data-table-row-actions'
 import { UsersMutateDrawer } from '../users-mutate-drawer'
 import { UsersProvider } from '../users-provider'
 
@@ -208,4 +212,65 @@ it('admin cannot edit the audit permission even when the catalog is available', 
   renderPermissions(10)
   await screen.findByDisplayValue('Managed admin')
   expect(screen.queryByRole('button', { name: label })).not.toBeInTheDocument()
+})
+
+function renderRowActions(adminPermissions: AdminPermissionMatrix) {
+  useAuthStore.getState().auth.setUser({
+    id: 1,
+    username: 'operator',
+    role: ROLE.ADMIN,
+    permissions: { admin_permissions: adminPermissions },
+  })
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+  const rowUser: User = { ...target, role: ROLE.USER, username: 'member' }
+  render(
+    <QueryClientProvider client={client}>
+      <UsersProvider>
+        <DataTableRowActions row={{ original: rowUser } as Row<User>} />
+      </UsersProvider>
+    </QueryClientProvider>
+  )
+}
+
+it('shows enable/disable for user:status_write independently of user:write', async () => {
+  renderRowActions({ user: { read: true, status_write: true } })
+  expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Open menu' }))
+  expect(await screen.findByRole('menuitem', { name: 'Disable' })).toBeVisible()
+  expect(
+    screen.queryByRole('menuitem', { name: 'Manage Bindings' })
+  ).not.toBeInTheDocument()
+  expect(
+    screen.queryByRole('menuitem', { name: 'Manage Subscriptions' })
+  ).not.toBeInTheDocument()
+})
+
+it('hides disable and manage subscriptions when user only has user:write', async () => {
+  renderRowActions({ user: { read: true, write: true } })
+  expect(screen.getByRole('button', { name: 'Edit' })).toBeVisible()
+  await userEvent.click(screen.getByRole('button', { name: 'Open menu' }))
+  expect(
+    await screen.findByRole('menuitem', { name: 'Manage Bindings' })
+  ).toBeVisible()
+  expect(
+    screen.queryByRole('menuitem', { name: 'Disable' })
+  ).not.toBeInTheDocument()
+  expect(
+    screen.queryByRole('menuitem', { name: 'Manage Subscriptions' })
+  ).not.toBeInTheDocument()
+})
+
+it('shows manage subscriptions for billing_subscription:subscription_read', async () => {
+  renderRowActions({
+    billing_subscription: { subscription_read: true },
+  })
+  await userEvent.click(screen.getByRole('button', { name: 'Open menu' }))
+  expect(
+    await screen.findByRole('menuitem', { name: 'Manage Subscriptions' })
+  ).toBeVisible()
+  expect(
+    screen.queryByRole('menuitem', { name: 'Disable' })
+  ).not.toBeInTheDocument()
 })

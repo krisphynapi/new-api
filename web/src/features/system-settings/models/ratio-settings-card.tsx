@@ -459,7 +459,13 @@ export function RatioSettingsCard({
         handleServerError(error)
       }
     },
-    [t, updateOption, pricingBaseline, savePricing, pricingQuery]
+    [
+      t,
+      updateOption,
+      pricingBaseline,
+      savePricing,
+      pricingQuery,
+    ]
   )
 
   const saveGroupRatios = useCallback(
@@ -501,10 +507,9 @@ export function RatioSettingsCard({
       )
 
       const settings = Object.fromEntries(
-        Object.entries(normalized).map(([key, value]) => [
-          apiKeyMap[key] || key,
-          String(value),
-        ])
+        Object.entries(normalized)
+          .filter(([key]) => updates.includes(key as keyof typeof normalized))
+          .map(([key, value]) => [apiKeyMap[key] || key, String(value)])
       )
       if (updates.length || Object.keys(renames).length) {
         const result = requireServerSuccess(
@@ -535,7 +540,7 @@ export function RatioSettingsCard({
       groupNormalizedDefaults.current = normalized
       groupForm.reset(normalized)
     },
-    [groupForm]
+    [groupForm, queryClient]
   )
 
   const handleResetRatios = useCallback(() => {

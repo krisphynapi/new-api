@@ -32,8 +32,10 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import { hasPermission } from '@/lib/admin-permissions'
 import { handleServerError } from '@/lib/handle-server-error'
 import { createServerError } from '@/lib/server-error-message'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { batchDeleteRedemptions } from '../api'
 import type { Redemption } from '../types'
@@ -45,6 +47,8 @@ type DataTableBulkActionsProps = {
 
 export function DataTableBulkActions(props: DataTableBulkActionsProps) {
   const { t } = useTranslation()
+  const currentUser = useAuthStore((state) => state.auth.user)
+  const canWrite = hasPermission(currentUser, 'redemption', 'write')
   const { triggerRefresh } = useRedemptions()
   const [deleteTargets, setDeleteTargets] = useState<Redemption[] | null>(null)
   const selectedRows = props.table.getFilteredSelectedRowModel().rows
@@ -99,47 +103,51 @@ export function DataTableBulkActions(props: DataTableBulkActionsProps) {
           successTooltip={t('Codes copied!')}
           aria-label={t('Copy selected codes')}
         />
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                variant='destructive'
-                size='icon'
-                className='size-8'
-                aria-label={t('Delete selected redemption codes')}
-                disabled={deletion.isPending}
-                onClick={() =>
-                  setDeleteTargets(selectedRows.map((row) => row.original))
-                }
-              />
-            }
-          >
-            <Trash2 aria-hidden='true' />
-          </TooltipTrigger>
-          <TooltipContent>
-            {t('Delete selected redemption codes')}
-          </TooltipContent>
-        </Tooltip>
+        {canWrite ? (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  variant='destructive'
+                  size='icon'
+                  className='size-8'
+                  aria-label={t('Delete selected redemption codes')}
+                  disabled={deletion.isPending}
+                  onClick={() =>
+                    setDeleteTargets(selectedRows.map((row) => row.original))
+                  }
+                />
+              }
+            >
+              <Trash2 aria-hidden='true' />
+            </TooltipTrigger>
+            <TooltipContent>
+              {t('Delete selected redemption codes')}
+            </TooltipContent>
+          </Tooltip>
+        ) : null}
       </BulkActionsToolbar>
-      <ConfirmDialog
-        destructive
-        open={deleteTargets !== null}
-        onOpenChange={(open) => {
-          if (!open && !deletion.isPending) setDeleteTargets(null)
-        }}
-        title={t('Delete {{count}} redemption codes?', {
-          count: deleteTargets?.length ?? 0,
-        })}
-        desc={t('This action cannot be undone.')}
-        confirmText={deletion.isPending ? t('Deleting...') : t('Delete')}
-        isLoading={deletion.isPending}
-        disabled={!deleteTargets?.length}
-        handleConfirm={() => {
-          if (deleteTargets?.length && !deletion.isPending) {
-            deletion.mutate(deleteTargets)
-          }
-        }}
-      />
+      {canWrite ? (
+        <ConfirmDialog
+          destructive
+          open={deleteTargets !== null}
+          onOpenChange={(open) => {
+            if (!open && !deletion.isPending) setDeleteTargets(null)
+          }}
+          title={t('Delete {{count}} redemption codes?', {
+            count: deleteTargets?.length ?? 0,
+          })}
+          desc={t('This action cannot be undone.')}
+          confirmText={deletion.isPending ? t('Deleting...') : t('Delete')}
+          isLoading={deletion.isPending}
+          disabled={!deleteTargets?.length}
+          handleConfirm={() => {
+            if (deleteTargets?.length && !deletion.isPending) {
+              deletion.mutate(deleteTargets)
+            }
+          }}
+        />
+      ) : null}
     </>
   )
 }

@@ -35,8 +35,10 @@ import {
 import { Switch } from '@/components/ui/switch'
 import { getChannelTypeLabel } from '@/features/channels/lib'
 import { MODEL_PRICING_ISSUES_QUERY_KEY } from '@/features/system-settings/models/pricing-issues'
+import { hasPermission } from '@/lib/admin-permissions'
 import { handleServerError } from '@/lib/handle-server-error'
 import { resolveLocalizedText } from '@/lib/localized-text'
+import { useAuthStore } from '@/stores/auth-store'
 
 import {
   deleteTaskPluginVersion,
@@ -81,6 +83,8 @@ type PluginsTableProps = {
 export function PluginsTable(props: PluginsTableProps) {
   const { t, i18n } = useTranslation()
   const queryClient = useQueryClient()
+  const currentUser = useAuthStore((s) => s.auth.user)
+  const canManage = hasPermission(currentUser, 'ops', 'write')
   const [deleteTarget, setDeleteTarget] = useState<TaskPluginListItem | null>(
     null
   )
@@ -311,8 +315,9 @@ export function PluginsTable(props: PluginsTableProps) {
               key: row.original.meta.key,
             })}
             checked={row.original.enabled}
-            disabled={statusMutation.isPending}
+            disabled={!canManage || statusMutation.isPending}
             onCheckedChange={(checked) => {
+              if (!canManage) return
               setStatusConfirmation({
                 plugin: row.original,
                 enabled: checked,
@@ -371,26 +376,30 @@ export function PluginsTable(props: PluginsTableProps) {
                 <Eye />
                 {t('Details')}
               </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={() => props.onUpload(row.original.meta.key)}
-              >
-                <Upload />
-                {t('Upload new version')}
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                disabled={row.original.source === 'factory'}
-                variant='destructive'
-                onClick={() => setDeleteTarget(row.original)}
-              >
-                <Trash2 />
-                {t('Delete active custom version')}
-              </DropdownMenuItem>
+              {canManage && (
+                <>
+                  <DropdownMenuItem
+                    onClick={() => props.onUpload(row.original.meta.key)}
+                  >
+                    <Upload />
+                    {t('Upload new version')}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    disabled={row.original.source === 'factory'}
+                    variant='destructive'
+                    onClick={() => setDeleteTarget(row.original)}
+                  >
+                    <Trash2 />
+                    {t('Delete active custom version')}
+                  </DropdownMenuItem>
+                </>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         ),
       },
     ],
-    [communityIndex, i18n.language, props, statusMutation, t]
+    [canManage, communityIndex, i18n.language, props, statusMutation, t]
   )
   const plugins = pluginsQuery.data
   const kindCounts = useMemo(
@@ -473,115 +482,121 @@ export function PluginsTable(props: PluginsTableProps) {
           ),
         }}
       />
-      <ConfirmDialog
-        open={Boolean(statusConfirmation)}
-        onOpenChange={(open) => {
-          if (!open && !statusMutation.isPending) setStatusConfirmation(null)
-        }}
-        title={
-          statusConfirmation?.enabled
-            ? t('Enable plugin?')
-            : t('Disable plugin?')
-        }
-        desc={
-          statusConfirmation?.enabled
-            ? t('Are you sure you want to enable plugin {{name}} ({{key}})?', {
-                name: localizedPluginName(
-                  statusConfirmation.plugin.meta,
-                  i18n.language
-                ),
-                key: statusConfirmation.plugin.meta.key,
-              })
-            : t(
-                'Disable plugin {{name}} ({{key}})? Requests using this plugin may be affected.',
-                {
-                  name:
-                    statusConfirmation &&
-                    localizedPluginName(
+      {canManage && (
+        <>
+          <ConfirmDialog
+            open={Boolean(statusConfirmation)}
+            onOpenChange={(open) => {
+              if (!open && !statusMutation.isPending) {
+                setStatusConfirmation(null)
+              }
+            }}
+            title={
+              statusConfirmation?.enabled
+                ? t('Enable plugin?')
+                : t('Disable plugin?')
+            }
+            desc={
+              statusConfirmation?.enabled
+                ? t('Are you sure you want to enable plugin {{name}} ({{key}})?', {
+                    name: localizedPluginName(
                       statusConfirmation.plugin.meta,
                       i18n.language
                     ),
-                  key: statusConfirmation?.plugin.meta.key,
-                }
-              )
-        }
-        destructive={!statusConfirmation?.enabled}
-        isLoading={statusMutation.isPending}
-        confirmText={statusConfirmation?.enabled ? t('Enable') : t('Disable')}
-        handleConfirm={() => {
-          if (!statusConfirmation || statusMutation.isPending) return
-          setStatusTarget(statusConfirmation.plugin)
-          statusMutation.mutate({
-            key: statusConfirmation.plugin.meta.key,
-            enabled: statusConfirmation.enabled,
-          })
-        }}
-      />
-      <ConfirmDialog
-        open={Boolean(deleteTarget)}
-        onOpenChange={(open) => {
-          if (!open) setDeleteTarget(null)
-        }}
-        title={t('Delete plugin version?')}
-        destructive
-        isLoading={deleteMutation.isPending}
-        confirmText={t('Delete')}
-        handleConfirm={() => {
-          if (deleteTarget) deleteMutation.mutate({ plugin: deleteTarget })
-        }}
-        desc={
-          hasFactoryFallback
-            ? t(
-                'After deleting it, the built-in plugin of the same name takes over.'
-              )
-            : t(
-                'Channels that use this plugin stop working after it is deleted or turned off.'
-              )
-        }
-      />
-      <ConfirmDialog
-        open={Boolean(blockedAction)}
-        onOpenChange={(open) => {
-          if (!open) {
-            setBlockedAction(null)
-            setBlockedUsage(null)
-          }
-        }}
-        title={t('Plugin is still in use')}
-        desc={usageDescription}
-        destructive
-        isLoading={statusMutation.isPending || deleteMutation.isPending}
-        confirmText={t('Force operation')}
-        handleConfirm={() => {
-          if (blockedAction === 'delete' && deleteTarget) {
-            deleteMutation.mutate({ plugin: deleteTarget, force: true })
-          } else if (blockedAction === 'disable' && statusTarget) {
-            statusMutation.mutate({
-              key: statusTarget.meta.key,
-              enabled: false,
-              options: { cascade: true, force: true },
-            })
-          }
-        }}
-      >
-        {blockedAction === 'disable' && blockedUsage?.channels.length ? (
-          <div className='flex'>
-            <Button
-              variant='outline'
-              onClick={() =>
-                statusTarget &&
+                    key: statusConfirmation.plugin.meta.key,
+                  })
+                : t(
+                    'Disable plugin {{name}} ({{key}})? Requests using this plugin may be affected.',
+                    {
+                      name:
+                        statusConfirmation &&
+                        localizedPluginName(
+                          statusConfirmation.plugin.meta,
+                          i18n.language
+                        ),
+                      key: statusConfirmation?.plugin.meta.key,
+                    }
+                  )
+            }
+            destructive={!statusConfirmation?.enabled}
+            isLoading={statusMutation.isPending}
+            confirmText={statusConfirmation?.enabled ? t('Enable') : t('Disable')}
+            handleConfirm={() => {
+              if (!statusConfirmation || statusMutation.isPending) return
+              setStatusTarget(statusConfirmation.plugin)
+              statusMutation.mutate({
+                key: statusConfirmation.plugin.meta.key,
+                enabled: statusConfirmation.enabled,
+              })
+            }}
+          />
+          <ConfirmDialog
+            open={Boolean(deleteTarget)}
+            onOpenChange={(open) => {
+              if (!open) setDeleteTarget(null)
+            }}
+            title={t('Delete plugin version?')}
+            destructive
+            isLoading={deleteMutation.isPending}
+            confirmText={t('Delete')}
+            handleConfirm={() => {
+              if (deleteTarget) deleteMutation.mutate({ plugin: deleteTarget })
+            }}
+            desc={
+              hasFactoryFallback
+                ? t(
+                    'After deleting it, the built-in plugin of the same name takes over.'
+                  )
+                : t(
+                    'Channels that use this plugin stop working after it is deleted or turned off.'
+                  )
+            }
+          />
+          <ConfirmDialog
+            open={Boolean(blockedAction)}
+            onOpenChange={(open) => {
+              if (!open) {
+                setBlockedAction(null)
+                setBlockedUsage(null)
+              }
+            }}
+            title={t('Plugin is still in use')}
+            desc={usageDescription}
+            destructive
+            isLoading={statusMutation.isPending || deleteMutation.isPending}
+            confirmText={t('Force operation')}
+            handleConfirm={() => {
+              if (blockedAction === 'delete' && deleteTarget) {
+                deleteMutation.mutate({ plugin: deleteTarget, force: true })
+              } else if (blockedAction === 'disable' && statusTarget) {
                 statusMutation.mutate({
                   key: statusTarget.meta.key,
                   enabled: false,
-                  options: { cascade: true },
+                  options: { cascade: true, force: true },
                 })
               }
-            >
-              {t('Cascade disable channels')}
-            </Button>
-          </div>
-        ) : null}
-      </ConfirmDialog>
+            }}
+          >
+            {blockedAction === 'disable' && blockedUsage?.channels.length ? (
+              <div className='flex'>
+                <Button
+                  variant='outline'
+                  onClick={() =>
+                    statusTarget &&
+                    statusMutation.mutate({
+                      key: statusTarget.meta.key,
+                      enabled: false,
+                      options: { cascade: true },
+                    })
+                  }
+                >
+                  {t('Cascade disable channels')}
+                </Button>
+              </div>
+            ) : null}
+          </ConfirmDialog>
+        </>
+      )}
     </>
   )
 }

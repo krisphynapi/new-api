@@ -26,9 +26,11 @@ import {
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
-import { beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 import { api } from '@/lib/api'
+import { ROLE } from '@/lib/roles'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { SettingsPageProvider } from '../../components/settings-page-context'
 import { LogSettingsSection } from '../log-settings-section'
@@ -67,6 +69,17 @@ async function renderSettings() {
 }
 
 beforeEach(() => {
+  useAuthStore.getState().auth.setUser({
+    id: 1,
+    username: 'settings-test-admin',
+    role: ROLE.ADMIN,
+    permissions: {
+      admin_permissions: {
+        settings_operations: { read: true, write: true },
+        ops: { read: true, write: true },
+      },
+    },
+  })
   vi.spyOn(api, 'get').mockImplementation(async (url) => ({
     data: {
       success: true,
@@ -77,6 +90,10 @@ beforeEach(() => {
     },
   }))
   vi.spyOn(api, 'put').mockResolvedValue({ data: { success: true } })
+})
+
+afterEach(() => {
+  useAuthStore.getState().auth.reset()
 })
 
 test('the page shows the log modules in order, each with its own controls', async () => {

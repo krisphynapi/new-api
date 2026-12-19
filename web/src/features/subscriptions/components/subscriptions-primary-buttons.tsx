@@ -20,12 +20,18 @@ import { Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
+import { hasPermission } from '@/lib/admin-permissions'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { useSubscriptions } from './subscriptions-provider'
 
 export function SubscriptionsPrimaryButtons() {
   const { t } = useTranslation()
+  const currentUser = useAuthStore((state) => state.auth.user)
   const { setOpen, complianceConfirmed } = useSubscriptions()
+  if (!hasPermission(currentUser, 'billing_plan', 'plan_write')) {
+    return null
+  }
   return (
     <div className='flex gap-2'>
       <Button

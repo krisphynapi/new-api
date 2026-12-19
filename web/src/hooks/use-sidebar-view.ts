@@ -23,6 +23,7 @@ import { useTranslation } from 'react-i18next'
 import { resolveSidebarView } from '@/components/layout/lib/sidebar-view-registry'
 import type {
   NavGroup,
+  NavItem,
   ResolvedSidebarView,
   SidebarBadges,
 } from '@/components/layout/types'
@@ -31,6 +32,10 @@ import { useSystemSidebarStructure } from '@/features/sidebar-customization/use-
 import { useModelPricingIssueBadge } from '@/features/system-settings/models/pricing-issues'
 import { hasPermission } from '@/lib/admin-permissions'
 import { ROLE } from '@/lib/roles'
+import {
+  canAccessSettingsPath,
+  getFirstAllowedSettingsUrl,
+} from '@/lib/settings-permissions'
 import { useAuthStore } from '@/stores/auth-store'
 
 import { useSidebarConfig } from './use-sidebar-config'
@@ -72,6 +77,7 @@ export function useSidebarView(): ResolvedSidebarView {
         const allowed = (item: {
           requiredRole?: number
           requiredPermission?: { resource: string; action: string }
+          requiredAnyPermission?: Array<{ resource: string; action: string }>
         }) =>
           (item.requiredRole === undefined || role >= item.requiredRole) &&
           (item.requiredPermission === undefined ||
@@ -79,9 +85,18 @@ export function useSidebarView(): ResolvedSidebarView {
               user,
               item.requiredPermission.resource,
               item.requiredPermission.action
+            )) &&
+          (item.requiredAnyPermission === undefined ||
+            item.requiredAnyPermission.some((permission) =>
+              hasPermission(user, permission.resource, permission.action)
             ))
         const items = group.items
           .filter(allowed)
+          .map((item): NavItem => {
+            if (item.id !== 'system-settings' || !item.url) return item
+            const url = getFirstAllowedSettingsUrl(user)
+            return url ? { ...item, url } : item
+          })
           // spec 192：子项也可能带 requiredRole（如「模型监控 → 模型能力」只给 root），
           // 这里一并过滤，避免普通用户看到点进去 403 的入口。
           .map((item) => {
@@ -119,10 +134,26 @@ export function useSidebarView(): ResolvedSidebarView {
             (key) => t(key)
           )
         : groups
+    const visibleGroups = navGroups.map((group) => ({
+      ...group,
+      items: group.items.flatMap((item): NavItem[] => {
+        if (view.id !== 'system-settings') return [item]
+        if (item.items) {
+          const items = item.items.filter((child) =>
+            Boolean(child.url && canAccessSettingsPath(user, child.url))
+          )
+          return items.length ? [{ ...item, items }] : []
+        }
+        if ('url' in item && item.url) {
+          return canAccessSettingsPath(user, item.url) ? [item] : []
+        }
+        return []
+      }),
+    }))
     return {
       key: view.id,
       view,
-      navGroups,
+      navGroups: visibleGroups,
     }
   }
 

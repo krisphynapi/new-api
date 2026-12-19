@@ -25,6 +25,7 @@ import { toast } from 'sonner'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { SectionPageLayout } from '@/components/layout'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import {
@@ -35,7 +36,10 @@ import {
 import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { NodeSyncIndicator } from '@/features/system-info/components/node-sync-indicator'
+import { hasPermission } from '@/lib/admin-permissions'
 import { handleServerError } from '@/lib/handle-server-error'
+import { ROLE } from '@/lib/roles'
+import { useAuthStore } from '@/stores/auth-store'
 
 import {
   getTaskPluginEnabledOption,
@@ -57,6 +61,10 @@ export function TaskPlugins() {
   const queryClient = useQueryClient()
   const search = route.useSearch()
   const navigate = route.useNavigate()
+  const currentUser = useAuthStore((s) => s.auth.user)
+  const canManage = hasPermission(currentUser, 'ops', 'write')
+  const canReadOptions = currentUser?.role === ROLE.SUPER_ADMIN
+  const canWriteOptions = currentUser?.role === ROLE.SUPER_ADMIN
   const [detail, setDetail] = useState<TaskPluginListItem | null>(null)
   const [tab, setTab] = useState('installed')
   const [uploadKey, setUploadKey] = useState<string | null>(null)
@@ -65,6 +73,7 @@ export function TaskPlugins() {
   const enabledQuery = useQuery({
     queryKey: ['task-plugin-enabled'],
     queryFn: getTaskPluginEnabledOption,
+    enabled: canReadOptions,
   })
   const pluginsQuery = useQuery({
     queryKey: ['task-plugins'],
@@ -81,13 +90,19 @@ export function TaskPlugins() {
   const setKind = (kind: PluginKind) =>
     void navigate({ search: (prev) => ({ ...prev, kind }) })
   const openUpload = (key?: string) => {
+    if (!canManage) return
     setUploadKey(key ?? null)
     setUploadOpen(true)
   }
   return (
     <>
       <SectionPageLayout fixedContent>
-        <SectionPageLayout.Title>{t('Plugins')}</SectionPageLayout.Title>
+        <SectionPageLayout.Title>
+          <span className='inline-flex items-center gap-2'>
+            <span>{t('Plugins')}</span>
+            {!canManage && <Badge variant='outline'>{t('Read only')}</Badge>}
+          </span>
+        </SectionPageLayout.Title>
         <SectionPageLayout.Actions>
           <NodeSyncIndicator
             topics={['plugins', 'options']}
@@ -98,55 +113,63 @@ export function TaskPlugins() {
               ])
             )}
           />
-          <div className='flex items-center gap-2'>
-            <Switch
-              id='task-plugin-enabled-switch'
-              checked={enabledQuery.data ?? false}
-              disabled={enabledQuery.isLoading || enabledMutation.isPending}
-              onCheckedChange={(checked) => {
-                if (checked) enabledMutation.mutate(true)
-                else setConfirmDisable(true)
-              }}
-            />
-            <Label
-              htmlFor='task-plugin-enabled-switch'
-              className='hidden text-sm font-normal sm:inline'
-            >
-              {t('Enable plugins')}
-            </Label>
-            <Popover>
-              <PopoverTrigger
-                render={
-                  <Button
-                    variant='ghost'
-                    size='icon-sm'
-                    aria-label={t('Built-in and custom plugins')}
-                  />
+          {canReadOptions && (
+            <div className='flex items-center gap-2'>
+              <Switch
+                id='task-plugin-enabled-switch'
+                checked={enabledQuery.data ?? false}
+                disabled={
+                  !canManage ||
+                  !canWriteOptions ||
+                  enabledQuery.isLoading ||
+                  enabledMutation.isPending
                 }
+                onCheckedChange={(checked) => {
+                  if (!canManage || !canWriteOptions) return
+                  if (checked) enabledMutation.mutate(true)
+                  else setConfirmDisable(true)
+                }}
+              />
+              <Label
+                htmlFor='task-plugin-enabled-switch'
+                className='hidden text-sm font-normal sm:inline'
               >
-                <CircleHelp className='text-muted-foreground' />
-              </PopoverTrigger>
-              <PopoverContent align='end' className='w-80'>
-                <div className='space-y-2 text-sm'>
-                  <p className='font-medium'>{t('Enable plugins')}</p>
-                  <p className='text-muted-foreground'>
-                    {t(
-                      'Turn this off to stop plugin tasks and channels. Request processing keeps running.'
-                    )}
-                  </p>
-                  <p className='font-medium'>
-                    {t('Built-in and custom plugins')}
-                  </p>
-                  <p className='text-muted-foreground'>
-                    {t(
-                      'A custom version replaces the built-in plugin of the same name. Deleting or turning off the custom version brings the built-in one back.'
-                    )}
-                  </p>
-                </div>
-              </PopoverContent>
-            </Popover>
-          </div>
-          {tab === 'installed' && (
+                {t('Enable plugins')}
+              </Label>
+              <Popover>
+                <PopoverTrigger
+                  render={
+                    <Button
+                      variant='ghost'
+                      size='icon-sm'
+                      aria-label={t('Built-in and custom plugins')}
+                    />
+                  }
+                >
+                  <CircleHelp className='text-muted-foreground' />
+                </PopoverTrigger>
+                <PopoverContent align='end' className='w-80'>
+                  <div className='space-y-2 text-sm'>
+                    <p className='font-medium'>{t('Enable plugins')}</p>
+                    <p className='text-muted-foreground'>
+                      {t(
+                        'Turn this off to stop plugin tasks and channels. Request processing keeps running.'
+                      )}
+                    </p>
+                    <p className='font-medium'>
+                      {t('Built-in and custom plugins')}
+                    </p>
+                    <p className='text-muted-foreground'>
+                      {t(
+                        'A custom version replaces the built-in plugin of the same name. Deleting or turning off the custom version brings the built-in one back.'
+                      )}
+                    </p>
+                  </div>
+                </PopoverContent>
+              </Popover>
+            </div>
+          )}
+          {canManage && tab === 'installed' && (
             <Button onClick={() => openUpload()}>
               <Upload />
               {t('Upload plugin')}
@@ -191,46 +214,50 @@ export function TaskPlugins() {
           if (!open) setDetail(null)
         }}
       />
-      <UploadDialog
-        open={uploadOpen}
-        onOpenChange={setUploadOpen}
-        initialKey={uploadKey ?? undefined}
-      />
-      <ConfirmDialog
-        open={confirmDisable}
-        onOpenChange={setConfirmDisable}
-        title={t('Turn off plugin tasks and channels?')}
-        desc={
-          <div className='space-y-2'>
-            <p>
-              {t(
-                'Plugin tasks and channels stop at once. Unfinished tasks end when they time out. Request processing keeps running.'
-              )}
-            </p>
-            <ul className='list-disc pl-5'>
-              {(pluginsQuery.data ?? [])
-                .filter((plugin) => plugin.source === 'override')
-                .map((plugin) => (
-                  <li key={plugin.meta.key}>
-                    {localizedPluginName(plugin.meta, i18n.language)} (
-                    {plugin.meta.key}):{' '}
-                    {t('{{channels}} channels, {{tasks}} in-flight tasks', {
-                      channels: plugin.channel_count,
-                      tasks: plugin.in_flight_count,
-                    })}
-                  </li>
-                ))}
-            </ul>
-          </div>
-        }
-        destructive
-        handleConfirm={() =>
-          enabledMutation.mutate(false, {
-            onSuccess: () => setConfirmDisable(false),
-          })
-        }
-        confirmText={t('Disable')}
-      />
+      {canManage && (
+        <UploadDialog
+          open={uploadOpen}
+          onOpenChange={setUploadOpen}
+          initialKey={uploadKey ?? undefined}
+        />
+      )}
+      {canManage && canWriteOptions && (
+        <ConfirmDialog
+          open={confirmDisable}
+          onOpenChange={setConfirmDisable}
+          title={t('Turn off plugin tasks and channels?')}
+          desc={
+            <div className='space-y-2'>
+              <p>
+                {t(
+                  'Plugin tasks and channels stop at once. Unfinished tasks end when they time out. Request processing keeps running.'
+                )}
+              </p>
+              <ul className='list-disc pl-5'>
+                {(pluginsQuery.data ?? [])
+                  .filter((plugin) => plugin.source === 'override')
+                  .map((plugin) => (
+                    <li key={plugin.meta.key}>
+                      {localizedPluginName(plugin.meta, i18n.language)} (
+                      {plugin.meta.key}):{' '}
+                      {t('{{channels}} channels, {{tasks}} in-flight tasks', {
+                        channels: plugin.channel_count,
+                        tasks: plugin.in_flight_count,
+                      })}
+                    </li>
+                  ))}
+              </ul>
+            </div>
+          }
+          destructive
+          handleConfirm={() =>
+            enabledMutation.mutate(false, {
+              onSuccess: () => setConfirmDisable(false),
+            })
+          }
+          confirmText={t('Disable')}
+        />
+      )}
     </>
   )
 }

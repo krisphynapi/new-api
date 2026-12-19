@@ -248,7 +248,7 @@ async function collectUsedKeys(dir) {
     const staticSrc = await fs.readFile(staticKeysPath, 'utf8')
     const quoted = /^\s*(['"])((?:\\.|(?!\1).)+)\1,?\s*$/gm
     for (const match of staticSrc.matchAll(quoted)) {
-      const key = match[2]
+      const key = match[2].replaceAll("\\'", "'")
       if (key.length >= 3 && !key.includes('${')) out.add(key)
     }
   } catch {
@@ -266,7 +266,7 @@ async function collectUsedKeys(dir) {
     if (!/\.(ts|tsx)$/.test(entry.name) || /\.test\./.test(entry.name)) continue
     const text = await fs.readFile(full, 'utf8')
     for (const match of text.matchAll(literalCall)) {
-      const key = match[2]
+      const key = match[2].replaceAll("\\'", "'")
       if (key.includes('${')) continue
       out.add(key)
     }

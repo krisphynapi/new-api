@@ -68,6 +68,7 @@ func TestTicketBotOptionsNeverReturnAPIKey(t *testing.T) {
 
 	response := httptest.NewRecorder()
 	context, _ := gin.CreateTestContext(response)
+	context.Set("role", common.RoleRootUser)
 	context.Request = httptest.NewRequest(http.MethodGet, "/api/option/", nil)
 	GetOptions(context)
 
@@ -84,6 +85,7 @@ func TestTicketBotAPIKeyConfiguredFlagReflectsEmptyValue(t *testing.T) {
 
 	response := httptest.NewRecorder()
 	context, _ := gin.CreateTestContext(response)
+	context.Set("role", common.RoleRootUser)
 	context.Request = httptest.NewRequest(http.MethodGet, "/api/option/", nil)
 	GetOptions(context)
 

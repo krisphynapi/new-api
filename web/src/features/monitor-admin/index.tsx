@@ -37,12 +37,23 @@ import { SettingsPageProvider } from '@/features/system-settings/components/sett
 export function MonitorAdmin() {
   const { t } = useTranslation()
   const currentUser = useAuthStore((state) => state.auth.user)
-  const canReadPriorityQueue = hasPermission(currentUser, 'priority_queue', 'read')
+  const canReadModels = hasPermission(currentUser, 'model', 'read')
+  const canWriteModels = hasPermission(currentUser, 'settings_models', 'write')
+  const canReadPriorityQueue = hasPermission(
+    currentUser,
+    'priority_queue',
+    'read'
+  )
   const [actionsContainer, setActionsContainer] =
     useState<HTMLDivElement | null>(null)
 
   return (
-    <SettingsPageProvider actionsContainer={actionsContainer}>
+    <SettingsPageProvider
+      actionsContainer={actionsContainer}
+      settingsArea='models'
+      section='global'
+      canWriteOverride={canWriteModels}
+    >
       <SectionPageLayout>
         <SectionPageLayout.Title>
           <div className='flex items-center gap-2'>
@@ -59,7 +70,9 @@ export function MonitorAdmin() {
           />
         </SectionPageLayout.Actions>
         <SectionPageLayout.Content>
-          <ModelMonitorSettingsSection />
+          {canReadModels && (
+            <ModelMonitorSettingsSection readOnly={!canWriteModels} />
+          )}
           {canReadPriorityQueue && <PriorityQueueCard />}
         </SectionPageLayout.Content>
       </SectionPageLayout>

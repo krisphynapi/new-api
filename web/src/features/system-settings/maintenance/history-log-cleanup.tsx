@@ -35,6 +35,8 @@ import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { formatTimestampToDate } from '@/lib/format'
 import { handleServerError } from '@/lib/handle-server-error'
+import { hasPermission } from '@/lib/admin-permissions'
+import { useAuthStore } from '@/stores/auth-store'
 import { createServerError } from '@/lib/server-error-message'
 
 import {
@@ -79,6 +81,9 @@ function isActiveLogCleanupTask(task: LogCleanupTask | null) {
  */
 export function HistoryLogCleanup() {
   const { t } = useTranslation()
+  const currentUser = useAuthStore((state) => state.auth.user)
+  const canReadOps = hasPermission(currentUser, 'ops', 'read')
+  const canWriteOps = hasPermission(currentUser, 'ops', 'write')
   const titleId = useId()
   const [purgeDate, setPurgeDate] = useState<Date | undefined>(() =>
     getDateDaysAgo(30)
@@ -90,6 +95,7 @@ export function HistoryLogCleanup() {
   const [showConfirmDialog, setShowConfirmDialog] = useState(false)
 
   useEffect(() => {
+    if (!canReadOps) return
     let cancelled = false
 
     async function fetchCurrentLogCleanupTask() {
@@ -108,7 +114,7 @@ export function HistoryLogCleanup() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [canReadOps])
 
   const purgeTimestamp = useMemo(() => {
     if (!purgeDate) return null
@@ -200,6 +206,8 @@ export function HistoryLogCleanup() {
     }
   }
 
+  if (!canReadOps) return null
+
   return (
     <div
       role='group'
@@ -214,7 +222,10 @@ export function HistoryLogCleanup() {
           {t('Remove all log entries created before the selected timestamp.')}
         </p>
       </div>
-      <DateTimePicker value={purgeDate} onChange={setPurgeDate} />
+      <DateTimePicker
+        value={purgeDate}
+        onChange={canWriteOps ? setPurgeDate : () => undefined}
+      />
       <div className='flex flex-wrap gap-3'>
         {quickSelectOptions.map((option) => (
           <Button
@@ -222,6 +233,7 @@ export function HistoryLogCleanup() {
             type='button'
             variant='outline'
             onClick={() => setPurgeDate(option.getValue())}
+            disabled={!canWriteOps}
           >
             {t(option.label)}
           </Button>
@@ -230,7 +242,7 @@ export function HistoryLogCleanup() {
           type='button'
           variant='destructive'
           onClick={handleRequestCleanLogs}
-          disabled={isStartingLogCleanup || logCleanupActive}
+          disabled={!canWriteOps || isStartingLogCleanup || logCleanupActive}
         >
           {isStartingLogCleanup || logCleanupActive
             ? t('Cleaning...')
@@ -277,13 +289,13 @@ export function HistoryLogCleanup() {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={isStartingLogCleanup}>
+            <AlertDialogCancel disabled={!canWriteOps || isStartingLogCleanup}>
               {t('Cancel')}
             </AlertDialogCancel>
             <AlertDialogAction
               variant='destructive'
               onClick={handleCleanLogs}
-              disabled={isStartingLogCleanup}
+              disabled={!canWriteOps || isStartingLogCleanup}
             >
               {isStartingLogCleanup ? t('Cleaning...') : t('Delete logs')}
             </AlertDialogAction>

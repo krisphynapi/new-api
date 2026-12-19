@@ -18,10 +18,14 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { createFileRoute, redirect } from '@tanstack/react-router'
 
+import { getFirstAllowedSettingsUrl } from '@/lib/settings-permissions'
+import { useAuthStore } from '@/stores/auth-store'
+
 export const Route = createFileRoute('/_authenticated/system-settings/')({
   beforeLoad: () => {
-    throw redirect({
-      to: '/system-settings/site',
-    })
+    const destination = getFirstAllowedSettingsUrl(
+      useAuthStore.getState().auth.user
+    )
+    throw redirect({ href: destination ?? '/403' })
   },
 })

@@ -40,7 +40,10 @@ import {
   SettingsFormGrid,
   SettingsFormGridItem,
 } from '../components/settings-form-layout'
-import { SettingsPageFormActions } from '../components/settings-page-context'
+import {
+  SettingsPageFormActions,
+  useSettingsCanWrite,
+} from '../components/settings-page-context'
 import { SettingsSection } from '../components/settings-section'
 import { useSettingsForm } from '../hooks/use-settings-form'
 import { useUpdateOption } from '../hooks/use-update-option'
@@ -76,6 +79,7 @@ function normalizeValue(value: unknown): string {
 
 export function SystemInfoSection({ defaultValues }: SystemInfoSectionProps) {
   const { t } = useTranslation()
+  const canWrite = useSettingsCanWrite()
   const updateOption = useUpdateOption()
 
   const normalizedDefaults: SystemInfoFormValues = {
@@ -180,7 +184,11 @@ export function SystemInfoSection({ defaultValues }: SystemInfoSectionProps) {
                   <FormItem>
                     <FormLabel>{t('Server Address')}</FormLabel>
                     <FormControl>
-                      <Input placeholder='https://yourdomain.com' {...field} />
+                      <Input
+                        placeholder='https://yourdomain.com'
+                        {...field}
+                        disabled={!canWrite}
+                      />
                     </FormControl>
                     <FormDescription>
                       {t(

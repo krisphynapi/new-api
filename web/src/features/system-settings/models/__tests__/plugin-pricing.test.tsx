@@ -50,9 +50,17 @@ afterEach(() => {
 })
 
 it('keeps provider drafts across tabs and saves nested expressions with the model version', async () => {
-  useAuthStore
-    .getState()
-    .auth.setUser({ id: 1, username: 'administrator', role: 100 })
+  useAuthStore.getState().auth.setUser({
+    id: 1,
+    username: 'pricing-editor',
+    role: 10,
+    permissions: {
+      admin_permissions: {
+        settings_billing: { read: true, write: true },
+        option: { pricing_write: true },
+      },
+    },
+  })
   usePricingPreferencesStore.setState({ currency: 'USD' })
   const expression = 'tier("base", u("seconds") * 0.4)'
   const values = {
