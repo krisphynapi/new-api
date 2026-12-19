@@ -55,10 +55,12 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { hasPermission } from '@/lib/admin-permissions'
 import { api } from '@/lib/api'
 import { MOTION_TRANSITION } from '@/lib/motion'
 import { requireServerSuccess } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
+import { useAuthStore } from '@/stores/auth-store'
 
 import {
   closeLedgerPeriod,
@@ -211,6 +213,13 @@ export function ReceiptLedger() {
     placeholderData: keepPreviousData,
   })
   const data = query.data
+  const currentUser = useAuthStore((state) => state.auth.user)
+  const canWrite =
+    !archive &&
+    !query.isPlaceholderData &&
+    data?.can_write === true &&
+    hasPermission(currentUser, 'billing_order', 'order_read') &&
+    hasPermission(currentUser, 'billing_order', 'order_write')
   const activePeriodID = periodID ?? data?.period_id
   const selectedPeriod = data?.periods?.find(
     (period) => period.id === activePeriodID
@@ -300,8 +309,7 @@ export function ReceiptLedger() {
   }
   function row(item: Entry, audit: boolean) {
     const income = incomeKinds.has(item.kind)
-    const writable =
-      !audit && data?.can_write && !archive && item.kind !== 'epay'
+    const writable = !audit && canWrite && item.kind !== 'epay'
     const stamp = shanghai(item.occurred_at).replace('T', ' ')
     return (
       <li
@@ -506,7 +514,7 @@ export function ReceiptLedger() {
             {archive ? <Undo2 /> : <Archive />}
             {archive ? t('Manual ledger') : t('Archived ledger')}
           </Button>
-          {!archive && data?.can_write && (
+          {canWrite && (
             <Button variant='destructive' onClick={() => setCloseOpen(true)}>
               <LockKeyhole />
               {t('Close period')}
@@ -603,7 +611,7 @@ export function ReceiptLedger() {
                   {!archive && (
                     <Overview value={data.totals} closed={data.closed} />
                   )}
-                  {!archive && data.can_write && (
+                  {canWrite && (
                     <div className='grid gap-3 sm:grid-cols-2'>
                       <Button
                         variant='outline'
@@ -746,7 +754,7 @@ export function ReceiptLedger() {
           </motion.div>
         )}
       </AnimatePresence>
-      {form && data && (
+      {canWrite && form && data && (
         <ReceiptFormDialog
           entry={form.entry}
           costs={form.entry?.kind === 'cost'}
@@ -757,7 +765,7 @@ export function ReceiptLedger() {
           saved={refresh}
         />
       )}
-      {target && (
+      {canWrite && target && (
         <ConfirmDialog
           open
           onOpenChange={(open) => {
@@ -771,7 +779,7 @@ export function ReceiptLedger() {
           handleConfirm={() => cancel.mutate(target.id)}
         />
       )}
-      {closeOpen && data && (
+      {canWrite && closeOpen && data && (
         <ConfirmDialog
           open
           onOpenChange={(open) => {
