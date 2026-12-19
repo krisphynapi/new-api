@@ -132,7 +132,7 @@ export function ApiKeyGroupsSelector(props: ApiKeyGroupsSelectorProps) {
         renderOptionSuffix={(group) => {
           const option = props.options.find((entry) => entry.value === group)
           return (
-            <span className='ml-auto flex items-center gap-2'>
+            <span className='flex shrink-0 items-center gap-2'>
               <GroupRatioBadge ratio={option?.ratio} />
             </span>
           )
