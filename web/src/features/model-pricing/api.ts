@@ -29,8 +29,8 @@ import type {
   BillingUsageSchema,
   BillingUsageExample,
 } from '@/features/pricing/types'
+import { hasPermission } from '@/lib/admin-permissions'
 import { api } from '@/lib/api'
-import { ROLE } from '@/lib/roles'
 import { createServerError } from '@/lib/server-error-message'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -122,8 +122,18 @@ export async function previewModelPricing(request: {
   }
 }
 
+export function useCanReadModelPricing() {
+  const user = useAuthStore((state) => state.auth.user)
+  return hasPermission(user, 'settings_billing', 'read')
+}
+
 export function useCanEditModelPricing() {
-  return useAuthStore((state) => state.auth.user?.role === ROLE.SUPER_ADMIN)
+  const user = useAuthStore((state) => state.auth.user)
+  return (
+    hasPermission(user, 'settings_billing', 'read') &&
+    hasPermission(user, 'settings_billing', 'write') &&
+    hasPermission(user, 'option', 'pricing_write')
+  )
 }
 
 export async function getModelPricing(
@@ -139,11 +149,11 @@ export async function getModelPricing(
 }
 
 export function useModelPricing(names: string[] = [], enabled = true) {
-  const canEdit = useCanEditModelPricing()
+  const canRead = useCanReadModelPricing()
   return useQuery({
     queryKey: ['model-pricing-config', ...names],
     queryFn: () => getModelPricing(names),
-    enabled: enabled && canEdit,
+    enabled: enabled && canRead,
     refetchOnWindowFocus: false,
   })
 }

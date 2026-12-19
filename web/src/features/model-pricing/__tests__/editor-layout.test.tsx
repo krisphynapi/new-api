@@ -32,6 +32,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { SettingsPageProvider } from '@/features/system-settings/components/settings-page-context'
 import { ModelPricingEditorPanel } from '@/features/system-settings/models/model-pricing-sheet'
 import { ModelRatioForm } from '@/features/system-settings/models/model-ratio-form'
+import type { AdminPermissionMatrix } from '@/lib/admin-permissions'
 import { api } from '@/lib/api'
 import { useAuthStore } from '@/stores/auth-store'
 import { usePricingPreferencesStore } from '@/stores/pricing-preferences-store'
@@ -59,6 +60,66 @@ afterEach(() => {
   }
 })
 
+it.each<AdminPermissionMatrix>([
+  { settings_billing: { read: true } },
+  { settings_billing: { read: true, write: true } },
+  {
+    settings_billing: { read: true, write: true },
+    option: { write: true },
+  },
+])(
+  'loads current pricing without exposing write actions for %j',
+  async (permissions: AdminPermissionMatrix) => {
+    useAuthStore.getState().auth.setUser({
+      id: 2,
+      username: 'pricing-reader',
+      role: 10,
+      permissions: { admin_permissions: permissions },
+    })
+    usePricingPreferencesStore.setState({ currency: 'USD' })
+    vi.spyOn(api, 'get').mockResolvedValue({
+      data: {
+        success: true,
+        data: {
+          entries: [
+            {
+              model_name: 'read-only-model',
+              version: 'v1',
+              configured: { ModelRatio: 2 },
+              effective: { ModelRatio: 2, CompletionRatio: 4 },
+            },
+          ],
+        },
+      },
+    })
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    })
+    clients.push(client)
+    render(
+      <QueryClientProvider client={client}>
+        <ModelPricingPanel modelName='read-only-model' />
+      </QueryClientProvider>
+    )
+
+    const billing = await screen.findByRole('region', {
+      name: 'Current Billing',
+    })
+    expect(within(billing).getByText('16')).toBeVisible()
+    expect(
+      screen.getByRole('region', { name: 'Stored configuration' })
+    ).toBeVisible()
+    expect(screen.getByText('Read only')).toBeVisible()
+    expect(
+      screen.queryByRole('button', { name: 'Save model prices' })
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Restore default pricing' })
+    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+  }
+)
+
 it.each(['none', 'standard', 'claude_ttl', 'openai_ttl'] as const)(
   'uses the %s cache profile consistently in current billing and draft previews',
   async (mode) => {
@@ -71,9 +132,17 @@ it.each(['none', 'standard', 'claude_ttl', 'openai_ttl'] as const)(
       ImageRatio: 1,
     }
     const configured = { ModelRatio: 2 }
-    useAuthStore
-      .getState()
-      .auth.setUser({ id: 1, username: 'administrator', role: 100 })
+    useAuthStore.getState().auth.setUser({
+      id: 1,
+      username: 'pricing-editor',
+      role: 10,
+      permissions: {
+        admin_permissions: {
+          settings_billing: { read: true, write: true },
+          option: { pricing_write: true },
+        },
+      },
+    })
     usePricingPreferencesStore.setState({ currency: 'USD' })
     vi.spyOn(api, 'get').mockImplementation(async (url) => ({
       data: {
@@ -113,6 +182,10 @@ it.each(['none', 'standard', 'claude_ttl', 'openai_ttl'] as const)(
     const billing = await screen.findByRole('region', {
       name: 'Current Billing',
     })
+    expect(api.get).toHaveBeenCalledWith(
+      '/api/option/model_pricing',
+      expect.anything()
+    )
     expect(within(billing).getByText('16')).toBeVisible()
     expect(within(billing).queryByText('Image input')).not.toBeInTheDocument()
     const preview = screen.getByRole('complementary', { name: 'Preview' })

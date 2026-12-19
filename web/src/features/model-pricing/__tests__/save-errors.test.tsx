@@ -46,9 +46,17 @@ afterEach(() => {
 it.each([200, 400])(
   'shows the backend pricing error once, preserves the draft, and reports a new attempt separately (HTTP %i)',
   async (status) => {
-    useAuthStore
-      .getState()
-      .auth.setUser({ id: 1, username: 'administrator', role: 100 })
+    useAuthStore.getState().auth.setUser({
+      id: 1,
+      username: 'pricing-editor',
+      role: 10,
+      permissions: {
+        admin_permissions: {
+          settings_billing: { read: true, write: true },
+          option: { pricing_write: true },
+        },
+      },
+    })
     usePricingPreferencesStore.setState({ currency: 'USD' })
     const values = {
       'billing_setting.billing_mode': 'tiered_expr',
