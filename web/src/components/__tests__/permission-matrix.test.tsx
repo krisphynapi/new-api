@@ -16,11 +16,14 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import i18next from 'i18next'
 import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 
+import zh from '@/i18n/locales/zh.json'
+import zhTW from '@/i18n/locales/zh-TW.json'
 import {
   ADMIN_HIGH_RISK_PERMISSION_KEYS,
   type AdminPermissionMatrix,
@@ -79,6 +82,44 @@ const groups: PermissionMatrixGroup[] = [
 ]
 
 const highRiskPermissionKeys = new Set(['user:delete', 'qq_binding:unbind'])
+
+afterEach(async () => {
+  cleanup()
+  await i18next.changeLanguage('en')
+})
+
+it.each([
+  ['zhCN', zh.translation, '高风险权限', '单独选择'],
+  ['zhTW', zhTW.translation, '高風險權限', '個別選擇'],
+] as const)(
+  'renders translated high-risk guidance for %s',
+  async (language, translation, title, selection) => {
+    await i18next.addResourceBundle(
+      language,
+      'translation',
+      translation,
+      true,
+      true
+    )
+    await i18next.changeLanguage(language)
+    render(
+      <PermissionMatrix
+        groups={groups}
+        highRiskPermissionKeys={highRiskPermissionKeys}
+        value={{ user: {}, qq_binding: {} }}
+        onChange={vi.fn()}
+      />
+    )
+
+    expect(screen.getAllByText(title).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(selection).length).toBeGreaterThan(0)
+    expect(
+      screen.getByText(
+        translation['High-risk permissions are excluded from group selection.']
+      )
+    ).toBeVisible()
+  }
+)
 
 afterEach(cleanup)
 
