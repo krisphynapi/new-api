@@ -346,7 +346,7 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
           title: t('Request processing'),
           url: '/request-processing',
           icon: Workflow,
-          requiredPermission: { resource: 'ops', action: 'read' },
+          requiredPermission: { resource: 'task_plugin', action: 'bind' },
         },
         {
           id: 'system-settings',

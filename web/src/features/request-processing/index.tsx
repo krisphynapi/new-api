@@ -55,10 +55,13 @@ import {
   REQUEST_PLUGIN_OPTIONS_QUERY_KEY,
 } from '@/features/task-plugins/lib/request-plugins'
 import type { RequestPluginInstance } from '@/features/task-plugins/types'
+import { hasPermission } from '@/lib/admin-permissions'
+import { ROLE } from '@/lib/roles'
 import {
   getServerErrorMessage,
   requireServerSuccess,
 } from '@/lib/server-error-message'
+import { useAuthStore } from '@/stores/auth-store'
 
 /**
  * The request processing page: the instances in the order they run. Every
@@ -67,6 +70,10 @@ import {
 export function RequestProcessing() {
   const { t, i18n } = useTranslation()
   const queryClient = useQueryClient()
+  const currentUser = useAuthStore((s) => s.auth.user)
+  const canEdit = currentUser?.role === ROLE.SUPER_ADMIN
+  const canReadGroups = hasPermission(currentUser, 'group', 'read')
+  const canReadModels = hasPermission(currentUser, 'channel', 'read')
   const [editing, setEditing] = useState<RequestPluginInstance | 'new' | null>(
     null
   )
@@ -85,10 +92,12 @@ export function RequestProcessing() {
   const groupsQuery = useQuery({
     queryKey: ['groups'],
     queryFn: async () => requireServerSuccess(await getGroups()),
+    enabled: canReadGroups,
   })
   const modelsQuery = useQuery({
     queryKey: ['enabled-models'],
     queryFn: async () => requireServerSuccess(await getEnabledModels()),
+    enabled: canReadModels,
   })
   const onSaved = (instances: RequestPluginInstance[]) =>
     queryClient.setQueryData(REQUEST_PLUGIN_INSTANCES_QUERY_KEY, instances)
@@ -156,7 +165,9 @@ export function RequestProcessing() {
               <TableHead>{t('Plugin')}</TableHead>
               <TableHead>{t('Applies to')}</TableHead>
               <TableHead>{t('Enabled')}</TableHead>
-              <TableHead className='text-right'>{t('Actions')}</TableHead>
+              {canEdit && (
+                <TableHead className='text-right'>{t('Actions')}</TableHead>
+              )}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -177,28 +188,32 @@ export function RequestProcessing() {
                       <span className='text-muted-foreground w-5 text-xs tabular-nums'>
                         {index + 1}
                       </span>
-                      <Button
-                        variant='ghost'
-                        size='icon-sm'
-                        disabled={busy || index === 0}
-                        aria-label={t('Move {{name}} up', {
-                          name: instance.name,
-                        })}
-                        onClick={() => move(index, -1)}
-                      >
-                        <ArrowUp aria-hidden='true' />
-                      </Button>
-                      <Button
-                        variant='ghost'
-                        size='icon-sm'
-                        disabled={busy || index === instances.length - 1}
-                        aria-label={t('Move {{name}} down', {
-                          name: instance.name,
-                        })}
-                        onClick={() => move(index, 1)}
-                      >
-                        <ArrowDown aria-hidden='true' />
-                      </Button>
+                      {canEdit && (
+                        <>
+                          <Button
+                            variant='ghost'
+                            size='icon-sm'
+                            disabled={busy || index === 0}
+                            aria-label={t('Move {{name}} up', {
+                              name: instance.name,
+                            })}
+                            onClick={() => move(index, -1)}
+                          >
+                            <ArrowUp aria-hidden='true' />
+                          </Button>
+                          <Button
+                            variant='ghost'
+                            size='icon-sm'
+                            disabled={busy || index === instances.length - 1}
+                            aria-label={t('Move {{name}} down', {
+                              name: instance.name,
+                            })}
+                            onClick={() => move(index, 1)}
+                          >
+                            <ArrowDown aria-hidden='true' />
+                          </Button>
+                        </>
+                      )}
                     </div>
                   </TableCell>
                   <TableCell className='max-w-48 font-medium break-words whitespace-normal'>
@@ -230,20 +245,25 @@ export function RequestProcessing() {
                           scope={instance.plugin_scope}
                           className='text-xs'
                         />
-                        {needsReview && (
-                          <Button
-                            variant='link'
-                            size='sm'
-                            className='h-auto p-0'
-                            disabled={busy}
-                            onClick={() => openEditor(instance)}
-                          >
+                        {needsReview &&
+                          (canEdit ? (
+                            <Button
+                              variant='link'
+                              size='sm'
+                              className='h-auto p-0'
+                              disabled={busy}
+                              onClick={() => openEditor(instance)}
+                            >
+                              <Badge variant='warning'>
+                                {t('Plugin changed where it runs')}
+                              </Badge>
+                              {t('Review')}
+                            </Button>
+                          ) : (
                             <Badge variant='warning'>
                               {t('Plugin changed where it runs')}
                             </Badge>
-                            {t('Review')}
-                          </Button>
-                        )}
+                          ))}
                       </div>
                     ) : (
                       scope
@@ -261,9 +281,10 @@ export function RequestProcessing() {
                   <TableCell>
                     <Switch
                       checked={instance.enabled}
-                      disabled={busy}
+                      disabled={!canEdit || busy}
                       aria-label={t('Enable {{name}}', { name: instance.name })}
-                      onCheckedChange={(checked) =>
+                      onCheckedChange={(checked) => {
+                        if (!canEdit) return
                         listMutation.mutate(
                           instances.map((item, itemIndex) =>
                             itemIndex === index
@@ -271,33 +292,37 @@ export function RequestProcessing() {
                               : item
                           )
                         )
-                      }
+                      }}
                     />
                   </TableCell>
-                  <TableCell>
-                    <div className='flex justify-end gap-1'>
-                      <Button
-                        variant='ghost'
-                        size='icon-sm'
-                        disabled={busy}
-                        aria-label={t('Edit {{name}}', { name: instance.name })}
-                        onClick={() => openEditor(instance)}
-                      >
-                        <Pencil aria-hidden='true' />
-                      </Button>
-                      <Button
-                        variant='ghost'
-                        size='icon-sm'
-                        disabled={busy}
-                        aria-label={t('Delete {{name}}', {
-                          name: instance.name,
-                        })}
-                        onClick={() => setDeleteTarget(instance)}
-                      >
-                        <Trash2 aria-hidden='true' />
-                      </Button>
-                    </div>
-                  </TableCell>
+                  {canEdit && (
+                    <TableCell>
+                      <div className='flex justify-end gap-1'>
+                        <Button
+                          variant='ghost'
+                          size='icon-sm'
+                          disabled={busy}
+                          aria-label={t('Edit {{name}}', {
+                            name: instance.name,
+                          })}
+                          onClick={() => openEditor(instance)}
+                        >
+                          <Pencil aria-hidden='true' />
+                        </Button>
+                        <Button
+                          variant='ghost'
+                          size='icon-sm'
+                          disabled={busy}
+                          aria-label={t('Delete {{name}}', {
+                            name: instance.name,
+                          })}
+                          onClick={() => setDeleteTarget(instance)}
+                        >
+                          <Trash2 aria-hidden='true' />
+                        </Button>
+                      </div>
+                    </TableCell>
+                  )}
                 </TableRow>
               )
             })}
@@ -311,25 +336,32 @@ export function RequestProcessing() {
     <>
       <SectionPageLayout>
         <SectionPageLayout.Title>
-          {t('Request processing')}
+          <span className='inline-flex items-center gap-2'>
+            <span>{t('Request processing')}</span>
+            {!canEdit && <Badge variant='outline'>{t('Read only')}</Badge>}
+          </span>
         </SectionPageLayout.Title>
         <SectionPageLayout.Actions>
           <NodeSyncIndicator topics={['options']} />
-          <Button
-            variant='outline'
-            disabled={!instancesQuery.isSuccess}
-            onClick={() => setDryRunOpen(true)}
-          >
-            <Play aria-hidden='true' />
-            {t('Dry run')}
-          </Button>
-          <Button
-            disabled={!instancesQuery.isSuccess || busy}
-            onClick={() => openEditor('new')}
-          >
-            <Plus aria-hidden='true' />
-            {t('Add')}
-          </Button>
+          {canEdit && (
+            <>
+              <Button
+                variant='outline'
+                disabled={!instancesQuery.isSuccess}
+                onClick={() => setDryRunOpen(true)}
+              >
+                <Play aria-hidden='true' />
+                {t('Dry run')}
+              </Button>
+              <Button
+                disabled={!instancesQuery.isSuccess || busy}
+                onClick={() => openEditor('new')}
+              >
+                <Plus aria-hidden='true' />
+                {t('Add')}
+              </Button>
+            </>
+          )}
         </SectionPageLayout.Actions>
         <SectionPageLayout.Content>
           <div className='space-y-4'>
@@ -342,63 +374,67 @@ export function RequestProcessing() {
           </div>
         </SectionPageLayout.Content>
       </SectionPageLayout>
-      <RequestPluginInstanceEditor
-        open={editing !== null}
-        instance={editing === 'new' ? null : editing}
-        plugins={plugins}
-        instanceCounts={instanceCounts}
-        groups={groups}
-        models={models}
-        saving={editorMutation.isPending}
-        error={
-          editorMutation.isError
-            ? getServerErrorMessage(editorMutation.error)
-            : undefined
-        }
-        onOpenChange={(open) => {
-          if (!open) setEditing(null)
-        }}
-        onSave={(instance) => {
-          const index =
-            editing === 'new' || editing === null
-              ? -1
-              : instances.findIndex((item) => item.id === editing.id)
-          editorMutation.mutate(
-            index < 0
-              ? [...instances, instance]
-              : instances.map((item, itemIndex) =>
-                  itemIndex === index ? instance : item
-                )
-          )
-        }}
-      />
-      <RequestPluginDryRunDialog
-        open={dryRunOpen}
-        onOpenChange={setDryRunOpen}
-        instances={instances}
-        plugins={plugins}
-        groups={groups}
-      />
-      <ConfirmDialog
-        open={Boolean(deleteTarget)}
-        onOpenChange={(open) => {
-          if (!open && !listMutation.isPending) setDeleteTarget(null)
-        }}
-        title={t('Delete instance?')}
-        desc={t(
-          '{{name}} stops processing requests, including on channels that added it.',
-          { name: deleteTarget?.name }
-        )}
-        destructive
-        isLoading={listMutation.isPending}
-        confirmText={t('Delete')}
-        handleConfirm={() => {
-          if (!deleteTarget) return
-          listMutation.mutate(
-            instances.filter((instance) => instance.id !== deleteTarget.id)
-          )
-        }}
-      />
+      {canEdit && (
+        <>
+          <RequestPluginInstanceEditor
+            open={editing !== null}
+            instance={editing === 'new' ? null : editing}
+            plugins={plugins}
+            instanceCounts={instanceCounts}
+            groups={groups}
+            models={models}
+            saving={editorMutation.isPending}
+            error={
+              editorMutation.isError
+                ? getServerErrorMessage(editorMutation.error)
+                : undefined
+            }
+            onOpenChange={(open) => {
+              if (!open) setEditing(null)
+            }}
+            onSave={(instance) => {
+              const index =
+                editing === 'new' || editing === null
+                  ? -1
+                  : instances.findIndex((item) => item.id === editing.id)
+              editorMutation.mutate(
+                index < 0
+                  ? [...instances, instance]
+                  : instances.map((item, itemIndex) =>
+                      itemIndex === index ? instance : item
+                    )
+              )
+            }}
+          />
+          <RequestPluginDryRunDialog
+            open={dryRunOpen}
+            onOpenChange={setDryRunOpen}
+            instances={instances}
+            plugins={plugins}
+            groups={groups}
+          />
+          <ConfirmDialog
+            open={Boolean(deleteTarget)}
+            onOpenChange={(open) => {
+              if (!open && !listMutation.isPending) setDeleteTarget(null)
+            }}
+            title={t('Delete instance?')}
+            desc={t(
+              '{{name}} stops processing requests, including on channels that added it.',
+              { name: deleteTarget?.name }
+            )}
+            destructive
+            isLoading={listMutation.isPending}
+            confirmText={t('Delete')}
+            handleConfirm={() => {
+              if (!deleteTarget) return
+              listMutation.mutate(
+                instances.filter((instance) => instance.id !== deleteTarget.id)
+              )
+            }}
+          />
+        </>
+      )}
     </>
   )
 }

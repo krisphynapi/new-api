@@ -33,6 +33,8 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { TaskPluginOption } from '@/features/channels/api'
 import type { RequestPluginInstance } from '@/features/task-plugins/types'
 import { api } from '@/lib/api'
+import { ROLE } from '@/lib/roles'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { RequestProcessing } from '..'
 
@@ -109,6 +111,11 @@ let instances: RequestPluginInstance[]
 let client: QueryClient
 
 beforeEach(() => {
+  useAuthStore.getState().auth.setUser({
+    id: 1,
+    username: 'root',
+    role: ROLE.SUPER_ADMIN,
+  })
   instances = [
     {
       id: 'rp_aaaa1111',
@@ -171,6 +178,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   client.clear()
+  useAuthStore.getState().auth.reset()
   vi.restoreAllMocks()
 })
 
@@ -691,4 +699,85 @@ test('a plugin that changed its scope is marked and its review saves the new sco
     models: ['gpt-4o', 'claude-sonnet-4-5'],
     channel_types: [1, 14],
   })
+})
+
+function setBindOnlyAdmin() {
+  useAuthStore.getState().auth.setUser({
+    id: 2,
+    username: 'binder',
+    role: ROLE.ADMIN,
+    permissions: {
+      admin_permissions: {
+        task_plugin: { bind: true },
+      },
+    },
+  })
+}
+
+test('an admin with only task_plugin:bind sees a read-only table without edit controls', async () => {
+  setBindOnlyAdmin()
+  renderInstances()
+  await screen.findByText('Block secrets')
+
+  expect(screen.getByText('Read only')).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Add' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Dry run' })).toBeNull()
+  expect(screen.queryByRole('columnheader', { name: 'Actions' })).toBeNull()
+  expect(screen.queryByRole('button', { name: /Move .* up/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: /Move .* down/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: /Edit / })).toBeNull()
+  expect(screen.queryByRole('button', { name: /Delete / })).toBeNull()
+
+  const rows = screen.getAllByRole('row').slice(1)
+  expect(rows.map((row) => within(row).getAllByRole('cell')[0].textContent)).toEqual([
+    '1',
+    '2',
+    '3',
+  ])
+  expect(
+    within(rows[0]).getByRole('switch', { name: 'Enable Block secrets' })
+  ).toHaveAttribute('aria-disabled', 'true')
+  expect(
+    within(rows[1]).getByRole('switch', { name: 'Enable VIP filter' })
+  ).toHaveAttribute('aria-disabled', 'true')
+  expect(
+    within(rows[2]).getByRole('switch', { name: 'Enable Channel filter' })
+  ).toHaveAttribute('aria-disabled', 'true')
+})
+
+test('a read-only admin sees the scope-change warning badge without a review button', async () => {
+  setBindOnlyAdmin()
+  mockPluginsWithScope(scopedPlugin)
+  instances.push({
+    id: 'rp_dddd4444',
+    name: 'Scoped',
+    plugin: 'scoped-filter',
+    enabled: true,
+    global: false,
+    groups: [],
+    models: [],
+    config: {},
+    plugin_scope: { models: ['gpt-4o'], channel_types: [1] },
+  })
+  renderInstances()
+  await screen.findByText('Scoped')
+
+  const rows = screen.getAllByRole('row').slice(1)
+  expect(
+    within(rows[3]).getByText('Plugin changed where it runs')
+  ).toBeVisible()
+  expect(within(rows[3]).queryByRole('button', { name: /Review/ })).toBeNull()
+})
+
+test('an admin with only task_plugin:bind does not request groups or enabled models', async () => {
+  setBindOnlyAdmin()
+  renderInstances()
+  await screen.findByText('Block secrets')
+  await screen.findAllByText('Request filter')
+
+  const requestedUrls = vi.mocked(api.get).mock.calls.map(([url]) => url)
+  expect(requestedUrls).toContain('/api/request_plugin/instances')
+  expect(requestedUrls).toContain('/api/task_plugin_options')
+  expect(requestedUrls).not.toContain('/api/group/')
+  expect(requestedUrls).not.toContain('/api/channel/models_enabled')
 })
