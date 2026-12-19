@@ -31,6 +31,7 @@ import { hasPermission } from '@/lib/admin-permissions'
 import { useAuthStore } from '@/stores/auth-store'
 import { Plus, X as XIcon } from 'lucide-react'
 
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { CollapsibleCard } from '@/components/collapsible-card'
 import { Switch } from '@/components/ui/switch'
@@ -45,9 +46,9 @@ import {
 } from './api'
 
 const inputCls =
-  'h-8 w-16 rounded-md border border-input bg-background px-2 text-center text-xs outline-none focus:border-primary'
+  'h-8 w-16 rounded-md border border-input bg-background px-2 text-center text-xs outline-none focus:border-primary disabled:cursor-not-allowed disabled:opacity-50'
 const selectCls =
-  'h-8 rounded-md border border-input bg-background px-2 text-xs outline-none focus:border-primary'
+  'h-8 rounded-md border border-input bg-background px-2 text-xs outline-none focus:border-primary disabled:cursor-not-allowed disabled:opacity-50'
 
 export function PriorityQueueCard() {
   const { t } = useTranslation()
@@ -137,6 +138,7 @@ export function PriorityQueueCard() {
   }
 
   const save = async () => {
+    if (!canConfigure) return
     setSaving(true)
     const saved = await savePriorityQueueConfig(config)
     setSaving(false)
@@ -178,9 +180,15 @@ export function PriorityQueueCard() {
         defaultOpen
       >
         <div className='flex flex-col gap-3'>
+          {!canConfigure && (
+            <div>
+              <Badge variant='outline'>{t('Read only')}</Badge>
+            </div>
+          )}
           <label className='flex items-center gap-2 text-xs'>
             <Switch
               checked={config.enabled}
+              disabled={!canConfigure}
               onCheckedChange={(checked) =>
                 setConfig({ ...config, enabled: checked === true })
               }
@@ -197,6 +205,7 @@ export function PriorityQueueCard() {
                 type='number'
                 min={0}
                 className={inputCls}
+                disabled={!canConfigure}
                 value={config.global_concurrency}
                 onChange={(e) =>
                   setConfig({
@@ -214,6 +223,7 @@ export function PriorityQueueCard() {
                 type='number'
                 min={0}
                 className={inputCls}
+                disabled={!canConfigure}
                 value={config.default_concurrency}
                 onChange={(e) =>
                   setConfig({
@@ -231,6 +241,7 @@ export function PriorityQueueCard() {
                 type='number'
                 min={0}
                 className={inputCls}
+                disabled={!canConfigure}
                 value={config.default_queue_timeout_ms}
                 onChange={(e) =>
                   setConfig({
@@ -273,6 +284,7 @@ export function PriorityQueueCard() {
                       type='number'
                       min={0}
                       className={inputCls}
+                      disabled={!canConfigure}
                       value={rule.concurrency}
                       onChange={(e) =>
                         updateRule(group, {
@@ -283,6 +295,7 @@ export function PriorityQueueCard() {
                     <input
                       type='number'
                       className={inputCls}
+                      disabled={!canConfigure}
                       value={rule.priority}
                       onChange={(e) =>
                         updateRule(group, {
@@ -294,6 +307,7 @@ export function PriorityQueueCard() {
                       type='number'
                       min={0}
                       className={inputCls}
+                      disabled={!canConfigure}
                       value={rule.queue_timeout_ms}
                       onChange={(e) =>
                         updateRule(group, {
@@ -305,6 +319,7 @@ export function PriorityQueueCard() {
                       variant='ghost'
                       size='icon'
                       className='size-7'
+                      disabled={!canConfigure}
                       onClick={() => removeGroup(group)}
                     >
                       <XIcon className='size-3.5' />
@@ -318,6 +333,7 @@ export function PriorityQueueCard() {
           <div className='flex flex-wrap items-center gap-2'>
             <select
               className={selectCls}
+              disabled={!canConfigure}
               value={newGroup}
               onChange={(e) => setNewGroup(e.target.value)}
             >
@@ -332,7 +348,7 @@ export function PriorityQueueCard() {
               variant='outline'
               size='sm'
               onClick={addGroup}
-              disabled={!newGroup}
+              disabled={!canConfigure || !newGroup}
             >
               <Plus className='mr-1 size-3.5' />
               {t('Add group')}

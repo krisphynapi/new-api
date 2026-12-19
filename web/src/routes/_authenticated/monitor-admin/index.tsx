@@ -19,13 +19,18 @@ For commercial licensing, please contact support@quantumnous.com
 import { createFileRoute, redirect } from '@tanstack/react-router'
 
 import { MonitorAdmin } from '@/features/monitor-admin'
-import { ROLE } from '@/lib/roles'
+import { hasPermission } from '@/lib/admin-permissions'
 import { useAuthStore } from '@/stores/auth-store'
 
 export const Route = createFileRoute('/_authenticated/monitor-admin/')({
   beforeLoad: () => {
     const { auth } = useAuthStore.getState()
-    if (auth.user?.role !== ROLE.SUPER_ADMIN) throw redirect({ to: '/403' })
+    if (
+      !hasPermission(auth.user, 'model', 'read') &&
+      !hasPermission(auth.user, 'priority_queue', 'read')
+    ) {
+      throw redirect({ to: '/403' })
+    }
   },
   component: MonitorAdmin,
 })
