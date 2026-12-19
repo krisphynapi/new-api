@@ -825,7 +825,8 @@ func SumUsedQuota(filter LogFilter) (stat Stat, err error) {
 	totalArgs := []any{}
 	switch listType {
 	case LogTypeError, LogTypeAnomaly:
-		totalExpr = "sum(CASE WHEN logs.type IN (5, 8) THEN 1 ELSE 0 END)"
+		totalExpr = "sum(CASE WHEN logs.type IN (?, ?) THEN 1 ELSE 0 END)"
+		totalArgs = append(totalArgs, LogTypeError, LogTypeAnomaly)
 	case LogTypeUnknown:
 		// Keep the all-types count expression.
 	default:
