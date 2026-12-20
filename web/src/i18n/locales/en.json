@@ -11307,7 +11307,11 @@
     "Enabled non-admin users": "Enabled non-admin users",
     "Users counted in the wallet balance": "Users counted in the wallet balance",
     "Failed to load balance summary": "Failed to load balance summary",
-    "Wallet balance and subscription remaining quota are unavailable right now.": "Wallet balance and subscription remaining quota are unavailable right now."
+    "Wallet balance and subscription remaining quota are unavailable right now.": "Wallet balance and subscription remaining quota are unavailable right now.",
+    "Top balance holders": "Top balance holders",
+    "Enabled non-admin users with the most remaining quota": "Enabled non-admin users with the most remaining quota",
+    "Collapse top balance holders": "Collapse top balance holders",
+    "Expand top balance holders": "Expand top balance holders"
   },
   "Login session": "Login session",
   "Session Cookie": "Session Cookie",

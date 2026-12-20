@@ -141,10 +141,19 @@ export function useCommerceStats(params: CommerceStatsParams, enabled = true) {
   })
 }
 
+export interface CommerceBalanceHolder {
+  user_id: number
+  username: string
+  wallet_quota: number
+  subscription_remaining_quota: number
+  total_remaining_quota: number
+}
+
 export interface CommerceBalanceSummary {
   wallet_quota: number
   user_count: number
   active_subscription_remaining_quota: number
+  top_holders: CommerceBalanceHolder[]
   generated_at: number
 }
 

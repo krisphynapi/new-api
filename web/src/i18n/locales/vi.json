@@ -11307,7 +11307,11 @@
     "Enabled non-admin users": "Người dùng không phải quản trị viên đang hoạt động",
     "Users counted in the wallet balance": "Số người dùng được tính vào số dư ví",
     "Failed to load balance summary": "Không thể tải bản tóm tắt số dư",
-    "Wallet balance and subscription remaining quota are unavailable right now.": "Hiện không thể lấy số dư ví và hạn mức còn lại của gói đăng ký."
+    "Wallet balance and subscription remaining quota are unavailable right now.": "Hiện không thể lấy số dư ví và hạn mức còn lại của gói đăng ký.",
+    "Top balance holders": "Người dùng có số dư cao nhất",
+    "Enabled non-admin users with the most remaining quota": "Người dùng không phải quản trị viên đang hoạt động có hạn mức còn lại nhiều nhất",
+    "Collapse top balance holders": "Thu gọn danh sách số dư cao nhất",
+    "Expand top balance holders": "Mở rộng danh sách số dư cao nhất"
   },
   "Login session": "Phiên đăng nhập",
   "Session Cookie": "Cookie phiên",

@@ -132,12 +132,24 @@ type commerceTopupStats struct {
 	Trend      []commerceTrendPoint  `json:"trend"`
 }
 
-type commerceBalanceSummary struct {
-	WalletQuota                      int64 `json:"wallet_quota"`
-	UserCount                        int64 `json:"user_count"`
-	ActiveSubscriptionRemainingQuota int64 `json:"active_subscription_remaining_quota"`
-	GeneratedAt                      int64 `json:"generated_at"`
+type commerceBalanceHolder struct {
+	UserId                     int    `json:"user_id"`
+	Username                   string `json:"username"`
+	WalletQuota                int64  `json:"wallet_quota"`
+	SubscriptionRemainingQuota int64  `json:"subscription_remaining_quota"`
+	TotalRemainingQuota        int64  `json:"total_remaining_quota"`
 }
+
+type commerceBalanceSummary struct {
+	WalletQuota                      int64                   `json:"wallet_quota"`
+	UserCount                        int64                   `json:"user_count"`
+	ActiveSubscriptionRemainingQuota int64                   `json:"active_subscription_remaining_quota"`
+	TopHolders                       []commerceBalanceHolder `json:"top_holders"`
+	GeneratedAt                      int64                   `json:"generated_at"`
+}
+
+// commerceBalanceTopHoldersLimit 限制「剩余额度最多的用户」列表长度。
+const commerceBalanceTopHoldersLimit = 10
 
 type commerceOrderLite struct {
 	Money      float64
@@ -517,6 +529,25 @@ func AdminGetCommerceBalanceSummary(c *gin.Context) {
 		return
 	}
 	resp.ActiveSubscriptionRemainingQuota = remaining
+
+	// 剩余额度最多的用户：钱包余额 + 有效订阅剩余额度，口径与上面两项一致。
+	subRemaining := model.DB.Table("user_subscriptions").
+		Select("user_id, SUM(CASE WHEN amount_total > amount_used THEN amount_total - amount_used ELSE 0 END) AS remaining").
+		Where("status = ? AND end_time > ? AND amount_total > 0", "active", now).
+		Group("user_id")
+	resp.TopHolders = []commerceBalanceHolder{}
+	if err := model.DB.Table("users").
+		Select("users.id AS user_id, users.username AS username, users.quota AS wallet_quota, "+
+			"COALESCE(s.remaining, 0) AS subscription_remaining_quota, "+
+			"users.quota + COALESCE(s.remaining, 0) AS total_remaining_quota").
+		Joins("LEFT JOIN (?) AS s ON s.user_id = users.id", subRemaining).
+		Where("users.role < ? AND users.status = ? AND users.deleted_at IS NULL", common.RoleAdminUser, common.UserStatusEnabled).
+		Order("total_remaining_quota DESC, users.id ASC").
+		Limit(commerceBalanceTopHoldersLimit).
+		Scan(&resp.TopHolders).Error; err != nil {
+		common.ApiError(c, err)
+		return
+	}
 
 	common.ApiSuccess(c, resp)
 }
