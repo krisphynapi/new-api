@@ -11308,5 +11308,15 @@
     "Users counted in the wallet balance": "Số người dùng được tính vào số dư ví",
     "Failed to load balance summary": "Không thể tải bản tóm tắt số dư",
     "Wallet balance and subscription remaining quota are unavailable right now.": "Hiện không thể lấy số dư ví và hạn mức còn lại của gói đăng ký."
-  }
+  },
+  "Login session": "Phiên đăng nhập",
+  "Session Cookie": "Cookie phiên",
+  "Paste the Cookie request header copied from your browser": "Dán tiêu đề yêu cầu Cookie đã sao chép từ trình duyệt",
+  "The cookie is stored encrypted. When the upstream session expires, repeat these steps and paste a new Cookie header.": "Cookie được lưu mã hóa. Khi phiên upstream hết hạn, hãy lặp lại các bước trên và dán tiêu đề Cookie mới.",
+  "Use login session Cookie": "Dùng Cookie phiên đăng nhập",
+  "Please paste the upstream login session cookie": "Vui lòng dán Cookie phiên đăng nhập upstream",
+  "This site requires Cloudflare verification, which cannot run here. Sign in on the upstream site and paste the session cookie, or use an access token instead.": "Trang này yêu cầu xác minh Cloudflare, không thể thực hiện tại đây. Hãy đăng nhập trên trang upstream rồi dán Cookie phiên, hoặc dùng token truy cập thay thế.",
+  "The upstream Turnstile widget only works on its own domain, so it cannot be completed in this panel. Sign in on the upstream site, then either create an access token or copy the session Cookie from DevTools and paste it here.": "Tiện ích Turnstile của upstream chỉ chạy trên tên miền của nó nên không thể hoàn tất tại bảng này. Hãy đăng nhập trên trang upstream, sau đó tạo token truy cập hoặc sao chép Cookie phiên từ DevTools và dán vào đây.",
+  "Log in to the upstream site in your browser first (complete Cloudflare verification), then open DevTools (F12) → Network, click any /api/user request and copy the entire Cookie request header here. For New API, also copy the New-Api-User header on a second line.": "Trước tiên hãy đăng nhập vào trang upstream trong trình duyệt (hoàn tất xác minh Cloudflare), sau đó mở DevTools (F12) → Network, nhấp vào bất kỳ yêu cầu /api/user nào và dán toàn bộ tiêu đề Cookie vào đây. Nếu là New API, hãy dán thêm tiêu đề New-Api-User ở dòng thứ hai.",
+  "Cookie: session=...\\nNew-Api-User: ...": "Cookie: session=...\\nNew-Api-User: ..."
 }

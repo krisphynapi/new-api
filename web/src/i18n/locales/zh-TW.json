@@ -11308,5 +11308,15 @@
     "Users counted in the wallet balance": "計入錢包餘額統計的使用者數",
     "Failed to load balance summary": "載入餘額彙總失敗",
     "Wallet balance and subscription remaining quota are unavailable right now.": "暫時無法取得錢包餘額和訂閱剩餘額度。"
-  }
+  },
+  "Login session": "登入工作階段",
+  "Session Cookie": "工作階段 Cookie",
+  "Paste the Cookie request header copied from your browser": "貼上從瀏覽器複製的 Cookie 請求標頭",
+  "The cookie is stored encrypted. When the upstream session expires, repeat these steps and paste a new Cookie header.": "Cookie 會加密保存；上游登入狀態過期後，重新按上述步驟取得並貼上新的 Cookie 請求標頭即可。",
+  "Use login session Cookie": "使用登入工作階段 Cookie",
+  "Please paste the upstream login session cookie": "請貼上上游登入工作階段 Cookie",
+  "This site requires Cloudflare verification, which cannot run here. Sign in on the upstream site and paste the session cookie, or use an access token instead.": "此站點要求 Cloudflare 驗證，無法在此處完成。請先在上游站點登入，然後貼上登入工作階段 Cookie，或改用存取權杖。",
+  "The upstream Turnstile widget only works on its own domain, so it cannot be completed in this panel. Sign in on the upstream site, then either create an access token or copy the session Cookie from DevTools and paste it here.": "上游站點的 Turnstile 驗證碼只能在其自身網域下執行，無法在此面板中完成。請到上游站點登入，然後建立存取權杖，或從開發者工具複製工作階段 Cookie 貼上到此處。",
+  "Log in to the upstream site in your browser first (complete Cloudflare verification), then open DevTools (F12) → Network, click any /api/user request and copy the entire Cookie request header here. For New API, also copy the New-Api-User header on a second line.": "請先在瀏覽器中登入上游站點（完成 Cloudflare 驗證），然後開啟開發者工具（F12）→「網路」（Network），點開任意 /api/user 請求，將完整的 Cookie 請求標頭複製到這裡。如果是 New API，再把同一請求裡的 New-Api-User 請求標頭複製到第二行。",
+  "Cookie: session=...\\nNew-Api-User: ...": "Cookie: session=...\\nNew-Api-User: ..."
 }

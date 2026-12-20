@@ -105,3 +105,38 @@ test('captured session prefills the token form and sends refresh credentials', a
   )
   await waitFor(() => expect(onSaved).toHaveBeenCalled())
 })
+
+test('login session cookie mode pastes a browser Cookie header', async () => {
+  mocks.createUpstreamAccount.mockReset()
+  mocks.createUpstreamAccount.mockResolvedValue({ success: true })
+  mocks.getUpstreamLoginConfig.mockResolvedValue({
+    success: true,
+    data: { upstream_type: 'newapi', turnstile_enabled: true },
+  })
+  const onSaved = vi.fn()
+  const user = userEvent.setup()
+  render(
+    <UpstreamAccountDialog open onOpenChange={vi.fn()} onSaved={onSaved} />
+  )
+
+  await user.type(screen.getByLabelText('Site URL'), 'https://kele520.com')
+  await user.click(screen.getByRole('button', { name: 'Login session' }))
+  await user.type(
+    screen.getByLabelText('Session Cookie'),
+    'Cookie: session=abc123; theme=dark'
+  )
+  await user.click(screen.getByRole('button', { name: 'Add account' }))
+
+  await waitFor(() => expect(mocks.createUpstreamAccount).toHaveBeenCalled())
+  expect(mocks.createUpstreamAccount).toHaveBeenCalledWith(
+    expect.objectContaining({
+      base_url: 'https://kele520.com',
+      auth_type: 'cookie',
+      session_cookie: 'Cookie: session=abc123; theme=dark',
+    })
+  )
+  expect(mocks.createUpstreamAccount.mock.calls[0][0]).not.toHaveProperty(
+    'access_token'
+  )
+  await waitFor(() => expect(onSaved).toHaveBeenCalled())
+})

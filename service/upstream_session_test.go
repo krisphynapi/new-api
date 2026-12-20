@@ -269,3 +269,85 @@ func TestTokenAuthSessionRefreshesAndPersistsRotation(t *testing.T) {
 		t.Fatalf("session expiry not updated: %d", latest.SessionExpiresAt)
 	}
 }
+
+func TestCookieAuthSessionSendsCookieHeader(t *testing.T) {
+	var gotCookie, gotAuth string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		gotCookie = r.Header.Get("Cookie")
+		gotAuth = r.Header.Get("Authorization")
+		switch r.URL.Path {
+		case "/api/user/self":
+			if r.Header.Get("Cookie") != "session=abc123; theme=dark" {
+				w.WriteHeader(http.StatusUnauthorized)
+				w.Write([]byte(`{"success":false,"message":"unauthorized"}`))
+				return
+			}
+			w.Write([]byte(`{"success":true,"data":{"id":1,"username":"manual-user","role":1}}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(&model.UpstreamAccount{}); err != nil {
+		t.Fatal(err)
+	}
+	prevDB := model.DB
+	model.DB = db
+	t.Cleanup(func() { model.DB = prevDB })
+
+	acc := &model.UpstreamAccount{Name: "cookie-auth", UpstreamType: UpstreamKindNewAPI, BaseURL: srv.URL}
+	if err := ApplyUpstreamSessionCookie(acc, "Cookie: session=abc123; theme=dark"); err != nil {
+		t.Fatal(err)
+	}
+	if acc.EffectiveUpstreamAuthType() != model.UpstreamAuthTypeCookie {
+		t.Fatalf("auth_type=%q, want cookie", acc.AuthType)
+	}
+	if err := model.SaveUpsertUpstreamAccount(acc); err != nil {
+		t.Fatal(err)
+	}
+
+	gateway, token, err := EnsureUpstreamAccountSession(context.Background(), acc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := gateway.Account(context.Background(), token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Username != "manual-user" {
+		t.Fatalf("username=%q", info.Username)
+	}
+	if gotCookie != "session=abc123; theme=dark" || gotAuth != "" {
+		t.Fatalf("cookie=%q auth=%q", gotCookie, gotAuth)
+	}
+
+	if got := NormalizeUpstreamSessionCookie("abc123"); got != "session=abc123" {
+		t.Fatalf("bare cookie normalized to %q", got)
+	}
+	// New API session auth also needs the New-Api-User header.
+	multi := &model.UpstreamAccount{Name: "cookie-newapi", UpstreamType: UpstreamKindNewAPI, BaseURL: srv.URL}
+	if err := ApplyUpstreamSessionCookie(multi, "Cookie: session=abc123; theme=dark\nNew-Api-User: 42"); err != nil {
+		t.Fatal(err)
+	}
+	if err := model.SaveUpsertUpstreamAccount(multi); err != nil {
+		t.Fatal(err)
+	}
+	g2, tok2, err := EnsureUpstreamAccountSession(context.Background(), multi)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, srv.URL+"/api/user/self", nil)
+	applyUpstreamRequestAuth(req, tok2)
+	if req.Header.Get("New-Api-User") != "42" || req.Header.Get("Cookie") != "session=abc123; theme=dark" {
+		t.Fatalf("headers cookie=%q user=%q", req.Header.Get("Cookie"), req.Header.Get("New-Api-User"))
+	}
+	if _, err := g2.Account(context.Background(), tok2); err != nil {
+		t.Fatal(err)
+	}
+}

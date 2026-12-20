@@ -24,6 +24,7 @@ type upstreamAccountRequest struct {
 	Username         string `json:"username"`
 	Password         string `json:"password"`
 	AccessToken      string `json:"access_token"`
+	SessionCookie    string `json:"session_cookie"`
 	RefreshToken     string `json:"refresh_token"`
 	SessionExpiresAt int64  `json:"session_expires_at"`
 	TurnstileToken   string `json:"turnstile_token"`
@@ -77,6 +78,8 @@ func normalizeUpstreamAuthType(raw string) string {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case model.UpstreamAuthTypeToken:
 		return model.UpstreamAuthTypeToken
+	case model.UpstreamAuthTypeCookie:
+		return model.UpstreamAuthTypeCookie
 	case model.UpstreamAuthTypePassword, "":
 		return model.UpstreamAuthTypePassword
 	default:
@@ -154,6 +157,11 @@ func CreateUpstreamAccount(c *gin.Context) {
 			c.JSON(http.StatusOK, gin.H{"success": false, "message": "access_token is required"})
 			return
 		}
+	} else if authType == model.UpstreamAuthTypeCookie {
+		if service.NormalizeUpstreamSessionCookie(req.SessionCookie) == "" {
+			c.JSON(http.StatusOK, gin.H{"success": false, "message": "session_cookie is required"})
+			return
+		}
 	} else if username == "" || password == "" {
 		c.JSON(http.StatusOK, gin.H{"success": false, "message": "username and password are required"})
 		return
@@ -167,7 +175,7 @@ func CreateUpstreamAccount(c *gin.Context) {
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 30*time.Second)
 		defer cancel()
 		detectUser, detectPass := username, password
-		if authType == model.UpstreamAuthTypeToken || strings.TrimSpace(req.TurnstileToken) != "" {
+		if authType == model.UpstreamAuthTypeToken || authType == model.UpstreamAuthTypeCookie || strings.TrimSpace(req.TurnstileToken) != "" {
 			detectUser, detectPass = "", ""
 		}
 		detected := service.DetectUpstream(ctx, baseURL, detectUser, detectPass)
@@ -191,12 +199,26 @@ func CreateUpstreamAccount(c *gin.Context) {
 		LastCheckedAt: now,
 	}
 
-	if authType == model.UpstreamAuthTypeToken {
-		if _, err := gateway.Account(ctx, accessToken); err != nil {
-			c.JSON(http.StatusOK, gin.H{"success": false, "message": "access token verification failed: " + err.Error()})
+	if authType == model.UpstreamAuthTypeToken || authType == model.UpstreamAuthTypeCookie {
+		credential := accessToken
+		if authType == model.UpstreamAuthTypeCookie {
+			credential = service.UpstreamCookieAuthToken(req.SessionCookie)
+		}
+		if _, err := gateway.Account(ctx, credential); err != nil {
+			label := "access token"
+			if authType == model.UpstreamAuthTypeCookie {
+				label = "session cookie"
+			}
+			c.JSON(http.StatusOK, gin.H{"success": false, "message": label + " verification failed: " + err.Error()})
 			return
 		}
-		if err := service.ApplyUpstreamAccessTokenWithSession(acc, accessToken, req.RefreshToken, req.SessionExpiresAt); err != nil {
+		var err error
+		if authType == model.UpstreamAuthTypeCookie {
+			err = service.ApplyUpstreamSessionCookie(acc, req.SessionCookie)
+		} else {
+			err = service.ApplyUpstreamAccessTokenWithSession(acc, accessToken, req.RefreshToken, req.SessionExpiresAt)
+		}
+		if err != nil {
 			common.ApiError(c, err)
 			return
 		}
@@ -300,8 +322,12 @@ func UpdateUpstreamAccount(c *gin.Context) {
 		switch {
 		case strings.TrimSpace(req.AccessToken) != "" && req.Password == "":
 			authType = model.UpstreamAuthTypeToken
+		case service.NormalizeUpstreamSessionCookie(req.SessionCookie) != "" && req.Password == "":
+			authType = model.UpstreamAuthTypeCookie
 		case acc.EffectiveUpstreamAuthType() == model.UpstreamAuthTypeToken && req.Password == "":
 			authType = model.UpstreamAuthTypeToken
+		case acc.EffectiveUpstreamAuthType() == model.UpstreamAuthTypeCookie && req.Password == "":
+			authType = model.UpstreamAuthTypeCookie
 		default:
 			authType = model.UpstreamAuthTypePassword
 		}
@@ -340,6 +366,42 @@ func UpdateUpstreamAccount(c *gin.Context) {
 			sessionExpiresAt = acc.SessionExpiresAt
 		}
 		if err := service.ApplyUpstreamAccessTokenWithSession(acc, accessToken, refreshToken, sessionExpiresAt); err != nil {
+			common.ApiError(c, err)
+			return
+		}
+		acc.BaseURL = baseURL
+		acc.UpstreamType = kind
+		acc.UsernameEnc = ""
+		acc.PasswordEnc = ""
+		acc.Nonce = ""
+		if strings.TrimSpace(req.Name) != "" {
+			acc.Name = strings.TrimSpace(req.Name)
+		}
+		acc.LastCheckedAt = time.Now().Unix()
+		acc.LastError = ""
+		if err := model.SaveUpsertUpstreamAccount(acc); err != nil {
+			common.ApiError(c, err)
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"success": true})
+		return
+	}
+
+	if authType == model.UpstreamAuthTypeCookie {
+		cookie := req.SessionCookie
+		if strings.TrimSpace(cookie) == "" && acc.EffectiveUpstreamAuthType() == model.UpstreamAuthTypeCookie {
+			cookie = service.DecryptUpstreamAccessToken(acc)
+		}
+		normalizedCookie := service.NormalizeUpstreamSessionCookie(cookie)
+		if normalizedCookie == "" {
+			c.JSON(http.StatusOK, gin.H{"success": false, "message": "session_cookie is required"})
+			return
+		}
+		if _, err := gateway.Account(ctx, service.UpstreamCookieAuthToken(normalizedCookie)); err != nil {
+			c.JSON(http.StatusOK, gin.H{"success": false, "message": "session cookie verification failed: " + err.Error()})
+			return
+		}
+		if err := service.ApplyUpstreamSessionCookie(acc, normalizedCookie); err != nil {
 			common.ApiError(c, err)
 			return
 		}
@@ -450,8 +512,11 @@ func GetUpstreamAccount(c *gin.Context) {
 	username, password, baseURL := decryptUpstreamAccount(acc)
 	authType := acc.EffectiveUpstreamAuthType()
 	accessToken := ""
+	sessionCookie := ""
 	if authType == model.UpstreamAuthTypeToken {
 		accessToken = service.DecryptUpstreamAccessToken(acc)
+	} else if authType == model.UpstreamAuthTypeCookie {
+		sessionCookie = service.DecryptUpstreamAccessToken(acc)
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{
 		"id":              acc.ID,
@@ -462,6 +527,7 @@ func GetUpstreamAccount(c *gin.Context) {
 		"username":        username,
 		"password":        password,
 		"access_token":    accessToken,
+		"session_cookie":  sessionCookie,
 		"last_checked_at": acc.LastCheckedAt,
 		"last_error":      acc.LastError,
 	}})

@@ -170,6 +170,84 @@ func (g *UpstreamGateway) SetReauth(fn func(ctx context.Context, failedToken str
 // (ShareLLM-style cookie session) instead of a bearer token.
 const cookieSessionToken = "__cookie_session__"
 
+// upstreamCookieHeaderTokenPrefix wraps a manually captured browser Cookie
+// header so the gateway knows to send it as a Cookie header instead of a
+// bearer Authorization token.
+const upstreamCookieHeaderTokenPrefix = "__cookie_header__:"
+
+// NormalizeUpstreamSessionCookie accepts pasted browser request headers (a
+// Cookie header, optionally preceded/followed by New-Api-User) or a bare
+// session cookie value. It returns the Cookie value on the first line and
+// optional extra request headers (one per line, "Name: value"). New API checks
+// New-Api-User for session-cookie authentication, while OneAPI does not.
+func NormalizeUpstreamSessionCookie(raw string) string {
+	text := strings.ReplaceAll(strings.TrimSpace(raw), "\r", "")
+	if text == "" {
+		return ""
+	}
+	lines := strings.Split(text, "\n")
+	var cookieParts []string
+	var extraHeaders []string
+	for _, rawLine := range lines {
+		line := strings.TrimSpace(rawLine)
+		if line == "" {
+			continue
+		}
+		lower := strings.ToLower(line)
+		switch {
+		case strings.HasPrefix(lower, "cookie:"):
+			value := strings.TrimSpace(line[len("cookie:"):])
+			if value != "" {
+				cookieParts = append(cookieParts, value)
+			}
+		case strings.HasPrefix(lower, "new-api-user:"):
+			value := strings.TrimSpace(line[len("new-api-user:"):])
+			if value != "" {
+				extraHeaders = append(extraHeaders, "New-Api-User: "+value)
+			}
+		case strings.Contains(line, "="):
+			cookieParts = append(cookieParts, line)
+		default:
+			cookieParts = append(cookieParts, "session="+line)
+		}
+	}
+	cookie := strings.TrimSpace(strings.Join(cookieParts, "; "))
+	cookie = strings.TrimSuffix(cookie, ";")
+	if cookie == "" {
+		return ""
+	}
+	linesOut := []string{cookie}
+	linesOut = append(linesOut, extraHeaders...)
+	return strings.Join(linesOut, "\n")
+}
+
+// UpstreamCookieAuthToken wraps a captured login Cookie for gateway calls.
+func UpstreamCookieAuthToken(cookie string) string {
+	return upstreamCookieHeaderTokenPrefix + NormalizeUpstreamSessionCookie(cookie)
+}
+
+func applyUpstreamRequestAuth(req *http.Request, token string) {
+	if token == "" || token == cookieSessionToken {
+		return
+	}
+	if strings.HasPrefix(token, upstreamCookieHeaderTokenPrefix) {
+		credential := strings.TrimPrefix(token, upstreamCookieHeaderTokenPrefix)
+		parts := strings.Split(credential, "\n")
+		if cookie := strings.TrimSpace(parts[0]); cookie != "" {
+			req.Header.Set("Cookie", cookie)
+		}
+		for _, extra := range parts[1:] {
+			if name, value, ok := strings.Cut(strings.TrimSpace(extra), ":"); ok {
+				if name = strings.TrimSpace(name); name != "" {
+					req.Header.Set(name, strings.TrimSpace(value))
+				}
+			}
+		}
+		return
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+}
+
 // NewUpstreamGateway builds a gateway for the recognized console kind. The
 // client keeps a cookie jar so cookie-session consoles (ShareLLM) can use the
 // session cookie issued by /user/login.
@@ -283,9 +361,7 @@ func (g *UpstreamGateway) doOnce(ctx context.Context, token, method, path string
 	if payload != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	if token != "" && token != cookieSessionToken {
-		req.Header.Set("Authorization", "Bearer "+token)
-	}
+	applyUpstreamRequestAuth(req, token)
 	resp, err := g.httpClient.Do(req)
 	if err != nil {
 		return nil, 0, err
@@ -340,9 +416,7 @@ func (g *UpstreamGateway) doRootOnce(ctx context.Context, token, method, path st
 	if payload != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	if token != "" && token != cookieSessionToken {
-		req.Header.Set("Authorization", "Bearer "+token)
-	}
+	applyUpstreamRequestAuth(req, token)
 	resp, err := g.httpClient.Do(req)
 	if err != nil {
 		return nil, 0, err

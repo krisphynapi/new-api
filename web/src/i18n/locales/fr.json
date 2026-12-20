@@ -11308,5 +11308,15 @@
     "Users counted in the wallet balance": "Utilisateurs inclus dans le solde des portefeuilles",
     "Failed to load balance summary": "Échec du chargement du résumé des soldes",
     "Wallet balance and subscription remaining quota are unavailable right now.": "Le solde des portefeuilles et le quota restant des abonnements sont indisponibles pour le moment."
-  }
+  },
+  "Login session": "Session de connexion",
+  "Session Cookie": "Cookie de session",
+  "Paste the Cookie request header copied from your browser": "Collez l'en-tête Cookie copié depuis votre navigateur",
+  "The cookie is stored encrypted. When the upstream session expires, repeat these steps and paste a new Cookie header.": "Le cookie est stocké chiffré. Lorsque la session en amont expire, répétez ces étapes et collez un nouvel en-tête Cookie.",
+  "Use login session Cookie": "Utiliser le cookie de session",
+  "Please paste the upstream login session cookie": "Veuillez coller le cookie de session de connexion en amont",
+  "This site requires Cloudflare verification, which cannot run here. Sign in on the upstream site and paste the session cookie, or use an access token instead.": "Ce site exige une vérification Cloudflare, impossible ici. Connectez-vous sur le site en amont puis collez le cookie de session, ou utilisez un jeton d'accès.",
+  "The upstream Turnstile widget only works on its own domain, so it cannot be completed in this panel. Sign in on the upstream site, then either create an access token or copy the session Cookie from DevTools and paste it here.": "Le widget Turnstile en amont ne fonctionne que sur son propre domaine et ne peut pas être complété ici. Connectez-vous sur le site en amont, puis créez un jeton d'accès ou copiez le cookie de session depuis les DevTools et collez-le ici.",
+  "Log in to the upstream site in your browser first (complete Cloudflare verification), then open DevTools (F12) → Network, click any /api/user request and copy the entire Cookie request header here. For New API, also copy the New-Api-User header on a second line.": "Connectez-vous d'abord au site en amont dans votre navigateur (validez la vérification Cloudflare), puis ouvrez les DevTools (F12) → Network, cliquez sur une requête /api/user et copiez ici l'en-tête Cookie complet. Pour New API, copiez aussi l'en-tête New-Api-User sur une deuxième ligne.",
+  "Cookie: session=...\\nNew-Api-User: ...": "Cookie: session=...\\nNew-Api-User: ..."
 }
