@@ -7638,6 +7638,7 @@
     "Request plugin settings must not exceed {{max}} bytes": "Les paramètres de traitement des requêtes ne doivent pas dépasser {{max}} octets",
     "Request policies": "Politiques de requête",
     "Request policy decisions": "Décisions de la politique de requête",
+    "Request processing settings changed. Reopen the editor and try again.": "Les paramètres de traitement des requêtes ont changé. Rouvrez l’éditeur et réessayez.",
     "Request processing": "Traitement des requêtes",
     "Request checks": "Contrôles des requêtes",
     "Request processing plugins": "Plugins de traitement des requêtes",

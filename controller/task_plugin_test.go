@@ -33,12 +33,12 @@ import (
 
 func setupTaskPluginControllerTest(t *testing.T) {
 	t.Helper()
-	originalDB := model.DB
+	originalDB, originalLogDB, originalRedis := model.DB, model.LOG_DB, common.RedisEnabled
 	database, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
-	require.NoError(t, database.AutoMigrate(&model.TaskPlugin{}, &model.Channel{}, &model.Ability{}, &model.Task{}, &model.Option{}))
-	model.DB = database
-	t.Cleanup(func() { model.DB = originalDB })
+	require.NoError(t, database.AutoMigrate(&model.TaskPlugin{}, &model.Channel{}, &model.Ability{}, &model.Task{}, &model.Option{}, &model.SystemTask{}, &model.User{}, &model.AuditLog{}))
+	model.DB, model.LOG_DB, common.RedisEnabled = database, database, false
+	t.Cleanup(func() { model.DB, model.LOG_DB, common.RedisEnabled = originalDB, originalLogDB, originalRedis })
 }
 
 const lifecyclePluginSource = `
@@ -503,6 +503,9 @@ export function validateConfig(config) { if (config.limit === 13) throw new Erro
 	save := func(body string) (int, string) {
 		recorder := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(recorder)
+		_, revision, err := model.LoadRequestPluginSettings()
+		require.NoError(t, err)
+		body = strings.Replace(body, `{"instances":`, `{"revision":"`+revision+`","instances":`, 1)
 		c.Request = httptest.NewRequest(http.MethodPut, "/api/request_plugin/instances", strings.NewReader(body))
 		c.Set("role", common.RoleRootUser)
 		UpdateRequestPluginInstances(c)
@@ -2013,6 +2016,13 @@ func TestUploadTaskPluginStoresSidecarIconAndServesIt(t *testing.T) {
 
 func TestRequestPluginInstancesAPI(t *testing.T) {
 	setupTaskPluginControllerTest(t)
+	database, dialect := openTaskDialectDatabase(t, &model.Option{}, &model.SystemTask{}, &model.TaskPlugin{}, &model.User{}, &model.Channel{})
+	previousMain, previousLog := common.MainDatabaseType(), common.LogDatabaseType()
+	common.SetDatabaseTypes(dialect, common.DatabaseTypeSQLite)
+	model.DB = database
+	t.Cleanup(func() { common.SetDatabaseTypes(previousMain, previousLog) })
+	actor := model.User{Username: "rule-editor"}
+	require.NoError(t, database.Create(&actor).Error)
 	originalOptions := common.OptionMap
 	common.OptionMap = map[string]string{}
 	t.Cleanup(func() { common.OptionMap = originalOptions })
@@ -2037,8 +2047,14 @@ export function parseTaskResult() { return {}; }`,
 	call := func(handler gin.HandlerFunc, method, body string) (int, string) {
 		recorder := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(recorder)
+		if method == http.MethodPut && !strings.Contains(body, `"revision"`) {
+			_, revision, err := model.LoadRequestPluginSettings()
+			require.NoError(t, err)
+			body = strings.Replace(body, `{"instances":`, `{"revision":"`+revision+`","instances":`, 1)
+		}
 		c.Request = httptest.NewRequest(method, "/api/request_plugin/instances", strings.NewReader(body))
 		c.Set("role", common.RoleRootUser)
+		c.Set("id", actor.Id)
 		handler(c)
 		return recorder.Code, recorder.Body.String()
 	}
@@ -2069,7 +2085,9 @@ export function parseTaskResult() { return {}; }`,
 		})
 	}
 
-	// An older console still sends required; the plugin decides failures now.
+	_, initialRevision, err := model.LoadRequestPluginSettings()
+	require.NoError(t, err)
+	// The legacy required field is still accepted; the plugin decides failures now.
 	code, body := call(UpdateRequestPluginInstances, http.MethodPut, `{"instances":[
 		{"name":" First ","plugin":"rp-api","enabled":true,"required":true,"global":true},
 		{"id":"rp_keepme1","name":"Second","plugin":"rp-api","groups":["vip"],"models":[" gpt-4o ","gpt-4o","claude"],"config":{"limit":5}},
@@ -2096,6 +2114,20 @@ export function parseTaskResult() { return {}; }`,
 	assert.JSONEq(t, `{"limit":5}`, string(instances[1].Config))
 	assert.JSONEq(t, `{}`, string(instances[2].Config))
 	assert.Equal(t, instances, request_plugin_setting.GetInstances())
+
+	code, body = call(UpdateRequestPluginInstances, http.MethodPut, `{"revision":"`+initialRevision+`","instances":[]}`)
+	assert.Equal(t, http.StatusConflict, code, body)
+	assert.Equal(t, instances, request_plugin_setting.GetInstances())
+	_, err = model.SaveRequestPluginSettings(initialRevision, "[]")
+	require.ErrorIs(t, err, model.ErrRequestPluginRevisionConflict)
+	var audit model.AuditLog
+	require.NoError(t, model.LOG_DB.Where("action = ?", "option.update").Take(&audit).Error)
+	assert.Equal(t, actor.Id, audit.UserId)
+	auditParams, err := common.Marshal(audit.Other.Op.Params)
+	require.NoError(t, err)
+	assert.Contains(t, string(auditParams), `"enabled":true`)
+	assert.Contains(t, string(auditParams), `"groups":["vip"]`)
+	assert.NotContains(t, string(auditParams), `"limit"`)
 
 	code, body = call(GetRequestPluginInstances, http.MethodGet, "")
 	require.Equal(t, http.StatusOK, code)
@@ -2165,6 +2197,9 @@ export function outbound() { return {action: "continue"}; }`, jsplugin.Options{}
 	save := func(body string) (int, string) {
 		recorder := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(recorder)
+		_, revision, err := model.LoadRequestPluginSettings()
+		require.NoError(t, err)
+		body = strings.Replace(body, `{"instances":`, `{"revision":"`+revision+`","instances":`, 1)
 		c.Request = httptest.NewRequest(http.MethodPut, "/api/request_plugin/instances", strings.NewReader(body))
 		c.Set("role", common.RoleRootUser)
 		UpdateRequestPluginInstances(c)

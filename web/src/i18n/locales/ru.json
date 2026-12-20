@@ -7638,6 +7638,7 @@
     "Request plugin settings must not exceed {{max}} bytes": "Настройки обработки запросов не должны превышать {{max}} байт",
     "Request policies": "Политики запросов",
     "Request policy decisions": "Решения политики запросов",
+    "Request processing settings changed. Reopen the editor and try again.": "Настройки обработки запросов изменились. Откройте редактор заново и повторите попытку.",
     "Request processing": "Обработка запросов",
     "Request checks": "Проверка запросов",
     "Request processing plugins": "Плагины обработки запросов",

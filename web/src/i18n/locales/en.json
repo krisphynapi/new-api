@@ -7638,6 +7638,7 @@
     "Request plugin settings must not exceed {{max}} bytes": "Request plugin settings must not exceed {{max}} bytes",
     "Request policies": "Request policies",
     "Request policy decisions": "Request policy decisions",
+    "Request processing settings changed. Reopen the editor and try again.": "Request processing settings changed. Reopen the editor and try again.",
     "Request processing": "Request processing",
     "Request checks": "Request checks",
     "Request processing plugins": "Request processing plugins",

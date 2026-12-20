@@ -7294,6 +7294,7 @@
     "Request plugin settings must not exceed {{max}} bytes": "请求处理设置不能超过 {{max}} 字节",
     "Request policies": "请求策略",
     "Request policy decisions": "请求策略决策",
+    "Request processing settings changed. Reopen the editor and try again.": "请求处理设置已变更。请重新打开编辑器后再试。",
     "Request processing": "请求处理",
     "Request checks": "内容拦截",
     "Request processing plugins": "请求处理插件",

@@ -7292,6 +7292,7 @@
     "Request plugin settings must not exceed {{max}} bytes": "請求處理設定不能超過 {{max}} 位元組",
     "Request policies": "請求策略",
     "Request policy decisions": "請求策略決策",
+    "Request processing settings changed. Reopen the editor and try again.": "請求處理設定已變更。請重新開啟編輯器後再試。",
     "Request processing": "請求處理",
     "Request checks": "內容攔截",
     "Request processing plugins": "請求處理外掛",

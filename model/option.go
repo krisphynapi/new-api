@@ -220,6 +220,8 @@ func LoadOptionsFromDatabase() error {
 	defer requestPolicyOptionMutex.Unlock()
 	passkeyOptionMutex.Lock()
 	defer passkeyOptionMutex.Unlock()
+	requestPluginOptionMutex.Lock()
+	defer requestPluginOptionMutex.Unlock()
 	options, err := AllOption()
 	if err != nil {
 		return err
