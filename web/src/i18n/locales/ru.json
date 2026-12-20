@@ -11297,6 +11297,16 @@
     "Drag this button to the bookmarks bar, then click it on the upstream page.": "Перетащите эту кнопку в панель закладок, затем нажмите её на странице восходящего провайдера.",
     "Failed to read captured upstream token": "Не удалось прочитать полученную сессию",
     "Copied capture script": "Скрипт получения скопирован",
-    "Failed to copy capture script": "Не удалось скопировать скрипт получения"
+    "Failed to copy capture script": "Не удалось скопировать скрипт получения",
+    "Site remaining quota": "Остаток квоты на сайте",
+    "Quota still owed to enabled non-admin users on this site": "Квота, которую сайт ещё должен активным пользователям без прав администратора",
+    "User wallet balance": "Баланс кошельков пользователей",
+    "Total wallet balance of enabled non-admin users": "Суммарный баланс кошельков активных пользователей без прав администратора",
+    "Subscription remaining quota": "Остаток квоты подписок",
+    "Unused quota in active, non-expired subscriptions": "Неиспользованная квота активных и неистёкших подписок",
+    "Enabled non-admin users": "Активные пользователи без прав администратора",
+    "Users counted in the wallet balance": "Пользователи, учтённые в балансе кошельков",
+    "Failed to load balance summary": "Не удалось загрузить сводку балансов",
+    "Wallet balance and subscription remaining quota are unavailable right now.": "Баланс кошельков и остаток квоты подписок сейчас недоступны."
   }
 }

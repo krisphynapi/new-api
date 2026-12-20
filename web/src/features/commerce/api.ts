@@ -141,6 +141,30 @@ export function useCommerceStats(params: CommerceStatsParams, enabled = true) {
   })
 }
 
+export interface CommerceBalanceSummary {
+  wallet_quota: number
+  user_count: number
+  active_subscription_remaining_quota: number
+  generated_at: number
+}
+
+export async function getCommerceBalanceSummary(): Promise<CommerceBalanceSummary | null> {
+  const res = await api.get<{
+    success: boolean
+    data?: CommerceBalanceSummary
+  }>('/api/subscription/admin/balance-summary')
+  return res.data?.data ?? null
+}
+
+export function useCommerceBalanceSummary(enabled = true) {
+  return useQuery({
+    queryKey: ['commerce-balance-summary'],
+    queryFn: getCommerceBalanceSummary,
+    enabled,
+    staleTime: 30_000,
+  })
+}
+
 /** 利润核算的一行：一个渠道或一个分组。 */
 export interface UnifiedOrderItem {
   kind: 'subscription' | 'topup'

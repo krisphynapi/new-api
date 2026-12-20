@@ -11297,6 +11297,16 @@
     "Drag this button to the bookmarks bar, then click it on the upstream page.": "請將這個按鈕拖到瀏覽器書籤列，然後在上游站點頁面點擊它。",
     "Failed to read captured upstream token": "讀取擷取的上游登入狀態失敗",
     "Copied capture script": "已複製擷取腳本",
-    "Failed to copy capture script": "複製擷取腳本失敗"
+    "Failed to copy capture script": "複製擷取腳本失敗",
+    "Site remaining quota": "站內剩餘額度",
+    "Quota still owed to enabled non-admin users on this site": "本站仍需向已啟用的非管理員使用者兌付的額度",
+    "User wallet balance": "使用者錢包餘額",
+    "Total wallet balance of enabled non-admin users": "已啟用的非管理員使用者錢包餘額合計",
+    "Subscription remaining quota": "訂閱剩餘額度",
+    "Unused quota in active, non-expired subscriptions": "生效中且未過期訂閱的未使用額度",
+    "Enabled non-admin users": "已啟用的非管理員使用者",
+    "Users counted in the wallet balance": "計入錢包餘額統計的使用者數",
+    "Failed to load balance summary": "載入餘額彙總失敗",
+    "Wallet balance and subscription remaining quota are unavailable right now.": "暫時無法取得錢包餘額和訂閱剩餘額度。"
   }
 }
