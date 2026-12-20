@@ -33,7 +33,7 @@ func TestExtractProbeSVGSanitizesDangerousContent(t *testing.T) {
 
 func TestEstimateProbeCostsExplainsContextAssumptions(t *testing.T) {
 	costs := estimateProbeCosts("default", "gpt-6.3-astra")
-	for _, testType := range []string{probeTypeConnectivity, probeTypeToolCall, probeTypeContext, probeTypeIQ} {
+	for _, testType := range []string{probeTypeConnectivity, probeTypeToolCall, probeTypeContext, probeTypeIQ, "fingerprint"} {
 		require.Contains(t, costs, testType)
 	}
 	contextText, _ := costs[probeTypeContext]["text"].(string)
@@ -41,4 +41,6 @@ func TestEstimateProbeCostsExplainsContextAssumptions(t *testing.T) {
 	require.Contains(t, contextText, "95%")
 	iqText, _ := costs[probeTypeIQ]["text"].(string)
 	require.Contains(t, iqText, "5,000–20,000")
+	fingerprintText, _ := costs["fingerprint"]["text"].(string)
+	require.Contains(t, fingerprintText, "3 次")
 }

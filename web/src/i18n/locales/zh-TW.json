@@ -11274,6 +11274,11 @@
     "Sends \"Hi!\" and checks whether the upstream returns a reply.": "傳送「Hi!」，檢查上游是否有回覆。",
     "Sends a native tool-calling request and checks whether the model returns a tool call.": "傳送一段原生工具呼叫請求體，檢查模型是否回傳工具呼叫。",
     "Sends a ~1 MB (~250k token) request with one passcode at the beginning and one in the middle, checking whether the channel accepts it and reads it to the end.": "傳送約 1 MB（約 25 萬 token）的長請求，開頭與中間各藏一段口令，檢查通道是否接收並能否讀完。",
-    "Asks the model to draw a \"pelican riding a bicycle\" SVG poster with a random verification code, then verifies whether the code matches.": "讓模型手繪一張「鵜鶘騎自行車」的 SVG 海報，並寫入隨機產生的校驗碼，最後校驗校驗碼是否相符。"
+    "Asks the model to draw a \"pelican riding a bicycle\" SVG poster with a random verification code, then verifies whether the code matches.": "讓模型手繪一張「鵜鶘騎自行車」的 SVG 海報，並寫入隨機產生的校驗碼，最後校驗校驗碼是否相符。",
+    "Choose a group and model, then pick one or more tests. Tests run one at a time in a server-side queue: you do not need to wait on this page — check the showcase later or watch your email for the report.": "選擇分組和模型，然後勾選一個或多個測試。測試會在伺服器佇列中依序執行：無需停留在此頁面等待，稍後到展示區查看結果或留意郵件報告即可。",
+    "Tests are executed sequentially on the server and never run in parallel.": "測試由伺服器依序執行，不會並行。",
+    "The test will be queued on the server; no need to stay on this page. You can check the results in the showcase or wait for the email report.": "測試將提交到伺服器佇列，無需停留此頁面等待；可稍後在展示區查看結果，或留意郵件報告。",
+    "Fingerprint detection records": "指紋檢測記錄",
+    "Sends 3 real numeric challenges upstream and scores the replies against the model fingerprint bank. The detection record appears in the showcase.": "向上游傳送 3 次真實數字挑戰，並將回答與模型指紋參考庫比對評分。檢測記錄會顯示在展示區。"
   }
 }
