@@ -11274,6 +11274,11 @@
     "Sends \"Hi!\" and checks whether the upstream returns a reply.": "Sends \"Hi!\" and checks whether the upstream returns a reply.",
     "Sends a native tool-calling request and checks whether the model returns a tool call.": "Sends a native tool-calling request and checks whether the model returns a tool call.",
     "Sends a ~1 MB (~250k token) request with one passcode at the beginning and one in the middle, checking whether the channel accepts it and reads it to the end.": "Sends a ~1 MB (~250k token) request with one passcode at the beginning and one in the middle, checking whether the channel accepts it and reads it to the end.",
-    "Asks the model to draw a \"pelican riding a bicycle\" SVG poster with a random verification code, then verifies whether the code matches.": "Asks the model to draw a \"pelican riding a bicycle\" SVG poster with a random verification code, then verifies whether the code matches."
+    "Asks the model to draw a \"pelican riding a bicycle\" SVG poster with a random verification code, then verifies whether the code matches.": "Asks the model to draw a \"pelican riding a bicycle\" SVG poster with a random verification code, then verifies whether the code matches.",
+    "Choose a group and model, then pick one or more tests. Tests run one at a time in a server-side queue: you do not need to wait on this page — check the showcase later or watch your email for the report.": "Choose a group and model, then pick one or more tests. Tests run one at a time in a server-side queue: you do not need to wait on this page — check the showcase later or watch your email for the report.",
+    "Tests are executed sequentially on the server and never run in parallel.": "Tests are executed sequentially on the server and never run in parallel.",
+    "The test will be queued on the server; no need to stay on this page. You can check the results in the showcase or wait for the email report.": "The test will be queued on the server; no need to stay on this page. You can check the results in the showcase or wait for the email report.",
+    "Fingerprint detection records": "Fingerprint detection records",
+    "Sends 3 real numeric challenges upstream and scores the replies against the model fingerprint bank. The detection record appears in the showcase.": "Sends 3 real numeric challenges upstream and scores the replies against the model fingerprint bank. The detection record appears in the showcase."
   }
 }

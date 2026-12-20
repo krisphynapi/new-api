@@ -5,8 +5,10 @@ import type { FingerprintUsage } from './api'
 
 export type ProbeTestType = 'connectivity' | 'tool_call' | 'context' | 'iq'
 
+export type ComprehensiveTestType = ProbeTestType | 'fingerprint'
+
 export type ProbeTestCost = {
-  test_type: ProbeTestType
+  test_type: ComprehensiveTestType
   kind: 'negligible' | 'estimated' | 'tokens'
   text: string
   cost_clover?: number
@@ -61,14 +63,14 @@ export type ProbeJob = {
 export async function getProbePricing(
   group: string,
   model: string
-): Promise<Record<ProbeTestType, ProbeTestCost>> {
+): Promise<Record<ComprehensiveTestType, ProbeTestCost>> {
   const res = await api.get('/api/fingerprint/probe/pricing', {
     params: { group, model },
     skipErrorHandler: true,
   })
   return (
     requireServerSuccess(res.data) as {
-      data: { tests: Record<ProbeTestType, ProbeTestCost> }
+      data: { tests: Record<ComprehensiveTestType, ProbeTestCost> }
     }
   ).data.tests
 }

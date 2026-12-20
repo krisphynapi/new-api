@@ -172,6 +172,11 @@ func estimateProbeCosts(group, modelName string) map[string]gin.H {
 			"kind":      "tokens",
 			"text":      "本次测试预计消耗 5,000–20,000 token",
 		},
+		"fingerprint": {
+			"test_type": "fingerprint",
+			"kind":      "estimated",
+			"text":      "本次测试会向上游发送 3 次真实请求（每次约 300 个数字，外加提示词），费用按所选分组与渠道的实际消耗计算",
+		},
 	}
 }
 

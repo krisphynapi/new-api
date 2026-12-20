@@ -5,7 +5,6 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import { Dialog } from '@/components/dialog'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Card,
@@ -18,22 +17,24 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Combobox } from '@/components/ui/combobox'
 import { Input } from '@/components/ui/input'
 
-import { getFingerprintCatalog } from '../api'
+import { createFingerprintJob, getFingerprintCatalog } from '../api'
 import {
   createProbeJob,
   getProbePricing,
-  type ProbeTestType,
+  type ComprehensiveTestType,
 } from '../probe-api'
+import { generateChallenges } from '../vendor/shared/challenge-browser'
 
-const TEST_ORDER: ProbeTestType[] = [
+const TEST_ORDER: ComprehensiveTestType[] = [
   'connectivity',
   'tool_call',
   'context',
   'iq',
+  'fingerprint',
 ]
 
 const TEST_META: Record<
-  ProbeTestType,
+  ComprehensiveTestType,
   { title: string; description: string }
 > = {
   connectivity: {
@@ -55,6 +56,11 @@ const TEST_META: Record<
     description:
       'Asks the model to draw a "pelican riding a bicycle" SVG poster with a random verification code, then verifies whether the code matches.',
   },
+  fingerprint: {
+    title: 'Fingerprint detection',
+    description:
+      'Sends 3 real numeric challenges upstream and scores the replies against the model fingerprint bank. The detection record appears in the showcase.',
+  },
 }
 
 export function ProbeTestPanel() {
@@ -63,8 +69,10 @@ export function ProbeTestPanel() {
   const [group, setGroup] = useState('')
   const [model, setModel] = useState('')
   const [email, setEmail] = useState('')
-  const [selected, setSelected] = useState<ProbeTestType[]>([...TEST_ORDER])
-  const [pendingQueue, setPendingQueue] = useState<ProbeTestType[]>([])
+  const [selected, setSelected] = useState<ComprehensiveTestType[]>([
+    ...TEST_ORDER,
+  ])
+  const [pendingQueue, setPendingQueue] = useState<ComprehensiveTestType[]>([])
   const [submitting, setSubmitting] = useState(false)
   const [errorText, setErrorText] = useState('')
 
@@ -104,13 +112,13 @@ export function ProbeTestPanel() {
   }))
   const modelOptions = models.map((item) => ({ value: item, label: item }))
   const currentTest = pendingQueue[0]
+  const currentCost = currentTest ? costs?.[currentTest] : undefined
   const currentCostText = currentTest
-    ? (costs?.[currentTest]?.text ?? t('Loading cost estimate...'))
+    ? (currentCost?.text ?? t('Loading cost estimate...'))
     : ''
-  const canConfirm = Boolean(currentTest && costs?.[currentTest]?.text)
-  const dialogCostReady = Boolean(canConfirm)
+  const canConfirm = Boolean(currentTest && currentCost?.text)
 
-  const toggleTest = (testType: ProbeTestType) => {
+  const toggleTest = (testType: ComprehensiveTestType) => {
     setSelected((previous) =>
       previous.includes(testType)
         ? previous.filter((item) => item !== testType)
@@ -120,7 +128,7 @@ export function ProbeTestPanel() {
     )
   }
 
-  const startQueue = (queue: ProbeTestType[]) => {
+  const startQueue = (queue: ComprehensiveTestType[]) => {
     if (!group || !model || queue.length === 0) return
     setErrorText('')
     setPendingQueue(queue)
@@ -131,19 +139,39 @@ export function ProbeTestPanel() {
     setSubmitting(true)
     setErrorText('')
     try {
-      const job = await createProbeJob({
-        group,
-        model,
-        model_display: model,
-        test_type: currentTest,
-        email: email.trim() || undefined,
-      })
-      toast.success(
-        `${t(TEST_META[currentTest].title)} ${t('submitted to the server queue')} · #${job.id}`
-      )
-      void queryClient.invalidateQueries({
-        queryKey: ['fingerprint', 'probe', 'list'],
-      })
+      if (currentTest === 'fingerprint') {
+        const challenges = generateChallenges(3).map((item) => ({
+          id: item.id,
+          prompt: item.prompt,
+          expected_count: item.expected_count,
+        }))
+        const job = await createFingerprintJob({
+          group,
+          model,
+          model_display: model,
+          challenges,
+        })
+        toast.success(
+          `${t(TEST_META.fingerprint.title)} ${t('submitted to the server queue')} · #${job.id}`
+        )
+        void queryClient.invalidateQueries({
+          queryKey: ['fingerprint', 'jobs'],
+        })
+      } else {
+        const job = await createProbeJob({
+          group,
+          model,
+          model_display: model,
+          test_type: currentTest,
+          email: email.trim() || undefined,
+        })
+        toast.success(
+          `${t(TEST_META[currentTest].title)} ${t('submitted to the server queue')} · #${job.id}`
+        )
+        void queryClient.invalidateQueries({
+          queryKey: ['fingerprint', 'probe', 'list'],
+        })
+      }
       setPendingQueue((previous) => previous.slice(1))
     } catch (error: unknown) {
       setErrorText(error instanceof Error ? error.message : String(error))
@@ -166,7 +194,7 @@ export function ProbeTestPanel() {
           )}
         </CardDescription>
       </CardHeader>
-      <CardContent className='space-y-4'>
+      <CardContent className='space-y-6'>
         <div className='flex flex-wrap items-start gap-3'>
           <div className='flex flex-col gap-1 text-sm'>
             <span className='text-muted-foreground'>{t('Group')}</span>
@@ -206,14 +234,14 @@ export function ProbeTestPanel() {
           </div>
         </div>
 
-        <div className='grid gap-3 md:grid-cols-2'>
+        <div className='flex flex-col gap-5'>
           {TEST_ORDER.map((testType, index) => {
             const meta = TEST_META[testType]
             const checked = selected.includes(testType)
             return (
               <div
                 key={testType}
-                className={`rounded-lg border p-3 transition-colors ${checked ? 'border-primary/60 bg-primary/5' : ''}`}
+                className={`rounded-xl border p-4 transition-colors sm:p-5 ${checked ? 'border-primary/60 bg-primary/5' : 'bg-card'}`}
               >
                 <div className='flex items-start gap-3'>
                   <Checkbox
@@ -222,20 +250,17 @@ export function ProbeTestPanel() {
                     aria-label={t(meta.title)}
                     className='mt-0.5'
                   />
-                  <div className='min-w-0 flex-1 space-y-1'>
+                  <div className='min-w-0 flex-1 space-y-2'>
                     <div className='flex flex-wrap items-center gap-2'>
                       <span className='text-muted-foreground text-xs'>
                         {index + 1}.
                       </span>
                       <span className='font-medium'>{t(meta.title)}</span>
-                      <Badge variant='outline' className='ml-auto'>
-                        {t(TEST_META[testType].title)}
-                      </Badge>
                     </div>
-                    <p className='text-muted-foreground text-xs'>
+                    <p className='text-muted-foreground text-sm leading-relaxed'>
                       {t(meta.description)}
                     </p>
-                    <div className='flex items-center gap-2 pt-1'>
+                    <div className='flex flex-wrap items-center gap-3 pt-1'>
                       <Button
                         size='sm'
                         variant='outline'
@@ -260,9 +285,7 @@ export function ProbeTestPanel() {
         <div className='flex flex-wrap items-center gap-3'>
           <Button
             onClick={() => startQueue(selected)}
-            disabled={
-              !group || !model || submitting || selected.length === 0
-            }
+            disabled={!group || !model || submitting || selected.length === 0}
           >
             <CheckCircle2 className='mr-1 size-4' />
             {t('Start selected tests')} ({selected.length})
@@ -288,11 +311,7 @@ export function ProbeTestPanel() {
               ? `${t('Test cost confirmation')} · ${t(TEST_META[currentTest].title)}`
               : t('Test cost confirmation')
           }
-          description={
-            currentTest
-              ? `${group} · ${model}`
-              : ''
-          }
+          description={currentTest ? `${group} · ${model}` : ''}
           contentClassName='sm:max-w-lg'
           footer={
             <>
@@ -304,7 +323,7 @@ export function ProbeTestPanel() {
                 {t('Cancel')}
               </Button>
               <Button
-                disabled={!dialogCostReady || submitting}
+                disabled={!canConfirm || submitting}
                 onClick={() => void confirmCurrent()}
               >
                 {submitting ? (
