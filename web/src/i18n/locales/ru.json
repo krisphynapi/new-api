@@ -11286,6 +11286,17 @@
     "On the upstream site, open Security & Access → Access Tokens, create a token, then paste it here.": "На сайте восходящего провайдера откройте «Безопасность и доступ → Токены доступа», создайте токен и вставьте его сюда.",
     "Open upstream site": "Открыть сайт",
     "Use an access token": "Использовать токен доступа",
-    "This site requires Cloudflare verification, which cannot run here. Please use an access token instead.": "Этот сайт требует проверки Cloudflare, которую нельзя выполнить здесь. Используйте токен доступа."
+    "This site requires Cloudflare verification, which cannot run here. Please use an access token instead.": "Этот сайт требует проверки Cloudflare, которую нельзя выполнить здесь. Используйте токен доступа.",
+    "Login session captured from upstream": "Сессия входа получена с сайта восходящего провайдера",
+    "Access token and refresh token were filled automatically. Review and save the account.": "Токен доступа и токен обновления заполнены автоматически. Проверьте данные и сохраните аккаунт.",
+    "Sub2API has no access token page? Capture the browser login session instead.": "В Sub2API нет страницы токена доступа? Получите сессию входа прямо из браузера.",
+    "1. Open the upstream site and sign in there. 2. Drag the capture button to the bookmarks bar. 3. Click that bookmark on the upstream page to send the token back here.": "1. Откройте сайт восходящего провайдера и войдите. 2. Перетащите кнопку получения в панель закладок. 3. Нажмите эту закладку на странице сайта, чтобы вернуть токен сюда.",
+    "Capture login token": "Получить токен входа",
+    "Copy capture script": "Копировать скрипт получения",
+    "Captured sessions include a refresh token, so the account stays signed in automatically.": "Полученная сессия содержит токен обновления, поэтому аккаунт автоматически остаётся в системе.",
+    "Drag this button to the bookmarks bar, then click it on the upstream page.": "Перетащите эту кнопку в панель закладок, затем нажмите её на странице восходящего провайдера.",
+    "Failed to read captured upstream token": "Не удалось прочитать полученную сессию",
+    "Copied capture script": "Скрипт получения скопирован",
+    "Failed to copy capture script": "Не удалось скопировать скрипт получения"
   }
 }

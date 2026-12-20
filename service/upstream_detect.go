@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/cookiejar"
 	"regexp"
 	"strings"
 	"time"
@@ -78,7 +79,7 @@ func (p *detectProbe) do(ctx context.Context, method, path, token string, payloa
 	if payload != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	if token != "" {
+	if token != "" && token != cookieSessionToken {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
 	resp, err := p.client.Do(req)
@@ -110,9 +111,10 @@ func DetectUpstream(ctx context.Context, baseURL, username, password string) *Up
 		}
 	}
 
+	jar, _ := cookiejar.New(nil)
 	p := &detectProbe{
 		baseURL: base,
-		client:  &http.Client{Timeout: 15 * time.Second},
+		client:  &http.Client{Timeout: 15 * time.Second, Jar: jar},
 	}
 
 	statusOK, sub2Panel, newapiSPA, vueSPA := p.fingerprint(ctx)
@@ -362,10 +364,15 @@ func (p *detectProbe) tryClassicLogin(ctx context.Context, username, password st
 		if token == "" {
 			token = resp.Data.Token
 		}
-		if token != "" {
-			p.add("POST /api/user/login → %d, access_token issued", status)
+		if token == "" {
+			// Stock OneAPI and older New API return only the user object and
+			// keep authentication in the session cookie stored in the jar.
+			token = cookieSessionToken
+			p.add("POST /api/user/login → %d, cookie session issued", status)
 			return token, true
 		}
+		p.add("POST /api/user/login → %d, access_token issued", status)
+		return token, true
 	}
 	if resp.Message != "" && strings.Contains(strings.ToLower(resp.Message), "turnstile") {
 		p.add("POST /api/user/login → %d, %s", status, resp.Message)

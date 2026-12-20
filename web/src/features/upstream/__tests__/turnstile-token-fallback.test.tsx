@@ -2,7 +2,7 @@
 Copyright (C) 2023-2026 QuantumNous
 GNU Affero General Public License v3.0+
 */
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
 
@@ -55,4 +55,53 @@ test('Turnstile-protected upstream guides the admin to the access token flow', a
 
   await user.click(screen.getByRole('button', { name: 'Use an access token' }))
   expect(screen.getByLabelText('Access token')).toBeInTheDocument()
+  const captureLink = screen.getByText('Capture login token')
+  await waitFor(() =>
+    expect(captureLink.getAttribute('href') || '').toMatch(/^javascript:/)
+  )
+})
+
+test('captured session prefills the token form and sends refresh credentials', async () => {
+  mocks.createUpstreamAccount.mockReset()
+  mocks.createUpstreamAccount.mockResolvedValue({ success: true })
+  mocks.getUpstreamLoginConfig.mockResolvedValue({
+    success: true,
+    data: { upstream_type: 'sub2api', turnstile_enabled: false },
+  })
+  const onSaved = vi.fn()
+  const user = userEvent.setup()
+  render(
+    <UpstreamAccountDialog
+      open
+      onOpenChange={vi.fn()}
+      capture={{
+        baseUrl: 'https://sub.example.com',
+        accessToken: 'access-123',
+        refreshToken: 'refresh-456',
+        sessionExpiresAt: 1893456000,
+        username: 'admin@example.com',
+        upstreamType: 'sub2api',
+      }}
+      onSaved={onSaved}
+    />
+  )
+
+  expect(screen.getByLabelText('Access token')).toHaveValue('access-123')
+  expect(
+    screen.getByText('Login session captured from upstream')
+  ).toBeInTheDocument()
+
+  await user.click(screen.getByRole('button', { name: 'Add account' }))
+  await waitFor(() => expect(mocks.createUpstreamAccount).toHaveBeenCalled())
+  expect(mocks.createUpstreamAccount).toHaveBeenCalledWith(
+    expect.objectContaining({
+      base_url: 'https://sub.example.com',
+      upstream_type: 'sub2api',
+      auth_type: 'token',
+      access_token: 'access-123',
+      refresh_token: 'refresh-456',
+      session_expires_at: 1893456000,
+    })
+  )
+  await waitFor(() => expect(onSaved).toHaveBeenCalled())
 })

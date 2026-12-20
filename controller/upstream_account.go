@@ -17,14 +17,16 @@ import (
 )
 
 type upstreamAccountRequest struct {
-	Name           string `json:"name"`
-	UpstreamType   string `json:"upstream_type"`
-	BaseURL        string `json:"base_url"`
-	AuthType       string `json:"auth_type"`
-	Username       string `json:"username"`
-	Password       string `json:"password"`
-	AccessToken    string `json:"access_token"`
-	TurnstileToken string `json:"turnstile_token"`
+	Name             string `json:"name"`
+	UpstreamType     string `json:"upstream_type"`
+	BaseURL          string `json:"base_url"`
+	AuthType         string `json:"auth_type"`
+	Username         string `json:"username"`
+	Password         string `json:"password"`
+	AccessToken      string `json:"access_token"`
+	RefreshToken     string `json:"refresh_token"`
+	SessionExpiresAt int64  `json:"session_expires_at"`
+	TurnstileToken   string `json:"turnstile_token"`
 }
 
 type upstreamLoginConfigRequest struct {
@@ -194,7 +196,7 @@ func CreateUpstreamAccount(c *gin.Context) {
 			c.JSON(http.StatusOK, gin.H{"success": false, "message": "access token verification failed: " + err.Error()})
 			return
 		}
-		if err := service.ApplyUpstreamAccessToken(acc, accessToken); err != nil {
+		if err := service.ApplyUpstreamAccessTokenWithSession(acc, accessToken, req.RefreshToken, req.SessionExpiresAt); err != nil {
 			common.ApiError(c, err)
 			return
 		}
@@ -327,7 +329,17 @@ func UpdateUpstreamAccount(c *gin.Context) {
 			c.JSON(http.StatusOK, gin.H{"success": false, "message": "access token verification failed: " + err.Error()})
 			return
 		}
-		if err := service.ApplyUpstreamAccessToken(acc, accessToken); err != nil {
+		refreshToken := strings.TrimSpace(req.RefreshToken)
+		sessionExpiresAt := req.SessionExpiresAt
+		// Preserve a captured refresh session when the admin only edits the
+		// account's name/URL and leaves the stored token unchanged.
+		if refreshToken == "" && sessionExpiresAt == 0 &&
+			acc.EffectiveUpstreamAuthType() == model.UpstreamAuthTypeToken &&
+			accessToken == service.DecryptUpstreamAccessToken(acc) {
+			refreshToken = service.DecryptUpstreamRefreshToken(acc)
+			sessionExpiresAt = acc.SessionExpiresAt
+		}
+		if err := service.ApplyUpstreamAccessTokenWithSession(acc, accessToken, refreshToken, sessionExpiresAt); err != nil {
 			common.ApiError(c, err)
 			return
 		}

@@ -153,3 +153,81 @@ func TestDetectStockSub2APIWithPublicSettings(t *testing.T) {
 		t.Fatalf("stock sub2api without creds: kind=%s flavor=%s evidence=%v", withoutCreds.Kind, withoutCreds.Flavor, withoutCreds.Evidence)
 	}
 }
+
+func newLegacyOneAPIServer() *httptest.Server {
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		cookie, _ := r.Cookie("session")
+		authed := cookie != nil && cookie.Value == "oneapi-session"
+		switch r.URL.Path {
+		case "/api/user/login":
+			if r.Method != http.MethodPost {
+				w.WriteHeader(http.StatusMethodNotAllowed)
+				return
+			}
+			http.SetCookie(w, &http.Cookie{Name: "session", Value: "oneapi-session", Path: "/"})
+			w.Write([]byte(`{"success":true,"message":"","data":{"id":1,"username":"admin","role":100}}`))
+		case "/api/user/self":
+			if !authed {
+				w.WriteHeader(http.StatusUnauthorized)
+				w.Write([]byte(`{"success":false,"message":"unauthorized"}`))
+				return
+			}
+			w.Write([]byte(`{"success":true,"data":{"id":1,"username":"admin","role":100,"quota":500000}}`))
+		case "/api/token/":
+			if !authed {
+				w.WriteHeader(http.StatusUnauthorized)
+				w.Write([]byte(`{"success":false,"message":"unauthorized"}`))
+				return
+			}
+			w.Write([]byte(`{"success":true,"data":[]}`))
+		case "/api/status":
+			w.Write([]byte(`{"success":true,"data":{"system_name":"One API"}}`))
+		case "/api/pricing":
+			w.Write([]byte(`{"success":true,"data":[],"group_ratio":{"default":1}}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+}
+
+func TestDetectLegacyOneAPICookieSessionLogin(t *testing.T) {
+	srv := newLegacyOneAPIServer()
+	defer srv.Close()
+
+	d := DetectUpstream(context.Background(), srv.URL, "admin", "pw")
+	if d.Kind != UpstreamKindOneAPI {
+		t.Fatalf("kind = %s, want oneapi; evidence=%v", d.Kind, d.Evidence)
+	}
+	if !d.Authenticated {
+		t.Fatalf("authenticated = false; evidence=%v", d.Evidence)
+	}
+}
+
+func TestGatewayLegacyOneAPICookieSessionLogin(t *testing.T) {
+	srv := newLegacyOneAPIServer()
+	defer srv.Close()
+
+	g := NewUpstreamGateway(UpstreamKindOneAPI, srv.URL)
+	res, err := g.LoginWithOptions(context.Background(), "admin", "pw", UpstreamLoginOptions{})
+	if err != nil {
+		t.Fatalf("login error: %v", err)
+	}
+	if !res.CookieSession || res.Token != cookieSessionToken {
+		t.Fatalf("login result = %+v, want cookie session", res)
+	}
+	account, err := g.Account(context.Background(), res.Token)
+	if err != nil {
+		t.Fatalf("account with cookie session: %v", err)
+	}
+	if account.Username != "admin" {
+		t.Fatalf("account = %+v", account)
+	}
+	groups, err := g.Groups(context.Background(), res.Token)
+	if err != nil {
+		t.Fatalf("groups with cookie session: %v", err)
+	}
+	if len(groups) != 1 || groups[0].Name != "default" {
+		t.Fatalf("groups = %+v", groups)
+	}
+}

@@ -66,6 +66,11 @@ func DecryptUpstreamAccessToken(acc *model.UpstreamAccount) string {
 	return token
 }
 
+// DecryptUpstreamRefreshToken returns the decrypted stored refresh token.
+func DecryptUpstreamRefreshToken(acc *model.UpstreamAccount) string {
+	return decryptStoredRefreshToken(acc)
+}
+
 func decryptStoredRefreshToken(acc *model.UpstreamAccount) string {
 	if acc == nil || acc.RefreshTokenEnc == "" || acc.RefreshTokenNonce == "" {
 		return ""
@@ -113,6 +118,13 @@ func ApplyUpstreamLoginResult(acc *model.UpstreamAccount, res *UpstreamLoginResu
 // ApplyUpstreamAccessToken stores a user-supplied upstream access token as the
 // account credential (token auth mode, no password login needed).
 func ApplyUpstreamAccessToken(acc *model.UpstreamAccount, token string) error {
+	return ApplyUpstreamAccessTokenWithSession(acc, token, "", 0)
+}
+
+// ApplyUpstreamAccessTokenWithSession stores a captured upstream login session:
+// the access token plus the optional refresh token and expiry so Sub2API-style
+// upstreams can rotate credentials without a password or access-token page.
+func ApplyUpstreamAccessTokenWithSession(acc *model.UpstreamAccount, token, refreshToken string, sessionExpiresAt int64) error {
 	if acc == nil {
 		return errors.New("account is nil")
 	}
@@ -127,11 +139,56 @@ func ApplyUpstreamAccessToken(acc *model.UpstreamAccount, token string) error {
 	acc.AuthType = model.UpstreamAuthTypeToken
 	acc.AccessTokenEnc = tokenEnc
 	acc.AccessTokenNonce = tokenNonce
-	acc.RefreshTokenEnc = ""
-	acc.RefreshTokenNonce = ""
-	acc.SessionExpiresAt = 0
+	if refreshToken = strings.TrimSpace(refreshToken); refreshToken != "" {
+		refreshEnc, refreshNonce, err := common.EncryptCredential(refreshToken)
+		if err != nil {
+			return err
+		}
+		acc.RefreshTokenEnc = refreshEnc
+		acc.RefreshTokenNonce = refreshNonce
+	} else {
+		acc.RefreshTokenEnc = ""
+		acc.RefreshTokenNonce = ""
+	}
+	if sessionExpiresAt > 0 {
+		acc.SessionExpiresAt = sessionExpiresAt
+	} else {
+		acc.SessionExpiresAt = 0
+	}
 	acc.SessionUpdatedAt = time.Now().Unix()
 	return nil
+}
+
+// applyRefreshedUpstreamLoginResult applies a refresh response while preserving
+// token-auth mode for captured sessions (password logins remain password mode).
+func applyRefreshedUpstreamLoginResult(acc *model.UpstreamAccount, res *UpstreamLoginResult) error {
+	wasTokenAuth := acc.EffectiveUpstreamAuthType() == model.UpstreamAuthTypeToken
+	if err := ApplyUpstreamLoginResult(acc, res); err != nil {
+		return err
+	}
+	if wasTokenAuth {
+		acc.AuthType = model.UpstreamAuthTypeToken
+	}
+	return nil
+}
+
+// tryRefreshUpstreamSession consumes the stored refresh token and persists the
+// rotated token pair. The caller must hold the account session lock.
+func tryRefreshUpstreamSession(ctx context.Context, acc *model.UpstreamAccount) (string, bool) {
+	refresh := decryptStoredRefreshToken(acc)
+	if refresh == "" {
+		return "", false
+	}
+	refreshGateway := NewUpstreamGateway(acc.UpstreamType, acc.BaseURL)
+	res, err := refreshGateway.RefreshToken(ctx, refresh)
+	if err != nil || res.Token == "" {
+		return "", false
+	}
+	if err := applyRefreshedUpstreamLoginResult(acc, res); err != nil {
+		return "", false
+	}
+	_ = model.SaveUpsertUpstreamAccount(acc)
+	return res.Token, true
 }
 
 // EnsureUpstreamAccountSession returns a gateway authenticated with the cached
@@ -160,38 +217,31 @@ func EnsureUpstreamAccountSession(ctx context.Context, acc *model.UpstreamAccoun
 		*acc = *latest
 	}
 
-	if acc.EffectiveUpstreamAuthType() == model.UpstreamAuthTypeToken {
-		token := DecryptUpstreamAccessToken(acc)
-		mu.Unlock()
-		if token == "" {
-			return nil, "", errors.New("stored upstream access token is invalid")
-		}
-		gateway.SetReauth(func(context.Context, string) (string, error) {
-			return "", errors.New("stored upstream access token is invalid or expired; update it in account settings")
-		})
-		return gateway, token, nil
-	}
-
+	isTokenAuth := acc.EffectiveUpstreamAuthType() == model.UpstreamAuthTypeToken
 	token := DecryptUpstreamAccessToken(acc)
 	refresh := decryptStoredRefreshToken(acc)
 	now := time.Now().Unix()
 	if token != "" && token != cookieSessionToken && (acc.SessionExpiresAt == 0 || acc.SessionExpiresAt > now+60) {
 		mu.Unlock()
-		gateway.SetReauth(makeUpstreamReauth(acc))
+		if isTokenAuth && refresh == "" {
+			gateway.SetReauth(func(context.Context, string) (string, error) {
+				return "", errors.New("stored upstream access token is invalid or expired; update it in account settings")
+			})
+		} else {
+			gateway.SetReauth(makeUpstreamReauth(acc))
+		}
 		return gateway, token, nil
 	}
 
 	// Access token is missing or about to expire: try the refresh token first.
-	if refresh != "" {
-		refreshGateway := NewUpstreamGateway(acc.UpstreamType, acc.BaseURL)
-		if res, err := refreshGateway.RefreshToken(ctx, refresh); err == nil && res.Token != "" {
-			if err := ApplyUpstreamLoginResult(acc, res); err == nil {
-				_ = model.SaveUpsertUpstreamAccount(acc)
-				mu.Unlock()
-				gateway.SetReauth(makeUpstreamReauth(acc))
-				return gateway, res.Token, nil
-			}
-		}
+	if freshToken, ok := tryRefreshUpstreamSession(ctx, acc); ok {
+		mu.Unlock()
+		gateway.SetReauth(makeUpstreamReauth(acc))
+		return gateway, freshToken, nil
+	}
+	if isTokenAuth {
+		mu.Unlock()
+		return nil, "", errors.New("stored upstream access token is invalid or expired; update it in account settings")
 	}
 
 	username, password := decryptUpstreamCredentialPair(acc)
@@ -237,22 +287,17 @@ func RefreshUpstreamAccountSession(ctx context.Context, acc *model.UpstreamAccou
 	if latest, err := model.GetUpstreamAccountByID(acc.ID); err == nil && latest != nil {
 		*acc = *latest
 	}
-	if acc.EffectiveUpstreamAuthType() == model.UpstreamAuthTypeToken {
-		return "", errors.New("stored upstream access token is invalid or expired; update it in account settings")
-	}
+	isTokenAuth := acc.EffectiveUpstreamAuthType() == model.UpstreamAuthTypeToken
 	token := DecryptUpstreamAccessToken(acc)
 	now := time.Now().Unix()
 	if token != "" && token != failedToken && token != cookieSessionToken && (acc.SessionExpiresAt == 0 || acc.SessionExpiresAt > now+60) {
 		return token, nil
 	}
-	if refresh := decryptStoredRefreshToken(acc); refresh != "" {
-		refreshGateway := NewUpstreamGateway(acc.UpstreamType, acc.BaseURL)
-		if res, err := refreshGateway.RefreshToken(ctx, refresh); err == nil && res.Token != "" {
-			if err := ApplyUpstreamLoginResult(acc, res); err == nil {
-				_ = model.SaveUpsertUpstreamAccount(acc)
-				return res.Token, nil
-			}
-		}
+	if freshToken, ok := tryRefreshUpstreamSession(ctx, acc); ok {
+		return freshToken, nil
+	}
+	if isTokenAuth {
+		return "", errors.New("stored upstream access token is invalid or expired; update it in account settings")
 	}
 	username, password := decryptUpstreamCredentialPair(acc)
 	if username == "" || password == "" {

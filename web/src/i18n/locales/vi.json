@@ -11286,6 +11286,17 @@
     "On the upstream site, open Security & Access → Access Tokens, create a token, then paste it here.": "Trên trang nguồn, mở Bảo mật & Truy cập → Mã truy cập, tạo mã rồi dán vào đây.",
     "Open upstream site": "Mở trang nguồn",
     "Use an access token": "Dùng mã truy cập",
-    "This site requires Cloudflare verification, which cannot run here. Please use an access token instead.": "Trang này yêu cầu xác minh Cloudflare, không thể thực hiện tại đây. Vui lòng dùng mã truy cập."
+    "This site requires Cloudflare verification, which cannot run here. Please use an access token instead.": "Trang này yêu cầu xác minh Cloudflare, không thể thực hiện tại đây. Vui lòng dùng mã truy cập.",
+    "Login session captured from upstream": "Đã lấy phiên đăng nhập từ trang nguồn",
+    "Access token and refresh token were filled automatically. Review and save the account.": "Mã truy cập và mã làm mới đã được điền tự động. Hãy kiểm tra và lưu tài khoản.",
+    "Sub2API has no access token page? Capture the browser login session instead.": "Sub2API không có trang mã truy cập? Hãy lấy trực tiếp phiên đăng nhập từ trình duyệt.",
+    "1. Open the upstream site and sign in there. 2. Drag the capture button to the bookmarks bar. 3. Click that bookmark on the upstream page to send the token back here.": "1. Mở trang nguồn và đăng nhập. 2. Kéo nút lấy mã vào thanh dấu trang. 3. Nhấp dấu trang đó trên trang nguồn để gửi mã về đây.",
+    "Capture login token": "Lấy mã đăng nhập",
+    "Copy capture script": "Sao chép mã lấy phiên",
+    "Captured sessions include a refresh token, so the account stays signed in automatically.": "Phiên đã lấy có mã làm mới nên tài khoản tự động duy trì đăng nhập.",
+    "Drag this button to the bookmarks bar, then click it on the upstream page.": "Hãy kéo nút này vào thanh dấu trang, rồi nhấp vào nó trên trang nguồn.",
+    "Failed to read captured upstream token": "Không đọc được phiên đăng nhập đã lấy",
+    "Copied capture script": "Đã sao chép mã lấy phiên",
+    "Failed to copy capture script": "Không sao chép được mã lấy phiên"
   }
 }

@@ -11286,6 +11286,17 @@
     "On the upstream site, open Security & Access → Access Tokens, create a token, then paste it here.": "On the upstream site, open Security & Access → Access Tokens, create a token, then paste it here.",
     "Open upstream site": "Open upstream site",
     "Use an access token": "Use an access token",
-    "This site requires Cloudflare verification, which cannot run here. Please use an access token instead.": "This site requires Cloudflare verification, which cannot run here. Please use an access token instead."
+    "This site requires Cloudflare verification, which cannot run here. Please use an access token instead.": "This site requires Cloudflare verification, which cannot run here. Please use an access token instead.",
+    "Login session captured from upstream": "Login session captured from upstream",
+    "Access token and refresh token were filled automatically. Review and save the account.": "Access token and refresh token were filled automatically. Review and save the account.",
+    "Sub2API has no access token page? Capture the browser login session instead.": "Sub2API has no access token page? Capture the browser login session instead.",
+    "1. Open the upstream site and sign in there. 2. Drag the capture button to the bookmarks bar. 3. Click that bookmark on the upstream page to send the token back here.": "1. Open the upstream site and sign in there. 2. Drag the capture button to the bookmarks bar. 3. Click that bookmark on the upstream page to send the token back here.",
+    "Capture login token": "Capture login token",
+    "Copy capture script": "Copy capture script",
+    "Captured sessions include a refresh token, so the account stays signed in automatically.": "Captured sessions include a refresh token, so the account stays signed in automatically.",
+    "Drag this button to the bookmarks bar, then click it on the upstream page.": "Drag this button to the bookmarks bar, then click it on the upstream page.",
+    "Failed to read captured upstream token": "Failed to read captured upstream token",
+    "Copied capture script": "Copied capture script",
+    "Failed to copy capture script": "Failed to copy capture script"
   }
 }

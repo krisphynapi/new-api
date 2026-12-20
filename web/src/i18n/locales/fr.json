@@ -11286,6 +11286,17 @@
     "On the upstream site, open Security & Access → Access Tokens, create a token, then paste it here.": "Sur le site amont, ouvrez Sécurité et accès → Jetons d’accès, créez un jeton, puis collez-le ici.",
     "Open upstream site": "Ouvrir le site amont",
     "Use an access token": "Utiliser un jeton d’accès",
-    "This site requires Cloudflare verification, which cannot run here. Please use an access token instead.": "Ce site exige une vérification Cloudflare, impossible à effectuer ici. Utilisez plutôt un jeton d’accès."
+    "This site requires Cloudflare verification, which cannot run here. Please use an access token instead.": "Ce site exige une vérification Cloudflare, impossible à effectuer ici. Utilisez plutôt un jeton d’accès.",
+    "Login session captured from upstream": "Session de connexion récupérée depuis l’amont",
+    "Access token and refresh token were filled automatically. Review and save the account.": "Le jeton d’accès et le jeton de rafraîchissement ont été remplis automatiquement. Vérifiez puis enregistrez le compte.",
+    "Sub2API has no access token page? Capture the browser login session instead.": "Sub2API n’a pas de page de jeton d’accès ? Récupérez directement la session de connexion du navigateur.",
+    "1. Open the upstream site and sign in there. 2. Drag the capture button to the bookmarks bar. 3. Click that bookmark on the upstream page to send the token back here.": "1. Ouvrez le site amont et connectez-vous. 2. Glissez le bouton de capture dans la barre de favoris. 3. Cliquez sur ce favori depuis la page amont pour renvoyer le jeton ici.",
+    "Capture login token": "Capturer le jeton de connexion",
+    "Copy capture script": "Copier le script de capture",
+    "Captured sessions include a refresh token, so the account stays signed in automatically.": "Les sessions capturées incluent un jeton de rafraîchissement : le compte reste connecté automatiquement.",
+    "Drag this button to the bookmarks bar, then click it on the upstream page.": "Glissez ce bouton dans la barre de favoris, puis cliquez dessus sur la page amont.",
+    "Failed to read captured upstream token": "Impossible de lire la session amont capturée",
+    "Copied capture script": "Script de capture copié",
+    "Failed to copy capture script": "Impossible de copier le script de capture"
   }
 }
