@@ -39,6 +39,9 @@ jobs:
             tokenkit/go.sum
             pluginkit/go.sum
 
+      - name: Test the release gate
+        run: python3 -B scripts/ci/test-release-gate.py
+
       - name: Create frontend embed placeholder
         run: |
           mkdir -p web/dist
@@ -107,3 +110,42 @@ jobs:
 
       - name: Test
         run: bun run test --maxWorkers=1
+
+  database:
+    name: Migration and database contracts
+    if: github.event.action != 'closed' || github.event.pull_request.merged == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GOWORK: 'off'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          repository: ${{ github.event.pull_request.base.repo.full_name }}
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - name: Fetch the previous application revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPGRADE_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          [[ $UPGRADE_BASE_SHA =~ ^[0-9a-f]{40}$ ]]
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          git -c "http.extraHeader=Authorization: Basic $auth" fetch --no-tags --depth=1 origin "$UPGRADE_BASE_SHA"
+          git show "$UPGRADE_BASE_SHA:scripts/ci/known-failures.json" > "$RUNNER_TEMP/previous-failures.json"
+          python3 scripts/ci/check-failure-baseline.py "$RUNNER_TEMP/previous-failures.json"
+
+      - name: Exercise SQLite, MySQL and PostgreSQL
+        env:
+          UPGRADE_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: bash scripts/ci/check-databases.sh
