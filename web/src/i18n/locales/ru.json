@@ -11307,7 +11307,11 @@
     "Enabled non-admin users": "Активные пользователи без прав администратора",
     "Users counted in the wallet balance": "Пользователи, учтённые в балансе кошельков",
     "Failed to load balance summary": "Не удалось загрузить сводку балансов",
-    "Wallet balance and subscription remaining quota are unavailable right now.": "Баланс кошельков и остаток квоты подписок сейчас недоступны."
+    "Wallet balance and subscription remaining quota are unavailable right now.": "Баланс кошельков и остаток квоты подписок сейчас недоступны.",
+    "Top balance holders": "Крупнейшие остатки на балансе",
+    "Enabled non-admin users with the most remaining quota": "Активные пользователи без прав администратора с наибольшим остатком квоты",
+    "Collapse top balance holders": "Свернуть список крупнейших остатков",
+    "Expand top balance holders": "Развернуть список крупнейших остатков"
   },
   "Login session": "Сессия входа",
   "Session Cookie": "Cookie сессии",

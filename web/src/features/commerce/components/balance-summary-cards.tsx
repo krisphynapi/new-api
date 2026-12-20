@@ -16,26 +16,46 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { RefreshCw, Users, Wallet, WalletCards } from 'lucide-react'
+import {
+  ChevronDown,
+  RefreshCw,
+  Users,
+  Wallet,
+  WalletCards,
+} from 'lucide-react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import {
+  StaticDataTable,
+  staticDataTableClassNames as tableStyles,
+} from '@/components/data-table'
 import { ErrorState } from '@/components/error-state'
+import { TableId } from '@/components/table-id'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/collapsible'
 import { IconBadge, type IconBadgeTone } from '@/components/ui/icon-badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatNumber, formatQuota } from '@/lib/format'
+import { cn } from '@/lib/utils'
 
-import { useCommerceBalanceSummary } from '../api'
+import { useCommerceBalanceSummary, type CommerceBalanceHolder } from '../api'
 
 /**
  * 站内剩余额度：把「平台还欠用户多少」放在商品与支付页顶部。
  * 钱包余额与未用完的订阅额度分开统计、分开显示，仅统计启用中的非管理员用户。
+ * 底部附「剩余额度最多的用户」排行，按钱包 + 订阅剩余的合计排序。
  */
 export function BalanceSummaryCards() {
   const { t } = useTranslation()
   const query = useCommerceBalanceSummary(true)
   const data = query.data
+  const [holdersOpen, setHoldersOpen] = useState(true)
 
   if (query.isError && !data) {
     return (
@@ -88,6 +108,8 @@ export function BalanceSummaryCards() {
       tone: 'chart-3',
     },
   ]
+
+  const holders: CommerceBalanceHolder[] = data?.top_holders ?? []
 
   return (
     <Card
@@ -146,6 +168,118 @@ export function BalanceSummaryCards() {
           </div>
         ))}
       </div>
+      <Collapsible
+        open={holdersOpen}
+        onOpenChange={setHoldersOpen}
+        className='border-t'
+      >
+        <div className='flex items-center justify-between gap-3 px-3 py-2.5 sm:px-5'>
+          <div className='min-w-0'>
+            <div className='text-sm font-semibold'>
+              {t('Top balance holders')}
+            </div>
+            <div className='text-muted-foreground text-xs'>
+              {t('Enabled non-admin users with the most remaining quota')}
+            </div>
+          </div>
+          <CollapsibleTrigger
+            render={
+              <Button
+                type='button'
+                variant='ghost'
+                size='icon-sm'
+                aria-label={
+                  holdersOpen
+                    ? t('Collapse top balance holders')
+                    : t('Expand top balance holders')
+                }
+              />
+            }
+          >
+            <ChevronDown
+              className={cn(
+                'size-4 transition-transform duration-200',
+                holdersOpen && 'rotate-180'
+              )}
+              aria-hidden='true'
+            />
+          </CollapsibleTrigger>
+        </div>
+        <CollapsibleContent>
+          <div className='border-t px-3 py-3 sm:px-5'>
+            {loading ? (
+              <Skeleton className='h-40 w-full' />
+            ) : (
+              <HoldersTable holders={holders} />
+            )}
+          </div>
+        </CollapsibleContent>
+      </Collapsible>
     </Card>
+  )
+}
+
+/** 排行表：名次 / 用户 / 钱包余额 / 订阅剩余 / 合计，复用静态表格组件。 */
+function HoldersTable(props: { holders: CommerceBalanceHolder[] }) {
+  const { t } = useTranslation()
+  if (props.holders.length === 0) {
+    return (
+      <div className='text-muted-foreground flex h-24 items-center justify-center text-xs'>
+        {t('No data')}
+      </div>
+    )
+  }
+  return (
+    <StaticDataTable
+      className='rounded-lg'
+      tableClassName='text-xs sm:text-sm'
+      headerRowClassName={tableStyles.compactHeaderRow}
+      data={props.holders}
+      getRowKey={(holder) => holder.user_id}
+      columns={[
+        {
+          id: 'rank',
+          header: t('Rank'),
+          className: tableStyles.compactHeaderCell,
+          cellClassName: tableStyles.compactMutedCell,
+          cell: (_holder, index) => `#${index + 1}`,
+        },
+        {
+          id: 'user',
+          header: t('User'),
+          className: tableStyles.compactHeaderCell,
+          cellClassName: tableStyles.compactCell,
+          cell: (holder) => (
+            <div className='flex min-w-0 items-center gap-1.5'>
+              <span className='truncate font-medium'>
+                {holder.username || `#${holder.user_id}`}
+              </span>
+              <TableId value={holder.user_id} className='text-xs' />
+            </div>
+          ),
+        },
+        {
+          id: 'wallet',
+          header: t('User wallet balance'),
+          className: tableStyles.compactHeaderCellRight,
+          cellClassName: tableStyles.compactMutedNumericCell,
+          cell: (holder) => formatQuota(holder.wallet_quota),
+        },
+        {
+          id: 'subscription',
+          header: t('Subscription remaining quota'),
+          className: tableStyles.compactHeaderCellRight,
+          cellClassName: tableStyles.compactMutedNumericCell,
+          cell: (holder) => formatQuota(holder.subscription_remaining_quota),
+        },
+        {
+          id: 'total',
+          header: t('Total remaining quota'),
+          className: tableStyles.compactHeaderCellRight,
+          cellClassName: tableStyles.compactNumericCell,
+          cell: (holder) => formatQuota(holder.total_remaining_quota),
+        },
+      ]}
+    />
   )
 }

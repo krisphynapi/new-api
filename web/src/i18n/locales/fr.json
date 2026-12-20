@@ -11307,7 +11307,11 @@
     "Enabled non-admin users": "Utilisateurs actifs non administrateurs",
     "Users counted in the wallet balance": "Utilisateurs inclus dans le solde des portefeuilles",
     "Failed to load balance summary": "Échec du chargement du résumé des soldes",
-    "Wallet balance and subscription remaining quota are unavailable right now.": "Le solde des portefeuilles et le quota restant des abonnements sont indisponibles pour le moment."
+    "Wallet balance and subscription remaining quota are unavailable right now.": "Le solde des portefeuilles et le quota restant des abonnements sont indisponibles pour le moment.",
+    "Top balance holders": "Détenteurs des soldes les plus élevés",
+    "Enabled non-admin users with the most remaining quota": "Utilisateurs actifs non administrateurs ayant le plus de quota restant",
+    "Collapse top balance holders": "Réduire les principaux détenteurs",
+    "Expand top balance holders": "Développer les principaux détenteurs"
   },
   "Login session": "Session de connexion",
   "Session Cookie": "Cookie de session",

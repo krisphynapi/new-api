@@ -104,6 +104,7 @@ func TestCommerceBalanceSummarySeparatesWalletAndSubscriptionQuota(t *testing.T)
 		{Username: "disabled-user", Password: "password123", AffCode: "aff-disabled", Role: common.RoleCommonUser, Status: common.UserStatusDisabled, Group: "default", Quota: 900},
 		{Username: "admin-user", Password: "password123", AffCode: "aff-admin", Role: common.RoleAdminUser, Status: common.UserStatusEnabled, Group: "default", Quota: 5000},
 		{Username: "root-user", Password: "password123", AffCode: "aff-root", Role: common.RoleRootUser, Status: common.UserStatusEnabled, Group: "default", Quota: 7000},
+		{Username: "sub-user", Password: "password123", AffCode: "aff-sub", Role: common.RoleCommonUser, Status: common.UserStatusEnabled, Group: "default", Quota: 200},
 	}
 	for i := range users {
 		require.NoError(t, model.DB.Create(&users[i]).Error)
@@ -117,16 +118,25 @@ func TestCommerceBalanceSummarySeparatesWalletAndSubscriptionQuota(t *testing.T)
 		{UserId: users[0].Id, PlanId: 1, Status: "cancelled", EndTime: now + 3600, AmountTotal: 900, AmountUsed: 0},
 		{UserId: users[1].Id, PlanId: 1, Status: "active", EndTime: now + 3600, AmountTotal: 1000, AmountUsed: 0},
 		{UserId: users[2].Id, PlanId: 1, Status: "active", EndTime: now + 3600, AmountTotal: 2000, AmountUsed: 0},
+		{UserId: users[4].Id, PlanId: 1, Status: "active", EndTime: now + 3600, AmountTotal: 600, AmountUsed: 100},
 	}
 	for i := range subs {
 		require.NoError(t, model.DB.Create(&subs[i]).Error)
 	}
 
 	summary := callCommerceBalanceSummary(t)
-	assert.Equal(t, int64(100), summary.WalletQuota)
-	assert.Equal(t, int64(1), summary.UserCount)
-	assert.Equal(t, int64(380), summary.ActiveSubscriptionRemainingQuota)
+	assert.Equal(t, int64(300), summary.WalletQuota)
+	assert.Equal(t, int64(2), summary.UserCount)
+	assert.Equal(t, int64(880), summary.ActiveSubscriptionRemainingQuota)
 	assert.NotZero(t, summary.GeneratedAt)
+	require.Len(t, summary.TopHolders, 2)
+	assert.Equal(t, users[4].Id, summary.TopHolders[0].UserId)
+	assert.Equal(t, "sub-user", summary.TopHolders[0].Username)
+	assert.Equal(t, int64(200), summary.TopHolders[0].WalletQuota)
+	assert.Equal(t, int64(500), summary.TopHolders[0].SubscriptionRemainingQuota)
+	assert.Equal(t, int64(700), summary.TopHolders[0].TotalRemainingQuota)
+	assert.Equal(t, users[0].Id, summary.TopHolders[1].UserId)
+	assert.Equal(t, int64(480), summary.TopHolders[1].TotalRemainingQuota)
 }
 
 // spec 289：商品与支付统计聚合口径。

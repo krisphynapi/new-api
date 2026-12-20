@@ -11307,7 +11307,11 @@
     "Enabled non-admin users": "已啟用的非管理員使用者",
     "Users counted in the wallet balance": "計入錢包餘額統計的使用者數",
     "Failed to load balance summary": "載入餘額彙總失敗",
-    "Wallet balance and subscription remaining quota are unavailable right now.": "暫時無法取得錢包餘額和訂閱剩餘額度。"
+    "Wallet balance and subscription remaining quota are unavailable right now.": "暫時無法取得錢包餘額和訂閱剩餘額度。",
+    "Top balance holders": "剩餘額度最多的使用者",
+    "Enabled non-admin users with the most remaining quota": "剩餘額度最多的已啟用非管理員使用者",
+    "Collapse top balance holders": "收起剩餘額度排行",
+    "Expand top balance holders": "展開剩餘額度排行"
   },
   "Login session": "登入工作階段",
   "Session Cookie": "工作階段 Cookie",

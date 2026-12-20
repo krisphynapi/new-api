@@ -11307,7 +11307,11 @@
     "Enabled non-admin users": "有効な非管理者ユーザー",
     "Users counted in the wallet balance": "ウォレット残高の集計対象ユーザー数",
     "Failed to load balance summary": "残高サマリーの読み込みに失敗しました",
-    "Wallet balance and subscription remaining quota are unavailable right now.": "現在、ウォレット残高とサブスクリプションの残りクォータを取得できません。"
+    "Wallet balance and subscription remaining quota are unavailable right now.": "現在、ウォレット残高とサブスクリプションの残りクォータを取得できません。",
+    "Top balance holders": "残高上位のユーザー",
+    "Enabled non-admin users with the most remaining quota": "残りクォータが最も多い有効な非管理者ユーザー",
+    "Collapse top balance holders": "残高上位リストを折りたたむ",
+    "Expand top balance holders": "残高上位リストを展開する"
   },
   "Login session": "ログインセッション",
   "Session Cookie": "セッション Cookie",
