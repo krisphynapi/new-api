@@ -5,7 +5,7 @@ Keep replies to what the task needs; leave out unrequested asides and suggestion
 ## Source of Truth
 
 - GitHub `krisphynapi/new-api` (`origin/main`) is the canonical repository. Start from the current GitHub main branch and send reviewed changes back through a pull request. Check active branches for fixes already running on a production node before releasing.
-- Build the backend and frontend, commit the changes, then follow [the production runbook](scripts/ci/README.md). Production uses a verified GitHub Actions image and a signed `prod-*` tag. Do not copy files into running containers.
+- Build the backend and frontend, commit the changes, then follow [the production runbook](scripts/ci/README.md). Production uses a verified GitHub Actions image and a `prod-*` tag signed inside GitHub Actions. Do not copy files into running containers.
 - Database migrations are forward-only. Rollback restores the previous application containers, routing and worker. See [BASELINE.md](BASELINE.md) for history.
 
 ## Production Operations
@@ -14,7 +14,8 @@ Keep replies to what the task needs; leave out unrequested asides and suggestion
 - `154.12.50.60` and `38.97.254.1` are legacy hosts retained as cold backups until their remaining terms expire. They must not receive production DNS, signed release traffic, or CI deployments. Their old PostgreSQL and Redis replication pair is decoupled from current production and is not a hot standby for it. Do not stop, wipe, or change unrelated services on those hosts without explicit approval.
 - On the production host, Docker and containerd data, 1Panel, the release configuration and state, application data, backups, and swap belong on `/data`. Verify `/data` is mounted before starting or restarting these services, and keep images, databases, logs, and backups off the root filesystem.
 - Production uses the 1Panel-managed OpenResty, PostgreSQL, and Redis. Keep the primary PostgreSQL container on the Debian `postgres:16.15` image. Do not switch to Alpine, because the different collation implementation breaks unique-index ordering for the migrated database. Verify the running image rather than relying only on the 1Panel application version label.
-- The GitHub `production` environment must reference the current production host through `NEW_API_CI_SSH_HOST`, `NEW_API_CI_SSH_KNOWN_HOSTS`, and `NEW_API_CI_SSH_KEY`. The signed release smoke check reads `/etc/new-api-release/smoke.json` with the dedicated CI token. When the CI user's group changes, update the token group, the token model allowlist, and the smoke request model together, clear the token and user caches, and verify a real streaming request against the production URL before releasing.
+- The GitHub `production` environment must reference the current production host through `NEW_API_CI_SSH_HOST`, `NEW_API_CI_SSH_KNOWN_HOSTS`, and `NEW_API_CI_SSH_KEY`, and hold `NEW_API_RELEASE_SIGNING_KEY` for cloud tag signing. Routine releases are cloud-only: run `New API production build` on `main`, and `New API production release` deploys automatically on success. Do not require a local signing key, local tag push, or local shell for normal releases.
+- The signed release smoke check reads `/etc/new-api-release/smoke.json` with the dedicated CI token. When the CI user's group changes, update the token group, the token model allowlist, and the smoke request model together, clear the token and user caches, and verify a real streaming request against the production URL before releasing.
 
 ## Overview
 

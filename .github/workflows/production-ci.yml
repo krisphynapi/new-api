@@ -1,24 +1,44 @@
-name: New API production CI
+name: New API production build
 
 on:
-  pull_request:
-    branches: [main]
   workflow_dispatch:
-    inputs:
-      previous_revision:
-        description: Full revision of the application currently serving production
-        required: true
-        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: new-api-production-ci-${{ github.ref }}
+  group: new-api-production-build
   cancel-in-progress: true
 
 jobs:
+  preflight:
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: production
+    outputs:
+      previous_revision: ${{ steps.current.outputs.previous_revision }}
+    steps:
+      - name: Check out the release tooling
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - name: Read the current production revision
+        id: current
+        env:
+          NEW_API_CI_SSH_USER: new-api-github
+          NEW_API_CI_SSH_HOST: ${{ vars.NEW_API_CI_SSH_HOST }}
+          NEW_API_CI_SSH_KNOWN_HOSTS: ${{ vars.NEW_API_CI_SSH_KNOWN_HOSTS }}
+          NEW_API_CI_SSH_KEY: ${{ secrets.NEW_API_CI_SSH_KEY }}
+        run: |
+          status=$(bash scripts/ci/remote.sh cluster-status)
+          printf '%s\n' "$status"
+          revision=$(printf '%s\n' "$status" | grep -oE 'revision=[0-9a-f]{40}' | tail -n 1 | cut -d= -f2)
+          [[ $revision =~ ^[0-9a-f]{40}$ ]]
+          printf 'previous_revision=%s\n' "$revision" >> "$GITHUB_OUTPUT"
+
   backend:
+    needs: preflight
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
@@ -59,6 +79,7 @@ jobs:
           done
 
   frontend:
+    needs: preflight
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     defaults:
@@ -87,6 +108,7 @@ jobs:
 
   database:
     name: Migration and database contracts
+    needs: preflight
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -102,7 +124,7 @@ jobs:
       - name: Fetch the previous application revision
         env:
           GH_TOKEN: ${{ github.token }}
-          UPGRADE_BASE_SHA: ${{ github.event.pull_request.base.sha || inputs.previous_revision }}
+          UPGRADE_BASE_SHA: ${{ needs.preflight.outputs.previous_revision }}
         run: |
           [[ $UPGRADE_BASE_SHA =~ ^[0-9a-f]{40}$ ]]
           auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
@@ -112,12 +134,11 @@ jobs:
           python3 scripts/ci/check-failure-baseline.py "$RUNNER_TEMP/previous-failures.json"
       - name: Exercise SQLite, MySQL and PostgreSQL
         env:
-          UPGRADE_BASE_SHA: ${{ github.event.pull_request.base.sha || inputs.previous_revision }}
+          UPGRADE_BASE_SHA: ${{ needs.preflight.outputs.previous_revision }}
         run: bash scripts/ci/check-databases.sh
 
   image:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    needs: [backend, frontend, database]
+    needs: [preflight, backend, frontend, database]
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     permissions:
@@ -154,7 +175,7 @@ jobs:
       - name: Record the production approval values
         env:
           MANIFEST: ${{ steps.image.outputs.digest }}
-          PREVIOUS_REVISION: ${{ inputs.previous_revision }}
+          PREVIOUS_REVISION: ${{ needs.preflight.outputs.previous_revision }}
         run: |
           image_id=$(docker buildx imagetools inspect --raw "$IMAGE@$MANIFEST" | jq -er '.config.digest')
           printf 'revision=%s\nmanifest_digest=%s\nimage_id=%s\n' "$GITHUB_SHA" "$MANIFEST" "$image_id" | tee "$GITHUB_STEP_SUMMARY"
