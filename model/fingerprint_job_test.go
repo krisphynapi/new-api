@@ -34,7 +34,7 @@ func TestDeleteFingerprintJobsRemovesRecord(t *testing.T) {
 	DB = database
 	t.Cleanup(func() { DB = previousDB })
 
-	require.NoError(t, database.AutoMigrate(&FingerprintJob{}, &FingerprintRecord{}))
+	require.NoError(t, database.AutoMigrate(&FingerprintJob{}, &FingerprintRecord{}, &FingerprintProbeVote{}))
 
 	record := &FingerprintRecord{Group: "vip", Model: "gpt-6-luna", CreatedAt: 100}
 	require.NoError(t, CreateFingerprintRecord(record))
