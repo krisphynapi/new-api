@@ -50,6 +50,7 @@ func setupCommerceStatsTest(t *testing.T) {
 		&model.Redemption{},
 		&model.TopUp{},
 		&model.CommerceReceipt{},
+		&model.User{},
 	))
 	model.DB = database
 	previousType := common.MainDatabaseType()
@@ -75,6 +76,57 @@ func callCommerceStats(t *testing.T, rangeDays string) commerceStatsResponse {
 	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &payload))
 	require.True(t, payload.Success)
 	return payload.Data
+}
+
+func callCommerceBalanceSummary(t *testing.T) commerceBalanceSummary {
+	t.Helper()
+	recorder := httptest.NewRecorder()
+	context, _ := gin.CreateTestContext(recorder)
+	context.Request = httptest.NewRequest("GET", "/api/subscription/admin/balance-summary", nil)
+	AdminGetCommerceBalanceSummary(context)
+	require.Equal(t, 200, recorder.Code)
+
+	var payload struct {
+		Success bool                   `json:"success"`
+		Data    commerceBalanceSummary `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &payload))
+	require.True(t, payload.Success)
+	return payload.Data
+}
+
+func TestCommerceBalanceSummarySeparatesWalletAndSubscriptionQuota(t *testing.T) {
+	setupCommerceStatsTest(t)
+	now := common.GetTimestamp()
+
+	users := []model.User{
+		{Username: "enabled-user", Password: "password123", AffCode: "aff-enabled", Role: common.RoleCommonUser, Status: common.UserStatusEnabled, Group: "default", Quota: 100},
+		{Username: "disabled-user", Password: "password123", AffCode: "aff-disabled", Role: common.RoleCommonUser, Status: common.UserStatusDisabled, Group: "default", Quota: 900},
+		{Username: "admin-user", Password: "password123", AffCode: "aff-admin", Role: common.RoleAdminUser, Status: common.UserStatusEnabled, Group: "default", Quota: 5000},
+		{Username: "root-user", Password: "password123", AffCode: "aff-root", Role: common.RoleRootUser, Status: common.UserStatusEnabled, Group: "default", Quota: 7000},
+	}
+	for i := range users {
+		require.NoError(t, model.DB.Create(&users[i]).Error)
+	}
+	require.NoError(t, model.DB.Create(&model.SubscriptionPlan{Id: 1, Title: "Pro"}).Error)
+
+	subs := []model.UserSubscription{
+		{UserId: users[0].Id, PlanId: 1, Status: "active", EndTime: now + 3600, AmountTotal: 500, AmountUsed: 120},
+		{UserId: users[0].Id, PlanId: 1, Status: "active", EndTime: now + 3600, AmountTotal: 300, AmountUsed: 400},
+		{UserId: users[0].Id, PlanId: 1, Status: "active", EndTime: now - 3600, AmountTotal: 900, AmountUsed: 0},
+		{UserId: users[0].Id, PlanId: 1, Status: "cancelled", EndTime: now + 3600, AmountTotal: 900, AmountUsed: 0},
+		{UserId: users[1].Id, PlanId: 1, Status: "active", EndTime: now + 3600, AmountTotal: 1000, AmountUsed: 0},
+		{UserId: users[2].Id, PlanId: 1, Status: "active", EndTime: now + 3600, AmountTotal: 2000, AmountUsed: 0},
+	}
+	for i := range subs {
+		require.NoError(t, model.DB.Create(&subs[i]).Error)
+	}
+
+	summary := callCommerceBalanceSummary(t)
+	assert.Equal(t, int64(100), summary.WalletQuota)
+	assert.Equal(t, int64(1), summary.UserCount)
+	assert.Equal(t, int64(380), summary.ActiveSubscriptionRemainingQuota)
+	assert.NotZero(t, summary.GeneratedAt)
 }
 
 // spec 289：商品与支付统计聚合口径。

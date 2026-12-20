@@ -106,7 +106,15 @@ const stats = {
 
 const apiCalls = vi.hoisted(() => ({
   stats: [] as Array<{ start?: number; end?: number }>,
+  balanceSummary: 0,
 }))
+
+const balanceSummary = {
+  wallet_quota: 5000000,
+  user_count: 12,
+  active_subscription_remaining_quota: 2500000,
+  generated_at: 1700000000,
+}
 
 vi.mock('../api', () => ({
   useCommerceStats: (
@@ -118,6 +126,10 @@ vi.mock('../api', () => ({
       return { data: stats }
     }
     return { data: undefined }
+  },
+  useCommerceBalanceSummary: (enabled = true) => {
+    if (enabled) apiCalls.balanceSummary += 1
+    return { data: balanceSummary, isLoading: false, isFetching: false }
   },
 }))
 
@@ -164,6 +176,7 @@ vi.mock('../components/refund-requests-tab', () => ({
 describe('Commerce fused page', () => {
   beforeEach(() => {
     apiCalls.stats.length = 0
+    apiCalls.balanceSummary = 0
     useAuthStore
       .getState()
       .auth.setUser({ id: 1, username: 'root', role: ROLE.SUPER_ADMIN })
@@ -220,6 +233,20 @@ describe('Commerce fused page', () => {
     expect(statsToggle).toHaveAttribute('aria-expanded', 'true')
   })
 
+  it('shows site remaining quota with wallet balance and subscription remaining quota separated', () => {
+    render(<Commerce />)
+
+    expect(
+      screen.getByRole('heading', { name: 'Site remaining quota' })
+    ).toBeVisible()
+    expect(screen.getByText('User wallet balance')).toBeVisible()
+    expect(screen.getByText('Subscription remaining quota')).toBeVisible()
+    expect(screen.getByText('Enabled non-admin users')).toBeVisible()
+    expect(screen.getByText('$10')).toBeVisible()
+    expect(screen.getByText('$5')).toBeVisible()
+    expect(screen.getByText('12')).toBeVisible()
+  })
+
   it('lands on the refund tab and skips ledger and stats when the admin only has billing_refund:refund_read', () => {
     useAuthStore.getState().auth.setUser({
       id: 2,
@@ -239,7 +266,9 @@ describe('Commerce fused page', () => {
     ])
     expect(screen.queryByRole('region', { name: 'Monthly ledger' })).toBeNull()
     expect(screen.queryByText('Order statistics')).toBeNull()
+    expect(screen.queryByText('Site remaining quota')).toBeNull()
     expect(apiCalls.stats).toHaveLength(0)
+    expect(apiCalls.balanceSummary).toBe(0)
   })
 
   it('lands on plans or redemptions directly when granted only that read permission', () => {

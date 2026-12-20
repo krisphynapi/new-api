@@ -11297,6 +11297,16 @@
     "Drag this button to the bookmarks bar, then click it on the upstream page.": "Glissez ce bouton dans la barre de favoris, puis cliquez dessus sur la page amont.",
     "Failed to read captured upstream token": "Impossible de lire la session amont capturée",
     "Copied capture script": "Script de capture copié",
-    "Failed to copy capture script": "Impossible de copier le script de capture"
+    "Failed to copy capture script": "Impossible de copier le script de capture",
+    "Site remaining quota": "Quota restant sur le site",
+    "Quota still owed to enabled non-admin users on this site": "Quota encore dû aux utilisateurs actifs non administrateurs de ce site",
+    "User wallet balance": "Solde des portefeuilles utilisateurs",
+    "Total wallet balance of enabled non-admin users": "Solde total des portefeuilles des utilisateurs actifs non administrateurs",
+    "Subscription remaining quota": "Quota restant des abonnements",
+    "Unused quota in active, non-expired subscriptions": "Quota non utilisé des abonnements actifs et non expirés",
+    "Enabled non-admin users": "Utilisateurs actifs non administrateurs",
+    "Users counted in the wallet balance": "Utilisateurs inclus dans le solde des portefeuilles",
+    "Failed to load balance summary": "Échec du chargement du résumé des soldes",
+    "Wallet balance and subscription remaining quota are unavailable right now.": "Le solde des portefeuilles et le quota restant des abonnements sont indisponibles pour le moment."
   }
 }

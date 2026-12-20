@@ -11297,6 +11297,16 @@
     "Drag this button to the bookmarks bar, then click it on the upstream page.": "このボタンをブックマークバーへドラッグし、上流ページでクリックしてください。",
     "Failed to read captured upstream token": "取得した上流セッションを読み込めませんでした",
     "Copied capture script": "取得スクリプトをコピーしました",
-    "Failed to copy capture script": "取得スクリプトのコピーに失敗しました"
+    "Failed to copy capture script": "取得スクリプトのコピーに失敗しました",
+    "Site remaining quota": "サイトの残りクォータ",
+    "Quota still owed to enabled non-admin users on this site": "このサイトで有効な非管理者ユーザーにまだ提供すべきクォータ",
+    "User wallet balance": "ユーザーウォレット残高",
+    "Total wallet balance of enabled non-admin users": "有効な非管理者ユーザーのウォレット残高合計",
+    "Subscription remaining quota": "サブスクリプションの残りクォータ",
+    "Unused quota in active, non-expired subscriptions": "有効かつ期限内のサブスクリプションの未使用クォータ",
+    "Enabled non-admin users": "有効な非管理者ユーザー",
+    "Users counted in the wallet balance": "ウォレット残高の集計対象ユーザー数",
+    "Failed to load balance summary": "残高サマリーの読み込みに失敗しました",
+    "Wallet balance and subscription remaining quota are unavailable right now.": "現在、ウォレット残高とサブスクリプションの残りクォータを取得できません。"
   }
 }

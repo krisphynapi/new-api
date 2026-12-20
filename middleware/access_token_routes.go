@@ -263,6 +263,7 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	// 统一订单视图 / 商业化统计 / 返佣明细与重试（root only，scope 之外仍由 RootAuth 把关）
 	"GET /api/subscription/admin/orders/unified":              accessTokenScopeRule("billing:read"),
 	"GET /api/subscription/admin/commerce-stats":              accessTokenScopeRule("billing:read"),
+	"GET /api/subscription/admin/balance-summary":             accessTokenScopeRule(service.AccessTokenScopeOf(authz.BillingOrderRead)),
 	"GET /api/subscription/admin/referral-rebates":            accessTokenScopeRule("billing:read"),
 	"POST /api/subscription/admin/referral-rebates/:id/retry": accessTokenScopeRule("billing:write"),
 

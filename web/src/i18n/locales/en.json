@@ -11297,6 +11297,16 @@
     "Drag this button to the bookmarks bar, then click it on the upstream page.": "Drag this button to the bookmarks bar, then click it on the upstream page.",
     "Failed to read captured upstream token": "Failed to read captured upstream token",
     "Copied capture script": "Copied capture script",
-    "Failed to copy capture script": "Failed to copy capture script"
+    "Failed to copy capture script": "Failed to copy capture script",
+    "Site remaining quota": "Site remaining quota",
+    "Quota still owed to enabled non-admin users on this site": "Quota still owed to enabled non-admin users on this site",
+    "User wallet balance": "User wallet balance",
+    "Total wallet balance of enabled non-admin users": "Total wallet balance of enabled non-admin users",
+    "Subscription remaining quota": "Subscription remaining quota",
+    "Unused quota in active, non-expired subscriptions": "Unused quota in active, non-expired subscriptions",
+    "Enabled non-admin users": "Enabled non-admin users",
+    "Users counted in the wallet balance": "Users counted in the wallet balance",
+    "Failed to load balance summary": "Failed to load balance summary",
+    "Wallet balance and subscription remaining quota are unavailable right now.": "Wallet balance and subscription remaining quota are unavailable right now."
   }
 }

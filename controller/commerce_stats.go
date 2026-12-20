@@ -132,6 +132,13 @@ type commerceTopupStats struct {
 	Trend      []commerceTrendPoint  `json:"trend"`
 }
 
+type commerceBalanceSummary struct {
+	WalletQuota                      int64 `json:"wallet_quota"`
+	UserCount                        int64 `json:"user_count"`
+	ActiveSubscriptionRemainingQuota int64 `json:"active_subscription_remaining_quota"`
+	GeneratedAt                      int64 `json:"generated_at"`
+}
+
 type commerceOrderLite struct {
 	Money      float64
 	Status     string
@@ -473,6 +480,43 @@ func AdminGetCommerceStats(c *gin.Context) {
 			PendingAmount: resp.Topup.Overview.PendingAmount,
 		},
 	)
+
+	common.ApiSuccess(c, resp)
+}
+
+// AdminGetCommerceBalanceSummary 返回商品与支付页的「站内剩余额度」汇总：
+// 启用中的普通用户钱包余额合计，以及有效订阅尚未用完的额度，两者分开返回。
+// 仅统计非管理员（role < RoleAdminUser）且启用、未删除的用户。
+func AdminGetCommerceBalanceSummary(c *gin.Context) {
+	now := common.GetTimestamp()
+	resp := commerceBalanceSummary{GeneratedAt: now}
+
+	var wallet struct {
+		WalletQuota int64
+		UserCount   int64
+	}
+	if err := model.DB.Model(&model.User{}).
+		Select("COALESCE(SUM(quota), 0) AS wallet_quota, COUNT(*) AS user_count").
+		Where("role < ? AND status = ?", common.RoleAdminUser, common.UserStatusEnabled).
+		Scan(&wallet).Error; err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	resp.WalletQuota = wallet.WalletQuota
+	resp.UserCount = wallet.UserCount
+
+	var remaining int64
+	if err := model.DB.Table("user_subscriptions").
+		Joins("JOIN users ON users.id = user_subscriptions.user_id").
+		Where("users.role < ? AND users.status = ? AND users.deleted_at IS NULL", common.RoleAdminUser, common.UserStatusEnabled).
+		Where("user_subscriptions.status = ? AND user_subscriptions.end_time > ?", "active", now).
+		Where("user_subscriptions.amount_total > 0").
+		Select("COALESCE(SUM(CASE WHEN user_subscriptions.amount_total > user_subscriptions.amount_used THEN user_subscriptions.amount_total - user_subscriptions.amount_used ELSE 0 END), 0)").
+		Scan(&remaining).Error; err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	resp.ActiveSubscriptionRemainingQuota = remaining
 
 	common.ApiSuccess(c, resp)
 }

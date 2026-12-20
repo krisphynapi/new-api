@@ -11297,6 +11297,16 @@
     "Drag this button to the bookmarks bar, then click it on the upstream page.": "Hãy kéo nút này vào thanh dấu trang, rồi nhấp vào nó trên trang nguồn.",
     "Failed to read captured upstream token": "Không đọc được phiên đăng nhập đã lấy",
     "Copied capture script": "Đã sao chép mã lấy phiên",
-    "Failed to copy capture script": "Không sao chép được mã lấy phiên"
+    "Failed to copy capture script": "Không sao chép được mã lấy phiên",
+    "Site remaining quota": "Hạn mức còn lại của trang",
+    "Quota still owed to enabled non-admin users on this site": "Hạn mức trang vẫn còn phải cung cấp cho người dùng không phải quản trị viên đang hoạt động",
+    "User wallet balance": "Số dư ví người dùng",
+    "Total wallet balance of enabled non-admin users": "Tổng số dư ví của người dùng không phải quản trị viên đang hoạt động",
+    "Subscription remaining quota": "Hạn mức còn lại của gói đăng ký",
+    "Unused quota in active, non-expired subscriptions": "Hạn mức chưa sử dụng trong các gói đăng ký đang hoạt động và chưa hết hạn",
+    "Enabled non-admin users": "Người dùng không phải quản trị viên đang hoạt động",
+    "Users counted in the wallet balance": "Số người dùng được tính vào số dư ví",
+    "Failed to load balance summary": "Không thể tải bản tóm tắt số dư",
+    "Wallet balance and subscription remaining quota are unavailable right now.": "Hiện không thể lấy số dư ví và hạn mức còn lại của gói đăng ký."
   }
 }

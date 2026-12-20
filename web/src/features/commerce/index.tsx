@@ -52,6 +52,7 @@ import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
 import { useCommerceStats } from './api'
+import { BalanceSummaryCards } from './components/balance-summary-cards'
 import { OrdersTab } from './components/orders-tab'
 import { ReceiptLedger } from './components/receipt-ledger'
 import { RefundRequestsTab } from './components/refund-requests-tab'
@@ -321,6 +322,7 @@ export function Commerce() {
         <div className='flex flex-col gap-3 sm:gap-4'>
           {canReadOrders && (
             <>
+              <BalanceSummaryCards />
               <ReceiptLedger />
               <CollapsibleCard title={t('Order statistics')}>
                 <div className='space-y-3'>
