@@ -53,6 +53,10 @@ import {
 } from './format'
 import { UpstreamManageDrawer } from './manage-drawer'
 import type { UpstreamAccountsSearch, UpstreamTabKey } from './search'
+import {
+  decodeTokenCapture,
+  type UpstreamTokenCapture,
+} from './token-capture'
 
 const route = getRouteApi('/_authenticated/upstream-accounts/')
 
@@ -118,6 +122,8 @@ export function UpstreamAccounts() {
   const [search, setSearch] = useState(searchParams.q ?? '')
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<UpstreamAccountDetail | null>(null)
+  const [capturedToken, setCapturedToken] =
+    useState<UpstreamTokenCapture | null>(null)
   const [editLoadingId, setEditLoadingId] = useState<number | null>(null)
   const [deletingAccount, setDeletingAccount] = useState<UpstreamAccount | null>(null)
   const [isDeleting, setIsDeleting] = useState(false)
@@ -126,6 +132,25 @@ export function UpstreamAccounts() {
   useEffect(() => {
     setSearch(searchParams.q ?? '')
   }, [searchParams.q])
+
+  useEffect(() => {
+    const hash = window.location.hash
+    if (!hash.startsWith('#uc=')) return
+    const encoded = hash.slice('#uc='.length)
+    window.history.replaceState(
+      null,
+      '',
+      `${window.location.pathname}${window.location.search}`
+    )
+    const decoded = decodeTokenCapture(encoded)
+    if (!decoded) {
+      toast.error(t('Failed to read captured upstream token'))
+      return
+    }
+    setEditing(null)
+    setCapturedToken(decoded)
+    setDialogOpen(true)
+  }, [t])
 
   const updateSearch = (
     patch: Partial<UpstreamAccountsSearch>,
@@ -250,6 +275,7 @@ export function UpstreamAccounts() {
         throw new Error(res?.message || t('Failed to load account'))
       }
       setEditing(res.data)
+      setCapturedToken(null)
       setDialogOpen(true)
     } catch (error) {
       toast.error((error as Error)?.message || t('Failed to load account'))
@@ -315,6 +341,7 @@ export function UpstreamAccounts() {
             className='h-9 gap-1.5'
             onClick={() => {
               setEditing(null)
+              setCapturedToken(null)
               setDialogOpen(true)
             }}
           >
@@ -487,6 +514,7 @@ export function UpstreamAccounts() {
                 className='mt-4 h-9 gap-1.5'
                 onClick={() => {
                   setEditing(null)
+                  setCapturedToken(null)
                   setDialogOpen(true)
                 }}
               >
@@ -642,8 +670,12 @@ export function UpstreamAccounts() {
 
         <UpstreamAccountDialog
           open={dialogOpen}
-          onOpenChange={setDialogOpen}
+          onOpenChange={(open) => {
+            setDialogOpen(open)
+            if (!open) setCapturedToken(null)
+          }}
           account={editing}
+          capture={capturedToken}
           onSaved={refresh}
         />
 

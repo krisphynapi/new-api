@@ -7,6 +7,11 @@ import (
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+	"time"
+
+	"github.com/QuantumNous/new-api/model"
+	"github.com/glebarez/sqlite"
+	"gorm.io/gorm"
 )
 
 func TestDetectUpstreamLoginConfigSub2APITurnstile(t *testing.T) {
@@ -182,5 +187,85 @@ func TestUpstreamGatewayRetriesOnceOn401(t *testing.T) {
 	}
 	if n := atomic.LoadInt32(&reauthCalls); n != 1 {
 		t.Fatalf("reauthCalls=%d, want 1", n)
+	}
+}
+
+func TestTokenAuthSessionRefreshesAndPersistsRotation(t *testing.T) {
+	var refreshCalls int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v1/auth/refresh":
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if body["refresh_token"] != "ref-old" {
+				t.Errorf("unexpected refresh body: %v", body)
+			}
+			atomic.AddInt32(&refreshCalls, 1)
+			w.Write([]byte(`{"code":0,"data":{"access_token":"tok-new","refresh_token":"ref-new","expires_in":3600}}`))
+		case "/api/v1/auth/me":
+			if r.Header.Get("Authorization") != "Bearer tok-new" {
+				w.WriteHeader(http.StatusUnauthorized)
+				w.Write([]byte(`{"code":401,"message":"unauthorized"}`))
+				return
+			}
+			w.Write([]byte(`{"code":0,"data":{"username":"captured@example.com"}}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(&model.UpstreamAccount{}); err != nil {
+		t.Fatal(err)
+	}
+	prevDB := model.DB
+	model.DB = db
+	t.Cleanup(func() { model.DB = prevDB })
+
+	acc := &model.UpstreamAccount{Name: "captured", UpstreamType: UpstreamKindSub2API, BaseURL: srv.URL}
+	if err := ApplyUpstreamAccessTokenWithSession(acc, "tok-old", "ref-old", time.Now().Unix()+3600); err != nil {
+		t.Fatal(err)
+	}
+	if err := model.SaveUpsertUpstreamAccount(acc); err != nil {
+		t.Fatal(err)
+	}
+
+	gateway, token, err := EnsureUpstreamAccountSession(context.Background(), acc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if token != "tok-old" {
+		t.Fatalf("token=%q, want tok-old", token)
+	}
+	info, err := gateway.Account(context.Background(), token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Username != "captured@example.com" {
+		t.Fatalf("username=%q", info.Username)
+	}
+	if n := atomic.LoadInt32(&refreshCalls); n != 1 {
+		t.Fatalf("refreshCalls=%d, want 1", n)
+	}
+	latest, err := model.GetUpstreamAccountByID(acc.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if latest.EffectiveUpstreamAuthType() != model.UpstreamAuthTypeToken {
+		t.Fatalf("auth_type=%q, want token", latest.AuthType)
+	}
+	if got := DecryptUpstreamAccessToken(latest); got != "tok-new" {
+		t.Fatalf("access token=%q, want tok-new", got)
+	}
+	if got := DecryptUpstreamRefreshToken(latest); got != "ref-new" {
+		t.Fatalf("refresh token=%q, want ref-new", got)
+	}
+	if latest.SessionExpiresAt <= time.Now().Unix() {
+		t.Fatalf("session expiry not updated: %d", latest.SessionExpiresAt)
 	}
 }

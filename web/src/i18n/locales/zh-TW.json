@@ -11285,6 +11285,17 @@
     "On the upstream site, open Security & Access → Access Tokens, create a token, then paste it here.": "在上游站點進入「安全與存取 → 存取權杖」，建立一個存取權杖並貼到此處。",
     "Open upstream site": "開啟上游站點",
     "Use an access token": "改用存取權杖",
-    "This site requires Cloudflare verification, which cannot run here. Please use an access token instead.": "此站點要求 Cloudflare 驗證，無法在此處完成，請改用存取權杖。"
+    "This site requires Cloudflare verification, which cannot run here. Please use an access token instead.": "此站點要求 Cloudflare 驗證，無法在此處完成，請改用存取權杖。",
+    "Login session captured from upstream": "已從上游站點擷取登入狀態",
+    "Access token and refresh token were filled automatically. Review and save the account.": "存取權杖和重新整理權杖已自動填入，確認資訊後儲存帳號即可。",
+    "Sub2API has no access token page? Capture the browser login session instead.": "Sub2API 沒有存取權杖頁面？可以直接擷取瀏覽器登入狀態。",
+    "1. Open the upstream site and sign in there. 2. Drag the capture button to the bookmarks bar. 3. Click that bookmark on the upstream page to send the token back here.": "① 開啟上游站點並登入；② 將下方「擷取登入權杖」按鈕拖到瀏覽器書籤列；③ 在上游頁面點擊該書籤，權杖會自動傳回這裡。",
+    "Capture login token": "擷取登入權杖",
+    "Copy capture script": "複製擷取腳本",
+    "Captured sessions include a refresh token, so the account stays signed in automatically.": "擷取的登入狀態包含重新整理權杖，帳號會自動續期保持登入。",
+    "Drag this button to the bookmarks bar, then click it on the upstream page.": "請將這個按鈕拖到瀏覽器書籤列，然後在上游站點頁面點擊它。",
+    "Failed to read captured upstream token": "讀取擷取的上游登入狀態失敗",
+    "Copied capture script": "已複製擷取腳本",
+    "Failed to copy capture script": "複製擷取腳本失敗"
   }
 }

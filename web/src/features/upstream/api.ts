@@ -175,6 +175,8 @@ export type UpstreamAccountPayload = {
   username?: string
   password?: string
   access_token?: string
+  refresh_token?: string
+  session_expires_at?: number
   turnstile_token?: string
 }
 

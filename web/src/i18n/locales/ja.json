@@ -11285,6 +11285,17 @@
     "On the upstream site, open Security & Access → Access Tokens, create a token, then paste it here.": "上流サイトで「セキュリティとアクセス → アクセストークン」を開き、トークンを作成してここに貼り付けてください。",
     "Open upstream site": "上流サイトを開く",
     "Use an access token": "アクセストークンを使う",
-    "This site requires Cloudflare verification, which cannot run here. Please use an access token instead.": "このサイトは Cloudflare 認証が必要ですが、ここでは完了できません。アクセストークンを使用してください。"
+    "This site requires Cloudflare verification, which cannot run here. Please use an access token instead.": "このサイトは Cloudflare 認証が必要ですが、ここでは完了できません。アクセストークンを使用してください。",
+    "Login session captured from upstream": "上流サイトからログインセッションを取得しました",
+    "Access token and refresh token were filled automatically. Review and save the account.": "アクセストークンとリフレッシュトークンを自動入力しました。内容を確認してアカウントを保存してください。",
+    "Sub2API has no access token page? Capture the browser login session instead.": "Sub2API にはアクセストークンのページがありませんか？ブラウザのログインセッションを直接取得できます。",
+    "1. Open the upstream site and sign in there. 2. Drag the capture button to the bookmarks bar. 3. Click that bookmark on the upstream page to send the token back here.": "① 上流サイトを開いてログインします。② 下の「ログイントークンを取得」ボタンをブックマークバーへドラッグします。③ 上流ページでそのブックマークをクリックすると、トークンがここへ戻ります。",
+    "Capture login token": "ログイントークンを取得",
+    "Copy capture script": "取得スクリプトをコピー",
+    "Captured sessions include a refresh token, so the account stays signed in automatically.": "取得したセッションにはリフレッシュトークンが含まれるため、ログイン状態が自動で更新されます。",
+    "Drag this button to the bookmarks bar, then click it on the upstream page.": "このボタンをブックマークバーへドラッグし、上流ページでクリックしてください。",
+    "Failed to read captured upstream token": "取得した上流セッションを読み込めませんでした",
+    "Copied capture script": "取得スクリプトをコピーしました",
+    "Failed to copy capture script": "取得スクリプトのコピーに失敗しました"
   }
 }

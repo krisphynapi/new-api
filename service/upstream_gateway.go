@@ -474,6 +474,11 @@ func (g *UpstreamGateway) LoginWithOptions(ctx context.Context, username, passwo
 			path = "/user/login?turnstile=" + url.QueryEscape(strings.TrimSpace(opts.TurnstileToken))
 		}
 	default:
+		// Classic New API / One API authenticate with a session cookie. Newer
+		// New API builds also return a bearer access_token; older New API and
+		// stock OneAPI return only the user object, so keep the cookie jar
+		// session as the fallback credential.
+		cookieFallback = true
 		payload = map[string]any{"username": username, "password": password}
 		if strings.TrimSpace(opts.TurnstileToken) != "" {
 			// Classic New API / One API validate Turnstile from the query string.

@@ -11285,6 +11285,17 @@
     "On the upstream site, open Security & Access → Access Tokens, create a token, then paste it here.": "在上游站点进入「安全与访问 → 访问令牌」，新建一个访问令牌并粘贴到此处。",
     "Open upstream site": "打开上游站点",
     "Use an access token": "改用访问令牌",
-    "This site requires Cloudflare verification, which cannot run here. Please use an access token instead.": "该站点要求 Cloudflare 验证，无法在此处完成，请改用访问令牌。"
+    "This site requires Cloudflare verification, which cannot run here. Please use an access token instead.": "该站点要求 Cloudflare 验证，无法在此处完成，请改用访问令牌。",
+    "Login session captured from upstream": "已从上游站点抓取登录态",
+    "Access token and refresh token were filled automatically. Review and save the account.": "访问令牌和刷新令牌已自动填入，确认信息后保存账号即可。",
+    "Sub2API has no access token page? Capture the browser login session instead.": "Sub2API 没有访问令牌页面？可以直接抓取浏览器登录态。",
+    "1. Open the upstream site and sign in there. 2. Drag the capture button to the bookmarks bar. 3. Click that bookmark on the upstream page to send the token back here.": "① 打开上游站点并登录；② 把下方「抓取登录令牌」按钮拖到浏览器书签栏；③ 在上游页面点击该收藏，令牌会自动回传到这里。",
+    "Capture login token": "抓取登录令牌",
+    "Copy capture script": "复制抓取脚本",
+    "Captured sessions include a refresh token, so the account stays signed in automatically.": "抓取的登录态包含刷新令牌，账号会自动续期保持登录。",
+    "Drag this button to the bookmarks bar, then click it on the upstream page.": "请把这个按钮拖到浏览器书签栏，然后在上游站点页面点击它。",
+    "Failed to read captured upstream token": "读取抓取的上游登录态失败",
+    "Copied capture script": "已复制抓取脚本",
+    "Failed to copy capture script": "复制抓取脚本失败"
   }
 }

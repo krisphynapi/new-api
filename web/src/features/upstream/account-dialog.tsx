@@ -3,7 +3,10 @@ Copyright (C) 2023-2026 QuantumNous
 GNU Affero General Public License v3.0+
 */
 import {
+  Bookmark,
   Boxes,
+  CheckCircle2,
+  Copy,
   ExternalLink,
   Eye,
   EyeOff,
@@ -17,7 +20,7 @@ import {
   Sparkles,
   User,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -44,11 +47,16 @@ import {
   type UpstreamAccountType,
   type UpstreamAuthType,
 } from './api'
+import {
+  buildUpstreamCaptureBookmarklet,
+  type UpstreamTokenCapture,
+} from './token-capture'
 
 type Props = {
   open: boolean
   onOpenChange: (open: boolean) => void
   account?: UpstreamAccountDetail | null
+  capture?: UpstreamTokenCapture | null
   onSaved: () => void
 }
 
@@ -68,6 +76,7 @@ export function UpstreamAccountDialog({
   open,
   onOpenChange,
   account,
+  capture,
   onSaved,
 }: Props) {
   const { t } = useTranslation()
@@ -83,22 +92,48 @@ export function UpstreamAccountDialog({
   const [showAccessToken, setShowAccessToken] = useState(false)
   const [turnstileBlocked, setTurnstileBlocked] = useState(false)
   const [saving, setSaving] = useState(false)
+  const bookmarkRef = useRef<HTMLAnchorElement | null>(null)
+
+  const captureBookmarklet = useMemo(
+    () =>
+      buildUpstreamCaptureBookmarklet(
+        typeof window !== 'undefined' ? window.location.origin : ''
+      ),
+    []
+  )
 
   useEffect(() => {
     if (!open) return
-    const nextAuth: UpstreamAuthType =
-      account?.auth_type === 'token' ? 'token' : 'password'
-    setName(account?.name ?? '')
-    setType((account?.upstream_type as UpstreamAccountType) ?? '')
-    setBaseUrl(account?.base_url ?? '')
-    setAuthType(nextAuth)
-    setUsername(account?.username ?? '')
-    setPassword(account?.password ?? '')
-    setAccessToken(account?.access_token ?? '')
+    if (capture) {
+      setName('')
+      setType(capture.upstreamType ?? '')
+      setBaseUrl(capture.baseUrl)
+      setAuthType('token')
+      setUsername(capture.username)
+      setPassword('')
+      setAccessToken(capture.accessToken)
+    } else {
+      const nextAuth: UpstreamAuthType =
+        account?.auth_type === 'token' ? 'token' : 'password'
+      setName(account?.name ?? '')
+      setType((account?.upstream_type as UpstreamAccountType) ?? '')
+      setBaseUrl(account?.base_url ?? '')
+      setAuthType(nextAuth)
+      setUsername(account?.username ?? '')
+      setPassword(account?.password ?? '')
+      setAccessToken(account?.access_token ?? '')
+    }
     setShowPassword(false)
     setShowAccessToken(false)
     setTurnstileBlocked(false)
-  }, [open, account])
+  }, [open, account, capture])
+
+  useEffect(() => {
+    // The capture card only exists on the token tab, so re-run when the tab
+    // changes as well as when the dialog opens.
+    if (!open || authType !== 'token' || !bookmarkRef.current) return
+    bookmarkRef.current.setAttribute('href', captureBookmarklet)
+  }, [open, authType, captureBookmarklet])
 
   // Probe the upstream's public settings. Third-party Turnstile site keys are
   // restricted to the upstream's own hostname, so the widget cannot be
@@ -175,6 +210,17 @@ export function UpstreamAccountDialog({
     } else {
       payload.username = username.trim()
       payload.password = password
+    }
+    if (
+      authType === 'token' &&
+      capture &&
+      accessToken.trim() === capture.accessToken &&
+      capture.refreshToken
+    ) {
+      payload.refresh_token = capture.refreshToken
+      if (capture.sessionExpiresAt > 0) {
+        payload.session_expires_at = capture.sessionExpiresAt
+      }
     }
     setSaving(true)
     try {
@@ -438,6 +484,88 @@ export function UpstreamAccountDialog({
               <p className='text-muted-foreground text-[11px] leading-relaxed'>
                 {t(
                   'Use a personal access token created in the upstream console (for New API: Security & Access). No password or Turnstile verification is needed.'
+                )}
+              </p>
+              {capture && (
+                <div className='mt-2 grid gap-1 rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-3'>
+                  <div className='flex items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400'>
+                    <CheckCircle2 className='size-3.5' />
+                    {t('Login session captured from upstream')}
+                  </div>
+                  <p className='text-muted-foreground text-[11px] leading-relaxed'>
+                    {t(
+                      'Access token and refresh token were filled automatically. Review and save the account.'
+                    )}
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {authType === 'token' && (
+            <div className='bg-muted/30 grid gap-2 rounded-lg border border-dashed p-3'>
+              <div className='flex items-center gap-1.5 text-xs font-medium'>
+                <Bookmark className='size-3.5' />
+                {t(
+                  'Sub2API has no access token page? Capture the browser login session instead.'
+                )}
+              </div>
+              <p className='text-muted-foreground text-[11px] leading-relaxed'>
+                {t(
+                  '1. Open the upstream site and sign in there. 2. Drag the capture button to the bookmarks bar. 3. Click that bookmark on the upstream page to send the token back here.'
+                )}
+              </p>
+              <div className='flex flex-wrap items-center gap-2'>
+                <Button
+                  type='button'
+                  variant='outline'
+                  size='sm'
+                  disabled={!/^https?:\/\//i.test(trimmedBaseUrl)}
+                  onClick={() =>
+                    window.open(trimmedBaseUrl, '_blank', 'noopener,noreferrer')
+                  }
+                  className='h-8 gap-1.5 text-xs'
+                >
+                  <ExternalLink className='size-3.5' />
+                  {t('Open upstream site')}
+                </Button>
+                <a
+                  ref={bookmarkRef}
+                  draggable
+                  onClick={(event) => {
+                    event.preventDefault()
+                    toast.info(
+                      t(
+                        'Drag this button to the bookmarks bar, then click it on the upstream page.'
+                      )
+                    )
+                  }}
+                  className='border-primary/40 bg-background hover:bg-accent inline-flex h-8 cursor-grab items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors'
+                >
+                  <Bookmark className='size-3.5' />
+                  {t('Capture login token')}
+                </a>
+                <Button
+                  type='button'
+                  variant='ghost'
+                  size='sm'
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(captureBookmarklet)
+                      toast.success(t('Copied capture script'))
+                    } catch {
+                      toast.error(t('Failed to copy capture script'))
+                    }
+                  }}
+                  className='h-8 gap-1.5 text-xs'
+                >
+                  <Copy className='size-3.5' />
+                  {t('Copy capture script')}
+                </Button>
+              </div>
+              <p className='text-muted-foreground text-[11px] leading-relaxed'>
+                {t(
+                  'Captured sessions include a refresh token, so the account stays signed in automatically.'
                 )}
               </p>
             </div>
