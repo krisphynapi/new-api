@@ -718,6 +718,38 @@ func TestHailuoH3PassesOpenAIVideoDecode(t *testing.T) {
 	assert.Equal(t, float64(12), requestBody["duration"])
 }
 
+// A channel model_mapping may send MiniMax-H3 to another spelling of the same
+// name, such as the lowercased id some gateways use. The plugin must still
+// route the task to the /v2 API and settle its H3 usage facts.
+func TestHailuoH3AcceptsCaseVariantUpstreamModel(t *testing.T) {
+	plugin := loadHailuoPlugin(t)
+	for _, upstream := range []string{"minimax-h3", "MINIMAX-H3", "Minimax-H3", "minimax-h3-max"} {
+		ctx := hailuoH3SubmitContext(map[string]any{"prompt": "p", "duration": 5})
+		ctx["upstreamModel"] = upstream
+		descriptor := callHailuoHook(t, plugin, "buildSubmitRequest", ctx)
+		assert.Equal(t, "https://api.minimax.example/v2/video_generation", descriptor["url"], upstream)
+		body, err := common.Marshal(descriptor["body"])
+		require.NoError(t, err)
+		assert.JSONEq(t, `{"model":"`+upstream+`","content":[{"type":"text","text":"p"}],"resolution":"768P","duration":5,"ratio":"16:9"}`, string(body), upstream)
+
+		facts, err := plugin.Engine.Call(t.Context(), "extractUsage", ctx)
+		require.NoError(t, err)
+		encoded, err := common.Marshal(facts)
+		require.NoError(t, err)
+		var decoded map[string]any
+		require.NoError(t, common.Unmarshal(encoded, &decoded))
+		assert.Equal(t, map[string]any{"seconds": float64(5), "resolution": "768P", "input_images": float64(0), "input_video_seconds": float64(0)}, decoded, upstream)
+
+		queryCtx := map[string]any{"taskId": "t1", "upstreamModel": upstream, "baseUrl": "https://api.minimax.example", "apiKey": "test-ak"}
+		query := callHailuoHook(t, plugin, "buildQueryRequest", queryCtx)
+		assert.Equal(t, "https://api.minimax.example/v2/query/video_generation/t1", query["url"], upstream)
+
+		parsed := callHailuoHook(t, plugin, "parseSubmitResponse", map[string]any{"upstreamModel": upstream},
+			map[string]any{"body": map[string]any{"task_id": "h3-1"}})
+		assert.Equal(t, "h3-1", parsed["taskId"], upstream)
+	}
+}
+
 // A New API channel reaches this plugin on another gateway. The downstream
 // driver addresses the gateway's /hailuo routes, whose decoders give the
 // gateway's driver the same request and whose presenters give the downstream
