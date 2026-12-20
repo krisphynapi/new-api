@@ -332,6 +332,14 @@ def maintain(config, current, previous, slots):
     active_start = ready(direct(current))
     wait_local_proxy(config["public_url"], time.monotonic() + 10, active_start)
     ready(config["public_url"])
+    for slot in list(inactive):
+        if slot["State"]["Running"]:
+            continue
+        if slot_port(slot) != previous:
+            run(DOCKER + ["rm", slot["Id"]], stdout=subprocess.DEVNULL)
+        inactive.remove(slot)
+    if not inactive:
+        return
     processes = run(DOCKER + [
         "exec", config["proxy"], "sh", "-c", "ps -eo args 2>/dev/null || ps -o args",
     ], capture_output=True).stdout

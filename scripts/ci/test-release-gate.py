@@ -476,6 +476,24 @@ class ClusterReleaseTest(unittest.TestCase):
 
 
 class ReleaseNodeTest(unittest.TestCase):
+    def test_maintain_retires_stopped_inactive_slots_while_another_worker_drains(self):
+        slots = [
+            {"Id": "previous", "State": {"Running": True},
+             "HostConfig": {"PortBindings": {"3000/tcp": [{"HostPort": "3041"}]}}},
+            {"Id": "current", "State": {"Running": True},
+             "HostConfig": {"PortBindings": {"3000/tcp": [{"HostPort": "3043"}]}}},
+            {"Id": "retired", "State": {"Running": False},
+             "HostConfig": {"PortBindings": {"3000/tcp": [{"HostPort": "3040"}]}}},
+        ]
+        config = {"proxy": "proxy", "public_url": "https://gateway.invalid"}
+        with (patch.object(gate, "ready", return_value=10),
+              patch.object(gate, "wait_local_proxy"),
+              patch.object(gate, "run", return_value=Mock(stdout=b"    7 nginx: worker process is shutting down\n")) as run):
+            gate.maintain(config, 3043, 3041, slots)
+        calls = [call.args[0] for call in run.call_args_list]
+        self.assertIn(gate.DOCKER + ["rm", "retired"], calls)
+        self.assertNotIn(gate.DOCKER + ["stop", "--time", "30", "previous"], calls)
+
     def test_inline_upstream_only_replaces_its_loopback_port(self):
         config = "upstream newapi_app { server 127.0.0.1:3040; }\nproxy_pass http://newapi_app;\n"
         self.assertEqual(gate.UPSTREAM.sub(r"\g<1>3041\g<3>", config), config.replace("3040", "3041"))
