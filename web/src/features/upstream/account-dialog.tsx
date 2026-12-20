@@ -4,6 +4,7 @@ GNU Affero General Public License v3.0+
 */
 import {
   Boxes,
+  ExternalLink,
   Eye,
   EyeOff,
   Globe,
@@ -12,7 +13,7 @@ import {
   Loader2,
   Lock,
   Server,
-  ShieldCheck,
+  ShieldAlert,
   Sparkles,
   User,
 } from 'lucide-react'
@@ -20,8 +21,8 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
-import { Turnstile } from '@/components/turnstile'
 import { Button } from '@/components/ui/button'
+import { Combobox } from '@/components/ui/combobox'
 import {
   Dialog,
   DialogContent,
@@ -32,7 +33,6 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Combobox } from '@/components/ui/combobox'
 import { cn } from '@/lib/utils'
 
 import {
@@ -43,7 +43,6 @@ import {
   type UpstreamAccountPayload,
   type UpstreamAccountType,
   type UpstreamAuthType,
-  type UpstreamLoginConfig,
 } from './api'
 
 type Props = {
@@ -82,11 +81,7 @@ export function UpstreamAccountDialog({
   const [accessToken, setAccessToken] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [showAccessToken, setShowAccessToken] = useState(false)
-  const [loginConfig, setLoginConfig] = useState<UpstreamLoginConfig | null>(
-    null
-  )
-  const [turnstileToken, setTurnstileToken] = useState('')
-  const [turnstileWidgetKey, setTurnstileWidgetKey] = useState(0)
+  const [turnstileBlocked, setTurnstileBlocked] = useState(false)
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
@@ -102,28 +97,24 @@ export function UpstreamAccountDialog({
     setAccessToken(account?.access_token ?? '')
     setShowPassword(false)
     setShowAccessToken(false)
-    setLoginConfig(null)
-    setTurnstileToken('')
-    setTurnstileWidgetKey((v) => v + 1)
+    setTurnstileBlocked(false)
   }, [open, account])
 
-  // Probe the upstream's public settings so the Turnstile widget appears at the
-  // bottom of the dialog whenever the site requires verification.
+  // Probe the upstream's public settings. Third-party Turnstile site keys are
+  // restricted to the upstream's own hostname, so the widget cannot be
+  // embedded in this panel; guide the admin to the access-token flow instead.
   useEffect(() => {
     if (!open || authType !== 'password') {
-      setLoginConfig(null)
-      setTurnstileToken('')
+      setTurnstileBlocked(false)
       return
     }
     const trimmedUrl = baseUrl.trim().replace(/\/+$/, '')
     if (!/^https?:\/\//i.test(trimmedUrl)) {
-      setLoginConfig(null)
-      setTurnstileToken('')
+      setTurnstileBlocked(false)
       return
     }
     let cancelled = false
-    setLoginConfig(null)
-    setTurnstileToken('')
+    setTurnstileBlocked(false)
     const timer = window.setTimeout(async () => {
       try {
         const res = await getUpstreamLoginConfig({
@@ -132,12 +123,9 @@ export function UpstreamAccountDialog({
         })
         if (cancelled) return
         const data = res?.success ? res.data : null
-        setLoginConfig(data ?? null)
-        if (data?.turnstile_enabled && data.turnstile_site_key) {
-          setTurnstileWidgetKey((v) => v + 1)
-        }
+        setTurnstileBlocked(Boolean(data?.turnstile_enabled))
       } catch {
-        if (!cancelled) setLoginConfig(null)
+        if (!cancelled) setTurnstileBlocked(false)
       }
     }, 500)
     return () => {
@@ -167,12 +155,12 @@ export function UpstreamAccountDialog({
         toast.error(t('Please enter the upstream account and password'))
         return
       }
-      if (
-        loginConfig?.turnstile_enabled &&
-        loginConfig.turnstile_site_key &&
-        !turnstileToken
-      ) {
-        toast.error(t('Please complete the security verification first'))
+      if (turnstileBlocked) {
+        toast.error(
+          t(
+            'This site requires Cloudflare verification, which cannot run here. Please use an access token instead.'
+          )
+        )
         return
       }
     }
@@ -187,9 +175,6 @@ export function UpstreamAccountDialog({
     } else {
       payload.username = username.trim()
       payload.password = password
-      if (loginConfig?.turnstile_enabled && turnstileToken) {
-        payload.turnstile_token = turnstileToken
-      }
     }
     setSaving(true)
     try {
@@ -200,8 +185,12 @@ export function UpstreamAccountDialog({
       if (!failure?.success) {
         const message = failure?.message || t('Failed to save the account')
         if (failure?.turnstile_required || /turnstile|captcha/i.test(message)) {
-          setTurnstileToken('')
-          setTurnstileWidgetKey((v) => v + 1)
+          setTurnstileBlocked(true)
+          throw new Error(
+            t(
+              'This site requires Cloudflare verification, which cannot run here. Please use an access token instead.'
+            )
+          )
         }
         throw new Error(message)
       }
@@ -219,8 +208,7 @@ export function UpstreamAccountDialog({
         (error as Error)?.message ||
         t('Failed to save the account')
       if (/turnstile|captcha/i.test(message)) {
-        setTurnstileToken('')
-        setTurnstileWidgetKey((v) => v + 1)
+        setTurnstileBlocked(true)
       }
       toast.error(message)
     } finally {
@@ -228,11 +216,12 @@ export function UpstreamAccountDialog({
     }
   }
 
-  const showTurnstile = Boolean(
-    authType === 'password' &&
-      loginConfig?.turnstile_enabled &&
-      loginConfig.turnstile_site_key
-  )
+  const trimmedBaseUrl = baseUrl.trim().replace(/\/+$/, '')
+  const upstreamSiteUrl =
+    /^https?:\/\//i.test(trimmedBaseUrl) && type !== 'sub2api'
+      ? `${trimmedBaseUrl}/security`
+      : trimmedBaseUrl
+  const showTurnstileBlocked = authType === 'password' && turnstileBlocked
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -287,9 +276,7 @@ export function UpstreamAccountDialog({
                 value={type || '__auto__'}
                 onValueChange={(value) =>
                   setType(
-                    value === '__auto__'
-                      ? ''
-                      : (value as UpstreamAccountType)
+                    value === '__auto__' ? '' : (value as UpstreamAccountType)
                   )
                 }
                 className='h-9 w-full'
@@ -456,25 +443,49 @@ export function UpstreamAccountDialog({
             </div>
           )}
 
-          {showTurnstile && (
-            <div className='grid gap-1.5'>
-              <Label className='flex items-center gap-1.5 text-xs font-medium'>
-                <ShieldCheck className='text-primary size-3.5' />
-                {t('Security verification')}
-              </Label>
-              <div className='bg-muted/20 flex min-h-[78px] items-center justify-center overflow-hidden rounded-lg border px-2 py-3'>
-                <Turnstile
-                  key={`${loginConfig?.turnstile_site_key}-${turnstileWidgetKey}`}
-                  siteKey={loginConfig?.turnstile_site_key || ''}
-                  onVerify={setTurnstileToken}
-                  onExpire={() => setTurnstileToken('')}
-                />
+          {showTurnstileBlocked && (
+            <div className='grid gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3'>
+              <div className='flex items-center gap-1.5 text-xs font-medium text-amber-600 dark:text-amber-400'>
+                <ShieldAlert className='size-3.5' />
+                {t('Cloudflare verification required')}
               </div>
               <p className='text-muted-foreground text-[11px] leading-relaxed'>
                 {t(
-                  'This upstream requires Cloudflare Turnstile verification. Complete it before signing in.'
+                  'The upstream Turnstile widget only works on its own domain, so it cannot be completed in this panel. Open the upstream site to sign in and create an access token, then use it here.'
                 )}
               </p>
+              <p className='text-muted-foreground text-[11px] leading-relaxed'>
+                {t(
+                  'On the upstream site, open Security & Access → Access Tokens, create a token, then paste it here.'
+                )}
+              </p>
+              <div className='flex flex-wrap gap-2 pt-0.5'>
+                <Button
+                  type='button'
+                  variant='outline'
+                  size='sm'
+                  disabled={!/^https?:\/\//i.test(trimmedBaseUrl)}
+                  onClick={() =>
+                    window.open(
+                      upstreamSiteUrl,
+                      '_blank',
+                      'noopener,noreferrer'
+                    )
+                  }
+                  className='h-8 gap-1.5 text-xs'
+                >
+                  <ExternalLink className='size-3.5' />
+                  {t('Open upstream site')}
+                </Button>
+                <Button
+                  type='button'
+                  size='sm'
+                  onClick={() => setAuthType('token')}
+                  className='h-8 text-xs'
+                >
+                  {t('Use an access token')}
+                </Button>
+              </div>
             </div>
           )}
 
