@@ -849,7 +849,7 @@ class SelfHealTest(unittest.TestCase):
         with patch.object(gate, "run", side_effect=[Mock(stdout=output), Mock()]) as run:
             gate.prune_release_images(gate.DOCKER, {"sha256:keep"})
         self.assertEqual(run.call_count, 2)
-        self.assertEqual(run.call_args_list[1].args[0], gate.DOCKER + ["image", "rm", "new-api-release-verified:drop"])
+        self.assertEqual(run.call_args_list[1].args[0], gate.DOCKER + ["image", "rm", "sha256:drop"])
 
 
 if __name__ == "__main__":
