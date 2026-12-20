@@ -7638,6 +7638,7 @@
     "Request plugin settings must not exceed {{max}} bytes": "リクエスト処理の設定は {{max}} バイト以下にしてください",
     "Request policies": "リクエストポリシー",
     "Request policy decisions": "リクエストポリシーの判断",
+    "Request processing settings changed. Reopen the editor and try again.": "リクエスト処理の設定が変更されました。エディターを開き直して、もう一度お試しください。",
     "Request processing": "リクエスト処理",
     "Request checks": "リクエストチェック",
     "Request processing plugins": "リクエスト処理プラグイン",

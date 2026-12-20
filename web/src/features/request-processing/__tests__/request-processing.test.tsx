@@ -155,7 +155,9 @@ beforeEach(() => {
   })
   vi.spyOn(api, 'get').mockImplementation(async (url) => {
     if (url === '/api/request_plugin/instances') {
-      return { data: { success: true, data: { instances } } }
+      return {
+        data: { success: true, data: { instances, revision: 'revision-1' } },
+      }
     }
     if (url === '/api/task_plugin_options') {
       return { data: { success: true, data: [filterPlugin, taskPlugin] } }
@@ -189,6 +191,7 @@ function mockSave() {
       data: {
         success: true,
         data: {
+          revision: 'revision-2',
           instances: saved.map((instance) => ({
             ...instance,
             id: instance.id || 'rp_new00001',
@@ -263,7 +266,10 @@ test('moving an instance down saves the whole list in the new order', async () =
   await waitFor(() => expect(put).toHaveBeenCalledOnce())
   expect(put).toHaveBeenCalledWith(
     '/api/request_plugin/instances',
-    { instances: [instances[1], instances[0], instances[2]] },
+    {
+      instances: [instances[1], instances[0], instances[2]],
+      revision: 'revision-1',
+    },
     expect.anything()
   )
   await waitFor(() =>
@@ -288,6 +294,7 @@ test('deleting an instance after confirmation saves the list without it', async 
   await waitFor(() => expect(put).toHaveBeenCalledOnce())
   expect(put.mock.calls[0][1]).toEqual({
     instances: [instances[0], instances[2]],
+    revision: 'revision-1',
   })
 })
 
@@ -532,6 +539,32 @@ test('a config the gateway rejects keeps the editor open with its message', asyn
   expect(screen.getByRole('dialog')).toBeVisible()
 })
 
+test('a stale editor keeps its draft and submits the revision it opened', async () => {
+  const message =
+    'Request processing settings changed. Reopen the editor and try again.'
+  const put = vi.spyOn(api, 'put').mockRejectedValue({
+    response: { status: 409, data: { success: false, message } },
+  })
+  const { user, dialog } = await openNewInstance()
+  const latest = { ...instances[0], enabled: false }
+  vi.mocked(api.get).mockResolvedValueOnce({
+    data: {
+      success: true,
+      data: {
+        instances: [latest, ...instances.slice(1)],
+        revision: 'revision-2',
+      },
+    },
+  })
+  await client.refetchQueries({ queryKey: ['request-plugin-instances'] })
+
+  await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+
+  await waitFor(() => expect(put).toHaveBeenCalledOnce())
+  expect(put.mock.calls[0][1]).toMatchObject({ revision: 'revision-1' })
+  expect(await within(dialog).findByText(message)).toBeVisible()
+})
+
 test('malformed JSON in a config field is reported on that field and nothing is saved', async () => {
   const put = mockSave()
   const { user, dialog } = await openNewInstance()
@@ -729,11 +762,9 @@ test('an admin with only task_plugin:bind sees a read-only table without edit co
   expect(screen.queryByRole('button', { name: /Delete / })).toBeNull()
 
   const rows = screen.getAllByRole('row').slice(1)
-  expect(rows.map((row) => within(row).getAllByRole('cell')[0].textContent)).toEqual([
-    '1',
-    '2',
-    '3',
-  ])
+  expect(
+    rows.map((row) => within(row).getAllByRole('cell')[0].textContent)
+  ).toEqual(['1', '2', '3'])
   expect(
     within(rows[0]).getByRole('switch', { name: 'Enable Block secrets' })
   ).toHaveAttribute('aria-disabled', 'true')

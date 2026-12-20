@@ -56,9 +56,11 @@ import {
 } from '@/features/task-plugins/lib/request-plugins'
 import type { RequestPluginInstance } from '@/features/task-plugins/types'
 import { hasPermission } from '@/lib/admin-permissions'
+import { handleServerError } from '@/lib/handle-server-error'
 import { ROLE } from '@/lib/roles'
 import {
   getServerErrorMessage,
+  getServerErrorStatus,
   requireServerSuccess,
 } from '@/lib/server-error-message'
 import { useAuthStore } from '@/stores/auth-store'
@@ -74,11 +76,14 @@ export function RequestProcessing() {
   const canEdit = currentUser?.role === ROLE.SUPER_ADMIN
   const canReadGroups = hasPermission(currentUser, 'group', 'read')
   const canReadModels = hasPermission(currentUser, 'channel', 'read')
-  const [editing, setEditing] = useState<RequestPluginInstance | 'new' | null>(
-    null
-  )
-  const [deleteTarget, setDeleteTarget] =
-    useState<RequestPluginInstance | null>(null)
+  const [editing, setEditing] = useState<{
+    instance: RequestPluginInstance | null
+    revision: string | undefined
+  } | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<{
+    instance: RequestPluginInstance
+    revision: string | undefined
+  } | null>(null)
   const [dryRunOpen, setDryRunOpen] = useState(false)
   const instancesQuery = useQuery({
     queryKey: REQUEST_PLUGIN_INSTANCES_QUERY_KEY,
@@ -99,10 +104,23 @@ export function RequestProcessing() {
     queryFn: async () => requireServerSuccess(await getEnabledModels()),
     enabled: canReadModels,
   })
-  const onSaved = (instances: RequestPluginInstance[]) =>
-    queryClient.setQueryData(REQUEST_PLUGIN_INSTANCES_QUERY_KEY, instances)
+  const onSaved = (
+    snapshot: Awaited<ReturnType<typeof saveRequestPluginInstances>>
+  ) => queryClient.setQueryData(REQUEST_PLUGIN_INSTANCES_QUERY_KEY, snapshot)
+  const refreshAfterConflict = (error: unknown) => {
+    if (getServerErrorStatus(error) === 409) {
+      void queryClient.invalidateQueries({
+        queryKey: REQUEST_PLUGIN_INSTANCES_QUERY_KEY,
+      })
+    }
+  }
   const listMutation = useMutation({
     mutationFn: saveRequestPluginInstances,
+    onError: (error) => {
+      refreshAfterConflict(error)
+      if (getServerErrorStatus(error) === 409) setDeleteTarget(null)
+      handleServerError(error)
+    },
     onSuccess: (instances) => {
       onSaved(instances)
       setDeleteTarget(null)
@@ -111,12 +129,14 @@ export function RequestProcessing() {
   const editorMutation = useMutation({
     mutationFn: saveRequestPluginInstances,
     meta: { errorToast: false },
+    onError: refreshAfterConflict,
     onSuccess: (instances) => {
       onSaved(instances)
       setEditing(null)
     },
   })
-  const instances = instancesQuery.data ?? []
+  const instances = instancesQuery.data?.instances ?? []
+  const revision = instancesQuery.data?.revision
   const plugins = pluginsQuery.data ?? []
   const instanceCounts: Record<string, number> = {}
   for (const instance of instances) {
@@ -129,11 +149,11 @@ export function RequestProcessing() {
   const move = (index: number, offset: -1 | 1) => {
     const next = [...instances]
     ;[next[index], next[index + offset]] = [next[index + offset], next[index]]
-    listMutation.mutate(next)
+    listMutation.mutate({ instances: next, revision })
   }
   const openEditor = (instance: RequestPluginInstance | 'new') => {
     editorMutation.reset()
-    setEditing(instance)
+    setEditing({ instance: instance === 'new' ? null : instance, revision })
   }
 
   let content = null
@@ -285,13 +305,14 @@ export function RequestProcessing() {
                       aria-label={t('Enable {{name}}', { name: instance.name })}
                       onCheckedChange={(checked) => {
                         if (!canEdit) return
-                        listMutation.mutate(
-                          instances.map((item, itemIndex) =>
+                        listMutation.mutate({
+                          instances: instances.map((item, itemIndex) =>
                             itemIndex === index
                               ? { ...item, enabled: checked }
                               : item
-                          )
-                        )
+                          ),
+                          revision,
+                        })
                       }}
                     />
                   </TableCell>
@@ -316,7 +337,9 @@ export function RequestProcessing() {
                           aria-label={t('Delete {{name}}', {
                             name: instance.name,
                           })}
-                          onClick={() => setDeleteTarget(instance)}
+                          onClick={() =>
+                            setDeleteTarget({ instance, revision })
+                          }
                         >
                           <Trash2 aria-hidden='true' />
                         </Button>
@@ -378,7 +401,7 @@ export function RequestProcessing() {
         <>
           <RequestPluginInstanceEditor
             open={editing !== null}
-            instance={editing === 'new' ? null : editing}
+            instance={editing?.instance ?? null}
             plugins={plugins}
             instanceCounts={instanceCounts}
             groups={groups}
@@ -393,17 +416,19 @@ export function RequestProcessing() {
               if (!open) setEditing(null)
             }}
             onSave={(instance) => {
-              const index =
-                editing === 'new' || editing === null
-                  ? -1
-                  : instances.findIndex((item) => item.id === editing.id)
-              editorMutation.mutate(
-                index < 0
-                  ? [...instances, instance]
-                  : instances.map((item, itemIndex) =>
-                      itemIndex === index ? instance : item
-                    )
+              if (!editing) return
+              const index = instances.findIndex(
+                (item) => item.id === editing.instance?.id
               )
+              editorMutation.mutate({
+                instances:
+                  index < 0
+                    ? [...instances, instance]
+                    : instances.map((item, itemIndex) =>
+                        itemIndex === index ? instance : item
+                      ),
+                revision: editing.revision,
+              })
             }}
           />
           <RequestPluginDryRunDialog
@@ -421,16 +446,19 @@ export function RequestProcessing() {
             title={t('Delete instance?')}
             desc={t(
               '{{name}} stops processing requests, including on channels that added it.',
-              { name: deleteTarget?.name }
+              { name: deleteTarget?.instance.name }
             )}
             destructive
             isLoading={listMutation.isPending}
             confirmText={t('Delete')}
             handleConfirm={() => {
               if (!deleteTarget) return
-              listMutation.mutate(
-                instances.filter((instance) => instance.id !== deleteTarget.id)
-              )
+              listMutation.mutate({
+                instances: instances.filter(
+                  (instance) => instance.id !== deleteTarget.instance.id
+                ),
+                revision: deleteTarget.revision,
+              })
             }}
           />
         </>

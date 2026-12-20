@@ -217,21 +217,29 @@ export async function listRequestPluginOptions() {
   return requireSuccess(response.data).filter((option) => option.transform)
 }
 
-export async function listRequestPluginInstances() {
-  const response = await api.get<
-    ApiResponse<{ instances: RequestPluginInstance[] | null }>
-  >('/api/request_plugin/instances')
-  return requireSuccess(response.data).instances ?? []
+type RequestPluginSettingsSnapshot = {
+  instances: RequestPluginInstance[]
+  revision?: string
 }
 
-/** Replaces the whole list; its order is the order instances run in. */
+export async function listRequestPluginInstances() {
+  const response = await api.get<ApiResponse<RequestPluginSettingsSnapshot>>(
+    '/api/request_plugin/instances'
+  )
+  const data = requireSuccess(response.data)
+  return { ...data, instances: data.instances ?? [] }
+}
+
+/** Replaces the list only if it still matches the version being edited. */
 export async function saveRequestPluginInstances(
-  instances: RequestPluginInstance[]
+  snapshot: RequestPluginSettingsSnapshot
 ) {
-  const response = await api.put<
-    ApiResponse<{ instances: RequestPluginInstance[] | null }>
-  >('/api/request_plugin/instances', { instances }, mutationConfig)
-  return requireSuccess(response.data).instances ?? []
+  const response = await api.put<ApiResponse<RequestPluginSettingsSnapshot>>(
+    '/api/request_plugin/instances',
+    snapshot,
+    mutationConfig
+  )
+  return requireSuccess(response.data)
 }
 
 export async function dryRunRequestPlugins(

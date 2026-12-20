@@ -7638,6 +7638,7 @@
     "Request plugin settings must not exceed {{max}} bytes": "Cài đặt xử lý yêu cầu không được vượt quá {{max}} byte",
     "Request policies": "Chính sách yêu cầu",
     "Request policy decisions": "Quyết định chính sách yêu cầu",
+    "Request processing settings changed. Reopen the editor and try again.": "Cài đặt xử lý yêu cầu đã thay đổi. Hãy mở lại trình chỉnh sửa và thử lại.",
     "Request processing": "Xử lý yêu cầu",
     "Request checks": "Kiểm tra yêu cầu",
     "Request processing plugins": "Plugin xử lý yêu cầu",

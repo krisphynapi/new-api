@@ -1,10 +1,12 @@
 package controller
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -36,9 +38,19 @@ const maxRequestPluginDryRunReplyBytes = 16 << 10
 
 type requestPluginInstancesRequest struct {
 	Instances []request_plugin_setting.Instance `json:"instances"`
+	Revision  string                            `json:"revision"`
 }
 
 func GetRequestPluginInstances(c *gin.Context) {
+	if c.GetInt("role") >= common.RoleRootUser {
+		instances, revision, err := model.LoadRequestPluginSettings()
+		if err != nil {
+			common.ApiError(c, err)
+			return
+		}
+		common.ApiSuccess(c, gin.H{"instances": instances, "revision": revision})
+		return
+	}
 	instances := request_plugin_setting.GetInstances()
 	if instances == nil {
 		instances = []request_plugin_setting.Instance{}
@@ -64,7 +76,21 @@ func UpdateRequestPluginInstances(c *gin.Context) {
 		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid parameters"))
 		return
 	}
-	instances, err := normalizeRequestPluginInstances(request.Instances)
+	if request.Instances == nil {
+		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid parameters"))
+		return
+	}
+	before, revision, err := model.LoadRequestPluginSettings()
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	conflict := common.NewMessage("Request processing settings changed. Reopen the editor and try again.")
+	if request.Revision != revision {
+		common.ApiErrorStatus(c, http.StatusConflict, conflict)
+		return
+	}
+	instances, err := normalizeRequestPluginInstances(request.Instances, before)
 	if err != nil {
 		common.ApiErrorStatus(c, http.StatusBadRequest, err)
 		return
@@ -78,22 +104,70 @@ func UpdateRequestPluginInstances(c *gin.Context) {
 		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Request plugin settings must not exceed {{max}} bytes", map[string]any{"max": maxRequestPluginOptionBytes}))
 		return
 	}
-	if err = model.UpdateOption(request_plugin_setting.InstancesOption, string(encoded)); err != nil {
+	revision, err = model.SaveRequestPluginSettings(revision, string(encoded))
+	if errors.Is(err, model.ErrRequestPluginRevisionConflict) {
+		common.ApiErrorStatus(c, http.StatusConflict, conflict)
+		return
+	}
+	if err != nil {
 		common.ApiError(c, err)
 		return
 	}
-	common.ApiSuccess(c, gin.H{"instances": instances})
+	recordManageAudit(c, "option.update", map[string]any{
+		"key": request_plugin_setting.InstancesOption, "changes": requestPluginAuditChanges(before, instances),
+	})
+	common.ApiSuccess(c, gin.H{"instances": instances, "revision": revision})
+}
+
+// requestPluginAuditChanges records changed instances without storing plugin
+// settings, which may contain API keys, keyword lists or other private data.
+func requestPluginAuditChanges(before, after []request_plugin_setting.Instance) []map[string]any {
+	snapshot := func(instance request_plugin_setting.Instance, order int) map[string]any {
+		return map[string]any{
+			"name": instance.Name, "plugin": instance.Plugin, "enabled": instance.Enabled, "global": instance.Global,
+			"groups": instance.Groups, "models": instance.Models, "plugin_scope": instance.PluginScope,
+			"order": order,
+		}
+	}
+	changes := make([]map[string]any, 0)
+	prior := make(map[string]int, len(before))
+	for i, instance := range before {
+		prior[instance.ID] = i
+	}
+	for i, instance := range after {
+		entry := map[string]any{"id": instance.ID, "after": snapshot(instance, i)}
+		if index, exists := prior[instance.ID]; exists {
+			delete(prior, instance.ID)
+			old := before[index]
+			configChanged := !bytes.Equal(old.Config, instance.Config)
+			if i == index && old.Plugin == instance.Plugin && old.Name == instance.Name &&
+				old.Enabled == instance.Enabled && old.Global == instance.Global &&
+				slices.Equal(old.Groups, instance.Groups) && slices.Equal(old.Models, instance.Models) &&
+				reflect.DeepEqual(old.PluginScope, instance.PluginScope) && !configChanged {
+				continue
+			}
+			entry["before"] = snapshot(old, index)
+			entry["config_changed"] = configChanged
+		}
+		changes = append(changes, entry)
+	}
+	for i, instance := range before {
+		if _, exists := prior[instance.ID]; exists {
+			changes = append(changes, map[string]any{"id": instance.ID, "before": snapshot(instance, i)})
+		}
+	}
+	return changes
 }
 
 // normalizeRequestPluginInstances checks an instance list and returns it as
 // it is saved: ids filled in, names trimmed and configs validated. An enabled
 // instance needs an available plugin; a disabled one may keep a plugin that
 // was removed or switched off, so the rest of the list can still be saved.
-func normalizeRequestPluginInstances(instances []request_plugin_setting.Instance) ([]request_plugin_setting.Instance, error) {
+func normalizeRequestPluginInstances(instances, previous []request_plugin_setting.Instance) ([]request_plugin_setting.Instance, error) {
 	normalized := make([]request_plugin_setting.Instance, 0, len(instances))
 	ids := make(map[string]bool, len(instances))
 	savedScopes := map[string]*request_plugin_setting.Scope{}
-	for _, saved := range request_plugin_setting.GetInstances() {
+	for _, saved := range previous {
 		if saved.PluginScope != nil {
 			savedScopes[saved.ID] = saved.PluginScope
 		}
@@ -231,7 +305,7 @@ func DryRunRequestPlugins(c *gin.Context) {
 		if strings.TrimSpace(instance.Name) == "" {
 			instance.Name = instance.Plugin
 		}
-		normalized, err := normalizeRequestPluginInstances([]request_plugin_setting.Instance{instance})
+		normalized, err := normalizeRequestPluginInstances([]request_plugin_setting.Instance{instance}, request_plugin_setting.GetInstances())
 		if err != nil {
 			common.ApiErrorStatus(c, http.StatusBadRequest, err)
 			return
