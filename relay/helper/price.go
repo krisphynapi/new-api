@@ -128,7 +128,7 @@ func ModelPriceHelper(c *gin.Context, info *relaycommon.RelayInfo, promptTokens 
 			info.ImageQuotaBeforeGroup = preConsumedTokens * modelRatio
 		}
 	} else {
-		if meta.ImagePriceRatio != 0 {
+		if meta != nil && meta.ImagePriceRatio != 0 {
 			modelPrice = modelPrice * meta.ImagePriceRatio
 		}
 		if _, image := info.Request.(*dto.ImageRequest); image {
@@ -172,7 +172,7 @@ func ModelPriceHelper(c *gin.Context, info *relaycommon.RelayInfo, promptTokens 
 		CacheCreation12hRatio: cacheCreationRatio12h,
 		QuotaToPreConsume:     preConsumedQuota,
 	}
-	if usePrice {
+	if usePrice && meta != nil {
 		for name, ratio := range meta.BillingRatios {
 			priceData.AddOtherRatio(name, ratio)
 		}

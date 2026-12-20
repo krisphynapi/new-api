@@ -808,3 +808,21 @@ func (s *priceTestReservation) ReserveBeforeSubmit(quota int) error { return s.R
 func (s *priceTestReservation) Source() string { return "wallet" }
 
 func (s *priceTestReservation) ReleaseForRetry() error { return nil }
+
+func TestModelPriceHelperPerCallWithNilMeta(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	original := ratio_setting.ModelPrice2JSONString()
+	t.Cleanup(func() {
+		require.NoError(t, ratio_setting.UpdateModelPriceByJSONString(original))
+	})
+	require.NoError(t, ratio_setting.UpdateModelPriceByJSONString(`{"nil-meta-task-model":0.3}`))
+
+	ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+	ctx.Request = httptest.NewRequest(http.MethodPost, "/v1/videos", nil)
+	info := &relaycommon.RelayInfo{OriginModelName: "nil-meta-task-model", UserGroup: "default", UsingGroup: "default"}
+	price, err := ModelPriceHelper(ctx, info, 0, nil)
+	require.NoError(t, err)
+	assert.True(t, price.UsePrice)
+	assert.Equal(t, 0.3, price.ModelPrice)
+	assert.Equal(t, 150000, price.QuotaToPreConsume)
+}
