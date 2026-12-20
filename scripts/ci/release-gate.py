@@ -353,6 +353,168 @@ def maintain(config, current, previous, slots):
             run(DOCKER + ["rm", slot["Id"]], stdout=subprocess.DEVNULL)
 
 
+def edge_ssh(config):
+    if config.get("release_role") == "standalone":
+        return None
+    peer = config.get("edge_ssh")
+    if not isinstance(peer, dict):
+        raise ReleaseError("Configure edge_ssh for a dual-node production release")
+    return [
+        "/usr/bin/ssh", "-F", "/dev/null", "-T", "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes",
+        "-o", "StrictHostKeyChecking=yes", "-o", "GlobalKnownHostsFile=/dev/null",
+        "-o", f"UserKnownHostsFile={peer['known_hosts']}", "-i", peer["identity"],
+        "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4",
+        "-l", peer["user"], "--", peer["host"],
+    ]
+
+
+def recover_active_slot(config, node, current):
+    slots = released_slots()
+    serving = next((slot for slot in slots if slot_port(slot) == current), None)
+    if serving is None:
+        try:
+            serving = node.container(current)
+        except (ReleaseError, subprocess.CalledProcessError):
+            return False
+    if not serving["State"]["Running"]:
+        run(DOCKER + ["start", serving["Id"]], stdout=subprocess.DEVNULL)
+        wait_ready(direct(current), time.monotonic() + 75)
+        print(f"restarted stopped active slot on {current}", flush=True)
+        return True
+    try:
+        ready(direct(current))
+        return False
+    except (OSError, ValueError, KeyError, ReleaseError):
+        run(DOCKER + ["restart", "--time", "30", serving["Id"]], stdout=subprocess.DEVNULL)
+        wait_ready(direct(current), time.monotonic() + 75)
+        print(f"restarted unhealthy active slot on {current}", flush=True)
+        return True
+
+
+def recover_active_worker(config, node, current):
+    if not is_primary(config):
+        return False
+    serving = node.container(current)
+    workers, _ = node.workers(serving)
+    expected = None
+    for container_id, (tag, worker) in workers.items():
+        receipt_path = node.receipt(tag)
+        if not receipt_path.is_file():
+            continue
+        receipt = json.loads(receipt_path.read_text())
+        if receipt.get("new_id") == serving["Id"] and receipt.get("new_worker_id") == container_id:
+            expected = (container_id, worker)
+            break
+    if expected is None:
+        return False
+    container_id, worker = expected
+    if not worker["State"]["Running"]:
+        run(DOCKER + ["start", container_id], stdout=subprocess.DEVNULL)
+        node.worker_health(container_id)
+        print(f"restarted stopped master worker {container_id}", flush=True)
+        return True
+    try:
+        node.worker_health(container_id)
+        return False
+    except RELEASE_FAILURES:
+        run(DOCKER + ["restart", "--time", "30", container_id], stdout=subprocess.DEVNULL)
+        node.worker_health(container_id)
+        print(f"restarted unhealthy master worker {container_id}", flush=True)
+        return True
+
+
+def recover_pending(node, config, state):
+    pending = state / "cluster-pending.json"
+    transaction = json.loads(pending.read_text())
+    tag_id = transaction["tag"]
+    tag_path = state / f"cluster-{tag_id}.tag"
+    tag = base64.b64decode(tag_path.read_bytes(), validate=True) if tag_path.is_file() else None
+    failures = []
+    if transaction.get("phase") in ("primary", "rollback"):
+        try:
+            node.rollback(tag_id)
+        except RELEASE_FAILURES as error:
+            failures.append(f"primary: {error}")
+    ssh = edge_ssh(config) if tag is not None else None
+    if ssh is not None and transaction.get("phase") in ("primary", "edge"):
+        try:
+            run(ssh + ["edge-rollback"], input=tag, timeout=240)
+        except RELEASE_FAILURES as error:
+            failures.append(f"edge: {error}")
+    if failures:
+        raise ReleaseError(f"Automatic recovery incomplete for {tag_id}: {'; '.join(failures)}")
+    replace_file(state / f"aborted-{tag_id}", "")
+    pending.unlink()
+    print(f"Recovered interrupted release {tag_id}", flush=True)
+
+
+def prune_release_images(docker, used_images):
+    result = run(docker + ["images", "--no-trunc", "--format", "{{.ID}} {{.Repository}}:{{.Tag}}"],
+                 capture_output=True)
+    output = getattr(result, "stdout", None) or b""
+    if isinstance(output, str):
+        output = output.encode()
+    output = output.decode()
+    for line in output.splitlines():
+        image_id, _, reference = line.partition(" ")
+        if not reference:
+            continue
+        repository = reference.rsplit(":", 1)[0]
+        if repository not in ("new-api-release-verified", "ghcr.io/krisphynapi/new-api"):
+            continue
+        if image_id in used_images:
+            continue
+        try:
+            run(docker + ["image", "rm", reference], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except subprocess.CalledProcessError:
+            pass
+
+
+def prune_state(state, keep=3):
+    used = sorted(state.glob("used-*"), key=lambda path: path.stat().st_mtime, reverse=True)
+    if not used:
+        return
+    keep_tags = {path.name[len("used-"):] for path in used[:keep]}
+    for pattern, prefix, suffix in (
+        ("build-*.json", "build-", ".json"),
+        ("cluster-*.tag", "cluster-", ".tag"),
+        ("node-*.json", "node-", ".json"),
+        ("used-*", "used-", ""),
+        ("aborted-*", "aborted-", ""),
+    ):
+        for path in state.glob(pattern):
+            tag = path.name[len(prefix):]
+            if suffix and tag.endswith(suffix):
+                tag = tag[:-len(suffix)]
+            if tag not in keep_tags:
+                path.unlink(missing_ok=True)
+
+
+def cleanup(config, state):
+    try:
+        result = run(DOCKER + ["ps", "-a", "--no-trunc", "--format", "{{.Names}}\t{{.State}}\t{{.Image}}"],
+                     capture_output=True)
+        output = getattr(result, "stdout", None) or b""
+        if isinstance(output, str):
+            output = output.encode()
+        containers = output.decode().splitlines()
+        used_images = set()
+        for line in containers:
+            parts = line.split("\t")
+            if len(parts) != 3:
+                continue
+            name, status, image = parts
+            used_images.add(image)
+            if name.startswith("new-api-migration-") and status != "running":
+                run(DOCKER + ["rm", "-f", name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        prune_release_images(DOCKER, used_images)
+        if is_primary(config):
+            prune_release_images(BUILD_DOCKER, set())
+        prune_state(state)
+    except RELEASE_FAILURES as error:
+        print(f"Release cleanup skipped: {error}", file=sys.stderr, flush=True)
+
+
 def candidate_port(config, current, previous):
     headroom = re.search(r"(?m)^MemAvailable:\s+(\d+)", Path("/proc/meminfo").read_text())
     min_available_kb = int(config.get("min_available_kb", 3 * 1024 * 1024))
@@ -1044,19 +1206,7 @@ def edge_request(node, command, stream):
 
 
 def cluster_request(node, command, tag):
-    standalone = node.config.get("release_role") == "standalone"
-    peer = node.config.get("edge_ssh")
-    ssh = None
-    if not standalone:
-        if not isinstance(peer, dict):
-            raise ReleaseError("Configure edge_ssh for a dual-node production release")
-        ssh = [
-            "/usr/bin/ssh", "-F", "/dev/null", "-T", "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes",
-            "-o", "StrictHostKeyChecking=yes", "-o", "GlobalKnownHostsFile=/dev/null",
-            "-o", f"UserKnownHostsFile={peer['known_hosts']}", "-i", peer["identity"],
-            "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4",
-            "-l", peer["user"], "--", peer["host"],
-        ]
+    ssh = edge_ssh(node.config)
     if command == b"cluster-status":
         node.preflight()
         if ssh is not None:
@@ -1073,6 +1223,7 @@ def cluster_request(node, command, tag):
     if used.exists():
         if transaction:
             pending.unlink()
+        cleanup(node.config, state)
         raise ReleaseError("This signed tag was already applied")
 
     approval = state / f"cluster-{tag_id}.tag"
@@ -1096,6 +1247,7 @@ def cluster_request(node, command, tag):
             run(ssh + ["edge-rollback"], input=original_tag)
         replace_file(used, "")
         pending.unlink()
+        cleanup(node.config, state)
         return
 
     image = deploy_image(payload)
@@ -1151,6 +1303,7 @@ def cluster_request(node, command, tag):
         else:
             replace_file(used, "")
             pending.unlink()
+            cleanup(node.config, state)
             return
 
     # An interrupted attempt may have switched a proxy before returning over SSH.
@@ -1170,6 +1323,7 @@ def cluster_request(node, command, tag):
         raise ReleaseError(f"Rollback incomplete for {tag_id}; rerun the same signed workflow. {'; '.join(failures)}")
     replace_file(aborted, "")
     pending.unlink()
+    cleanup(node.config, state)
     if ssh is None:
         raise ReleaseError("Production rollout stopped and the route is back on its previous release")
     raise ReleaseError("Cluster rollout stopped and both routes are back on their previous releases")
@@ -1231,8 +1385,14 @@ def main():
             return
         slots = released_slots()
         if command == b"maintain":
-            if is_primary(config) and (state / "cluster-pending.json").exists():
+            if (state / "cluster-pending.json").exists():
+                recover_pending(node, config, state)
                 return
+            try:
+                recover_active_slot(config, node, current)
+                recover_active_worker(config, node, current)
+            except RELEASE_FAILURES as error:
+                print(f"Active slot recovery skipped: {error}", file=sys.stderr, flush=True)
             if (config.get("release_role") == "edge" and previous is not None
                     and all(slot_port(slot) != previous for slot in slots)):
                 try:
@@ -1253,6 +1413,7 @@ def main():
                     for worker_id, (_, worker) in workers.items():
                         if worker_id not in (active, receipt["old_worker_id"]) and not worker["State"]["Running"]:
                             run(DOCKER + ["rm", worker_id], stdout=subprocess.DEVNULL)
+            cleanup(config, state)
             return
         if command != b"release" or config.get("release_role"):
             raise ReleaseError("Invalid release operation")
@@ -1295,6 +1456,7 @@ def main():
         route_switch(config, route, original, current, live_start, target, target_start, previous_port=current)
         used.touch(exist_ok=False)
         print(f"active_port={target} previous_port={current}")
+        cleanup(config, state)
 
 
 if __name__ == "__main__":
