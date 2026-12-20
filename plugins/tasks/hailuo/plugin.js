@@ -82,6 +82,19 @@ const V1_MODELS = [
   "S2V-01",
 ];
 
+// A channel model_mapping may send a declared model to another spelling of the
+// same name, such as the lowercased id some gateways use. Every model check
+// below resolves the declared spelling first.
+const DECLARED_MODELS = H3_MODELS.concat(V1_MODELS);
+
+function canonicalModel(model) {
+  const folded = trimmed(model).toLowerCase();
+  for (const declared of DECLARED_MODELS) {
+    if (declared.toLowerCase() === folded) return declared;
+  }
+  return model;
+}
+
 // Vendor fields the OpenAI-style requests carry in metadata; the MiniMax body
 // has them at the top level. aigc_watermark is a field of MiniMax's China API
 // (platform.minimaxi.com).
@@ -104,7 +117,7 @@ export const meta = {
     en: "MiniMax Hailuo video generation (text-to-video, image-to-video, and MiniMax-H3 multimodal reference)",
     zh: "MiniMax 海螺视频生成（文生视频、图生视频、MiniMax-H3 多模态参考生视频）",
   },
-  version: "1.5.0",
+  version: "1.5.1",
   author: { name: "QuantumNous" },
   channelTypes: [35],
   models: H3_MODELS.concat(V1_MODELS),
@@ -222,10 +235,12 @@ function apiRoot(ctx) {
 }
 
 function isModernHailuo(model) {
+  model = canonicalModel(model);
   return model === "MiniMax-Hailuo-2.3" || model === "MiniMax-Hailuo-2.3-Fast" || model === "MiniMax-Hailuo-02";
 }
 
 function defaultResolution(model) {
+  model = canonicalModel(model);
   if (model === "MiniMax-Hailuo-2.3" || model === "MiniMax-Hailuo-2.3-Fast" || model === "MiniMax-Hailuo-02") return "768P";
   return "720P";
 }
@@ -258,6 +273,7 @@ function outboundResolution(req, model) {
 // image-to-video renders (platform.minimax.io/docs/api-reference/video-generation-fl2v).
 // A model the plugin does not list may render any of them.
 function v1Resolutions(model, hasImage, hasLastFrame) {
+  model = canonicalModel(model);
   if (!V1_MODELS.includes(model)) return ["512P", "720P", "768P", "1080P"];
   if (!isModernHailuo(model)) return ["720P"];
   if (model === "MiniMax-Hailuo-02" && hasImage && !hasLastFrame) return ["512P", "768P", "1080P"];
@@ -268,6 +284,7 @@ function v1Resolutions(model, hasImage, hasLastFrame) {
 // renders it, the model's default when it names none, and otherwise the
 // model's dearest. The video's size settles it.
 function v1NativeResolution(model, body) {
+  model = canonicalModel(model);
   const resolutions = v1Resolutions(model, hasHailuoImage({ metadata: body }, false), Boolean(body.last_frame_image));
   const resolution = trimmed(body.resolution).toUpperCase();
   if (resolutions.includes(resolution)) return resolution;
@@ -301,11 +318,12 @@ const H3_MAX_INPUT_VIDEO_SECONDS = 15;
 // array instead of flat frame fields, an explicit `ratio`, 768P/2K resolutions,
 // a task id path parameter on query, and a `{task: {...}}` query envelope.
 function isH3(model) {
-  return H3_MODELS.includes(model);
+  return H3_MODELS.includes(canonicalModel(model));
 }
 
 // MiniMax-H3 renders 4 to 15 seconds; the host protocols default to 5.
 function h3Duration(raw, model) {
+  model = canonicalModel(model);
   if (raw === undefined || raw === null || raw === "") return H3_DEFAULT_DURATION;
   const seconds = Number(raw);
   const minimum = H3_SPECS[model].minDuration;
@@ -316,6 +334,7 @@ function h3Duration(raw, model) {
 }
 
 function h3Resolution(req, model) {
+  model = canonicalModel(model);
   const metadata = req.metadata || {};
   const raw = trimmed(metadata.resolution) || trimmed(req.resolution) || trimmed(req.size);
   if (!raw) return "768P";
@@ -467,6 +486,7 @@ function h3Ratio(req, content) {
 // native body's own. MiniMax checks a native body; a duration or resolution
 // it leaves out or the plugin cannot read is reserved at the dearest.
 function h3Request(req, model) {
+  model = canonicalModel(model);
   const body = req.vendorBody;
   if (!body) return { content: h3Content(req), duration: h3Duration(req.duration, model), resolution: h3Resolution(req, model) };
   const missing = body.duration === undefined || body.duration === null || body.duration === "";
@@ -497,6 +517,7 @@ function h3APIError(body) {
 // Keep those models permissive: duration 6 only, resolution optional. A native
 // request leaves its resolution to MiniMax and passes none.
 function validateHailuoCombo(model, duration, resolution, hasImage) {
+  model = canonicalModel(model);
   if (isH3(model)) return;
   if (model === "MiniMax-Hailuo-2.3-Fast" && !hasImage) {
     throw new Error("MiniMax-Hailuo-2.3-Fast supports image-to-video only");
