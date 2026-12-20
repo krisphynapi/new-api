@@ -1,3 +1,4 @@
+import base64
 import contextlib
 import hashlib
 import importlib.util
@@ -301,6 +302,7 @@ class ClusterReleaseTest(unittest.TestCase):
         self.enterContext(patch.object(gate, "application_env_file", return_value=contextlib.nullcontext("env")))
         self.enterContext(patch.object(gate, "migrate_candidate", side_effect=self.migrate))
         self.enterContext(patch.object(gate, "wait_ready"))
+        self.enterContext(patch.object(gate, "cleanup"))
         self.enterContext(contextlib.redirect_stdout(io.StringIO()))
         self.enterContext(contextlib.redirect_stderr(io.StringIO()))
 
@@ -762,6 +764,92 @@ class WorkerLifecycleTest(unittest.TestCase):
         self.node.config["worker_port"] = 3041
         with self.assertRaisesRegex(gate.ReleaseError, "outside all Web slot ports"):
             self.node.worker_port()
+
+
+class SelfHealTest(unittest.TestCase):
+    def slot(self, port, running):
+        return {"Id": f"slot-{port}", "State": {"Running": running},
+                "HostConfig": {"PortBindings": {"3000/tcp": [{"HostPort": str(port)}]}}}
+
+    def test_stopped_active_slot_is_restarted(self):
+        node = Mock()
+        with (patch.object(gate, "released_slots", return_value=[self.slot(3040, False)]),
+              patch.object(gate, "run") as run,
+              patch.object(gate, "wait_ready") as wait_ready):
+            self.assertTrue(gate.recover_active_slot({}, node, 3040))
+        self.assertEqual(run.call_args.args[0], gate.DOCKER + ["start", "slot-3040"])
+        wait_ready.assert_called_once()
+
+    def test_healthy_active_slot_is_left_alone(self):
+        node = Mock()
+        with (patch.object(gate, "released_slots", return_value=[self.slot(3040, True)]),
+              patch.object(gate, "ready", return_value=1),
+              patch.object(gate, "run") as run):
+            self.assertFalse(gate.recover_active_slot({}, node, 3040))
+        run.assert_not_called()
+
+    def test_unhealthy_active_slot_is_restarted(self):
+        node = Mock()
+        with (patch.object(gate, "released_slots", return_value=[self.slot(3040, True)]),
+              patch.object(gate, "ready", side_effect=gate.ReleaseError("unhealthy")),
+              patch.object(gate, "run") as run,
+              patch.object(gate, "wait_ready")):
+            self.assertTrue(gate.recover_active_slot({}, node, 3040))
+        self.assertEqual(run.call_args.args[0], gate.DOCKER + ["restart", "--time", "30", "slot-3040"])
+
+    def test_stopped_master_worker_is_restarted_for_active_slot(self):
+        worker = {"Id": "worker", "State": {"Running": False}}
+        serving = {"Id": "slot-3040"}
+        node = Mock()
+        node.container.return_value = serving
+        node.workers.return_value = ({"worker": (TAG_ID, worker)}, [])
+        node.receipt.return_value = Mock()
+        node.receipt.return_value.read_text.return_value = json.dumps(
+            {"new_id": "slot-3040", "new_worker_id": "worker"})
+        with patch.object(gate, "run") as run:
+            self.assertTrue(gate.recover_active_worker({"release_role": "standalone"}, node, 3040))
+        self.assertEqual(run.call_args.args[0], gate.DOCKER + ["start", "worker"])
+        node.worker_health.assert_called_once_with("worker")
+
+    def test_pending_release_is_rolled_back_and_marked_aborted(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            state = Path(scratch)
+            (state / "cluster-pending.json").write_text(json.dumps({"tag": TAG_ID, "phase": "primary"}))
+            (state / f"cluster-{TAG_ID}.tag").write_text(base64.b64encode(TAG).decode())
+            node = Mock()
+            node.config = {"release_role": "standalone"}
+            with contextlib.redirect_stdout(io.StringIO()):
+                gate.recover_pending(node, node.config, state)
+            node.rollback.assert_called_once_with(TAG_ID)
+            self.assertFalse((state / "cluster-pending.json").exists())
+            self.assertTrue((state / f"aborted-{TAG_ID}").is_file())
+
+    def test_prune_state_keeps_latest_used_receipts_only(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            state = Path(scratch)
+            for index, tag in enumerate(["a" * 40, "b" * 40, "c" * 40, "d" * 40]):
+                (state / f"used-{tag}").write_text("")
+                os.utime(state / f"used-{tag}", (index, index))
+                for prefix, suffix in (("build-", ".json"), ("cluster-", ".tag"), ("node-", ".json"), ("aborted-", "")):
+                    (state / f"{prefix}{tag}{suffix}").write_text("")
+            gate.prune_state(state, keep=2)
+            remaining = sorted(path.name for path in state.iterdir())
+            self.assertEqual(remaining, sorted(
+                [f"used-{'c' * 40}", f"used-{'d' * 40}"]
+                + [f"{prefix}{tag}{suffix}" for tag in ("c" * 40, "d" * 40)
+                   for prefix, suffix in (("build-", ".json"), ("cluster-", ".tag"), ("node-", ".json"), ("aborted-", ""))]
+            ))
+
+    def test_prune_release_images_removes_only_unused_release_images(self):
+        output = "\n".join([
+            "sha256:keep new-api-release-verified:keep",
+            "sha256:drop new-api-release-verified:drop",
+            "sha256:other ghcr.io/other/image:tag",
+        ]).encode()
+        with patch.object(gate, "run", side_effect=[Mock(stdout=output), Mock()]) as run:
+            gate.prune_release_images(gate.DOCKER, {"sha256:keep"})
+        self.assertEqual(run.call_count, 2)
+        self.assertEqual(run.call_args_list[1].args[0], gate.DOCKER + ["image", "rm", "new-api-release-verified:drop"])
 
 
 if __name__ == "__main__":
