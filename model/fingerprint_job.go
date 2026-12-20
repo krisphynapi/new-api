@@ -122,6 +122,15 @@ func DeleteFingerprintJobs(ids []int64) (int64, error) {
 		if result.Error != nil {
 			return result.Error
 		}
+		voteKeys := make([]int64, 0, len(jobs))
+		for _, job := range jobs {
+			voteKeys = append(voteKeys, fingerprintJobVoteKey(job.Id))
+		}
+		if len(voteKeys) > 0 {
+			if err := tx.Where("job_id IN ?", voteKeys).Delete(&FingerprintProbeVote{}).Error; err != nil {
+				return err
+			}
+		}
 		deleted = result.RowsAffected
 		return nil
 	})

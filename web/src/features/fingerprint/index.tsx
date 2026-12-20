@@ -1,19 +1,24 @@
-import { Fingerprint as FingerprintIcon } from 'lucide-react'
+import {
+  Fingerprint as FingerprintIcon,
+  FlaskConical,
+  GalleryHorizontalEnd,
+} from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { SectionPageLayout } from '@/components/layout'
-import { Button } from '@/components/ui/button'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 
-import { FingerprintRecordsCard } from './components/fingerprint-records-card'
 import { ProbeGallery } from './components/probe-gallery'
 import { ProbeTestPanel } from './components/probe-test-panel'
 
 import './fingerprint.css'
 
+type DetectionCenterTab = 'test' | 'gallery'
+
 export function Fingerprint() {
   const { t } = useTranslation()
-  const [pageTab, setPageTab] = useState<'test' | 'gallery'>('test')
+  const [pageTab, setPageTab] = useState<DetectionCenterTab>('test')
 
   return (
     <SectionPageLayout>
@@ -25,33 +30,29 @@ export function Fingerprint() {
       </SectionPageLayout.Title>
 
       <SectionPageLayout.Content>
-        <div className='space-y-4'>
-          <div className='flex flex-wrap items-center gap-2'>
-            <Button
-              variant={pageTab === 'test' ? 'default' : 'outline'}
-              size='sm'
-              onClick={() => setPageTab('test')}
-            >
+        <Tabs
+          value={pageTab}
+          onValueChange={(value) => setPageTab(value as DetectionCenterTab)}
+          className='gap-4'
+        >
+          <TabsList className='grid h-10 w-full grid-cols-2 p-1 sm:inline-flex sm:w-fit'>
+            <TabsTrigger value='test' className='gap-1.5 px-4'>
+              <FlaskConical />
               {t('Test area')}
-            </Button>
-            <Button
-              variant={pageTab === 'gallery' ? 'default' : 'outline'}
-              size='sm'
-              onClick={() => setPageTab('gallery')}
-            >
+            </TabsTrigger>
+            <TabsTrigger value='gallery' className='gap-1.5 px-4'>
+              <GalleryHorizontalEnd />
               {t('Showcase')}
-            </Button>
-          </div>
+            </TabsTrigger>
+          </TabsList>
 
-          {pageTab === 'gallery' ? (
-            <div className='space-y-6'>
-              <ProbeGallery />
-              <FingerprintRecordsCard />
-            </div>
-          ) : (
-            <ProbeTestPanel />
-          )}
-        </div>
+          <TabsContent value='test' className='mt-1'>
+            <ProbeTestPanel onOpenShowcase={() => setPageTab('gallery')} />
+          </TabsContent>
+          <TabsContent value='gallery' className='mt-1'>
+            <ProbeGallery />
+          </TabsContent>
+        </Tabs>
       </SectionPageLayout.Content>
     </SectionPageLayout>
   )

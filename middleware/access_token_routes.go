@@ -623,12 +623,14 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	"POST /api/subscription/admin/ledger/close":      accessTokenSessionRule,
 
 	// 录制与采样需要浏览器会话；删记录是管理员动作，同样只接受浏览器会话。
-	"GET /api/fingerprint/catalog":      accessTokenSessionRule,
-	"POST /api/fingerprint/jobs":        accessTokenSessionRule,
-	"POST /api/fingerprint/records":     accessTokenSessionRule,
-	"POST /api/fingerprint/sample":      accessTokenSessionRule,
-	"DELETE /api/fingerprint/jobs/:id":  accessTokenSessionRule,
-	"POST /api/fingerprint/jobs/delete": accessTokenSessionRule,
+	"GET /api/fingerprint/catalog":        accessTokenSessionRule,
+	"GET /api/fingerprint/showcase":       accessTokenSessionRule,
+	"POST /api/fingerprint/jobs":          accessTokenSessionRule,
+	"POST /api/fingerprint/records":       accessTokenSessionRule,
+	"POST /api/fingerprint/sample":        accessTokenSessionRule,
+	"POST /api/fingerprint/jobs/:id/vote": accessTokenSessionRule,
+	"DELETE /api/fingerprint/jobs/:id":    accessTokenSessionRule,
+	"POST /api/fingerprint/jobs/delete":   accessTokenSessionRule,
 	// 检测中心测试区：提交测试、查看列表与投票都走浏览器会话。
 	"GET /api/fingerprint/probe/pricing":        accessTokenSessionRule,
 	"GET /api/fingerprint/probe/jobs":           accessTokenSessionRule,

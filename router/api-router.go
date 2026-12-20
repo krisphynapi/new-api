@@ -576,6 +576,7 @@ func SetApiRouter(router *gin.Engine) {
 			{
 				fingerprintAuthRoute.GET("/catalog", controller.FingerprintCatalog)
 				fingerprintAuthRoute.GET("/probe/pricing", controller.FingerprintProbePricing)
+				fingerprintAuthRoute.GET("/showcase", controller.ListFingerprintShowcaseJobs)
 				fingerprintAuthRoute.GET("/probe/jobs", controller.ListFingerprintProbeJobs)
 				fingerprintAuthRoute.GET("/probe/jobs/:id", controller.GetFingerprintProbeJob)
 				fingerprintAuthRoute.POST("/probe/jobs", middleware.CriticalRateLimit(), controller.CreateFingerprintProbeJob)
@@ -583,6 +584,7 @@ func SetApiRouter(router *gin.Engine) {
 				fingerprintAuthRoute.POST("/sample", middleware.CriticalRateLimit(), controller.FingerprintSample)
 				fingerprintAuthRoute.POST("/records", middleware.CriticalRateLimit(), controller.CreateFingerprintRecord)
 				fingerprintAuthRoute.POST("/jobs", middleware.CriticalRateLimit(), controller.CreateFingerprintJob)
+				fingerprintAuthRoute.POST("/jobs/:id/vote", controller.VoteFingerprintJob)
 			}
 			// 记录对用户公开可见，只有「删除」是管理员动作，故单独挂 AdminAuth。
 			fingerprintAdminRoute := fingerprintRoute.Group("")
