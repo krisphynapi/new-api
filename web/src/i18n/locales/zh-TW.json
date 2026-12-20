@@ -11279,6 +11279,12 @@
     "Tests are executed sequentially on the server and never run in parallel.": "測試由伺服器依序執行，不會並行。",
     "The test will be queued on the server; no need to stay on this page. You can check the results in the showcase or wait for the email report.": "測試將提交到伺服器佇列，無需停留此頁面等待；可稍後在展示區查看結果，或留意郵件報告。",
     "Fingerprint detection records": "指紋檢測記錄",
-    "Sends 3 real numeric challenges upstream and scores the replies against the model fingerprint bank. The detection record appears in the showcase.": "向上游傳送 3 次真實數字挑戰，並將回答與模型指紋參考庫比對評分。檢測記錄會顯示在展示區。"
+    "Sends 3 real numeric challenges upstream and scores the replies against the model fingerprint bank. The detection record appears in the showcase.": "向上游傳送 3 次真實數字挑戰，並將回答與模型指紋參考庫比對評分。檢測記錄會顯示在展示區。",
+    "Cloudflare verification required": "需要 Cloudflare 驗證",
+    "The upstream Turnstile widget only works on its own domain, so it cannot be completed in this panel. Open the upstream site to sign in and create an access token, then use it here.": "上游站點的 Turnstile 驗證碼只能在其自身網域下執行，無法在此面板中完成。請開啟上游站點登入，建立存取權杖後貼到這裡。",
+    "On the upstream site, open Security & Access → Access Tokens, create a token, then paste it here.": "在上游站點進入「安全與存取 → 存取權杖」，建立一個存取權杖並貼到此處。",
+    "Open upstream site": "開啟上游站點",
+    "Use an access token": "改用存取權杖",
+    "This site requires Cloudflare verification, which cannot run here. Please use an access token instead.": "此站點要求 Cloudflare 驗證，無法在此處完成，請改用存取權杖。"
   }
 }

@@ -11279,6 +11279,12 @@
     "Tests are executed sequentially on the server and never run in parallel.": "Tests are executed sequentially on the server and never run in parallel.",
     "The test will be queued on the server; no need to stay on this page. You can check the results in the showcase or wait for the email report.": "The test will be queued on the server; no need to stay on this page. You can check the results in the showcase or wait for the email report.",
     "Fingerprint detection records": "Fingerprint detection records",
-    "Sends 3 real numeric challenges upstream and scores the replies against the model fingerprint bank. The detection record appears in the showcase.": "Sends 3 real numeric challenges upstream and scores the replies against the model fingerprint bank. The detection record appears in the showcase."
+    "Sends 3 real numeric challenges upstream and scores the replies against the model fingerprint bank. The detection record appears in the showcase.": "Sends 3 real numeric challenges upstream and scores the replies against the model fingerprint bank. The detection record appears in the showcase.",
+    "Cloudflare verification required": "Cloudflare 認証が必要です",
+    "The upstream Turnstile widget only works on its own domain, so it cannot be completed in this panel. Open the upstream site to sign in and create an access token, then use it here.": "上流サイトの Turnstile ウィジェットは上流サイト自身のドメインでのみ動作するため、このパネル内では完了できません。上流サイトを開いてログインし、アクセストークンを作成してここに貼り付けてください。",
+    "On the upstream site, open Security & Access → Access Tokens, create a token, then paste it here.": "上流サイトで「セキュリティとアクセス → アクセストークン」を開き、トークンを作成してここに貼り付けてください。",
+    "Open upstream site": "上流サイトを開く",
+    "Use an access token": "アクセストークンを使う",
+    "This site requires Cloudflare verification, which cannot run here. Please use an access token instead.": "このサイトは Cloudflare 認証が必要ですが、ここでは完了できません。アクセストークンを使用してください。"
   }
 }

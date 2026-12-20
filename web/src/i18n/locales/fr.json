@@ -11279,6 +11279,12 @@
     "Tests are executed sequentially on the server and never run in parallel.": "Tests are executed sequentially on the server and never run in parallel.",
     "The test will be queued on the server; no need to stay on this page. You can check the results in the showcase or wait for the email report.": "The test will be queued on the server; no need to stay on this page. You can check the results in the showcase or wait for the email report.",
     "Fingerprint detection records": "Fingerprint detection records",
-    "Sends 3 real numeric challenges upstream and scores the replies against the model fingerprint bank. The detection record appears in the showcase.": "Sends 3 real numeric challenges upstream and scores the replies against the model fingerprint bank. The detection record appears in the showcase."
+    "Sends 3 real numeric challenges upstream and scores the replies against the model fingerprint bank. The detection record appears in the showcase.": "Sends 3 real numeric challenges upstream and scores the replies against the model fingerprint bank. The detection record appears in the showcase.",
+    "Cloudflare verification required": "Vérification Cloudflare requise",
+    "The upstream Turnstile widget only works on its own domain, so it cannot be completed in this panel. Open the upstream site to sign in and create an access token, then use it here.": "Le widget Turnstile de l’amont ne fonctionne que sur son propre domaine et ne peut pas être affiché dans ce panneau. Ouvrez le site amont pour vous connecter, créez un jeton d’accès, puis collez-le ici.",
+    "On the upstream site, open Security & Access → Access Tokens, create a token, then paste it here.": "Sur le site amont, ouvrez Sécurité et accès → Jetons d’accès, créez un jeton, puis collez-le ici.",
+    "Open upstream site": "Ouvrir le site amont",
+    "Use an access token": "Utiliser un jeton d’accès",
+    "This site requires Cloudflare verification, which cannot run here. Please use an access token instead.": "Ce site exige une vérification Cloudflare, impossible à effectuer ici. Utilisez plutôt un jeton d’accès."
   }
 }

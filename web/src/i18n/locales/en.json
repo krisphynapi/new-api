@@ -11279,6 +11279,12 @@
     "Tests are executed sequentially on the server and never run in parallel.": "Tests are executed sequentially on the server and never run in parallel.",
     "The test will be queued on the server; no need to stay on this page. You can check the results in the showcase or wait for the email report.": "The test will be queued on the server; no need to stay on this page. You can check the results in the showcase or wait for the email report.",
     "Fingerprint detection records": "Fingerprint detection records",
-    "Sends 3 real numeric challenges upstream and scores the replies against the model fingerprint bank. The detection record appears in the showcase.": "Sends 3 real numeric challenges upstream and scores the replies against the model fingerprint bank. The detection record appears in the showcase."
+    "Sends 3 real numeric challenges upstream and scores the replies against the model fingerprint bank. The detection record appears in the showcase.": "Sends 3 real numeric challenges upstream and scores the replies against the model fingerprint bank. The detection record appears in the showcase.",
+    "Cloudflare verification required": "Cloudflare verification required",
+    "The upstream Turnstile widget only works on its own domain, so it cannot be completed in this panel. Open the upstream site to sign in and create an access token, then use it here.": "The upstream Turnstile widget only works on its own domain, so it cannot be completed in this panel. Open the upstream site to sign in and create an access token, then use it here.",
+    "On the upstream site, open Security & Access → Access Tokens, create a token, then paste it here.": "On the upstream site, open Security & Access → Access Tokens, create a token, then paste it here.",
+    "Open upstream site": "Open upstream site",
+    "Use an access token": "Use an access token",
+    "This site requires Cloudflare verification, which cannot run here. Please use an access token instead.": "This site requires Cloudflare verification, which cannot run here. Please use an access token instead."
   }
 }

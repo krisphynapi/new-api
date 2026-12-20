@@ -11279,6 +11279,12 @@
     "Tests are executed sequentially on the server and never run in parallel.": "测试由服务端按顺序执行，不会并行。",
     "The test will be queued on the server; no need to stay on this page. You can check the results in the showcase or wait for the email report.": "测试将提交到服务端队列，无需停留此页面等待；可稍后在展示区查看结果，或留意邮件报告。",
     "Fingerprint detection records": "指纹检测记录",
-    "Sends 3 real numeric challenges upstream and scores the replies against the model fingerprint bank. The detection record appears in the showcase.": "向上游发送 3 次真实数字挑战，并将回答与模型指纹参考库比对打分。检测记录会展示在展示区。"
+    "Sends 3 real numeric challenges upstream and scores the replies against the model fingerprint bank. The detection record appears in the showcase.": "向上游发送 3 次真实数字挑战，并将回答与模型指纹参考库比对打分。检测记录会展示在展示区。",
+    "Cloudflare verification required": "需要 Cloudflare 验证",
+    "The upstream Turnstile widget only works on its own domain, so it cannot be completed in this panel. Open the upstream site to sign in and create an access token, then use it here.": "上游站点的 Turnstile 验证码只能在其自身域名下运行，无法在此面板中完成。请打开上游站点登录，创建访问令牌后粘贴到这里。",
+    "On the upstream site, open Security & Access → Access Tokens, create a token, then paste it here.": "在上游站点进入「安全与访问 → 访问令牌」，新建一个访问令牌并粘贴到此处。",
+    "Open upstream site": "打开上游站点",
+    "Use an access token": "改用访问令牌",
+    "This site requires Cloudflare verification, which cannot run here. Please use an access token instead.": "该站点要求 Cloudflare 验证，无法在此处完成，请改用访问令牌。"
   }
 }

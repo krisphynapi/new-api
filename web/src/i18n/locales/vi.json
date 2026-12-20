@@ -11279,6 +11279,12 @@
     "Tests are executed sequentially on the server and never run in parallel.": "Tests are executed sequentially on the server and never run in parallel.",
     "The test will be queued on the server; no need to stay on this page. You can check the results in the showcase or wait for the email report.": "The test will be queued on the server; no need to stay on this page. You can check the results in the showcase or wait for the email report.",
     "Fingerprint detection records": "Fingerprint detection records",
-    "Sends 3 real numeric challenges upstream and scores the replies against the model fingerprint bank. The detection record appears in the showcase.": "Sends 3 real numeric challenges upstream and scores the replies against the model fingerprint bank. The detection record appears in the showcase."
+    "Sends 3 real numeric challenges upstream and scores the replies against the model fingerprint bank. The detection record appears in the showcase.": "Sends 3 real numeric challenges upstream and scores the replies against the model fingerprint bank. The detection record appears in the showcase.",
+    "Cloudflare verification required": "Yêu cầu xác minh Cloudflare",
+    "The upstream Turnstile widget only works on its own domain, so it cannot be completed in this panel. Open the upstream site to sign in and create an access token, then use it here.": "Tiện ích Turnstile của trang nguồn chỉ hoạt động trên tên miền của chính trang đó nên không thể hoàn tất trong bảng này. Hãy mở trang nguồn để đăng nhập, tạo mã truy cập rồi dán vào đây.",
+    "On the upstream site, open Security & Access → Access Tokens, create a token, then paste it here.": "Trên trang nguồn, mở Bảo mật & Truy cập → Mã truy cập, tạo mã rồi dán vào đây.",
+    "Open upstream site": "Mở trang nguồn",
+    "Use an access token": "Dùng mã truy cập",
+    "This site requires Cloudflare verification, which cannot run here. Please use an access token instead.": "Trang này yêu cầu xác minh Cloudflare, không thể thực hiện tại đây. Vui lòng dùng mã truy cập."
   }
 }

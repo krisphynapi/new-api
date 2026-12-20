@@ -11279,6 +11279,12 @@
     "Tests are executed sequentially on the server and never run in parallel.": "Tests are executed sequentially on the server and never run in parallel.",
     "The test will be queued on the server; no need to stay on this page. You can check the results in the showcase or wait for the email report.": "The test will be queued on the server; no need to stay on this page. You can check the results in the showcase or wait for the email report.",
     "Fingerprint detection records": "Fingerprint detection records",
-    "Sends 3 real numeric challenges upstream and scores the replies against the model fingerprint bank. The detection record appears in the showcase.": "Sends 3 real numeric challenges upstream and scores the replies against the model fingerprint bank. The detection record appears in the showcase."
+    "Sends 3 real numeric challenges upstream and scores the replies against the model fingerprint bank. The detection record appears in the showcase.": "Sends 3 real numeric challenges upstream and scores the replies against the model fingerprint bank. The detection record appears in the showcase.",
+    "Cloudflare verification required": "Требуется проверка Cloudflare",
+    "The upstream Turnstile widget only works on its own domain, so it cannot be completed in this panel. Open the upstream site to sign in and create an access token, then use it here.": "Виджет Turnstile восходящего сайта работает только на его собственном домене и не может отображаться в этой панели. Откройте сайт восходящего провайдера, войдите, создайте токен доступа и вставьте его здесь.",
+    "On the upstream site, open Security & Access → Access Tokens, create a token, then paste it here.": "На сайте восходящего провайдера откройте «Безопасность и доступ → Токены доступа», создайте токен и вставьте его сюда.",
+    "Open upstream site": "Открыть сайт",
+    "Use an access token": "Использовать токен доступа",
+    "This site requires Cloudflare verification, which cannot run here. Please use an access token instead.": "Этот сайт требует проверки Cloudflare, которую нельзя выполнить здесь. Используйте токен доступа."
   }
 }
