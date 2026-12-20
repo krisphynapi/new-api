@@ -36,6 +36,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 
 import {
@@ -88,6 +89,7 @@ export function UpstreamAccountDialog({
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [accessToken, setAccessToken] = useState('')
+  const [sessionCookie, setSessionCookie] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [showAccessToken, setShowAccessToken] = useState(false)
   const [turnstileBlocked, setTurnstileBlocked] = useState(false)
@@ -112,9 +114,14 @@ export function UpstreamAccountDialog({
       setUsername(capture.username)
       setPassword('')
       setAccessToken(capture.accessToken)
+      setSessionCookie('')
     } else {
       const nextAuth: UpstreamAuthType =
-        account?.auth_type === 'token' ? 'token' : 'password'
+        account?.auth_type === 'token'
+          ? 'token'
+          : account?.auth_type === 'cookie'
+            ? 'cookie'
+            : 'password'
       setName(account?.name ?? '')
       setType((account?.upstream_type as UpstreamAccountType) ?? '')
       setBaseUrl(account?.base_url ?? '')
@@ -122,6 +129,7 @@ export function UpstreamAccountDialog({
       setUsername(account?.username ?? '')
       setPassword(account?.password ?? '')
       setAccessToken(account?.access_token ?? '')
+      setSessionCookie(account?.session_cookie ?? '')
     }
     setShowPassword(false)
     setShowAccessToken(false)
@@ -185,6 +193,11 @@ export function UpstreamAccountDialog({
         toast.error(t('Please enter the upstream access token'))
         return
       }
+    } else if (authType === 'cookie') {
+      if (!sessionCookie.trim()) {
+        toast.error(t('Please paste the upstream login session cookie'))
+        return
+      }
     } else {
       if (!username.trim() || !password) {
         toast.error(t('Please enter the upstream account and password'))
@@ -193,7 +206,7 @@ export function UpstreamAccountDialog({
       if (turnstileBlocked) {
         toast.error(
           t(
-            'This site requires Cloudflare verification, which cannot run here. Please use an access token instead.'
+            'This site requires Cloudflare verification, which cannot run here. Sign in on the upstream site and paste the session cookie, or use an access token instead.'
           )
         )
         return
@@ -207,6 +220,8 @@ export function UpstreamAccountDialog({
     if (type) payload.upstream_type = type
     if (authType === 'token') {
       payload.access_token = accessToken.trim()
+    } else if (authType === 'cookie') {
+      payload.session_cookie = sessionCookie.trim()
     } else {
       payload.username = username.trim()
       payload.password = password
@@ -234,7 +249,7 @@ export function UpstreamAccountDialog({
           setTurnstileBlocked(true)
           throw new Error(
             t(
-              'This site requires Cloudflare verification, which cannot run here. Please use an access token instead.'
+              'This site requires Cloudflare verification, which cannot run here. Sign in on the upstream site and paste the session cookie, or use an access token instead.'
             )
           )
         }
@@ -359,7 +374,7 @@ export function UpstreamAccountDialog({
             <Label className='text-xs font-medium'>
               {t('Authentication method')}
             </Label>
-            <div className='bg-muted grid grid-cols-2 gap-1 rounded-lg p-1'>
+            <div className='bg-muted grid grid-cols-3 gap-1 rounded-lg p-1'>
               <button
                 type='button'
                 onClick={() => setAuthType('password')}
@@ -385,6 +400,19 @@ export function UpstreamAccountDialog({
               >
                 <KeyRound className='size-3.5' />
                 {t('Access token')}
+              </button>
+              <button
+                type='button'
+                onClick={() => setAuthType('cookie')}
+                className={cn(
+                  'flex h-8 items-center justify-center gap-1.5 rounded-md text-xs font-medium transition-colors',
+                  authType === 'cookie'
+                    ? 'bg-background text-foreground shadow-sm'
+                    : 'text-muted-foreground hover:text-foreground'
+                )}
+              >
+                <ShieldAlert className='size-3.5' />
+                {t('Login session')}
               </button>
             </div>
           </div>
@@ -445,7 +473,7 @@ export function UpstreamAccountDialog({
                 </div>
               </div>
             </div>
-          ) : (
+          ) : authType === 'token' ? (
             <div className='grid gap-1.5'>
               <Label
                 htmlFor='upstream-access-token'
@@ -499,6 +527,35 @@ export function UpstreamAccountDialog({
                   </p>
                 </div>
               )}
+            </div>
+          ) : (
+            <div className='grid gap-1.5'>
+              <Label
+                htmlFor='upstream-session-cookie'
+                className='text-xs font-medium'
+              >
+                {t('Session Cookie')}
+              </Label>
+              <div className='relative'>
+                <ShieldAlert className='text-muted-foreground pointer-events-none absolute top-3 left-2.5 size-3.5' />
+                <Textarea
+                  id='upstream-session-cookie'
+                  value={sessionCookie}
+                  onChange={(e) => setSessionCookie(e.target.value)}
+                  placeholder={t('Cookie: session=...\nNew-Api-User: ...')}
+                  className='min-h-20 pl-8 font-mono text-xs'
+                />
+              </div>
+              <p className='text-muted-foreground text-[11px] leading-relaxed'>
+                {t(
+                  'Log in to the upstream site in your browser first (complete Cloudflare verification), then open DevTools (F12) → Network, click any /api/user request and copy the entire Cookie request header here. For New API, also copy the New-Api-User header on a second line.'
+                )}
+              </p>
+              <p className='text-muted-foreground text-[11px] leading-relaxed'>
+                {t(
+                  'The cookie is stored encrypted. When the upstream session expires, repeat these steps and paste a new Cookie header.'
+                )}
+              </p>
             </div>
           )}
 
@@ -579,7 +636,7 @@ export function UpstreamAccountDialog({
               </div>
               <p className='text-muted-foreground text-[11px] leading-relaxed'>
                 {t(
-                  'The upstream Turnstile widget only works on its own domain, so it cannot be completed in this panel. Open the upstream site to sign in and create an access token, then use it here.'
+                  'The upstream Turnstile widget only works on its own domain, so it cannot be completed in this panel. Sign in on the upstream site, then either create an access token or copy the session Cookie from DevTools and paste it here.'
                 )}
               </p>
               <p className='text-muted-foreground text-[11px] leading-relaxed'>
@@ -607,6 +664,15 @@ export function UpstreamAccountDialog({
                 </Button>
                 <Button
                   type='button'
+                  size='sm'
+                  onClick={() => setAuthType('cookie')}
+                  className='h-8 text-xs'
+                >
+                  {t('Use login session Cookie')}
+                </Button>
+                <Button
+                  type='button'
+                  variant='outline'
                   size='sm'
                   onClick={() => setAuthType('token')}
                   className='h-8 text-xs'

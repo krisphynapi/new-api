@@ -11308,5 +11308,15 @@
     "Users counted in the wallet balance": "ウォレット残高の集計対象ユーザー数",
     "Failed to load balance summary": "残高サマリーの読み込みに失敗しました",
     "Wallet balance and subscription remaining quota are unavailable right now.": "現在、ウォレット残高とサブスクリプションの残りクォータを取得できません。"
-  }
+  },
+  "Login session": "ログインセッション",
+  "Session Cookie": "セッション Cookie",
+  "Paste the Cookie request header copied from your browser": "ブラウザからコピーした Cookie リクエストヘッダーを貼り付けてください",
+  "The cookie is stored encrypted. When the upstream session expires, repeat these steps and paste a new Cookie header.": "Cookie は暗号化して保存されます。上流のセッションが期限切れになったら、同じ手順で新しい Cookie ヘッダーを取得して貼り付けてください。",
+  "Use login session Cookie": "ログインセッション Cookie を使用",
+  "Please paste the upstream login session cookie": "上流のログインセッション Cookie を貼り付けてください",
+  "This site requires Cloudflare verification, which cannot run here. Sign in on the upstream site and paste the session cookie, or use an access token instead.": "このサイトは Cloudflare 認証が必要で、ここでは完了できません。上流サイトでログインしてセッション Cookie を貼り付けるか、アクセストークンを使用してください。",
+  "The upstream Turnstile widget only works on its own domain, so it cannot be completed in this panel. Sign in on the upstream site, then either create an access token or copy the session Cookie from DevTools and paste it here.": "上流の Turnstile ウィジェットは独自ドメインでのみ動作するため、このパネルでは完了できません。上流サイトでログインし、アクセストークンを作成するか、開発者ツールからセッション Cookie をコピーしてここに貼り付けてください。",
+  "Log in to the upstream site in your browser first (complete Cloudflare verification), then open DevTools (F12) → Network, click any /api/user request and copy the entire Cookie request header here. For New API, also copy the New-Api-User header on a second line.": "まずブラウザで上流サイトにログインし（Cloudflare 認証を完了）、開発者ツール（F12）→ Network で任意の /api/user リクエストをクリックし、Cookie リクエストヘッダー全体をここに貼り付けてください。New API の場合は、同じリクエストの New-Api-User ヘッダーも2行目に貼り付けてください。",
+  "Cookie: session=...\\nNew-Api-User: ...": "Cookie: session=...\\nNew-Api-User: ..."
 }

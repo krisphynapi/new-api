@@ -191,6 +191,31 @@ func tryRefreshUpstreamSession(ctx context.Context, acc *model.UpstreamAccount) 
 	return res.Token, true
 }
 
+// ApplyUpstreamSessionCookie stores a manually captured browser Cookie header
+// as the account credential. This lets admins log in through Turnstile in their
+// own browser and paste the resulting session here.
+func ApplyUpstreamSessionCookie(acc *model.UpstreamAccount, cookie string) error {
+	if acc == nil {
+		return errors.New("account is nil")
+	}
+	normalized := NormalizeUpstreamSessionCookie(cookie)
+	if normalized == "" {
+		return errors.New("session cookie is required")
+	}
+	cookieEnc, cookieNonce, err := common.EncryptCredential(normalized)
+	if err != nil {
+		return err
+	}
+	acc.AuthType = model.UpstreamAuthTypeCookie
+	acc.AccessTokenEnc = cookieEnc
+	acc.AccessTokenNonce = cookieNonce
+	acc.RefreshTokenEnc = ""
+	acc.RefreshTokenNonce = ""
+	acc.SessionExpiresAt = 0
+	acc.SessionUpdatedAt = time.Now().Unix()
+	return nil
+}
+
 // EnsureUpstreamAccountSession returns a gateway authenticated with the cached
 // upstream session, refreshing or re-logging in only when needed. A gateway
 // returned here automatically refreshes once and retries on HTTP 401.
@@ -215,6 +240,19 @@ func EnsureUpstreamAccountSession(ctx context.Context, acc *model.UpstreamAccoun
 
 	if latest, err := model.GetUpstreamAccountByID(acc.ID); err == nil && latest != nil {
 		*acc = *latest
+	}
+
+	if acc.EffectiveUpstreamAuthType() == model.UpstreamAuthTypeCookie {
+		cookie := DecryptUpstreamAccessToken(acc)
+		if cookie == "" {
+			mu.Unlock()
+			return nil, "", errors.New("stored upstream login session is invalid; paste a new session cookie in account settings")
+		}
+		mu.Unlock()
+		gateway.SetReauth(func(context.Context, string) (string, error) {
+			return "", errors.New("stored upstream login session has expired; paste a new session cookie in account settings")
+		})
+		return gateway, UpstreamCookieAuthToken(cookie), nil
 	}
 
 	isTokenAuth := acc.EffectiveUpstreamAuthType() == model.UpstreamAuthTypeToken
@@ -286,6 +324,9 @@ func RefreshUpstreamAccountSession(ctx context.Context, acc *model.UpstreamAccou
 
 	if latest, err := model.GetUpstreamAccountByID(acc.ID); err == nil && latest != nil {
 		*acc = *latest
+	}
+	if acc.EffectiveUpstreamAuthType() == model.UpstreamAuthTypeCookie {
+		return "", errors.New("stored upstream login session has expired; paste a new session cookie in account settings")
 	}
 	isTokenAuth := acc.EffectiveUpstreamAuthType() == model.UpstreamAuthTypeToken
 	token := DecryptUpstreamAccessToken(acc)

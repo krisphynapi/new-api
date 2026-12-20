@@ -53,19 +53,26 @@ func GetUpstreamAccountByID(id int) (*UpstreamAccount, error) {
 	return &a, err
 }
 
-// UpstreamAuthTypePassword and UpstreamAuthTypeToken are the supported ways an
-// upstream account authenticates.
+// UpstreamAuthTypePassword, UpstreamAuthTypeToken and UpstreamAuthTypeCookie
+// are the supported ways an upstream account authenticates.
 const (
 	UpstreamAuthTypePassword = "password"
 	UpstreamAuthTypeToken    = "token"
+	UpstreamAuthTypeCookie   = "cookie"
 )
 
 // EffectiveUpstreamAuthType normalizes legacy rows that predate the column.
 func (a *UpstreamAccount) EffectiveUpstreamAuthType() string {
-	if a != nil && a.AuthType == UpstreamAuthTypeToken {
+	switch {
+	case a == nil:
+		return UpstreamAuthTypePassword
+	case a.AuthType == UpstreamAuthTypeToken:
 		return UpstreamAuthTypeToken
+	case a.AuthType == UpstreamAuthTypeCookie:
+		return UpstreamAuthTypeCookie
+	default:
+		return UpstreamAuthTypePassword
 	}
-	return UpstreamAuthTypePassword
 }
 
 // SaveUpsertUpstreamAccount creates or updates an upstream account.

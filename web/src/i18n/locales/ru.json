@@ -11308,5 +11308,15 @@
     "Users counted in the wallet balance": "Пользователи, учтённые в балансе кошельков",
     "Failed to load balance summary": "Не удалось загрузить сводку балансов",
     "Wallet balance and subscription remaining quota are unavailable right now.": "Баланс кошельков и остаток квоты подписок сейчас недоступны."
-  }
+  },
+  "Login session": "Сессия входа",
+  "Session Cookie": "Cookie сессии",
+  "Paste the Cookie request header copied from your browser": "Вставьте заголовок запроса Cookie, скопированный из браузера",
+  "The cookie is stored encrypted. When the upstream session expires, repeat these steps and paste a new Cookie header.": "Cookie хранится в зашифрованном виде. Когда сессия upstream истечёт, повторите эти шаги и вставьте новый заголовок Cookie.",
+  "Use login session Cookie": "Использовать Cookie сессии",
+  "Please paste the upstream login session cookie": "Вставьте Cookie сессии входа upstream",
+  "This site requires Cloudflare verification, which cannot run here. Sign in on the upstream site and paste the session cookie, or use an access token instead.": "Этот сайт требует проверки Cloudflare, которую нельзя пройти здесь. Войдите на сайт upstream и вставьте Cookie сессии либо используйте токен доступа.",
+  "The upstream Turnstile widget only works on its own domain, so it cannot be completed in this panel. Sign in on the upstream site, then either create an access token or copy the session Cookie from DevTools and paste it here.": "Виджет Turnstile upstream работает только на его домене, поэтому его нельзя пройти в этой панели. Войдите на сайт upstream, затем создайте токен доступа или скопируйте Cookie сессии из DevTools и вставьте сюда.",
+  "Log in to the upstream site in your browser first (complete Cloudflare verification), then open DevTools (F12) → Network, click any /api/user request and copy the entire Cookie request header here. For New API, also copy the New-Api-User header on a second line.": "Сначала войдите на сайт upstream в браузере (пройдите проверку Cloudflare), затем откройте DevTools (F12) → Network, нажмите любой запрос /api/user и вставьте сюда весь заголовок Cookie. Для New API также вставьте заголовок New-Api-User второй строкой.",
+  "Cookie: session=...\\nNew-Api-User: ...": "Cookie: session=...\\nNew-Api-User: ..."
 }

@@ -11308,5 +11308,15 @@
     "Users counted in the wallet balance": "Users counted in the wallet balance",
     "Failed to load balance summary": "Failed to load balance summary",
     "Wallet balance and subscription remaining quota are unavailable right now.": "Wallet balance and subscription remaining quota are unavailable right now."
-  }
+  },
+  "Login session": "Login session",
+  "Session Cookie": "Session Cookie",
+  "Paste the Cookie request header copied from your browser": "Paste the Cookie request header copied from your browser",
+  "The cookie is stored encrypted. When the upstream session expires, repeat these steps and paste a new Cookie header.": "The cookie is stored encrypted. When the upstream session expires, repeat these steps and paste a new Cookie header.",
+  "Use login session Cookie": "Use login session Cookie",
+  "Please paste the upstream login session cookie": "Please paste the upstream login session cookie",
+  "This site requires Cloudflare verification, which cannot run here. Sign in on the upstream site and paste the session cookie, or use an access token instead.": "This site requires Cloudflare verification, which cannot run here. Sign in on the upstream site and paste the session cookie, or use an access token instead.",
+  "The upstream Turnstile widget only works on its own domain, so it cannot be completed in this panel. Sign in on the upstream site, then either create an access token or copy the session Cookie from DevTools and paste it here.": "The upstream Turnstile widget only works on its own domain, so it cannot be completed in this panel. Sign in on the upstream site, then either create an access token or copy the session Cookie from DevTools and paste it here.",
+  "Log in to the upstream site in your browser first (complete Cloudflare verification), then open DevTools (F12) → Network, click any /api/user request and copy the entire Cookie request header here. For New API, also copy the New-Api-User header on a second line.": "Log in to the upstream site in your browser first (complete Cloudflare verification), then open DevTools (F12) → Network, click any /api/user request and copy the entire Cookie request header here. For New API, also copy the New-Api-User header on a second line.",
+  "Cookie: session=...\\nNew-Api-User: ...": "Cookie: session=...\\nNew-Api-User: ..."
 }

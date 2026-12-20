@@ -22,13 +22,14 @@ export type UpstreamAccount = {
   updated_at?: number
 }
 
-export type UpstreamAuthType = 'password' | 'token'
+export type UpstreamAuthType = 'password' | 'token' | 'cookie'
 
 export type UpstreamAccountDetail = UpstreamAccount & {
   auth_type?: UpstreamAuthType
   username: string
   password: string
   access_token?: string
+  session_cookie?: string
 }
 
 export type UpstreamLoginConfig = {
@@ -175,6 +176,7 @@ export type UpstreamAccountPayload = {
   username?: string
   password?: string
   access_token?: string
+  session_cookie?: string
   refresh_token?: string
   session_expires_at?: number
   turnstile_token?: string
