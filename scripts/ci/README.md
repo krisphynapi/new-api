@@ -50,7 +50,7 @@
 ## 备机检查和接管
 
 - 在主库查询 `pg_stat_replication` 和 `pg_replication_slots`。复制槽 `newapi_old1` 和 `newapi_old2` 分别对应 `154.12.50.60` 和 `38.97.254.1`。核对两条连接的 `state=streaming`、`replay_lsn` 和 `pg_wal_lsn_diff(pg_current_wal_lsn(), replay_lsn)`。在备机的 `newapi-pg-standby` 容器核对 `pg_is_in_recovery()`、`pg_stat_wal_receiver` 和 Docker 健康状态。检查主库 `/data` 和两台备机磁盘余量。槽失效时，使用 PostgreSQL 16.15 的 `pg_basebackup` 重建物理副本并通过 `pg_verifybackup` 后再启动。
-- 旧主的 Redis 容器为 `newapi-redis`，原扩展机为 `newapi-redis-standby`。两台都应报告 `role:slave`、`master_host:10.188.0.1`、`master_link_status:up` 和 `master_sync_in_progress:0`。核对主库的复制偏移和两条已连接的副本。
+- 旧主的 Redis 容器为 `newapi-redis`，原扩展机为 `newapi-redis-standby`。两台都应报告 `role:slave`、`master_host:10.188.0.1`、`master_link_status:up` 和 `master_sync_in_progress:0`。核对 Redis 主节点的复制偏移和两条已连接的副本。
 - 主机 `newapi-prod16-file-mirror.timer` 将 avatars、image-tasks、market-files 和 vendor-icons 镜像到两台备机的 `/opt/newapi-ha/files`。查看对应 service 的日志并检查最近同步时间。备机接管时使用本机文件副本。原扩展机遗留的 NFS 和 TLS 同步配置属于旧拓扑。
 - 整机故障时，先隔离现主的 Web、worker、PostgreSQL 和 Redis 写入。SSH 或健康探针超时本身无法证明已停写。比较两台备机的回放 LSN，选回放位置最新的一台，核对 Redis 偏移与文件同步时间。备用链路断开时，异步复制可能落后。
 - 在选定备机提升 PostgreSQL 和 Redis。使用生产当前经签名验证的镜像，将 Web 槽和唯一 worker 指向该机已提升的 PostgreSQL、Redis 和本地镜像文件，检查容器重启策略。切换本机 OpenResty 指向该 Web 槽，直连验证两个域名的 HTTPS、`/api/status` 和真实 SSE，随后通过华为云修改权威 DNS。更新 GitHub 的生产 SSH 主机、主机公钥、部署密钥，确认云端发布预检。
