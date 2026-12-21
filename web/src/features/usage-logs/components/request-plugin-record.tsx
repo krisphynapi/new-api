@@ -181,7 +181,15 @@ function RecordEntry(props: {
   const headersOverridden = new Set(
     (entry.headers?.overridden ?? []).map((name) => name.toLowerCase())
   )
+  const matchedWords = [
+    ...new Set(
+      (entry.findings ?? [])
+        .map((finding) => finding.rule)
+        .filter((rule): rule is string => Boolean(rule))
+    ),
+  ]
   const findings = (entry.findings ?? [])
+    .filter((finding) => !finding.rule)
     .map((finding) => {
       const category = FINDING_CATEGORY_LABELS[finding.category]
       return `${category ? t(category) : finding.category} × ${formatNumber(finding.count, locale)}`
@@ -303,6 +311,13 @@ function RecordEntry(props: {
         <DetailRow
           label={t('Masked parts')}
           value={formatNumber(entry.masked, locale)}
+        />
+      )}
+      {matchedWords.length > 0 && (
+        <DetailRow
+          label={t('Matched words')}
+          value={matchedWords.join(', ')}
+          mono
         />
       )}
       {findings && <DetailRow label={t('Findings')} value={findings} />}
@@ -463,7 +478,9 @@ export function RequestPluginAdminSteps(props: {
         ]
         const findingLabels = (step.findings ?? [])
           .map((item) => {
-            const category = item.category ? FINDING_CATEGORY_LABELS[item.category] : undefined
+            const category = item.category
+              ? FINDING_CATEGORY_LABELS[item.category]
+              : undefined
             return category ? t(category) : item.category
           })
           .filter(Boolean)
@@ -500,7 +517,10 @@ export function RequestPluginAdminSteps(props: {
               <DetailRow label={t('Rules')} value={rules.join(', ')} mono />
             )}
             {findingLabels.length > 0 && (
-              <DetailRow label={t('Findings')} value={findingLabels.join(', ')} />
+              <DetailRow
+                label={t('Findings')}
+                value={findingLabels.join(', ')}
+              />
             )}
           </div>
         )

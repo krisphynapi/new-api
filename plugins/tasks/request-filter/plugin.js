@@ -347,28 +347,50 @@ function hasKeywords(config) {
   return isObject(config.keywords) && config.keywords.count > 0;
 }
 
-// matchFirst returns the first hit: rule id, the text that triggered it, and
-// its category, or null when nothing matches. The matched keyword/pattern is
-// carried in findings so the audit detail shows what was rejected; a finding
-// holds at most 256 runes.
-function matchFirst(config, rules, texts) {
+const MAX_FINDINGS = 64;
+
+// matchHits returns every hit of the configured rules or, when no rule hits,
+// of the keyword list: rule id, the text that triggered it and its category.
+// The matched keyword/pattern is carried in findings so users and the client
+// know what was rejected; a finding holds at most 256 runes.
+function matchHits(config, rules, texts) {
+  const hits = [];
+  const seen = new Set();
+  const add = (id, matched, category) => {
+    const text = findingText(matched);
+    const key = category + "\u0000" + text;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    hits.push({ id, matched: text, category });
+    return true;
+  };
   if (rules.length > 0) {
     const lowered = texts.map((text) => text.toLowerCase());
     for (const rule of rules) {
       for (let i = 0; i < texts.length; i++) {
         if (matches(rule, texts[i], lowered[i])) {
-          return { id: rule.id, matched: findingText(rule.pattern), category: "rule" };
+          add(rule.id, rule.pattern, "rule");
+          break;
         }
       }
+      if (hits.length >= MAX_FINDINGS) return hits;
     }
   }
+  if (hits.length > 0) return hits;
   // A keyword is one line, so joining the texts by line breaks finds no
   // keyword that none of them holds.
   if (hasKeywords(config) && texts.length > 0) {
     const found = utils.keywords("keywords", texts.join("\n"), { caseSensitive: config.keywordsCaseSensitive === true });
-    if (found.length > 0) return { id: "keywords", matched: findingText(found[0]), category: "keyword" };
+    for (const keyword of found) {
+      add("keywords", keyword, "keyword");
+      if (hits.length >= MAX_FINDINGS) break;
+    }
   }
-  return null;
+  return hits;
+}
+
+function findingsOf(hits) {
+  return hits.map((hit) => ({ rule: hit.matched, category: hit.category, count: 1 }));
 }
 
 function findingText(text) {
@@ -395,14 +417,14 @@ function check(ctx, req, attachments) {
   const config = ctx.config || {};
   const rules = compileRules(config);
   if (rules.length === 0 && !hasKeywords(config)) return { action: "continue" };
-  let hit = matchFirst(config, rules, collectTexts(req.body, ctx.format));
-  if (!hit && attachments) hit = matchFirst(config, rules, attachmentTexts());
-  if (!hit) return { action: "continue" };
+  let hits = matchHits(config, rules, collectTexts(req.body, ctx.format));
+  if (hits.length === 0 && attachments) hits = matchHits(config, rules, attachmentTexts());
+  if (hits.length === 0) return { action: "continue" };
   const result = {
     action: "reject",
     code: "request_filtered",
-    ruleId: hit.id,
-    findings: [{ rule: hit.matched, category: hit.category, count: 1 }],
+    ruleId: hits[0].id,
+    findings: findingsOf(hits),
   };
   if (config.message) result.message = config.message;
   return result;
@@ -445,9 +467,9 @@ export function reply(ctx, res) {
   if (rules.length === 0 && !hasKeywords(config)) return { action: "pass" };
   for (const output of res.outputs) {
     if (output.text === "") continue;
-    const hit = matchFirst(config, rules, [output.text]);
-    if (!hit) continue;
-    const result = { action: "stop", code: "request_filtered", findings: [{ rule: hit.matched, category: hit.category, count: 1 }] };
+    const hits = matchHits(config, rules, [output.text]);
+    if (hits.length === 0) continue;
+    const result = { action: "stop", code: "request_filtered", findings: findingsOf(hits) };
     if (config.message) result.message = config.message;
     return result;
   }
