@@ -465,7 +465,7 @@ def prune_release_images(docker, used_images):
         if image_id in used_images:
             continue
         try:
-            run(docker + ["image", "rm", reference], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            run(docker + ["image", "rm", image_id], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except subprocess.CalledProcessError:
             pass
 
