@@ -4848,6 +4848,7 @@
     "Match models starting with this name": "匹配以此名称开头的模型",
     "Matched": "已命中",
     "Matched Tier": "命中阶梯",
+    "Matched words": "命中词",
     "Matched models": "匹配模型",
     "Matches models not claimed by earlier splits.": "匹配前面分流未占用的模型。",
     "Matching Rules": "匹配规则",

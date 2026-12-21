@@ -184,6 +184,7 @@ type replyStop struct {
 	instance string
 	code     string
 	message  string
+	matched  []string
 	failed   bool
 	class    string
 	detail   string
@@ -290,6 +291,11 @@ func (r *replyCheck) run(batch []*replyOutput) bool {
 		}
 		if err != nil || result.Action == "stop" {
 			stop := &replyStop{instance: target.instance.ID, code: result.Code, message: result.Message, text: map[int]string{}}
+			rules := make([]string, 0, len(target.findings))
+			for _, finding := range target.findings {
+				rules = append(rules, finding.Rule)
+			}
+			stop.matched = matchedWords(target.instance.Plugin, rules)
 			if err != nil {
 				stop.code, stop.failed, stop.class, stop.detail = string(types.ErrorCodeRequestPluginFailed), true, target.errClass, target.detail
 			}
@@ -466,6 +472,10 @@ func (r *replyCheck) record() []relaycommon.RequestPluginRecord {
 	for _, target := range r.targets {
 		entry := relaycommon.RequestPluginRecord{Plugin: target.instance.Plugin, Name: pluginName(target.plugin.Meta), Stage: StageReply, Masked: target.masked, Unchecked: target.unchecked}
 		for _, finding := range target.findings {
+			if target.instance.Plugin == requestFilterPlugin {
+				entry.Findings = append(entry.Findings, relaycommon.RequestPluginCount{Rule: finding.Rule, Category: finding.Category, Count: finding.Count})
+				continue
+			}
 			index := slices.IndexFunc(entry.Findings, func(count relaycommon.RequestPluginCount) bool { return count.Category == finding.Category })
 			if index < 0 {
 				entry.Findings = append(entry.Findings, relaycommon.RequestPluginCount{Category: finding.Category, Count: finding.Count})
@@ -970,6 +980,7 @@ func (w *replyWriter) stopError() *types.NewAPIError {
 		if message == "" {
 			message = i18n.T(w.c, i18n.MsgRelayResponseRejected)
 		}
+		message = withMatchedWords(w.c, message, stop.matched)
 		apiErr = types.NewErrorWithStatusCode(fmt.Errorf("%s (code: %s)", message, stop.code), types.ErrorCodeResponseRejected, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
 	}
 	apiErr.SetMessage(common.MessageWithRequestId(apiErr.Error(), w.c.GetString(common.RequestIdKey)))

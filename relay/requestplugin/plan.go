@@ -314,9 +314,32 @@ type Step struct {
 }
 
 type Rejection struct {
-	Instance string `json:"instance"`
-	Code     string `json:"code"`
-	Message  string `json:"message"`
+	Instance string   `json:"instance"`
+	Code     string   `json:"code"`
+	Message  string   `json:"message"`
+	Matched  []string `json:"matched,omitempty"`
+}
+
+// requestFilterPlugin is the built-in sensitive-word filter. Its findings
+// carry the matched keyword or pattern in Rule, which the user may see.
+const requestFilterPlugin = "request-filter"
+
+// matchedWords returns the distinct matched keywords or patterns of a
+// request-filter result. Other plugins never expose matched text.
+func matchedWords(plugin string, rules []string) []string {
+	if plugin != requestFilterPlugin {
+		return nil
+	}
+	var words []string
+	seen := make(map[string]bool, len(rules))
+	for _, rule := range rules {
+		if rule == "" || seen[rule] {
+			continue
+		}
+		seen[rule] = true
+		words = append(words, rule)
+	}
+	return words
 }
 
 type Failure struct {
@@ -410,7 +433,11 @@ func (p *Plan) Run(ctx context.Context, call Call) Outcome {
 			outcome.Steps = append(outcome.Steps, step)
 			next.record.Rejected = &relaycommon.RequestPluginRejected{Code: next.reject.Code}
 			outcome.Record = append(outcome.Record, next.record)
-			outcome.Rejected = &Rejection{Instance: instance.ID, Code: next.reject.Code, Message: next.reject.Message}
+			matched := make([]string, 0, len(next.findings))
+			for _, finding := range next.findings {
+				matched = append(matched, finding.Rule)
+			}
+			outcome.Rejected = &Rejection{Instance: instance.ID, Code: next.reject.Code, Message: next.reject.Message, Matched: matchedWords(instance.Plugin, matched)}
 			return outcome
 		}
 		step.Action, step.Effects = "continue", next.effects
@@ -490,7 +517,11 @@ func (p *Plan) runInstance(ctx context.Context, call Call, instance *request_plu
 
 	next := change{body: body, findings: result.Findings}
 	for _, finding := range result.Findings {
-		next.record.Findings = append(next.record.Findings, relaycommon.RequestPluginCount{Category: finding.Category, Count: finding.Count})
+		rule := ""
+		if instance.Plugin == requestFilterPlugin {
+			rule = finding.Rule
+		}
+		next.record.Findings = append(next.record.Findings, relaycommon.RequestPluginCount{Rule: rule, Category: finding.Category, Count: finding.Count})
 	}
 	next.record.Attachments, next.record.MoreAttachments = attachments.record()
 	if len(result.Notice) > 0 {

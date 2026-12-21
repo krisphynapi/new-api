@@ -86,6 +86,10 @@ const other: LogOtherData = {
       plugin: 'request-filter',
       name: 'Request filter',
       stage: 'egress',
+      findings: [
+        { rule: 'Forbidden', category: 'keyword', count: 1 },
+        { rule: '秘密', category: 'keyword', count: 1 },
+      ],
       rejected: { code: 'request_filtered' },
     },
     {
@@ -217,6 +221,8 @@ describe('request processing in the log details', () => {
     expect(
       screen.getByText('Blocked (code: request_filtered)')
     ).toBeInTheDocument()
+    expect(screen.getByText('Matched words')).toBeInTheDocument()
+    expect(screen.getByText('Forbidden, 秘密')).toBeInTheDocument()
     expect(screen.getByText('3 more steps are not shown')).toBeInTheDocument()
   })
 

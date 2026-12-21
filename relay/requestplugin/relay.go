@@ -479,7 +479,7 @@ func auditSteps(outcome Outcome) []relaycommon.RequestPluginStep {
 
 // settle logs the failed steps and turns a rejection or a failure that stops
 // the request into the client error. Neither the log nor a failure carries plugin text;
-// a rejection shows the plugin's message.
+// a rejection shows the plugin's message and any matched request-filter words.
 func settle(c *gin.Context, outcome Outcome) *types.NewAPIError {
 	for _, step := range outcome.Steps {
 		if step.Error != "" {
@@ -492,6 +492,7 @@ func settle(c *gin.Context, outcome Outcome) *types.NewAPIError {
 		if message == "" {
 			message = i18n.T(c, i18n.MsgRelayRequestRejected)
 		}
+		message = withMatchedWords(c, message, rejected.Matched)
 		return types.NewErrorWithStatusCode(fmt.Errorf("%s (code: %s)", message, rejected.Code), types.ErrorCodeRequestRejected, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
 	}
 	if outcome.Failed != nil {
@@ -501,6 +502,15 @@ func settle(c *gin.Context, outcome Outcome) *types.NewAPIError {
 		return types.NewErrorWithStatusCode(errors.New(i18n.T(c, i18n.MsgRelayRequestPluginFailed)), types.ErrorCodeRequestPluginFailed, http.StatusInternalServerError, types.ErrOptionWithSkipRetry())
 	}
 	return nil
+}
+
+// withMatchedWords appends the matched request-filter words to a rejection
+// message, so the client sees what triggered it.
+func withMatchedWords(c *gin.Context, message string, matched []string) string {
+	if len(matched) == 0 {
+		return message
+	}
+	return fmt.Sprintf("%s (%s)", message, i18n.T(c, i18n.MsgRelayRejectedWords, map[string]any{"Words": strings.Join(matched, ", ")}))
 }
 
 // summarize computes the request stage summary of a client request body in
@@ -735,7 +745,7 @@ func dryRunReply(ctx context.Context, plan *Plan, call Call, text string, result
 		result.Failed = &Failure{Instance: stop.instance, Class: stop.class, Detail: stop.detail}
 	default:
 		reply.Text = stop.text[0]
-		reply.Stopped = &Rejection{Instance: stop.instance, Code: stop.code, Message: stop.message}
+		reply.Stopped = &Rejection{Instance: stop.instance, Code: stop.code, Message: stop.message, Matched: stop.matched}
 	}
 	return reply
 }

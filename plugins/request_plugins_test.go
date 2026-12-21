@@ -790,6 +790,13 @@ func TestRequestFilterReply(t *testing.T) {
 	result := runReplyHook(t, "request-filter", keywords, true, false, "The plan is PROJECT FALCON.")
 	assert.Equal(t, jsplugin.ReplyResult{Action: "stop", Code: "request_filtered", Message: "Not here", Findings: []jsplugin.TransformFinding{{Rule: "Project Falcon", Category: "rule", Count: 1}}}, result)
 
+	result = runReplyHook(t, "request-filter", `{"keywords": "Forbidden\nsecret", "replies": true}`, true, false, "forbidden and secret")
+	assert.Equal(t, "stop", result.Action)
+	assert.Equal(t, []jsplugin.TransformFinding{
+		{Rule: "Forbidden", Category: "keyword", Count: 1},
+		{Rule: "secret", Category: "keyword", Count: 1},
+	}, result.Findings)
+
 	// The hold covers the longest keyword; a regular expression gets a fixed
 	// hold.
 	result = runReplyHook(t, "request-filter", keywords, true, false, "nothing to see")
@@ -1182,7 +1189,9 @@ func TestRequestFilterKeywords(t *testing.T) {
 	require.NotNil(t, result.Rejected)
 	assert.Equal(t, "request_filtered", result.Rejected.Code)
 	assert.Equal(t, "keywords", result.Steps[0].RuleID)
+	assert.Equal(t, []string{"Forbidden"}, result.Rejected.Matched)
 	assert.NotContains(t, result.Rejected.Message, "Forbidden")
+	assert.Equal(t, []relaycommon.RequestPluginCount{{Rule: "Forbidden", Category: "keyword", Count: 1}}, result.Record[0].Findings)
 	result = dryRunBuiltIn(t, "request-filter", map[string]any{"keywords": "Forbidden", "keywordsCaseSensitive": true}, `{"model":"gpt","messages":[{"role":"user","content":"this is FORBIDDEN"}]}`)
 	assert.Nil(t, result.Rejected)
 
@@ -1224,6 +1233,62 @@ func TestRequestFilterKeywords(t *testing.T) {
 	assert.Equal(t, jsplugin.ReplyResult{Action: "stop", Code: "request_filtered", Findings: []jsplugin.TransformFinding{{Rule: "Forbidden", Category: "keyword", Count: 1}}},
 		runReplyHook(t, "request-filter", replies, true, false, "this is forbidden"))
 	assert.Equal(t, jsplugin.ReplyResult{Action: "continue", Hold: len("Forbidden") - 1}, runReplyHook(t, "request-filter", replies, true, false, "fine"))
+}
+
+// Every matched keyword or rule is reported, not just the first one, so the
+// user log and the rejection message name all the words that triggered it.
+func TestRequestFilterReportsAllMatches(t *testing.T) {
+	result := dryRunBuiltIn(t, "request-filter", map[string]any{"keywords": "Forbidden\n秘密\npipeline"},
+		`{"model":"gpt","messages":[{"role":"user","content":"FORBIDDEN, 秘密 and pipeline, forbidden again"}]}`)
+	require.NotNil(t, result.Rejected)
+	assert.ElementsMatch(t, []string{"Forbidden", "秘密", "pipeline"}, result.Rejected.Matched)
+	assert.ElementsMatch(t, []relaycommon.RequestPluginCount{
+		{Rule: "Forbidden", Category: "keyword", Count: 1},
+		{Rule: "秘密", Category: "keyword", Count: 1},
+		{Rule: "pipeline", Category: "keyword", Count: 1},
+	}, result.Record[0].Findings)
+
+	result = dryRunBuiltIn(t, "request-filter", map[string]any{"rules": []map[string]any{
+		{"id": "a", "pattern": "alpha"},
+		{"id": "b", "pattern": "beta"},
+		{"id": "c", "pattern": "gamma"},
+	}}, `{"model":"gpt","messages":[{"role":"user","content":"alpha beta gamma"}]}`)
+	require.NotNil(t, result.Rejected)
+	assert.Equal(t, "a", result.Steps[0].RuleID)
+	assert.Equal(t, []string{"alpha", "beta", "gamma"}, result.Rejected.Matched)
+	assert.Equal(t, []relaycommon.RequestPluginCount{
+		{Rule: "alpha", Category: "rule", Count: 1},
+		{Rule: "beta", Category: "rule", Count: 1},
+		{Rule: "gamma", Category: "rule", Count: 1},
+	}, result.Record[0].Findings)
+
+	// Reply checks carry the matched words too, in the stop and in the
+	// public record.
+	plugin, found := jsplugin.DefaultRegistry.Generation().Get("request-filter")
+	require.True(t, found)
+	raw, err := common.Marshal(map[string]any{"keywords": "Forbidden\nsecret", "replies": true})
+	require.NoError(t, err)
+	config, err := plugin.ValidateConfig(raw)
+	require.NoError(t, err)
+	reply := "forbidden and secret"
+	replyRun := requestplugin.DryRun(t.Context(), requestplugin.DryRunInput{Format: "openai", Path: "/v1/chat/completions", Model: "gpt", Group: "default",
+		Body: []byte(`{"model":"gpt","messages":[{"role":"user","content":"hello"}]}`), Reply: &reply,
+		Instance: &request_plugin_setting.Instance{ID: "try", Name: "Try", Plugin: "request-filter", Config: config}})
+	require.NotNil(t, replyRun.Reply)
+	var replyResult requestplugin.DryRunReply
+	require.NoError(t, common.Unmarshal(replyRun.Reply, &replyResult))
+	require.NotNil(t, replyResult.Stopped)
+	assert.Equal(t, []string{"Forbidden", "secret"}, replyResult.Stopped.Matched)
+	var replyFindings []relaycommon.RequestPluginCount
+	for _, entry := range replyRun.Record {
+		if entry.Stage == requestplugin.StageReply {
+			replyFindings = entry.Findings
+		}
+	}
+	assert.ElementsMatch(t, []relaycommon.RequestPluginCount{
+		{Rule: "Forbidden", Category: "keyword", Count: 1},
+		{Rule: "secret", Category: "keyword", Count: 1},
+	}, replyFindings)
 }
 
 // A migrated sensitive-word list checks at least the text the gateway's own

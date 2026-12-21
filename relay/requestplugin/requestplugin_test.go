@@ -315,6 +315,26 @@ func TestSettleAnswers(t *testing.T) {
 	})
 }
 
+// The client error names the request-filter words that triggered it, and
+// only request-filter findings expose matched text.
+func TestRejectedWords(t *testing.T) {
+	require.NoError(t, i18n.Init())
+	c := newContext(`{}`, "default")
+	rules := []string{"Forbidden", "Forbidden", "", "秘密"}
+	assert.Equal(t, []string{"Forbidden", "秘密"}, matchedWords(requestFilterPlugin, rules))
+	assert.Nil(t, matchedWords("content-moderation", rules))
+
+	apiErr := settle(c, Outcome{Rejected: &Rejection{Instance: "rp", Code: "request_filtered", Message: "Blocked", Matched: []string{"Forbidden", "秘密"}}})
+	assert.Contains(t, apiErr.Error(), "Blocked")
+	assert.Contains(t, apiErr.Error(), "Forbidden, 秘密")
+	assert.Contains(t, apiErr.Error(), "(code: request_filtered)")
+	assert.Contains(t, apiErr.ToOpenAIError().Message, "Forbidden, 秘密")
+
+	defaultErr := settle(c, Outcome{Rejected: &Rejection{Instance: "rp", Code: "request_filtered", Matched: []string{"秘密"}}})
+	assert.Contains(t, defaultErr.Error(), "秘密")
+	assert.Contains(t, defaultErr.Error(), "(code: request_filtered)")
+}
+
 // A body the stage cannot read and an instance whose plugin is gone stop
 // nothing: the first is recorded as unchecked, the second does not run.
 func TestUnreadableBodyAndMissingPlugin(t *testing.T) {
