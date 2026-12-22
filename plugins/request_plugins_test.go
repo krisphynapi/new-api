@@ -1235,8 +1235,43 @@ func TestRequestFilterKeywords(t *testing.T) {
 	assert.Equal(t, jsplugin.ReplyResult{Action: "continue", Hold: len("Forbidden") - 1}, runReplyHook(t, "request-filter", replies, true, false, "fine"))
 }
 
-// Every matched keyword or rule is reported, not just the first one, so the
-// user log and the rejection message name all the words that triggered it.
+func TestRequestFilterUserScope(t *testing.T) {
+	plugin, found := jsplugin.DefaultRegistry.Generation().Get("request-filter")
+	require.True(t, found)
+	config, err := plugin.ValidateConfig(json.RawMessage(`{"keywords":"Project Falcon","replies":true,"userIds":["42"]}`))
+	require.NoError(t, err)
+	for _, tc := range []struct {
+		name                       string
+		user                       jsplugin.TransformUser
+		requestAction, replyAction string
+	}{
+		{"selected user", jsplugin.TransformUser{ID: 42}, "reject", "stop"},
+		{"other user", jsplugin.TransformUser{ID: 43, Username: "42"}, "continue", "pass"},
+		{"no authenticated user", jsplugin.TransformUser{}, "continue", "pass"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := jsplugin.TransformContext{Format: "openai", User: tc.user, Config: config}
+			for _, stage := range []string{"ingress", "egress"} {
+				ctx.Stage = stage
+				result, err := plugin.CallTransform(t.Context(), ctx, jsplugin.TransformRequest{
+					Body: json.RawMessage(`{"messages":[{"role":"user","content":"Project Falcon"}],"user":"42"}`),
+				})
+				require.NoError(t, err)
+				assert.Equal(t, tc.requestAction, result.Action, stage)
+			}
+			reply, err := plugin.CallReply(t.Context(), ctx, false, []jsplugin.ReplyOutput{{Text: "Project Falcon", Final: true}})
+			require.NoError(t, err)
+			assert.Equal(t, tc.replyAction, reply.Action)
+		})
+	}
+	for _, ids := range []string{`["0"]`, `["42","42"]`, `["9007199254740993"]`} {
+		_, err := plugin.ValidateConfig(json.RawMessage(`{"userIds":` + ids + `}`))
+		assert.Error(t, err, ids)
+	}
+}
+
+// Every matched keyword or rule is reported in logs and in the dry run,
+// not just the first one.
 func TestRequestFilterReportsAllMatches(t *testing.T) {
 	result := dryRunBuiltIn(t, "request-filter", map[string]any{"keywords": "Forbidden\n秘密\npipeline"},
 		`{"model":"gpt","messages":[{"role":"user","content":"FORBIDDEN, 秘密 and pipeline, forbidden again"}]}`)

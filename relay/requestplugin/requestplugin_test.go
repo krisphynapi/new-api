@@ -315,24 +315,32 @@ func TestSettleAnswers(t *testing.T) {
 	})
 }
 
-// The client error names the request-filter words that triggered it, and
-// only request-filter findings expose matched text.
+// Keep match details available for diagnostics without putting them in an
+// error that clients may replay in their next request.
 func TestRejectedWords(t *testing.T) {
 	require.NoError(t, i18n.Init())
 	c := newContext(`{}`, "default")
 	rules := []string{"Forbidden", "Forbidden", "", "秘密"}
-	assert.Equal(t, []string{"Forbidden", "秘密"}, matchedWords(requestFilterPlugin, rules))
+	matched := matchedWords(requestFilterPlugin, rules)
+	assert.Equal(t, []string{"Forbidden", "秘密"}, matched)
 	assert.Nil(t, matchedWords("content-moderation", rules))
 
-	apiErr := settle(c, Outcome{Rejected: &Rejection{Instance: "rp", Code: "request_filtered", Message: "Blocked", Matched: []string{"Forbidden", "秘密"}}})
-	assert.Contains(t, apiErr.Error(), "Blocked")
-	assert.Contains(t, apiErr.Error(), "Forbidden, 秘密")
-	assert.Contains(t, apiErr.Error(), "(code: request_filtered)")
-	assert.Contains(t, apiErr.ToOpenAIError().Message, "Forbidden, 秘密")
+	apiErr := settle(c, Outcome{Rejected: &Rejection{Instance: "rp", Code: "request_filtered", Message: "Blocked", Matched: matched}})
+	require.NotNil(t, apiErr)
+	assert.Equal(t, http.StatusBadRequest, apiErr.StatusCode)
+	assert.Equal(t, types.ErrorCodeRequestRejected, apiErr.GetErrorCode())
+	assert.Equal(t, "Blocked (code: request_filtered)", apiErr.ToOpenAIError().Message)
 
-	defaultErr := settle(c, Outcome{Rejected: &Rejection{Instance: "rp", Code: "request_filtered", Matched: []string{"秘密"}}})
-	assert.Contains(t, defaultErr.Error(), "秘密")
-	assert.Contains(t, defaultErr.Error(), "(code: request_filtered)")
+	defaultErr := settle(c, Outcome{Rejected: &Rejection{Instance: "rp", Code: "request_filtered", Matched: matched}})
+	require.NotNil(t, defaultErr)
+	assert.Equal(t, i18n.T(c, i18n.MsgRelayRequestRejected)+" (code: request_filtered)", defaultErr.ToOpenAIError().Message)
+
+	writer := replyWriter{c: c, check: &replyCheck{stop: &replyStop{code: "request_filtered", matched: matched}}}
+	replyErr := writer.stopError()
+	assert.Equal(t, http.StatusBadRequest, replyErr.StatusCode)
+	assert.Equal(t, types.ErrorCodeResponseRejected, replyErr.GetErrorCode())
+	assert.NotContains(t, replyErr.ToOpenAIError().Message, "Forbidden")
+	assert.NotContains(t, replyErr.ToOpenAIError().Message, "秘密")
 }
 
 // A body the stage cannot read and an instance whose plugin is gone stop
