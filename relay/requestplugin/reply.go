@@ -980,7 +980,6 @@ func (w *replyWriter) stopError() *types.NewAPIError {
 		if message == "" {
 			message = i18n.T(w.c, i18n.MsgRelayResponseRejected)
 		}
-		message = withMatchedWords(w.c, message, stop.matched)
 		apiErr = types.NewErrorWithStatusCode(fmt.Errorf("%s (code: %s)", message, stop.code), types.ErrorCodeResponseRejected, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
 	}
 	apiErr.SetMessage(common.MessageWithRequestId(apiErr.Error(), w.c.GetString(common.RequestIdKey)))

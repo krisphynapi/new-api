@@ -11,6 +11,22 @@ export const meta = {
   configSchema: {
     type: "object",
     properties: {
+      userIds: {
+        type: "array",
+        title: { en: "Apply only to user IDs", zh: "仅对指定用户 ID 生效" },
+        description: {
+          en: "One ID per line; leave empty to include every user in the instance scope",
+          zh: "每行一个 ID，留空时覆盖实例生效范围内的所有用户",
+        },
+        default: [],
+        maxItems: 100,
+        uniqueItems: true,
+        items: {
+          type: "string",
+          title: { en: "User ID", zh: "用户 ID" },
+          pattern: "^[1-9][0-9]{0,15}$",
+        },
+      },
       rules: {
         type: "array",
         title: { en: "Rules", zh: "规则" },
@@ -352,7 +368,7 @@ const MAX_FINDINGS = 64;
 // matchHits returns every hit of the configured rules or, when no rule hits,
 // of the keyword list: rule id, the text that triggered it and its category.
 // The matched keyword/pattern is carried in findings so users and the client
-// know what was rejected; a finding holds at most 256 runes.
+// know what was rejected in logs; a finding holds at most 256 runes.
 function matchHits(config, rules, texts) {
   const hits = [];
   const seen = new Set();
@@ -411,10 +427,18 @@ function attachmentTexts() {
   return texts;
 }
 
+// The host has already selected instances by group, channel and model. The
+// user IDs narrow that scope using the authenticated identity, not the body.
+function appliesToUser(config, user) {
+  const ids = config.userIds || [];
+  return ids.length === 0 || (user && ids.includes(String(user.id)));
+}
+
 // check reads the attachments only when the text passed, and only when
 // asked: at ingress.
 function check(ctx, req, attachments) {
   const config = ctx.config || {};
+  if (!appliesToUser(config, ctx.user)) return { action: "continue" };
   const rules = compileRules(config);
   if (rules.length === 0 && !hasKeywords(config)) return { action: "continue" };
   let hits = matchHits(config, rules, collectTexts(req.body, ctx.format));
@@ -433,7 +457,11 @@ function check(ctx, req, attachments) {
 // Runs when an instance is saved, so a rule that cannot compile is refused
 // there instead of failing every request.
 export function validateConfig(config) {
-  compileRules(config || {});
+  config = config || {};
+  if ((config.userIds || []).some((id) => !Number.isSafeInteger(Number(id)))) {
+    throw new Error("User IDs must be safe integers");
+  }
+  compileRules(config);
 }
 
 export function ingress(ctx, req) {
@@ -462,7 +490,7 @@ function replyHold(config, rules) {
 // stopped.
 export function reply(ctx, res) {
   const config = ctx.config || {};
-  if (config.replies !== true) return { action: "pass" };
+  if (config.replies !== true || !appliesToUser(config, ctx.user)) return { action: "pass" };
   const rules = compileRules(config);
   if (rules.length === 0 && !hasKeywords(config)) return { action: "pass" };
   for (const output of res.outputs) {
