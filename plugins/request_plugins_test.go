@@ -139,6 +139,123 @@ func TestRequestFilterPlugin(t *testing.T) {
 	})
 }
 
+// A match can be masked or replaced instead of rejecting the request. The
+// chosen text rewrites the request fields, JSON fields and text documents;
+// egress still rejects text that appears after ingress.
+func TestRequestFilterMaskAndReplace(t *testing.T) {
+	const body = `{"model":"gpt","messages":[{"role":"user","content":"Project Falcon secret-1234 and project falcon"}]}`
+	for _, tc := range []struct {
+		name, action, replacement, want string
+	}{
+		{"mask", "mask", "", "Project *** *** and project ***"},
+		{"replace", "replace", "[FILTERED]", "Project [FILTERED] [FILTERED] and project [FILTERED]"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			config := `{"action":"` + tc.action + `","keywords":"Falcon","rules":[{"id":"secret","type":"regex","pattern":"secret-\\d{4}"}]}`
+			if tc.action == "replace" {
+				config = `{"action":"replace","replacement":"` + tc.replacement + `","keywords":"Falcon","rules":[{"id":"secret","type":"regex","pattern":"secret-\\d{4}"}]}`
+			}
+			result := runRequestPlugin(t, "request-filter", "ingress", config, jsplugin.TransformRequest{Body: json.RawMessage(body)})
+			assert.Equal(t, "continue", result.Action)
+			assert.Equal(t, []jsplugin.TransformFinding{
+				{Rule: "secret-\\d{4}", Category: "rule", Count: 1},
+				{Rule: "Falcon", Category: "keyword", Count: 2},
+			}, result.Findings)
+			patched, _ := applyEffects(t, body, result)
+			assert.Equal(t, tc.want, gjson.Get(patched, "messages.0.content").Str)
+		})
+	}
+
+	t.Run("replacement text is literal", func(t *testing.T) {
+		result := runRequestPlugin(t, "request-filter", "ingress", `{"action":"replace","replacement":"$&","keywords":"Falcon"}`,
+			jsplugin.TransformRequest{Body: json.RawMessage(`{"messages":[{"role":"user","content":"Project Falcon"}]}`)})
+		patched, _ := applyEffects(t, `{"messages":[{"role":"user","content":"Project Falcon"}]}`, result)
+		assert.Equal(t, "Project $&", gjson.Get(patched, "messages.0.content").Str)
+	})
+
+	t.Run("rewrites JSON fields and keys", func(t *testing.T) {
+		raw := `{"model":"gpt","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"function","function":{"name":"lookup","description":"Find Falcon files","parameters":{"type":"object","properties":{"falcon":{"type":"string","description":"a Falcon id"}}}}}]}`
+		result := runRequestPlugin(t, "request-filter", "ingress", `{"action":"mask","keywords":"Falcon"}`,
+			jsplugin.TransformRequest{Body: json.RawMessage(raw)})
+		require.Equal(t, "continue", result.Action)
+		patched, _ := applyEffects(t, raw, result)
+		assert.Equal(t, "Find *** files", gjson.Get(patched, "tools.0.function.description").Str)
+		properties := gjson.Get(patched, "tools.0.function.parameters.properties").Raw
+		assert.Contains(t, properties, `"***"`)
+		assert.NotContains(t, strings.ToLower(patched), "falcon")
+	})
+
+	t.Run("egress rejects leftover matches", func(t *testing.T) {
+		result := runRequestPlugin(t, "request-filter", "egress", `{"action":"mask","keywords":"Falcon"}`,
+			jsplugin.TransformRequest{Body: json.RawMessage(`{"messages":[{"role":"user","content":"Falcon"}]}`)})
+		assert.Equal(t, "reject", result.Action)
+		assert.Equal(t, "request_filtered", result.Code)
+	})
+
+	t.Run("text attachments are rewritten and other documents are rejected", func(t *testing.T) {
+		config := map[string]any{"action": "mask", "keywords": "Falcon"}
+		result := dryRunBuiltIn(t, "request-filter", config, userContent(fileAttachment("notes.txt", "text/plain", []byte("Falcon plan"))))
+		require.Nil(t, result.Rejected)
+		assert.Equal(t, "data:text/plain;base64,"+base64.StdEncoding.EncodeToString([]byte("*** plan")),
+			gjson.GetBytes(result.Body, "messages.0.content.1.file.file_data").Str)
+		assert.Equal(t, []relaycommon.RequestPluginAttachment{{Kind: "document", Mime: "text/plain", Status: "checked", Rewritten: true}}, result.Record[0].Attachments)
+
+		result = dryRunBuiltIn(t, "request-filter", config, userContent(fileAttachment("cv.pdf", "application/pdf", onePagePDF("Falcon plan"))))
+		require.NotNil(t, result.Rejected)
+		assert.Equal(t, "request_filtered", result.Rejected.Code)
+	})
+
+	t.Run("rewrites every request format", func(t *testing.T) {
+		config := map[string]any{"action": "mask", "keywords": "falcon"}
+		for _, tc := range []struct {
+			name, format, path, body string
+		}{
+			{"chat tool call arguments", "openai", "/v1/chat/completions", `{"messages":[{"role":"user","content":"hi"},{"role":"assistant","content":null,"tool_calls":[{"id":"c1","type":"function","function":{"name":"lookup","arguments":"{\"q\":\"falcon\"}"}}]}]}`},
+			{"responses function call", "openai_responses", "/v1/responses", `{"input":[{"type":"function_call","call_id":"c1","name":"lookup","arguments":"{\"q\":\"falcon\"}"}],"instructions":"falcon"}`},
+			{"responses compaction", "openai_responses_compaction", "/v1/responses/compact", `{"input":[{"type":"reasoning","summary":[{"type":"summary_text","text":"falcon"}]}]}`},
+			{"claude tool use and system", "claude", "/v1/messages", `{"messages":[{"role":"user","content":"hi"},{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"lookup","input":{"q":"falcon"}}]}],"system":[{"type":"text","text":"falcon"}]}`},
+			{"gemini function response", "gemini", "/v1beta/models/gemini:generateContent", `{"contents":[{"role":"user","parts":[{"functionResponse":{"name":"lookup","response":{"result":"falcon"}}}]}],"systemInstruction":{"parts":[{"text":"falcon"}]}}`},
+			{"gemini batch embedding", "gemini", "/v1beta/models/e:batchEmbedContents", `{"requests":[{"model":"models/e","content":{"parts":[{"text":"falcon"}]}}]}`},
+			{"rerank document", "rerank", "/v1/rerank", `{"query":"falcon","documents":[{"text":"falcon"}]}`},
+			{"codex web search", "openai_alpha_search", "/v1/alpha/search", `{"id":"req_1","commands":{"search_query":[{"q":"falcon"}]}}`},
+			{"deepseek search", "deepseek_tools", "/v1/tools/search", `{"query":"falcon","count":2}`},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				result := dryRunBuiltInAs(t, "request-filter", tc.format, tc.path, config, tc.body)
+				require.Nil(t, result.Rejected)
+				assert.NotContains(t, strings.ToLower(string(result.Body)), "falcon")
+			})
+		}
+	})
+
+	t.Run("reply matches are masked", func(t *testing.T) {
+		for _, action := range []string{"mask", "replace"} {
+			config := `{"action":"` + action + `","replacement":"[X]","keywords":"Falcon\nsecret","replies":true}`
+			result := runReplyHook(t, "request-filter", config, true, false, "project falcon and secret")
+			assert.Equal(t, "continue", result.Action, action)
+			assert.Equal(t, []jsplugin.ReplyMask{{Index: 0, Start: 8, End: 14}, {Index: 0, Start: 19, End: 25}}, result.Masks, action)
+			assert.Equal(t, 5, result.Hold, action)
+			assert.Equal(t, []jsplugin.TransformFinding{
+				{Rule: "Falcon", Category: "keyword", Count: 1},
+				{Rule: "secret", Category: "keyword", Count: 1},
+			}, result.Findings, action)
+		}
+		result := runReplyHook(t, "request-filter", `{"action":"mask","rules":[{"id":"r","pattern":"Project Falcon"}],"replies":true}`, false, true, "The plan is PROJECT FALCON.")
+		assert.Equal(t, "continue", result.Action)
+		assert.Equal(t, []jsplugin.ReplyMask{{Index: 0, Start: 12, End: 26}}, result.Masks)
+		assert.Equal(t, []jsplugin.TransformFinding{{Rule: "Project Falcon", Category: "rule", Count: 1}}, result.Findings)
+	})
+
+	t.Run("invalid replacement is refused on save", func(t *testing.T) {
+		plugin, found := jsplugin.DefaultRegistry.Generation().Get("request-filter")
+		require.True(t, found)
+		_, err := plugin.ValidateConfig(json.RawMessage(`{"action":"replace","replacement":"[media:0]"}`))
+		require.ErrorContains(t, err, "media placeholder")
+		_, err = plugin.ValidateConfig(json.RawMessage(`{"action":"replace","replacement":""}`))
+		assert.Error(t, err)
+	})
+}
+
 func TestRequestRedactPlugin(t *testing.T) {
 	chat := func(text string) string {
 		encoded, err := common.Marshal(map[string]any{"model": "gpt-test", "messages": []any{map[string]any{"role": "user", "content": text}}})
