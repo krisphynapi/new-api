@@ -19,7 +19,9 @@ For commercial licensing, please contact support@quantumnous.com
 import {
   AlertTriangle,
   ChevronDown,
+  Folder,
   Search,
+  Settings2,
   X,
   Info,
   Plus,
@@ -81,8 +83,14 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { toIntlLocale } from '@/i18n/languages'
 import { formatNumber } from '@/lib/format'
+import {
+  parseGroupCategorySetting,
+  UNCATEGORIZED_CATEGORY_ID,
+} from '@/lib/group-categories'
+import { getLobeIcon } from '@/lib/lobe-icon'
 
 import { safeJsonParse } from '../utils/json-parser'
+import { GroupCategoryManagerDialog } from './group-category-manager-dialog'
 import { GroupSpecialUsableRulesEditor } from './group-special-usable-editor'
 
 export type GroupSettingsSection =
@@ -102,6 +110,7 @@ type GroupRatioVisualEditorProps = {
   autoGroups: string
   maxTokenAutoGroupsField: ReactNode
   groupSpecialUsableGroup: string
+  groupCategories: string
   onChange: (field: string, value: string) => void
   onRename?: (oldName: string, newName: string) => void
 }
@@ -109,6 +118,7 @@ type GroupRatioVisualEditorProps = {
 type GroupPricingRow = {
   _id: string
   name: string
+  categoryId: string
   ratio: string
   topupRatio: string
   selectable: boolean
@@ -160,11 +170,16 @@ function parseNestedRatioMap(
 function buildGroupPricingRows(
   groupRatio: string,
   userUsableGroups: string,
-  topupGroupRatio: string
+  topupGroupRatio: string,
+  groupCategories: string
 ): GroupPricingRow[] {
   const ratioMap = parseRatioMap(groupRatio)
   const usableMap = parseUsableMap(userUsableGroups)
   const topupMap = parseRatioMap(topupGroupRatio)
+  const categoryConfig = parseGroupCategorySetting(groupCategories)
+  const validCategoryIds = new Set(
+    categoryConfig.categories.map((category) => category.id)
+  )
   const names = new Set([
     ...Object.keys(ratioMap),
     ...Object.keys(usableMap),
@@ -178,20 +193,32 @@ function buildGroupPricingRows(
         numeric: true,
       })
     )
-    .map((name) => ({
-      _id: createGroupPricingId(),
-      name,
-      ratio: String(normalizeRatio(ratioMap[name])),
-      topupRatio: Object.hasOwn(topupMap, name) ? String(topupMap[name]) : '',
-      selectable: Object.hasOwn(usableMap, name),
-      description: String(usableMap[name] ?? ''),
-    }))
+    .map((name) => {
+      const categoryId = categoryConfig.assignments[name] ?? ''
+      return {
+        _id: createGroupPricingId(),
+        name,
+        categoryId: validCategoryIds.has(categoryId) ? categoryId : '',
+        ratio: String(normalizeRatio(ratioMap[name])),
+        topupRatio: Object.hasOwn(topupMap, name) ? String(topupMap[name]) : '',
+        selectable: Object.hasOwn(usableMap, name),
+        description: String(usableMap[name] ?? ''),
+      }
+    })
 }
 
-function serializeGroupPricingRows(rows: GroupPricingRow[]) {
+function serializeGroupPricingRows(
+  rows: GroupPricingRow[],
+  groupCategories: string
+) {
   const groupRatio: Record<string, number> = {}
   const userUsableGroups: Record<string, string> = {}
   const topupGroupRatio: Record<string, number> = {}
+  const categoryConfig = parseGroupCategorySetting(groupCategories)
+  const validCategoryIds = new Set(
+    categoryConfig.categories.map((category) => category.id)
+  )
+  const assignments: Record<string, string> = {}
 
   for (const row of rows) {
     const name = row.name.trim()
@@ -204,33 +231,52 @@ function serializeGroupPricingRows(rows: GroupPricingRow[]) {
     if (topup !== '' && Number.isFinite(Number(topup))) {
       topupGroupRatio[name] = Number(topup)
     }
+    if (row.categoryId && validCategoryIds.has(row.categoryId)) {
+      assignments[name] = row.categoryId
+    }
   }
 
   return {
     GroupRatio: JSON.stringify(groupRatio, null, 2),
     UserUsableGroups: JSON.stringify(userUsableGroups, null, 2),
     TopupGroupRatio: JSON.stringify(topupGroupRatio, null, 2),
+    GroupCategories: JSON.stringify(
+      { categories: categoryConfig.categories, assignments },
+      null,
+      2
+    ),
   }
 }
 
-function groupPricingSignature(rows: GroupPricingRow[]): string {
-  const serialized = serializeGroupPricingRows(rows)
+function groupPricingSignature(
+  rows: GroupPricingRow[],
+  groupCategories: string
+): string {
+  const serialized = serializeGroupPricingRows(rows, groupCategories)
+  const rowAssignments: Record<string, string> = {}
+  for (const row of rows) {
+    const name = row.name.trim()
+    if (name && row.categoryId) rowAssignments[name] = row.categoryId
+  }
   return JSON.stringify({
     groupRatio: parseRatioMap(serialized.GroupRatio),
     userUsableGroups: parseUsableMap(serialized.UserUsableGroups),
     topupGroupRatio: parseRatioMap(serialized.TopupGroupRatio),
+    assignments: rowAssignments,
   })
 }
 
 function sourceGroupPricingSignature(
   groupRatio: string,
   userUsableGroups: string,
-  topupGroupRatio: string
+  topupGroupRatio: string,
+  groupCategories: string
 ): string {
   return JSON.stringify({
     groupRatio: parseRatioMap(groupRatio),
     userUsableGroups: parseUsableMap(userUsableGroups),
     topupGroupRatio: parseRatioMap(topupGroupRatio),
+    assignments: parseGroupCategorySetting(groupCategories).assignments,
   })
 }
 
@@ -285,6 +331,7 @@ export const GroupRatioVisualEditor = memo(function GroupRatioVisualEditor({
   autoGroups,
   maxTokenAutoGroupsField,
   groupSpecialUsableGroup,
+  groupCategories,
   onChange,
   onRename,
 }: GroupRatioVisualEditorProps) {
@@ -379,6 +426,7 @@ export const GroupRatioVisualEditor = memo(function GroupRatioVisualEditor({
           groupRatio={groupRatio}
           userUsableGroups={userUsableGroups}
           topupGroupRatio={topupGroupRatio}
+          groupCategories={groupCategories}
           onRename={onRename}
           onChange={onChange}
           onShowDetail={setDetailGroup}
@@ -486,6 +534,7 @@ type GroupPricingTableProps = {
   groupRatio: string
   userUsableGroups: string
   topupGroupRatio: string
+  groupCategories: string
   onChange: (field: string, value: string) => void
   onShowDetail: (name: string) => void
 }
@@ -495,42 +544,79 @@ function GroupPricingTable({
   groupRatio,
   userUsableGroups,
   topupGroupRatio,
+  groupCategories,
   onChange,
   onShowDetail,
 }: GroupPricingTableProps) {
   const { t } = useTranslation()
   const [search, setSearch] = useState('')
+  const [categoryDialogOpen, setCategoryDialogOpen] = useState(false)
   const [rows, setRows] = useState<GroupPricingRow[]>(() =>
-    buildGroupPricingRows(groupRatio, userUsableGroups, topupGroupRatio)
+    buildGroupPricingRows(
+      groupRatio,
+      userUsableGroups,
+      topupGroupRatio,
+      groupCategories
+    )
+  )
+
+  const categoryConfig = useMemo(
+    () => parseGroupCategorySetting(groupCategories),
+    [groupCategories]
+  )
+  const categoryOptions = useMemo(
+    () => [
+      {
+        value: UNCATEGORIZED_CATEGORY_ID,
+        label: t('Uncategorized'),
+        icon: <Folder className='size-3.5' aria-hidden />,
+      },
+      ...categoryConfig.categories.map((category) => ({
+        value: category.id,
+        label: category.name,
+        icon: category.icon ? (
+          getLobeIcon(category.icon, 14)
+        ) : (
+          <Folder className='size-3.5' aria-hidden />
+        ),
+      })),
+    ],
+    [categoryConfig.categories, t]
   )
 
   useEffect(() => {
     const incomingSignature = sourceGroupPricingSignature(
       groupRatio,
       userUsableGroups,
-      topupGroupRatio
+      topupGroupRatio,
+      groupCategories
     )
     setRows((currentRows) => {
-      if (groupPricingSignature(currentRows) === incomingSignature) {
+      if (
+        groupPricingSignature(currentRows, groupCategories) ===
+        incomingSignature
+      ) {
         return currentRows
       }
       return buildGroupPricingRows(
         groupRatio,
         userUsableGroups,
-        topupGroupRatio
+        topupGroupRatio,
+        groupCategories
       )
     })
-  }, [groupRatio, userUsableGroups, topupGroupRatio])
+  }, [groupRatio, userUsableGroups, topupGroupRatio, groupCategories])
 
   const emitRows = useCallback(
     (nextRows: GroupPricingRow[]) => {
       setRows(nextRows)
-      const serialized = serializeGroupPricingRows(nextRows)
+      const serialized = serializeGroupPricingRows(nextRows, groupCategories)
       onChange('GroupRatio', serialized.GroupRatio)
       onChange('UserUsableGroups', serialized.UserUsableGroups)
       onChange('TopupGroupRatio', serialized.TopupGroupRatio)
+      onChange('GroupCategories', serialized.GroupCategories)
     },
-    [onChange]
+    [groupCategories, onChange]
   )
 
   const updateRow = useCallback(
@@ -559,6 +645,7 @@ function GroupPricingTable({
       {
         _id: createGroupPricingId(),
         name,
+        categoryId: '',
         ratio: '1',
         topupRatio: '',
         selectable: true,
@@ -614,10 +701,20 @@ function GroupPricingTable({
               )}
             </CardDescription>
           </div>
-          <Button onClick={addRow} size='sm' className='sm:self-start'>
-            <Plus className='mr-2 h-4 w-4' />
-            {t('Add group')}
-          </Button>
+          <div className='flex shrink-0 flex-wrap items-center gap-2 sm:self-start'>
+            <Button
+              variant='outline'
+              size='sm'
+              onClick={() => setCategoryDialogOpen(true)}
+            >
+              <Settings2 className='mr-1.5 h-4 w-4' />
+              {t('Manage categories')}
+            </Button>
+            <Button onClick={addRow} size='sm'>
+              <Plus className='mr-2 h-4 w-4' />
+              {t('Add group')}
+            </Button>
+          </div>
         </div>
       </CardHeader>
       <CardContent>
@@ -645,7 +742,7 @@ function GroupPricingTable({
             )}
           </InputGroup>
           <StaticDataTable
-            tableClassName='min-w-[760px]'
+            tableClassName='min-w-[920px]'
             tableProps={{ 'aria-label': t('Pricing groups') }}
             data={visibleRows}
             getRowKey={(row) => row._id}
@@ -693,6 +790,27 @@ function GroupPricingTable({
                       updateRow(row._id, 'name', event.target.value)
                     }
                     aria-invalid={duplicateNames.includes(row.name.trim())}
+                  />
+                ),
+              },
+              {
+                id: 'category',
+                header: t('Category'),
+                className: 'w-44',
+                cell: (row) => (
+                  <Combobox
+                    options={categoryOptions}
+                    value={row.categoryId || UNCATEGORIZED_CATEGORY_ID}
+                    onValueChange={(value) =>
+                      updateRow(
+                        row._id,
+                        'categoryId',
+                        value === UNCATEGORIZED_CATEGORY_ID ? '' : (value ?? '')
+                      )
+                    }
+                    className='w-40'
+                    placeholder={t('Uncategorized')}
+                    aria-label={t('Category')}
                   />
                 ),
               },
@@ -806,6 +924,12 @@ function GroupPricingTable({
           )}
         </div>
       </CardContent>
+      <GroupCategoryManagerDialog
+        open={categoryDialogOpen}
+        onOpenChange={setCategoryDialogOpen}
+        value={groupCategories}
+        onApply={(next) => onChange('GroupCategories', next)}
+      />
     </Card>
   )
 }

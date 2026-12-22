@@ -3,6 +3,7 @@ package ratio_setting
 import (
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/setting/config"
@@ -38,6 +39,8 @@ type GroupRatioSetting struct {
 	// MonitorExcludedGroups 不参与模型监控展示的分组（spec 180）。
 	// 这些分组及其下模型不会出现在模型状态/排行榜里。
 	MonitorExcludedGroups []string `json:"monitor_excluded_groups"`
+	// GroupCategories 模型广场分组分类（JSON 字符串，见 group_categories.go）。
+	GroupCategories string `json:"group_categories"`
 }
 
 var groupRatioSetting GroupRatioSetting
@@ -57,6 +60,7 @@ func init() {
 		GroupRatio:              groupRatioMap,
 		GroupGroupRatio:         groupGroupRatioMap,
 		GroupMediaTags:          groupMediaTagsMap,
+		GroupCategories:         mustMarshal(defaultGroupCategorySetting()),
 	}
 
 	config.GlobalConfig.Register("group_ratio_setting", &groupRatioSetting)
@@ -70,6 +74,9 @@ func GetGroupRatioSetting() *GroupRatioSetting {
 	if groupRatioSetting.GroupMediaTags == nil {
 		groupRatioSetting.GroupMediaTags = types.NewRWMap[string, []string]()
 		groupRatioSetting.GroupMediaTags.AddAll(defaultGroupMediaTags)
+	}
+	if strings.TrimSpace(groupRatioSetting.GroupCategories) == "" {
+		groupRatioSetting.GroupCategories = mustMarshal(defaultGroupCategorySetting())
 	}
 	return &groupRatioSetting
 }

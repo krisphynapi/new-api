@@ -57,12 +57,22 @@ func GetPricing(c *gin.Context) {
 		}
 	}
 
+	groupCategories := ratio_setting.GetGroupCategoriesCopy()
+	visibleAssignments := make(map[string]string, len(groupCategories.Assignments))
+	for group, categoryID := range groupCategories.Assignments {
+		if _, ok := usableGroup[group]; ok {
+			visibleAssignments[group] = categoryID
+		}
+	}
+	groupCategories.Assignments = visibleAssignments
+
 	c.JSON(200, gin.H{
 		"success":          true,
 		"data":             pricing,
 		"vendors":          model.GetVendors(),
 		"group_ratio":      groupRatio,
 		"group_media_tags": ratio_setting.GetGroupMediaTagsCopy(),
+		"group_categories": groupCategories,
 		// spec 180：不参与模型监控的分组（前端在渲染前剔除，后端 summary 也已过滤）。
 		"monitor_excluded_groups": ratio_setting.GetGroupRatioSetting().MonitorExcludedGroups,
 		"usable_group":            usableGroup,
