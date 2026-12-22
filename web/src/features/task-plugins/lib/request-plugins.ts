@@ -50,6 +50,8 @@ export type RequestPluginFieldKind =
   | 'enum'
   | 'enumList'
   | 'lines'
+  | 'users'
+  | 'groups'
   | 'rows'
   | 'modelValues'
   | 'json'
@@ -80,6 +82,8 @@ export function requestPluginFieldKind(
       : 'text'
   }
   if (field.type === 'array' && field.items?.type === 'string') {
+    if (field.format === 'users') return 'users'
+    if (field.format === 'groups') return 'groups'
     return field.items.enum?.length ? 'enumList' : 'lines'
   }
   // A list of flat objects is edited one row per item; anything nested
@@ -230,6 +234,8 @@ export function toRequestPluginConfigDraft(
         draft[name] = value
         break
       case 'enumList':
+      case 'users':
+      case 'groups':
         draft[name] = Array.isArray(value) ? value.map(String) : []
         break
       case 'lines':
@@ -388,6 +394,11 @@ export function fromRequestPluginConfigDraft(
         .map((line) => line.trim())
         .filter(Boolean)
       if (lines.length) config[name] = lines
+    } else if (kind === 'users' || kind === 'groups') {
+      const chosen = (Array.isArray(value) ? value : [])
+        .map((item) => String(item).trim())
+        .filter(Boolean)
+      if (chosen.length) config[name] = chosen
     } else {
       let text = typeof value === 'string' ? value : ''
       let scale = 1

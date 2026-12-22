@@ -542,6 +542,7 @@
     "Add to group {{path}}": "Thêm vào nhóm {{path}}",
     "Add Uptime Kuma Group": "Thêm Nhóm Uptime Kuma",
     "Add User": "Thêm người dùng",
+    "Add user ID \"{{value}}\"": "Thêm ID người dùng \"{{value}}\"",
     "Add user group": "Thêm nhóm người dùng",
     "Add Vendor": "Thêm nhà cung cấp",
     "Add verified user": "Thêm người đã xác minh",

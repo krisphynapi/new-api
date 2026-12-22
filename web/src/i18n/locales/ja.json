@@ -542,6 +542,7 @@
     "Add to group {{path}}": "グループ {{path}} に追加",
     "Add Uptime Kuma Group": "Uptime Kuma グループを追加",
     "Add User": "ユーザーを追加",
+    "Add user ID \"{{value}}\"": "ユーザー ID「{{value}}」を追加",
     "Add user group": "ユーザーグループを追加",
     "Add Vendor": "ベンダーを追加",
     "Add verified user": "認証ユーザーを追加",
