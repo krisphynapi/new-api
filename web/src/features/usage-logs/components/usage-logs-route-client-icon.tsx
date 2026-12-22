@@ -16,23 +16,21 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import {
-  ClaudeCode,
-  Cline,
-  CodeBuddy,
-  Codex,
-  Cursor,
-  GeminiCLI,
-  GithubCopilot,
-  Kimi,
-  Kiro,
-  OpenCode,
-  OpenAI,
-  Qoder,
-  RooCode,
-  Trae,
-  Windsurf,
-} from "@lobehub/icons";
+import ClaudeCode from "@lobehub/icons/es/ClaudeCode";
+import Cline from "@lobehub/icons/es/Cline";
+import CodeBuddy from "@lobehub/icons/es/CodeBuddy";
+import Codex from "@lobehub/icons/es/Codex";
+import Cursor from "@lobehub/icons/es/Cursor";
+import GeminiCLI from "@lobehub/icons/es/GeminiCLI";
+import GithubCopilot from "@lobehub/icons/es/GithubCopilot";
+import Kimi from "@lobehub/icons/es/Kimi";
+import Kiro from "@lobehub/icons/es/Kiro";
+import OpenCode from "@lobehub/icons/es/OpenCode";
+import OpenAI from "@lobehub/icons/es/OpenAI";
+import Qoder from "@lobehub/icons/es/Qoder";
+import RooCode from "@lobehub/icons/es/RooCode";
+import Trae from "@lobehub/icons/es/Trae";
+import Windsurf from "@lobehub/icons/es/Windsurf";
 
 function GlyphIcon(props: {
   kind: "code" | "device" | "terminal";

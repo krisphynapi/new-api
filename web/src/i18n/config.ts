@@ -20,33 +20,60 @@ import i18n from 'i18next'
 import LanguageDetector from 'i18next-browser-languagedetector'
 import { initReactI18next } from 'react-i18next'
 
-import { convertDetectedLanguage } from './languages'
+import {
+  convertDetectedLanguage,
+  normalizeInterfaceLanguage,
+  type InterfaceLanguageCode,
+} from './languages'
+import { loadLocaleModule } from './locale-loaders'
 import en from './locales/en.json'
-import fr from './locales/fr.json'
-import ja from './locales/ja.json'
-import ru from './locales/ru.json'
-import vi from './locales/vi.json'
-import zhTW from './locales/zh-TW.json'
-import zhCN from './locales/zh.json'
 
+const SUPPORTED_LANGUAGES: readonly InterfaceLanguageCode[] = [
+  'en',
+  'zhCN',
+  'fr',
+  'ru',
+  'ja',
+  'vi',
+  'zhTW',
+]
+
+// Only English ships in the entry chunk as the fallback bundle. Every other
+// locale is loaded on demand by loadInterfaceLanguage, keeping the first
+// screen download small.
 export const resources = {
   en,
-  zhCN,
-  fr,
-  ru,
-  ja,
-  vi,
-  zhTW,
 } as const
 
-i18n
+async function loadInterfaceLanguage(
+  code: InterfaceLanguageCode
+): Promise<void> {
+  if (code === 'en' || i18n.hasResourceBundle(code, 'translation')) return
+  const locale = await loadLocaleModule(code)
+  i18n.addResourceBundle(
+    code,
+    'translation',
+    locale.default.translation,
+    true,
+    true
+  )
+}
+
+export async function changeInterfaceLanguage(code: string): Promise<void> {
+  const normalized = normalizeInterfaceLanguage(code) as InterfaceLanguageCode
+  await loadInterfaceLanguage(normalized)
+  await i18n.changeLanguage(normalized)
+}
+
+export const i18nReady = i18n
   .use(LanguageDetector)
   .use(initReactI18next)
   .init({
     resources,
     fallbackLng: 'en',
-    supportedLngs: ['en', 'zhCN', 'fr', 'ru', 'ja', 'vi', 'zhTW'],
+    supportedLngs: SUPPORTED_LANGUAGES,
     load: 'currentOnly',
+    partialBundledLanguages: true,
     nsSeparator: false, // Allow literal colons in keys (e.g., URLs, labels)
     debug: import.meta.env.DEV,
     interpolation: {
@@ -59,6 +86,21 @@ i18n
       // codes (non-Chinese codes pass through for normal supportedLngs matching).
       convertDetectedLanguage,
     },
+  })
+  .then(async () => {
+    const language = normalizeInterfaceLanguage(
+      i18n.language
+    ) as InterfaceLanguageCode
+    try {
+      await loadInterfaceLanguage(language)
+    } catch {
+      // Keep the bundled English fallback when the locale chunk cannot load.
+      return i18n
+    }
+    if (language !== i18n.language) {
+      await i18n.changeLanguage(language)
+    }
+    return i18n
   })
 
 export default i18n
