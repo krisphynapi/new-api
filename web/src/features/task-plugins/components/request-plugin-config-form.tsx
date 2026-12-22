@@ -46,6 +46,8 @@ type RequestPluginConfigFormProps = {
   disabled?: boolean
   /** The models a value-per-model field offers. */
   models?: string[]
+  /** The groups a format "groups" field offers. */
+  groups?: string[]
   onChange: (draft: RequestPluginConfigDraft) => void
 }
 
@@ -121,6 +123,7 @@ export function RequestPluginConfigForm(props: RequestPluginConfigFormProps) {
               required={required.has(name)}
               error={errorFor(name)}
               disabled={props.disabled}
+              groups={props.groups}
               onChange={(value) => update(name, value)}
               action={
                 props.pluginKey === 'param-override' &&

@@ -110,8 +110,19 @@ export type RequestPluginConfigField = {
   minLength?: number
   maxLength?: number
   pattern?: string
-  /** keywords is a keyword list, one per line, edited like textarea. */
-  format?: 'textarea' | 'keywords' | 'regex' | 'json' | 'url' | 'password'
+  /**
+   * keywords is a keyword list, one per line, edited like textarea. users and
+   * groups on an array of strings render a user or group picker.
+   */
+  format?:
+    | 'textarea'
+    | 'keywords'
+    | 'regex'
+    | 'json'
+    | 'url'
+    | 'password'
+    | 'users'
+    | 'groups'
   items?: RequestPluginConfigField
   minItems?: number
   maxItems?: number

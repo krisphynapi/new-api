@@ -455,6 +455,7 @@
     "Add time rule group": "新增時間規則組",
     "Add to allowlist": "加入白名單",
     "Add to group {{path}}": "新增至群組 {{path}}",
+    "Add user ID \"{{value}}\"": "新增使用者 ID「{{value}}」",
     "Add user group": "新增用戶分組",
     "Add verified user": "新增認證用戶",
     "Add your API keys, set up channels and configure access permissions": "新增 API 金鑰，設定渠道並設定存取權限",

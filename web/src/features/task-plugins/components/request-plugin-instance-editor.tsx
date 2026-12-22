@@ -456,6 +456,7 @@ function InstanceEditorDialog(props: RequestPluginInstanceEditorProps) {
                 errors={parsed.errors}
                 showAllErrors={showAllErrors}
                 disabled={props.saving}
+                groups={props.groups}
                 onChange={setDraft}
               />
             ) : (

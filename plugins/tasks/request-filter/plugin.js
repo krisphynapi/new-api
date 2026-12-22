@@ -13,18 +13,72 @@ export const meta = {
     properties: {
       userIds: {
         type: "array",
-        title: { en: "Apply only to user IDs", zh: "仅对指定用户 ID 生效" },
+        format: "users",
+        title: { en: "Apply only to users", zh: "仅对指定用户生效" },
         description: {
-          en: "One ID per line; leave empty to include every user in the instance scope",
-          zh: "每行一个 ID，留空时覆盖实例生效范围内的所有用户",
+          en: "Leave empty to check every user in the instance scope",
+          zh: "留空时检查实例生效范围内的所有用户",
         },
         default: [],
         maxItems: 100,
         uniqueItems: true,
         items: {
           type: "string",
-          title: { en: "User ID", zh: "用户 ID" },
+          title: { en: "User", zh: "用户" },
           pattern: "^[1-9][0-9]{0,15}$",
+        },
+      },
+      exemptUserIds: {
+        type: "array",
+        format: "users",
+        title: { en: "Exempt users", zh: "豁免用户" },
+        description: {
+          en: "These users skip this filter",
+          zh: "这些用户不经过此过滤",
+        },
+        default: [],
+        maxItems: 100,
+        uniqueItems: true,
+        items: {
+          type: "string",
+          title: { en: "User", zh: "用户" },
+          pattern: "^[1-9][0-9]{0,15}$",
+        },
+      },
+      groups: {
+        type: "array",
+        format: "groups",
+        title: { en: "Apply only to groups", zh: "仅对指定分组生效" },
+        description: {
+          en: "Leave empty to check every group in the instance scope",
+          zh: "留空时检查实例生效范围内的所有分组",
+        },
+        default: [],
+        maxItems: 100,
+        uniqueItems: true,
+        items: {
+          type: "string",
+          title: { en: "Group", zh: "分组" },
+          minLength: 1,
+          maxLength: 64,
+        },
+      },
+      exemptGroups: {
+        type: "array",
+        format: "groups",
+        title: { en: "Exempt groups", zh: "豁免分组" },
+        description: {
+          en: "Requests from these groups skip this filter",
+          zh: "这些分组下的请求不经过此过滤",
+        },
+        default: [],
+        maxItems: 100,
+        uniqueItems: true,
+        items: {
+          type: "string",
+          title: { en: "Group", zh: "分组" },
+          minLength: 1,
+          maxLength: 64,
         },
       },
       rules: {
@@ -428,17 +482,25 @@ function attachmentTexts() {
 }
 
 // The host has already selected instances by group, channel and model. The
-// user IDs narrow that scope using the authenticated identity, not the body.
-function appliesToUser(config, user) {
-  const ids = config.userIds || [];
-  return ids.length === 0 || (user && ids.includes(String(user.id)));
+// exempt users and groups skip this filter; the remaining user and group
+// lists limit it to those users and groups. It reads the authenticated user
+// and the request's group, not fields of the request body.
+function shouldCheck(config, ctx) {
+  const user = ctx.user;
+  if (user && Array.isArray(config.exemptUserIds) && config.exemptUserIds.includes(String(user.id))) return false;
+  if (ctx.group && Array.isArray(config.exemptGroups) && config.exemptGroups.includes(ctx.group)) return false;
+  const groups = Array.isArray(config.groups) ? config.groups : [];
+  if (groups.length > 0 && !(ctx.group && groups.includes(ctx.group))) return false;
+  const ids = Array.isArray(config.userIds) ? config.userIds : [];
+  if (ids.length > 0 && !(user && ids.includes(String(user.id)))) return false;
+  return true;
 }
 
 // check reads the attachments only when the text passed, and only when
 // asked: at ingress.
 function check(ctx, req, attachments) {
   const config = ctx.config || {};
-  if (!appliesToUser(config, ctx.user)) return { action: "continue" };
+  if (!shouldCheck(config, ctx)) return { action: "continue" };
   const rules = compileRules(config);
   if (rules.length === 0 && !hasKeywords(config)) return { action: "continue" };
   let hits = matchHits(config, rules, collectTexts(req.body, ctx.format));
@@ -458,8 +520,10 @@ function check(ctx, req, attachments) {
 // there instead of failing every request.
 export function validateConfig(config) {
   config = config || {};
-  if ((config.userIds || []).some((id) => !Number.isSafeInteger(Number(id)))) {
-    throw new Error("User IDs must be safe integers");
+  for (const key of ["userIds", "exemptUserIds"]) {
+    if ((config[key] || []).some((id) => !Number.isSafeInteger(Number(id)))) {
+      throw new Error("User IDs must be safe integers");
+    }
   }
   compileRules(config);
 }
@@ -490,7 +554,7 @@ function replyHold(config, rules) {
 // stopped.
 export function reply(ctx, res) {
   const config = ctx.config || {};
-  if (config.replies !== true || !appliesToUser(config, ctx.user)) return { action: "pass" };
+  if (config.replies !== true || !shouldCheck(config, ctx)) return { action: "pass" };
   const rules = compileRules(config);
   if (rules.length === 0 && !hasKeywords(config)) return { action: "pass" };
   for (const output of res.outputs) {

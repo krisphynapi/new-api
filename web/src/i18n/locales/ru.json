@@ -542,6 +542,7 @@
     "Add to group {{path}}": "Добавить в группу {{path}}",
     "Add Uptime Kuma Group": "Добавить группу Uptime Kuma",
     "Add User": "Добавить пользователя",
+    "Add user ID \"{{value}}\"": "Добавить ID пользователя «{{value}}»",
     "Add user group": "Добавить группу пользователей",
     "Add Vendor": "Добавить поставщика",
     "Add verified user": "Добавить проверенного",

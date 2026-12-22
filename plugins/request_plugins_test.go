@@ -1264,9 +1264,62 @@ func TestRequestFilterUserScope(t *testing.T) {
 			assert.Equal(t, tc.replyAction, reply.Action)
 		})
 	}
+	scoped, err := plugin.ValidateConfig(json.RawMessage(`{"keywords":"Project Falcon","replies":true,"userIds":["42"],"groups":["vip"],"exemptUserIds":["7"],"exemptGroups":["root"]}`))
+	require.NoError(t, err)
+	for _, tc := range []struct {
+		name                       string
+		user                       jsplugin.TransformUser
+		group                      string
+		requestAction, replyAction string
+	}{
+		{"user and group in scope", jsplugin.TransformUser{ID: 42}, "vip", "reject", "stop"},
+		{"group not listed", jsplugin.TransformUser{ID: 42}, "default", "continue", "pass"},
+		{"user not listed", jsplugin.TransformUser{ID: 43}, "vip", "continue", "pass"},
+		{"exempt user wins", jsplugin.TransformUser{ID: 7}, "vip", "continue", "pass"},
+		{"exempt group wins", jsplugin.TransformUser{ID: 42}, "root", "continue", "pass"},
+		{"no group", jsplugin.TransformUser{ID: 42}, "", "continue", "pass"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := jsplugin.TransformContext{Format: "openai", Group: tc.group, User: tc.user, Config: scoped}
+			for _, stage := range []string{"ingress", "egress"} {
+				ctx.Stage = stage
+				result, err := plugin.CallTransform(t.Context(), ctx, jsplugin.TransformRequest{
+					Body: json.RawMessage(`{"messages":[{"role":"user","content":"Project Falcon"}]}`),
+				})
+				require.NoError(t, err)
+				assert.Equal(t, tc.requestAction, result.Action, stage)
+			}
+			reply, err := plugin.CallReply(t.Context(), ctx, false, []jsplugin.ReplyOutput{{Text: "Project Falcon", Final: true}})
+			require.NoError(t, err)
+			assert.Equal(t, tc.replyAction, reply.Action)
+		})
+	}
+	for _, tc := range []struct {
+		name, config, group, action string
+		user                        jsplugin.TransformUser
+	}{
+		{"group only applies", `{"keywords":"Project Falcon","groups":["vip"]}`, "vip", "reject", jsplugin.TransformUser{ID: 1}},
+		{"group only other group", `{"keywords":"Project Falcon","groups":["vip"]}`, "default", "continue", jsplugin.TransformUser{ID: 1}},
+		{"exempt user", `{"keywords":"Project Falcon","exemptUserIds":["7"]}`, "default", "continue", jsplugin.TransformUser{ID: 7}},
+		{"non exempt user", `{"keywords":"Project Falcon","exemptUserIds":["7"]}`, "default", "reject", jsplugin.TransformUser{ID: 8}},
+		{"exempt group", `{"keywords":"Project Falcon","exemptGroups":["vip"]}`, "vip", "continue", jsplugin.TransformUser{ID: 1}},
+		{"non exempt group", `{"keywords":"Project Falcon","exemptGroups":["vip"]}`, "default", "reject", jsplugin.TransformUser{ID: 1}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			config, err := plugin.ValidateConfig(json.RawMessage(tc.config))
+			require.NoError(t, err)
+			result, err := plugin.CallTransform(t.Context(), jsplugin.TransformContext{Stage: "ingress", Format: "openai", Group: tc.group, User: tc.user, Config: config}, jsplugin.TransformRequest{
+				Body: json.RawMessage(`{"messages":[{"role":"user","content":"Project Falcon"}]}`),
+			})
+			require.NoError(t, err)
+			assert.Equal(t, tc.action, result.Action)
+		})
+	}
 	for _, ids := range []string{`["0"]`, `["42","42"]`, `["9007199254740993"]`} {
 		_, err := plugin.ValidateConfig(json.RawMessage(`{"userIds":` + ids + `}`))
-		assert.Error(t, err, ids)
+		assert.Error(t, err, "userIds "+ids)
+		_, err = plugin.ValidateConfig(json.RawMessage(`{"exemptUserIds":` + ids + `}`))
+		assert.Error(t, err, "exemptUserIds "+ids)
 	}
 }
 
