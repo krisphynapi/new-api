@@ -104,3 +104,28 @@ func TestRenameGroupMigratesPerfMetrics(t *testing.T) {
 	require.Equal(t, int64(0), oldCount)
 	require.Equal(t, int64(1), newCount)
 }
+
+func TestSaveGroupSettingsAllowsPartialOptionUpdate(t *testing.T) {
+	setupRenameTestDB(t)
+	previousCategories := ratio_setting.GetGroupRatioSetting().GroupCategories
+	t.Cleanup(func() {
+		ratio_setting.GetGroupRatioSetting().GroupCategories = previousCategories
+	})
+	require.NoError(t, DB.Create(&Option{Key: "GroupRatio", Value: `{"default":1}`}).Error)
+
+	categories := `{"categories":[{"id":"openai","name":"OpenAI"}],"assignments":{"default":"openai"}}`
+	require.NoError(t, SaveGroupSettings(
+		map[string]string{"group_ratio_setting.group_categories": categories},
+		nil,
+		`{"default":1}`,
+	))
+
+	var option Option
+	require.NoError(t, DB.Where(commonKeyCol+" = ?", "group_ratio_setting.group_categories").First(&option).Error)
+	require.JSONEq(t, categories, option.Value)
+	require.Equal(t, "openai", ratio_setting.GetGroupCategoriesCopy().Assignments["default"])
+	var ratio Option
+	require.NoError(t, DB.Where(commonKeyCol+" = ?", "GroupRatio").First(&ratio).Error)
+	require.JSONEq(t, `{"default":1}`, ratio.Value)
+	require.Error(t, SaveGroupSettings(map[string]string{"GroupRatio": `{`}, nil, `{"default":1}`))
+}

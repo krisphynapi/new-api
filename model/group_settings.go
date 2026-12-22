@@ -28,8 +28,11 @@ func SaveGroupSettings(values map[string]string, renames map[string]string, expe
 			delete(renames, old)
 		}
 	}
-	if err := ratio_setting.CheckGroupRatio(values["GroupRatio"]); err != nil {
-		return err
+	groupRatio, savesGroupRatio := values["GroupRatio"]
+	if savesGroupRatio {
+		if err := ratio_setting.CheckGroupRatio(groupRatio); err != nil {
+			return err
+		}
 	}
 	var users []User
 	var tokens []Token
@@ -42,8 +45,15 @@ func SaveGroupSettings(values map[string]string, renames map[string]string, expe
 			return err
 		}
 		var before, after map[string]float64
-		if common.UnmarshalJsonStr(current.Value, &before) != nil || common.UnmarshalJsonStr(values["GroupRatio"], &after) != nil {
+		if common.UnmarshalJsonStr(current.Value, &before) != nil {
 			return errors.New("invalid group ratios")
+		}
+		if savesGroupRatio {
+			if common.UnmarshalJsonStr(groupRatio, &after) != nil {
+				return errors.New("invalid group ratios")
+			}
+		} else {
+			after = maps.Clone(before)
 		}
 		if strings.TrimSpace(expected) != "" {
 			var expectedMap map[string]float64
