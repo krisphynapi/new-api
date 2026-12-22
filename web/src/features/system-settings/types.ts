@@ -300,6 +300,7 @@ export type ModelSettings = {
   DefaultUseAutoGroup: boolean
   'group_ratio_setting.group_special_usable_group': string
   'group_ratio_setting.group_media_tags': string
+  'group_ratio_setting.group_categories': string
   'group_ratio_setting.monitor_excluded_groups': string
   'model_deployment.ionet.api_key': string
   'model_deployment.ionet.enabled': boolean
@@ -339,6 +340,7 @@ export type BillingSettings = {
   DefaultUseAutoGroup: boolean
   'group_ratio_setting.group_special_usable_group': string
   'group_ratio_setting.group_media_tags': string
+  'group_ratio_setting.group_categories': string
   'group_ratio_setting.monitor_excluded_groups': string
   // spec 039：需「非中国大陆用户身份声明」才能使用的分组（JSON 数组字符串）
   'declaration_setting.overseas_groups': string

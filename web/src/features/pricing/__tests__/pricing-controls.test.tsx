@@ -384,6 +384,52 @@ describe('pricing controls', () => {
     expect(props.onSortChange).toHaveBeenCalledWith('requests')
   })
 
+  it('groups the group filter by category, expanded by default, and collapses on click', async () => {
+    const user = userEvent.setup()
+    const props = {
+      ...toolbarProps(),
+      groups: ['gpt-main', 'gpt-mini', 'claude-sonnet', 'legacy'],
+      groupRatios: {
+        'gpt-main': 0.1,
+        'gpt-mini': 0.15,
+        'claude-sonnet': 0.5,
+        legacy: 1,
+      },
+      groupCategories: {
+        categories: [
+          { id: 'openai', name: 'OpenAI', icon: 'OpenAI' },
+          { id: 'anthropic', name: 'Anthropic / Claude' },
+          { id: 'empty', name: 'Empty category' },
+        ],
+        assignments: {
+          'gpt-main': 'openai',
+          'gpt-mini': 'openai',
+          'claude-sonnet': 'anthropic',
+        },
+      },
+    }
+    render(<PricingSidebar {...props} />)
+
+    expect(screen.getByRole('button', { name: /OpenAI\s*2/ })).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: /Anthropic \/ Claude\s*1/ })
+    ).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: /Uncategorized\s*1/ })
+    ).toBeVisible()
+    expect(screen.queryByRole('button', { name: /Empty category/ })).toBeNull()
+    const gptChip = screen.getByRole('button', { name: /gpt-main/ })
+    expect(gptChip).toBeVisible()
+    expect(screen.getByRole('button', { name: /legacy/ })).toBeVisible()
+
+    await user.click(screen.getByRole('button', { name: /OpenAI\s*2/ }))
+    expect(screen.queryByRole('button', { name: /gpt-main/ })).toBeNull()
+    expect(screen.getByRole('button', { name: /claude-sonnet/ })).toBeVisible()
+
+    await user.click(screen.getByRole('button', { name: /OpenAI\s*2/ }))
+    expect(screen.getByRole('button', { name: /gpt-main/ })).toBeVisible()
+  })
+
   it('opens mobile filters from the left, selects a group, and restores focus on close', async () => {
     const props = toolbarProps()
     const user = userEvent.setup()

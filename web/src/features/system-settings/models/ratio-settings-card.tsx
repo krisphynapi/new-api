@@ -37,10 +37,11 @@ import {
 } from '@/features/model-pricing/api'
 import { pricingOptions } from '@/features/model-pricing/pricing'
 import { useMediaQuery } from '@/hooks'
+import { DEFAULT_GROUP_CATEGORIES_JSON } from '@/lib/group-categories'
 import { handleServerError } from '@/lib/handle-server-error'
 import { api } from '@/lib/http-client'
-import { requireServerSuccess } from '@/lib/server-error-message'
 import { invalidateModelStatusViews } from '@/lib/query-invalidation'
+import { requireServerSuccess } from '@/lib/server-error-message'
 
 import { SettingsPageTitleStatusPortal } from '../components/settings-page-context'
 import { SettingsSection } from '../components/settings-section'
@@ -180,6 +181,19 @@ const createGroupSchema = (t: Translate) =>
         parsed.every((item) => typeof item === 'string'),
       predicateMessage: 'Expected a JSON array of group identifiers',
     }),
+    // 模型广场分组分类（{categories: [...], assignments: {group: categoryId}}）
+    GroupCategories: createJsonStringField(t, {
+      predicate: (parsed) =>
+        parsed !== null &&
+        typeof parsed === 'object' &&
+        !Array.isArray(parsed) &&
+        Array.isArray((parsed as Record<string, unknown>).categories) &&
+        typeof (parsed as Record<string, unknown>).assignments === 'object' &&
+        (parsed as Record<string, unknown>).assignments !== null &&
+        !Array.isArray((parsed as Record<string, unknown>).assignments),
+      predicateMessage:
+        'Expected a JSON object with categories and assignments',
+    }),
   })
 
 type ModelFormValues = z.infer<ReturnType<typeof createModelSchema>>
@@ -295,6 +309,9 @@ export function RatioSettingsCard({
     MonitorExcludedGroups: normalizeJsonString(
       groupDefaults.MonitorExcludedGroups
     ),
+    GroupCategories: normalizeJsonString(
+      groupDefaults.GroupCategories || DEFAULT_GROUP_CATEGORIES_JSON
+    ),
   })
   const modelSchema = useMemo(() => createModelSchema(t), [t])
   const groupSchema = useMemo(() => createGroupSchema(t), [t])
@@ -337,6 +354,9 @@ export function RatioSettingsCard({
       GroupMediaTags: formatJsonForTextarea(groupDefaults.GroupMediaTags),
       MonitorExcludedGroups: formatJsonForTextarea(
         groupDefaults.MonitorExcludedGroups
+      ),
+      GroupCategories: formatJsonForTextarea(
+        groupDefaults.GroupCategories || DEFAULT_GROUP_CATEGORIES_JSON
       ),
     },
   })
@@ -396,6 +416,9 @@ export function RatioSettingsCard({
       MonitorExcludedGroups: normalizeJsonString(
         groupDefaults.MonitorExcludedGroups
       ),
+      GroupCategories: normalizeJsonString(
+        groupDefaults.GroupCategories || DEFAULT_GROUP_CATEGORIES_JSON
+      ),
     }
 
     groupForm.reset({
@@ -408,7 +431,15 @@ export function RatioSettingsCard({
       GroupSpecialUsableGroup: formatJsonForTextarea(
         groupDefaults.GroupSpecialUsableGroup
       ),
+      DeclarationGroups: formatJsonForTextarea(groupDefaults.DeclarationGroups),
       DeclarationEnabled: groupDefaults.DeclarationEnabled ?? false,
+      GroupMediaTags: formatJsonForTextarea(groupDefaults.GroupMediaTags),
+      MonitorExcludedGroups: formatJsonForTextarea(
+        groupDefaults.MonitorExcludedGroups
+      ),
+      GroupCategories: formatJsonForTextarea(
+        groupDefaults.GroupCategories || DEFAULT_GROUP_CATEGORIES_JSON
+      ),
     })
   }, [groupDefaults, groupForm])
 
@@ -459,13 +490,7 @@ export function RatioSettingsCard({
         handleServerError(error)
       }
     },
-    [
-      t,
-      updateOption,
-      pricingBaseline,
-      savePricing,
-      pricingQuery,
-    ]
+    [t, updateOption, pricingBaseline, savePricing, pricingQuery]
   )
 
   const saveGroupRatios = useCallback(
@@ -488,6 +513,9 @@ export function RatioSettingsCard({
         MonitorExcludedGroups: normalizeJsonString(
           values.MonitorExcludedGroups
         ),
+        GroupCategories: normalizeJsonString(
+          values.GroupCategories || DEFAULT_GROUP_CATEGORIES_JSON
+        ),
       }
 
       // Map form field names to API keys (most are 1:1, except the prefixed ones)
@@ -498,6 +526,7 @@ export function RatioSettingsCard({
         DeclarationEnabled: 'declaration_setting.enabled',
         GroupMediaTags: 'group_ratio_setting.group_media_tags',
         MonitorExcludedGroups: 'group_ratio_setting.monitor_excluded_groups',
+        GroupCategories: 'group_ratio_setting.group_categories',
       }
 
       const updates = (

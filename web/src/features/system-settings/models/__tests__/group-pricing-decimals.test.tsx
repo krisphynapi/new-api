@@ -42,6 +42,7 @@ function PricingFixture() {
         autoGroups='[]'
         maxTokenAutoGroupsField={null}
         groupSpecialUsableGroup='{}'
+        groupCategories='{"categories":[{"id":"openai","name":"OpenAI"}],"assignments":{}}'
         onChange={(field, value) =>
           setSettings((current) => ({ ...current, [field]: value }))
         }

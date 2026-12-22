@@ -115,4 +115,12 @@ func TestRenameGroupReferences(t *testing.T) {
 	require.Equal(t, expected, renameGroupReferences(value, map[string]string{"old": "new"}))
 	rules := map[string]any{"parent": map[string]any{"+:old": "old", "-:other": "unchanged"}}
 	require.Equal(t, map[string]any{"parent": map[string]any{"+:new": "old", "-:other": "unchanged"}}, renameGroupOption("group_ratio_setting.group_special_usable_group", rules, map[string]string{"old": "new"}))
+	categories := map[string]any{
+		"categories":  []any{map[string]any{"id": "old", "name": "OpenAI"}},
+		"assignments": map[string]any{"old": "old", "other": "old"},
+	}
+	require.Equal(t, map[string]any{
+		"categories":  []any{map[string]any{"id": "old", "name": "OpenAI"}},
+		"assignments": map[string]any{"new": "old", "other": "old"},
+	}, renameGroupOption("group_ratio_setting.group_categories", categories, map[string]string{"old": "new"}))
 }

@@ -50,6 +50,8 @@ const defaults = {
   DeclarationEnabled: false,
   GroupMediaTags: '{}',
   MonitorExcludedGroups: '[]',
+  GroupCategories:
+    '{"categories":[{"id":"openai","name":"OpenAI"}],"assignments":{}}',
 }
 
 const schema = z.object({
@@ -65,6 +67,7 @@ const schema = z.object({
   DeclarationEnabled: z.boolean(),
   GroupMediaTags: z.string(),
   MonitorExcludedGroups: z.string(),
+  GroupCategories: z.string(),
 })
 
 function Fixture(props: {
@@ -415,6 +418,55 @@ describe('group settings workspace', () => {
     ).toBeVisible()
     await user.click(screen.getByRole('tab', { name: 'Auto group order' }))
     expect(screen.getByText('No auto groups configured')).toBeVisible()
+  })
+
+  it('creates a category and assigns it to a group before saving', async () => {
+    const user = userEvent.setup()
+    const onSave = vi.fn(
+      async (_values: typeof defaults, _renames?: Record<string, string>) => {}
+    )
+    render(
+      <Fixture
+        onSave={onSave}
+        initial={{
+          GroupCategories: JSON.stringify({
+            categories: [{ id: 'openai', name: 'OpenAI', icon: 'OpenAI' }],
+            assignments: {},
+          }),
+        }}
+      />
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Manage categories' }))
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Manage group categories',
+    })
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Add category' })
+    )
+    const nameInputs = within(dialog).getAllByRole('textbox', {
+      name: 'Category name',
+    })
+    await user.type(nameInputs[nameInputs.length - 1], '混合国模')
+    await user.click(within(dialog).getByRole('button', { name: 'Apply' }))
+
+    const categorySelects = screen.getAllByLabelText('Category')
+    await user.click(categorySelects[0])
+    await user.click(await screen.findByRole('option', { name: '混合国模' }))
+
+    await user.click(
+      screen.getByRole('button', { name: 'Save group settings' })
+    )
+    await waitFor(() => expect(onSave).toHaveBeenCalled())
+    const saved = JSON.parse(onSave.mock.calls[0][0].GroupCategories)
+    expect(saved.categories).toContainEqual({
+      id: expect.any(String),
+      name: '混合国模',
+    })
+    const newCategory = saved.categories.find(
+      (category: { name: string }) => category.name === '混合国模'
+    )
+    expect(saved.assignments.default).toBe(newCategory.id)
   })
 
   it('preserves pricing edits when switching between visual and JSON editors', async () => {

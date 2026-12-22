@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { ChevronDown, RotateCcw } from 'lucide-react'
+import { ChevronDown, Folder, RotateCcw } from 'lucide-react'
 import { memo, useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -27,6 +27,10 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from '@/components/ui/collapsible'
+import {
+  defaultGroupCategorySetting,
+  type GroupCategorySetting,
+} from '@/lib/group-categories'
 import { getLobeIcon } from '@/lib/lobe-icon'
 import { cn } from '@/lib/utils'
 
@@ -69,6 +73,7 @@ export interface PricingSidebarProps {
   vendors: PricingVendor[]
   groups: string[]
   groupRatios?: Record<string, number>
+  groupCategories?: GroupCategorySetting
   tags: string[]
   models: PricingModel[]
   hasActiveFilters: boolean
@@ -147,6 +152,148 @@ function FilterSection(props: FilterSectionProps) {
   )
 }
 
+type GroupFilterSectionData = {
+  id: string
+  name: string
+  icon?: string
+  groups: string[]
+}
+
+function GroupCategoryBlock(props: {
+  section: GroupFilterSectionData
+  groupRatios?: Record<string, number>
+  groupFilter: string
+  onGroupChange: (value: string) => void
+}) {
+  const icon = props.section.icon ? getLobeIcon(props.section.icon, 14) : null
+  return (
+    <Collapsible
+      defaultOpen
+      className='border-border/70 bg-background/40 rounded-lg border'
+    >
+      <CollapsibleTrigger className='group flex w-full items-center justify-between gap-2 px-2.5 py-2 text-left'>
+        <span className='flex min-w-0 items-center gap-2'>
+          <span className='text-muted-foreground flex size-4 shrink-0 items-center justify-center'>
+            {icon ?? <Folder className='size-3.5' aria-hidden />}
+          </span>
+          <span className='truncate text-sm font-medium'>
+            {props.section.name}
+          </span>
+          <span className='bg-muted text-muted-foreground rounded-md px-1.5 py-0.5 text-[11px] tabular-nums'>
+            {props.section.groups.length}
+          </span>
+        </span>
+        <ChevronDown className='text-muted-foreground size-4 shrink-0 transition-transform group-data-[panel-open]:rotate-180' />
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <div className='border-border/60 flex flex-wrap gap-1.5 border-t px-2.5 py-2.5'>
+          {props.section.groups.map((group) => (
+            <FilterChip
+              key={group}
+              option={{
+                value: group,
+                label: group,
+                suffix: formatGroupRatio(props.groupRatios?.[group]),
+              }}
+              active={props.groupFilter === group}
+              onClick={() => props.onGroupChange(group)}
+            />
+          ))}
+        </div>
+      </CollapsibleContent>
+    </Collapsible>
+  )
+}
+
+function GroupFilterSection(props: {
+  groups: string[]
+  groupRatios?: Record<string, number>
+  groupCategories?: GroupCategorySetting
+  groupFilter: string
+  onGroupChange: (value: string) => void
+}) {
+  const { t } = useTranslation()
+  const sections = useMemo<GroupFilterSectionData[]>(() => {
+    const config = props.groupCategories ?? defaultGroupCategorySetting()
+    const validCategoryIds = new Set(
+      config.categories.map((category) => category.id)
+    )
+    const sortGroups = (groups: string[]) =>
+      [...groups].sort((left, right) =>
+        left.localeCompare(right, 'zh-Hans-CN-u-co-pinyin', {
+          sensitivity: 'base',
+          numeric: true,
+        })
+      )
+    const assigned = new Set<string>()
+    const result: GroupFilterSectionData[] = []
+    for (const category of config.categories) {
+      const categoryGroups = props.groups.filter((group) => {
+        const assignedId = config.assignments[group]
+        if (assignedId === category.id) {
+          assigned.add(group)
+          return true
+        }
+        return false
+      })
+      if (categoryGroups.length === 0) continue
+      result.push({
+        id: category.id,
+        name: category.name,
+        icon: category.icon,
+        groups: sortGroups(categoryGroups),
+      })
+    }
+    const uncategorized = props.groups.filter((group) => {
+      if (assigned.has(group)) return false
+      const assignedId = config.assignments[group]
+      return !assignedId || !validCategoryIds.has(assignedId)
+    })
+    if (uncategorized.length > 0) {
+      result.push({
+        id: '__uncategorized__',
+        name: t('Uncategorized'),
+        groups: sortGroups(uncategorized),
+      })
+    }
+    return result
+  }, [props.groupCategories, props.groups, t])
+
+  return (
+    <Collapsible
+      defaultOpen
+      className='border-border/70 border-b pb-3 last:border-b-0'
+    >
+      <CollapsibleTrigger className='group flex w-full items-center justify-between py-2.5 text-left'>
+        <span className='text-foreground text-sm font-semibold'>
+          {t('Groups')}
+        </span>
+        <ChevronDown className='text-muted-foreground size-4 transition-transform group-data-[panel-open]:rotate-180' />
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <div className='space-y-2'>
+          <FilterChip
+            option={{ value: FILTER_ALL, label: t('All Groups') }}
+            active={props.groupFilter === FILTER_ALL}
+            onClick={() => props.onGroupChange(FILTER_ALL)}
+          />
+          <div className='space-y-2'>
+            {sections.map((section) => (
+              <GroupCategoryBlock
+                key={section.id}
+                section={section}
+                groupRatios={props.groupRatios}
+                groupFilter={props.groupFilter}
+                onGroupChange={props.onGroupChange}
+              />
+            ))}
+          </div>
+        </div>
+      </CollapsibleContent>
+    </Collapsible>
+  )
+}
+
 export const PricingSidebar = memo(function PricingSidebar(
   props: PricingSidebarProps
 ) {
@@ -193,18 +340,6 @@ export const PricingSidebar = memo(function PricingSidebar(
         icon: vendor.icon ? getLobeIcon(vendor.icon, 14) : undefined,
       }))
       .filter((vendor) => vendor.count > 0),
-  ]
-
-  const groupOptions: FilterOption[] = [
-    {
-      value: FILTER_ALL,
-      label: t('All Groups'),
-    },
-    ...props.groups.map((group) => ({
-      value: group,
-      label: group,
-      suffix: formatGroupRatio(props.groupRatios?.[group]),
-    })),
   ]
 
   const quotaOptions: FilterOption[] = [
@@ -287,11 +422,12 @@ export const PricingSidebar = memo(function PricingSidebar(
       )}
 
       <div className='space-y-1'>
-        <FilterSection
-          title={t('Groups')}
-          value={props.groupFilter}
-          options={groupOptions}
-          onChange={props.onGroupChange}
+        <GroupFilterSection
+          groups={props.groups}
+          groupRatios={props.groupRatios}
+          groupCategories={props.groupCategories}
+          groupFilter={props.groupFilter}
+          onGroupChange={props.onGroupChange}
         />
         <FilterSection
           title={t('All Vendors')}
