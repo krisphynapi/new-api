@@ -49,8 +49,9 @@ it('shows the group name as the option label and keeps the description as a hint
     .getAllByRole('option')
     .find((option) => option.textContent?.includes('Verification before use'))
   expect(groupOption).toBeTruthy()
-  // 描述只作为副文本出现，不能取代分组名
+  // 描述只作为副文本出现，不能取代分组名；倍率也必须同时可见
   expect(groupOption?.textContent).toContain('使用前请在')
+  expect(groupOption?.textContent).toContain('99x')
   expect(
     screen
       .getAllByRole('option')

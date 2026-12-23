@@ -103,12 +103,20 @@ export function ApiKeyGroupsSelector(props: ApiKeyGroupsSelectorProps) {
     () =>
       props.options
         .filter((option) => option.value !== 'auto')
-        .map((option) => ({
+        .map((option) => {
           // 主标签始终是分组名本身；描述作为副文本，避免把「说明」当成分组名。
-          label: option.label,
-          value: option.value,
-          hint: option.desc,
-        })),
+          // 没配置描述时上游会回退成分组名，这里不再重复显示一遍。
+          const desc = option.desc?.trim()
+          const hint =
+            desc && desc !== option.label && desc !== option.value
+              ? desc
+              : undefined
+          return {
+            label: option.label,
+            value: option.value,
+            hint,
+          }
+        }),
     [props.options]
   )
 
@@ -211,6 +219,7 @@ export function ApiKeyGroupsSelector(props: ApiKeyGroupsSelectorProps) {
       placeholder={placeholder}
       emptyText={t('No matching groups')}
       maxVisibleChips={6}
+      optionLayout='detailed'
       renderOptionSuffix={(group) => {
         const option = props.options.find((entry) => entry.value === group)
         return (
@@ -239,37 +248,46 @@ export function ApiKeyGroupsSelector(props: ApiKeyGroupsSelectorProps) {
             />
           </div>
           {sections.length > VENDOR_PAGE_SIZE && (
-            <div className='flex items-center justify-between gap-2'>
+            <div className='flex items-center justify-between gap-1.5'>
               <Button
                 type='button'
                 variant='outline'
                 size='sm'
-                className='h-8 gap-1 px-2.5 text-xs'
+                className='border-border/60 text-muted-foreground hover:text-foreground h-7 gap-0.5 rounded-md bg-transparent px-2 text-[11px] font-normal shadow-none'
                 disabled={safeVendorPage === 0}
                 onClick={() => setVendorPage(Math.max(0, safeVendorPage - 1))}
               >
-                <ChevronLeft className='size-3.5' aria-hidden='true' />
+                <ChevronLeft className='size-3' aria-hidden='true' />
                 {t('Previous')}
               </Button>
               <div
-                className='flex min-w-0 flex-col items-center leading-tight'
+                className='flex min-w-0 items-baseline gap-1 leading-none tabular-nums'
                 aria-live='polite'
               >
-                <span className='text-[11px] font-medium tabular-nums'>
+                <span className='sr-only'>
                   {t('Page {{current}} of {{total}}', {
                     current: safeVendorPage + 1,
                     total: totalVendorPages,
                   })}
                 </span>
-                <span className='text-muted-foreground text-[10px] tabular-nums'>
-                  {t('{{count}} vendors', { count: sections.length })}
+                <span
+                  aria-hidden='true'
+                  className='text-foreground text-[11px] font-semibold'
+                >
+                  {safeVendorPage + 1} / {totalVendorPages}
+                </span>
+                <span
+                  aria-hidden='true'
+                  className='text-muted-foreground text-[10px]'
+                >
+                  · {t('{{count}} vendors', { count: sections.length })}
                 </span>
               </div>
               <Button
                 type='button'
                 variant='outline'
                 size='sm'
-                className='h-8 gap-1 px-2.5 text-xs'
+                className='border-border/60 text-muted-foreground hover:text-foreground h-7 gap-0.5 rounded-md bg-transparent px-2 text-[11px] font-normal shadow-none'
                 disabled={safeVendorPage >= totalVendorPages - 1}
                 onClick={() =>
                   setVendorPage(
@@ -278,7 +296,7 @@ export function ApiKeyGroupsSelector(props: ApiKeyGroupsSelectorProps) {
                 }
               >
                 {t('Next')}
-                <ChevronRight className='size-3.5' aria-hidden='true' />
+                <ChevronRight className='size-3' aria-hidden='true' />
               </Button>
             </div>
           )}

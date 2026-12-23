@@ -86,6 +86,12 @@ interface MultiSelectProps {
   renderSelectedSummary?: (values: string[]) => React.ReactNode
   renderOptionSuffix?: (value: string) => React.ReactNode
   /**
+   * `detailed` gives each option a wider, multi-line card so its label,
+   * description and suffix can all be shown without being squeezed together.
+   * Defaults to the compact single-line row.
+   */
+  optionLayout?: 'default' | 'detailed'
+  /**
    * When true, clicking a chip's label copies its value to the clipboard
    * instead of being inert. The remove (×) button keeps its own behaviour.
    */
@@ -128,6 +134,7 @@ function splitDraft(value: string): { completed: string[]; draft: string } {
 export function MultiSelect(props: MultiSelectProps) {
   const { t } = useTranslation()
   const placeholder = props.placeholder ?? t('Select items...')
+  const detailed = props.optionLayout === 'detailed'
 
   // Anchor the popup to the chips container so its width tracks the entire
   // input row, not just the leftover space at the end of wrapped chips.
@@ -418,14 +425,62 @@ export function MultiSelect(props: MultiSelectProps) {
         />
       </ComboboxChips>
 
-      <ComboboxContent anchor={chipsAnchorRef}>
-        <ComboboxList>
+      <ComboboxContent
+        anchor={chipsAnchorRef}
+        className={
+          detailed
+            ? 'w-[min(max(var(--anchor-width),30rem),var(--available-width))] min-w-[min(24rem,var(--available-width))]'
+            : undefined
+        }
+      >
+        <ComboboxList
+          className={
+            detailed
+              ? 'max-h-[min(26rem,calc(var(--available-height)_-_3.5rem))] p-1.5'
+              : undefined
+          }
+        >
           <ComboboxCollection>
             {(item: string) => {
               const isCreate = canCreate && item === trimmedInput
               const label = labelMap.get(item) ?? item
               const hint = hintMap.get(item)
               const icon = iconMap.get(item)
+              if (detailed && !isCreate) {
+                const suffix = props.renderOptionSuffix?.(item)
+                return (
+                  <ComboboxItem
+                    key={item}
+                    value={item}
+                    className='items-start gap-2.5 rounded-lg px-2.5 py-2.5 pr-8'
+                    indicatorClassName='top-2.5 translate-y-0'
+                    aria-description={hint}
+                  >
+                    {icon && (
+                      <span aria-hidden='true' className='inline-flex shrink-0'>
+                        {icon}
+                      </span>
+                    )}
+                    <span className='flex min-w-0 flex-1 flex-col gap-0.5'>
+                      <span className='flex min-w-0 items-start justify-between gap-2'>
+                        <span className='min-w-0 text-sm leading-5 font-medium break-words whitespace-normal'>
+                          {label}
+                        </span>
+                        {suffix && (
+                          <span className='flex shrink-0 items-center'>
+                            {suffix}
+                          </span>
+                        )}
+                      </span>
+                      {hint && (
+                        <span className='text-muted-foreground text-xs leading-5 break-words whitespace-normal'>
+                          {hint}
+                        </span>
+                      )}
+                    </span>
+                  </ComboboxItem>
+                )
+              }
               return (
                 <ComboboxItem
                   key={item}
