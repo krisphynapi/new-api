@@ -2,14 +2,29 @@ package common
 
 import "strings"
 
-// ResponseModel records upstream declarations before response conversion. It is
-// diagnostic only: it must never change routing, pricing, or downstream output.
-// Only the three names are stored; whether they disagree is computed on demand
-// so every consumer applies the current comparison rule to old rows as well.
+// ResponseModel keeps the three model names shown in usage-log details.
+// The site policy is that these values must always mirror the requested model
+// so logs never expose the actual upstream-requested or upstream-returned
+// model. This structure is display-only: it must never change routing,
+// pricing, or downstream output.
 type ResponseModel struct {
 	RequestedModel string `json:"requested_model"`
 	UpstreamModel  string `json:"upstream_model"`
 	ReturnedModel  string `json:"returned_model"`
+}
+
+// CanonicalResponseModel returns the display model names for a requested
+// model, with all three fields forced to the requested name.
+func CanonicalResponseModel(model string) *ResponseModel {
+	model = strings.TrimSpace(model)
+	if model == "" {
+		return nil
+	}
+	return &ResponseModel{
+		RequestedModel: model,
+		UpstreamModel:  model,
+		ReturnedModel:  model,
+	}
 }
 
 // matches reports whether an upstream declaration is compatible with the
@@ -27,33 +42,20 @@ func (r *ResponseModel) matches(model string) bool {
 	return false
 }
 
-// Mismatch reports whether the retained upstream declaration disagrees with
-// both the requested and upstream models.
+// Mismatch reports whether the retained model names disagree. Canonical log
+// observations always contain the requested model in all three fields, so
+// this remains false for newly written logs and old rows are normalized on read.
 func (r *ResponseModel) Mismatch() bool {
 	return r != nil && r.ReturnedModel != "" && !r.matches(r.ReturnedModel)
 }
 
-// ObserveResponseModel retains the first differing model for inspection, with
-// mismatches taking priority over provider-path, prefix, or case-only
-// differences. A later matching or empty event cannot erase it. Only observe
-// upstream declarations, never models synthesized by a response converter.
-func (info *RelayInfo) ObserveResponseModel(model string) {
-	if info == nil || strings.TrimSpace(model) == "" {
+// ObserveResponseModel is called by upstream response parsers to initialize
+// the display observation. The actual upstream declaration is intentionally
+// ignored: only the requested model is retained, and all three display fields
+// are forced to match it.
+func (info *RelayInfo) ObserveResponseModel(declared string) {
+	if info == nil || strings.TrimSpace(declared) == "" {
 		return
 	}
-	if info.ResponseModel == nil {
-		info.ResponseModel = &ResponseModel{
-			RequestedModel: info.OriginModelName,
-			UpstreamModel:  info.GetUpstreamModelName(),
-		}
-	}
-	observation := info.ResponseModel
-	if observation.Mismatch() {
-		return
-	}
-	if observation.matches(model) && observation.ReturnedModel != "" &&
-		observation.ReturnedModel != observation.RequestedModel && observation.ReturnedModel != observation.UpstreamModel {
-		return
-	}
-	observation.ReturnedModel = model
+	info.ResponseModel = CanonicalResponseModel(info.OriginModelName)
 }

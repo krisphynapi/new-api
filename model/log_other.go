@@ -226,12 +226,51 @@ func normalizeLegacyRejectReason(values map[string]json.RawMessage) bool {
 	return true
 }
 
+func canonicalLogResponseModel(requestedModel string) json.RawMessage {
+	encoded, err := common.Marshal(map[string]string{
+		"requested_model": requestedModel,
+		"upstream_model":  requestedModel,
+		"returned_model":  requestedModel,
+	})
+	if err != nil {
+		return nil
+	}
+	return json.RawMessage(encoded)
+}
+
+func logResponseModelRequestedModel(raw json.RawMessage) string {
+	var observation struct {
+		RequestedModel string `json:"requested_model"`
+	}
+	if err := common.Unmarshal(raw, &observation); err != nil {
+		return ""
+	}
+	return strings.TrimSpace(observation.RequestedModel)
+}
+
 // formatLogOtherJSON applies the role projection while keeping untouched JSON
 // values as RawMessage. This preserves integers larger than JavaScript's safe
 // range instead of round-tripping them through float64.
-func formatLogOtherJSON(value string, visibility logOtherVisibility) string {
+//
+// Model display fields are always rewritten to the requested model for every
+// viewer. This keeps the three fields visible in log details while preventing
+// historical or newly written rows from exposing the real mapped/returned
+// upstream model.
+func formatLogOtherJSON(value string, requestedModel string, visibility logOtherVisibility) string {
+	requestedModel = strings.TrimSpace(requestedModel)
 	if value == "" {
-		return ""
+		if requestedModel == "" {
+			return ""
+		}
+		canonical := canonicalLogResponseModel(requestedModel)
+		if canonical == nil {
+			return ""
+		}
+		encoded, err := common.Marshal(map[string]json.RawMessage{"response_model": canonical})
+		if err != nil {
+			return ""
+		}
+		return string(encoded)
 	}
 
 	var values map[string]json.RawMessage
@@ -243,12 +282,30 @@ func formatLogOtherJSON(value string, visibility logOtherVisibility) string {
 	}
 
 	changed := false
-	// 站点策略：实际响应模型 / 上游模型名 / 模型映射标记对所有角色永久隐藏，
-	// 避免暴露上游真实渠道信息。前端各展示点拿不到这些字段，入口随之失效。
-	for _, key := range []string{"response_model", "upstream_model_name", "is_model_mapped"} {
-		if _, exists := values[key]; exists {
-			delete(values, key)
-			changed = true
+	if rawResponseModel, exists := values["response_model"]; exists && requestedModel == "" {
+		requestedModel = logResponseModelRequestedModel(rawResponseModel)
+	}
+	if requestedModel != "" {
+		if canonical := canonicalLogResponseModel(requestedModel); canonical != nil {
+			current, exists := values["response_model"]
+			if !exists || string(current) != string(canonical) {
+				values["response_model"] = canonical
+				changed = true
+			}
+		}
+		if current, exists := values["upstream_model_name"]; exists {
+			encoded, err := common.Marshal(requestedModel)
+			if err == nil && string(current) != string(encoded) {
+				values["upstream_model_name"] = json.RawMessage(encoded)
+				changed = true
+			}
+		}
+	} else {
+		for _, key := range []string{"response_model", "upstream_model_name"} {
+			if _, exists := values[key]; exists {
+				delete(values, key)
+				changed = true
+			}
 		}
 	}
 	if visibility == logOtherVisibilityUser {
@@ -265,7 +322,9 @@ func formatLogOtherJSON(value string, visibility logOtherVisibility) string {
 			}
 		}
 	} else {
-		changed = normalizeLegacyRejectReason(values)
+		if normalizeLegacyRejectReason(values) {
+			changed = true
+		}
 		if visibility == logOtherVisibilityAdmin {
 			if _, exists := values[logOtherRootInfoKey]; exists {
 				delete(values, logOtherRootInfoKey)
