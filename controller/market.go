@@ -79,6 +79,7 @@ func marketSellerIsOfficial(sellerUserId int) bool {
 }
 
 func buildMarketProductView(p model.MarketProduct) marketProductView {
+	normalizeMarketProductMedia(&p)
 	remain := model.MarketRemainStock(&p)
 	return marketProductView{
 		MarketProduct: p,

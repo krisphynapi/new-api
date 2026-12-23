@@ -48,6 +48,18 @@ var marketImageURLRe = regexp.MustCompile(`^/api/market-image/[a-f0-9]{32}\.(png
 // 所以校验必须兼容这批同源静态图，不能只认新上传接口。
 var marketAssetPathRe = regexp.MustCompile(`^/market-assets/[A-Za-z0-9][A-Za-z0-9._-]{0,119}\.(png|jpg|jpeg|webp|gif)$`)
 
+func marketAssetHostAllowed(host string) bool {
+	host = strings.ToLower(host)
+	if host == "" {
+		return false
+	}
+	if host == "1145.pro" || host == "www.1145.pro" {
+		return true
+	}
+	base, err := url.Parse(strings.TrimSpace(system_setting.ServerAddress))
+	return err == nil && strings.ToLower(base.Hostname()) == host
+}
+
 // isAllowedMarketImageURL 只放行两种图源：
 //  1. 平台自己上传的 /api/market-image/<32hex>.(png|jpg|gif)
 //  2. 站点自有静态目录 /market-assets/<安全文件名>，允许相对路径或同源绝对 URL
@@ -72,17 +84,86 @@ func isAllowedMarketImageURL(raw string) bool {
 	if !marketAssetPathRe.MatchString(u.Path) || u.RawQuery != "" || u.Fragment != "" {
 		return false
 	}
-	host := strings.ToLower(u.Hostname())
-	allowedHosts := map[string]bool{
-		"1145.pro":     true,
-		"www.1145.pro": true,
+	return marketAssetHostAllowed(u.Hostname())
+}
+
+// normalizeMarketMediaURL rewrites legacy absolute asset URLs to the
+// same-origin static path. Old products were saved with 1145.pro URLs before
+// that domain retired; the files now ship under web/public/market-assets.
+func normalizeMarketMediaURL(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || marketAssetPathRe.MatchString(raw) {
+		return raw
 	}
-	if base, err := url.Parse(strings.TrimSpace(system_setting.ServerAddress)); err == nil {
-		if h := strings.ToLower(base.Hostname()); h != "" {
-			allowedHosts[h] = true
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return raw
+	}
+	if u.RawQuery != "" || u.Fragment != "" || !marketAssetPathRe.MatchString(u.Path) {
+		return raw
+	}
+	if !marketAssetHostAllowed(u.Hostname()) {
+		return raw
+	}
+	return u.Path
+}
+
+func normalizeMarketGalleryURLs(raw string) string {
+	if strings.TrimSpace(raw) == "" {
+		return raw
+	}
+	var items []marketGalleryItem
+	if err := common.Unmarshal([]byte(raw), &items); err != nil {
+		return raw
+	}
+	changed := false
+	for i := range items {
+		next := normalizeMarketMediaURL(items[i].Url)
+		if next != items[i].Url {
+			items[i].Url = next
+			changed = true
 		}
 	}
-	return allowedHosts[host]
+	if !changed {
+		return raw
+	}
+	encoded, err := common.Marshal(items)
+	if err != nil {
+		return raw
+	}
+	return string(encoded)
+}
+
+func normalizeMarketDeliveryImages(raw string) string {
+	if strings.TrimSpace(raw) == "" {
+		return raw
+	}
+	var items []string
+	if err := common.Unmarshal([]byte(raw), &items); err != nil {
+		return raw
+	}
+	changed := false
+	for i := range items {
+		next := normalizeMarketMediaURL(items[i])
+		if next != items[i] {
+			items[i] = next
+			changed = true
+		}
+	}
+	if !changed {
+		return raw
+	}
+	encoded, err := common.Marshal(items)
+	if err != nil {
+		return raw
+	}
+	return string(encoded)
+}
+
+func normalizeMarketProductMedia(p *model.MarketProduct) {
+	p.CoverUrl = normalizeMarketMediaURL(p.CoverUrl)
+	p.Gallery = normalizeMarketGalleryURLs(p.Gallery)
+	p.DeliveryImages = normalizeMarketDeliveryImages(p.DeliveryImages)
 }
 
 type marketAdminProductView struct {
@@ -97,6 +178,7 @@ type marketAdminProductView struct {
 }
 
 func buildMarketAdminView(p model.MarketProduct) marketAdminProductView {
+	normalizeMarketProductMedia(&p)
 	remain := model.MarketRemainStock(&p)
 	view := marketAdminProductView{
 		MarketProduct:  p,
@@ -299,6 +381,9 @@ func validateMarketFaq(raw string) error {
 
 func validateMarketProductPayload(p *marketProductPayload) error {
 	p.Name = strings.TrimSpace(p.Name)
+	p.CoverUrl = normalizeMarketMediaURL(p.CoverUrl)
+	p.Gallery = normalizeMarketGalleryURLs(p.Gallery)
+	p.DeliveryImages = normalizeMarketDeliveryImages(p.DeliveryImages)
 	if len([]rune(p.Name)) == 0 || len([]rune(p.Name)) > 120 {
 		return errors.New("商品名需在 1 到 120 字之间")
 	}
@@ -1081,6 +1166,14 @@ func buildMarketPatchUpdates(raw string) (map[string]any, error) {
 		var str string
 		if err := json.Unmarshal(value, &str); err != nil {
 			return nil, err
+		}
+		switch key {
+		case "cover_url":
+			str = normalizeMarketMediaURL(str)
+		case "gallery":
+			str = normalizeMarketGalleryURLs(str)
+		case "delivery_images":
+			str = normalizeMarketDeliveryImages(str)
 		}
 		out[key] = str
 	}
