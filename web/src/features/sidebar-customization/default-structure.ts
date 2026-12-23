@@ -237,6 +237,12 @@ export const DEFAULT_SIDEBAR_STRUCTURE: SidebarStructureSection[] = [
         required_role: 100,
       },
       {
+        id: 'request-processing',
+        title: 'Request processing',
+        url: '/request-processing',
+        icon: 'workflow',
+      },
+      {
         id: 'lucky-wheel-admin',
         title: 'Game Management',
         url: '/lucky-wheel-admin',

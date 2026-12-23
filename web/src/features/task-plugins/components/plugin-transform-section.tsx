@@ -16,8 +16,10 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { Workflow } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
+import { Button } from '@/components/ui/button'
 import {
   Table,
   TableBody,
@@ -50,6 +52,8 @@ export function PluginTransformSection(props: {
   hooks: string[]
   schema?: RequestPluginConfigSchema
   scope?: { models?: string[] | null; channelTypes?: number[] | null } | null
+  /** Opens the page where instances of this plugin are configured. */
+  onManage?: () => void
 }) {
   const { t, i18n } = useTranslation()
   const fields = Object.entries(props.schema?.properties ?? {})
@@ -59,7 +63,20 @@ export function PluginTransformSection(props: {
       className='space-y-4 rounded-lg border p-4'
       aria-label={t('Request processing')}
     >
-      <h3 className='text-sm font-semibold'>{t('Request processing')}</h3>
+      <div className='flex flex-wrap items-center justify-between gap-2'>
+        <h3 className='text-sm font-semibold'>{t('Request processing')}</h3>
+        {props.onManage && (
+          <Button
+            type='button'
+            variant='outline'
+            size='sm'
+            onClick={props.onManage}
+          >
+            <Workflow aria-hidden='true' />
+            {t('Manage request processing')}
+          </Button>
+        )}
+      </div>
       <div className='space-y-2'>
         <h4 className='text-muted-foreground text-xs'>{t('When it runs')}</h4>
         {props.hooks.length ? (

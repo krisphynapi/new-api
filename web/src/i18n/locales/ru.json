@@ -5091,6 +5091,7 @@
     "Manage accounts, roles and status.": "Управление аккаунтами, ролями и статусами.",
     "Manage administrator roles": "Управление ролями администраторов",
     "Manage Bindings": "Управление привязками",
+    "Manage request processing": "Управление обработкой запросов",
     "Manage catalog visibility and pricing.": "Управление видимостью каталога и ценообразованием.",
     "Manage custom OAuth providers for user authentication": "Управление пользовательскими поставщиками OAuth для аутентификации пользователей",
     "Manage deployments": "Управление развёртываниями",

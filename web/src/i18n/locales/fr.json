@@ -5091,6 +5091,7 @@
     "Manage accounts, roles and status.": "Gérer les comptes, les rôles et les statuts.",
     "Manage administrator roles": "Gérer les rôles d'administrateur",
     "Manage Bindings": "Gérer les liaisons",
+    "Manage request processing": "Gérer le traitement des requêtes",
     "Manage catalog visibility and pricing.": "Gérer la visibilité du catalogue et les prix.",
     "Manage custom OAuth providers for user authentication": "Gérer les fournisseurs OAuth personnalisés pour l'authentification des utilisateurs",
     "Manage deployments": "Gérer les déploiements",

@@ -53,18 +53,34 @@ import {
 import { useTranslation } from 'react-i18next'
 
 import { normalizeHref } from '@/components/layout/lib/url-utils'
-import type { NavLink, SidebarBadges, SidebarData } from '@/components/layout/types'
+import type {
+  NavLink,
+  SidebarBadges,
+  SidebarData,
+} from '@/components/layout/types'
 import { applySidebarStructure } from '@/features/sidebar-customization/structure'
 import { useSidebarStructure } from '@/features/sidebar-customization/use-sidebar-structure'
 import { useStatus } from '@/hooks/use-status'
 import { ROLE } from '@/lib/roles'
 
 const UPSTREAM_ACCOUNTS_URL = '/upstream-accounts'
+const REQUEST_PROCESSING_URL = '/request-processing'
 
 function isUpstreamAccountsLink(item: { url?: unknown }): boolean {
   return (
     typeof item.url === 'string' &&
     normalizeHref(item.url.split('#')[0]) === UPSTREAM_ACCOUNTS_URL
+  )
+}
+
+function isRequestProcessingLink(item: {
+  id?: unknown
+  url?: unknown
+}): boolean {
+  return (
+    item.id === 'request-processing' ||
+    (typeof item.url === 'string' &&
+      normalizeHref(item.url.split('#')[0]) === REQUEST_PROCESSING_URL)
   )
 }
 
@@ -131,6 +147,13 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
     url: UPSTREAM_ACCOUNTS_URL,
     icon: Globe,
     requiredRole: ROLE.SUPER_ADMIN,
+  }
+  const requestProcessing: NavLink = {
+    id: 'request-processing',
+    title: t('Request processing'),
+    url: REQUEST_PROCESSING_URL,
+    icon: Workflow,
+    requiredPermission: { resource: 'task_plugin', action: 'bind' },
   }
 
   const navGroups: SidebarData['navGroups'] = [
@@ -365,13 +388,7 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
           icon: PlugZap,
           requiredPermission: { resource: 'ops', action: 'read' },
         },
-        {
-          id: 'request-processing',
-          title: t('Request processing'),
-          url: '/request-processing',
-          icon: Workflow,
-          requiredPermission: { resource: 'task_plugin', action: 'bind' },
-        },
+        requestProcessing,
         {
           id: 'system-settings',
           title: t('System Settings'),
@@ -417,28 +434,72 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
         isUpstreamAccountsLink(item) || item.items?.some(isUpstreamAccountsLink)
     )
   )
-  const protectUpstreamLink = <T extends { url?: unknown; requiredRole?: number }>(
+  const adminGroup = structuredGroups.find((group) => group.id === 'admin')
+  const hasRequestProcessing =
+    adminGroup?.items.some(
+      (item) =>
+        isRequestProcessingLink(item) ||
+        item.items?.some(isRequestProcessingLink)
+    ) ?? false
+  const protectBuiltinLink = <
+    T extends {
+      id?: unknown
+      url?: unknown
+      requiredRole?: number
+      requiredPermission?: { resource: string; action: string }
+    },
+  >(
     item: T
-  ): T =>
-    isUpstreamAccountsLink(item)
-      ? {
-          ...item,
-          requiredRole: Math.max(item.requiredRole ?? 0, ROLE.SUPER_ADMIN),
-          configUrls: [UPSTREAM_ACCOUNTS_URL],
-        }
-      : item
+  ): T => {
+    if (isUpstreamAccountsLink(item)) {
+      return {
+        ...item,
+        requiredRole: Math.max(item.requiredRole ?? 0, ROLE.SUPER_ADMIN),
+        configUrls: [UPSTREAM_ACCOUNTS_URL],
+      }
+    }
+    if (isRequestProcessingLink(item)) {
+      return {
+        ...item,
+        requiredPermission: requestProcessing.requiredPermission,
+      }
+    }
+    return item
+  }
 
   return {
     navGroups: structuredGroups.map((group) => {
       const items = group.items.map((item) =>
         item.items
-          ? { ...item, items: item.items.map(protectUpstreamLink) }
-          : protectUpstreamLink(item)
+          ? { ...item, items: item.items.map(protectBuiltinLink) }
+          : protectBuiltinLink(item)
       )
       // Older saved admin menus replace the whole group and omit this entry.
       if (group.id === 'admin' && !hasUpstreamAccounts) {
-        const channelsIndex = items.findIndex((item) => item.url === '/channels')
-        items.splice(channelsIndex === -1 ? items.length : channelsIndex + 1, 0, upstreamAccounts)
+        const channelsIndex = items.findIndex(
+          (item) => item.url === '/channels'
+        )
+        items.splice(
+          channelsIndex === -1 ? items.length : channelsIndex + 1,
+          0,
+          upstreamAccounts
+        )
+      }
+      // An admin menu saved before request processing existed has no entry for it.
+      if (group.id === 'admin' && !hasRequestProcessing) {
+        const pluginsIndex = items.findIndex(
+          (item) => item.url === '/task-plugins'
+        )
+        const settingsIndex = items.findIndex(
+          (item) => item.id === 'system-settings'
+        )
+        let insertAt = items.length
+        if (pluginsIndex !== -1) {
+          insertAt = pluginsIndex + 1
+        } else if (settingsIndex !== -1) {
+          insertAt = settingsIndex
+        }
+        items.splice(insertAt, 0, requestProcessing)
       }
       return { ...group, items }
     }),

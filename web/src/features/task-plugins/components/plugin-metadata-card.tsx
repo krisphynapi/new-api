@@ -37,6 +37,8 @@ type PluginMetadataCardProps = {
   /** The request processing stage hooks, in request order. */
   transformHooks?: string[] | null
   parts: Required<TaskPluginParts>
+  /** Opens the page where this plugin's instances are configured. */
+  onManageRequestProcessing?: () => void
 }
 
 export function PluginMetadataCard(props: PluginMetadataCardProps) {
@@ -127,6 +129,7 @@ export function PluginMetadataCard(props: PluginMetadataCardProps) {
           hooks={props.transformHooks ?? []}
           schema={props.meta.configSchema}
           scope={props.meta.scope}
+          onManage={props.onManageRequestProcessing}
         />
       )}
       {hasChannel && (

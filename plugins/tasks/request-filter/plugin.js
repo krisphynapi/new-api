@@ -3,21 +3,42 @@ export const meta = {
   key: "request-filter",
   name: { en: "Request filter", zh: "请求过滤" },
   description: {
-    en: "Rejects requests whose text matches a keyword or regular expression",
-    zh: "拒绝文本命中关键词或正则表达式的请求",
+    en: "Rejects, masks or replaces keyword and regular expression matches in requests, with optional reply filtering",
+    zh: "对请求中命中关键词或正则表达式的内容执行拒绝、打码或替换，也可检查回复",
   },
-  version: "1.0.0",
+  version: "1.1.0",
   author: { name: "QuantumNous" },
   configSchema: {
     type: "object",
     properties: {
+      action: {
+        type: "string",
+        title: { en: "Action on match", zh: "命中后的处理" },
+        description: { en: "What to do when a rule or keyword matches", zh: "命中规则或关键词时的处理方式" },
+        enum: ["reject", "mask", "replace"],
+        enumTitles: [
+          { en: "Reject the request", zh: "拒绝请求" },
+          { en: "Mask matches", zh: "打码替换" },
+          { en: "Replace matches", zh: "替换为指定文本" },
+        ],
+        default: "reject",
+      },
+      replacement: {
+        type: "string",
+        title: { en: "Replacement text", zh: "替换文本" },
+        description: { en: "Text that replaces each match", zh: "替换每处命中的文本" },
+        default: "[filtered]",
+        minLength: 1,
+        maxLength: 64,
+        visibleWhen: { action: ["replace"] },
+      },
       userIds: {
         type: "array",
         format: "users",
         title: { en: "Apply only to users", zh: "仅对指定用户生效" },
         description: {
-          en: "Leave empty to check every user in the instance scope",
-          zh: "留空时检查实例生效范围内的所有用户",
+          en: "Leave empty to check every user; otherwise only these users are checked",
+          zh: "留空时检查所有用户；填写后只检查这些用户",
         },
         default: [],
         maxItems: 100,
@@ -31,10 +52,10 @@ export const meta = {
       exemptUserIds: {
         type: "array",
         format: "users",
-        title: { en: "Exempt users", zh: "豁免用户" },
+        title: { en: "Exempt users (whitelist)", zh: "豁免用户（白名单）" },
         description: {
-          en: "These users skip this filter",
-          zh: "这些用户不经过此过滤",
+          en: "These users always skip the filter, even when they match",
+          zh: "这些用户始终跳过过滤，即使命中也不处理",
         },
         default: [],
         maxItems: 100,
@@ -50,8 +71,8 @@ export const meta = {
         format: "groups",
         title: { en: "Apply only to groups", zh: "仅对指定分组生效" },
         description: {
-          en: "Leave empty to check every group in the instance scope",
-          zh: "留空时检查实例生效范围内的所有分组",
+          en: "Leave empty to check every group; otherwise only these groups are checked",
+          zh: "留空时检查所有分组；填写后只检查这些分组",
         },
         default: [],
         maxItems: 100,
@@ -66,10 +87,10 @@ export const meta = {
       exemptGroups: {
         type: "array",
         format: "groups",
-        title: { en: "Exempt groups", zh: "豁免分组" },
+        title: { en: "Exempt groups (whitelist)", zh: "豁免分组（白名单）" },
         description: {
-          en: "Requests from these groups skip this filter",
-          zh: "这些分组下的请求不经过此过滤",
+          en: "Requests from these groups always skip the filter",
+          zh: "这些分组下的请求始终跳过过滤",
         },
         default: [],
         maxItems: 100,
@@ -147,27 +168,6 @@ export const meta = {
         title: { en: "Keywords are case sensitive", zh: "关键词区分大小写" },
         default: false,
       },
-      action: {
-        type: "string",
-        title: { en: "Action on match", zh: "命中后的处理" },
-        description: { en: "What to do when a rule or keyword matches", zh: "命中规则或关键词时的处理方式" },
-        enum: ["reject", "mask", "replace"],
-        enumTitles: [
-          { en: "Reject the request", zh: "拒绝请求" },
-          { en: "Mask matches", zh: "打码替换" },
-          { en: "Replace matches", zh: "替换为指定文本" },
-        ],
-        default: "reject",
-      },
-      replacement: {
-        type: "string",
-        title: { en: "Replacement text", zh: "替换文本" },
-        description: { en: "Text that replaces each match", zh: "替换每处命中的文本" },
-        default: "[filtered]",
-        minLength: 1,
-        maxLength: 64,
-        visibleWhen: { action: ["replace"] },
-      },
       message: {
         type: "string",
         title: { en: "Rejection message", zh: "拒绝提示" },
@@ -178,6 +178,7 @@ export const meta = {
         default: "",
         maxLength: 256,
         examples: ["This request contains content that is not allowed"],
+        visibleWhen: { action: ["reject"] },
       },
       replies: {
         type: "boolean",

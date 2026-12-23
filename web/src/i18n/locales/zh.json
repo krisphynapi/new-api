@@ -4769,6 +4769,7 @@
     "Make sure you understand these effects before enabling.": "请确认了解以上影响后再开启。",
     "Manage": "管理",
     "Manage Bindings": "管理绑定",
+    "Manage request processing": "管理请求处理",
     "Manage Injection Center settings": "管理注入中心设置",
     "Manage Keys": "管理密钥",
     "Manage Ollama Models": "管理 Ollama 模型",

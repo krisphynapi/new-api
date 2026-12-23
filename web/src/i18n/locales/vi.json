@@ -5091,6 +5091,7 @@
     "Manage accounts, roles and status.": "Quản lý tài khoản, vai trò và trạng thái.",
     "Manage administrator roles": "Quản lý vai trò quản trị",
     "Manage Bindings": "Quản lý liên kết",
+    "Manage request processing": "Quản lý xử lý yêu cầu",
     "Manage catalog visibility and pricing.": "Quản lý hiển thị danh mục và giá cả.",
     "Manage custom OAuth providers for user authentication": "Quản lý nhà cung cấp OAuth tùy chỉnh để xác thực người dùng",
     "Manage deployments": "Quản lý triển khai",
