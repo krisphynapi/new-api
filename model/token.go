@@ -38,7 +38,7 @@ type Token struct {
 	ProtocolConversion string `json:"protocol_conversion" gorm:"default:''"`
 	// MonitorConfig stores the token auto-disable monitoring rules as JSON.
 	// It is serialized through the API as a parsed monitor_config object.
-	MonitorConfig        string `json:"-" gorm:"type:text;default:''"`
+	MonitorConfig        string `json:"-" gorm:"type:text"`
 	MonitorTriggeredRule string `json:"monitor_triggered_rule,omitempty" gorm:"type:varchar(64);default:''"`
 	MonitorTriggeredAt   int64  `json:"monitor_triggered_at,omitempty" gorm:"bigint;default:0"`
 	CacheExpiresAt       int64  `json:"-" gorm:"-"`

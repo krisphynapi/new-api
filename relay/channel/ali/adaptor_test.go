@@ -483,6 +483,12 @@ func TestMultimodalEmbeddingResponse(t *testing.T) {
 
 			var got dto.EmbeddingResponse
 			require.NoError(t, common.Unmarshal(w.Body.Bytes(), &got))
+			// CacheTelemetryReported is in-memory provenance for upstream usage
+			// parsing and is intentionally not serialized. The public usage payload
+			// keeps its legacy cached_tokens:0 shape, so a JSON round-trip cannot
+			// restore that provenance; compare the wire-visible fields separately
+			// from the pre-serialization usage returned to billing.
+			got.Usage.CacheTelemetryReported = tt.wantUsage.CacheTelemetryReported
 			assert.Equal(t, dto.EmbeddingResponse{Object: "list", Data: tt.wantData, Model: tt.model, Usage: *tt.wantUsage}, got)
 		})
 	}
