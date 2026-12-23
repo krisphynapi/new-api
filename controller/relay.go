@@ -26,6 +26,7 @@ import (
 	"github.com/QuantumNous/new-api/relay/requestplugin"
 	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/service/conversationtrace"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 
 	"github.com/gin-gonic/gin"
@@ -91,7 +92,21 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 	}
 
 	var relayInfo *relaycommon.RelayInfo
+	var traceCapture *conversationtrace.Capture
 	var ingressRecord []relaycommon.RequestPluginRecord
+	defer func() {
+		if traceCapture == nil {
+			return
+		}
+		if relayInfo != nil {
+			traceCapture.SetMetadata(relayInfo.UsingGroup, relayInfo.OriginModelName)
+		}
+		var traceErr error
+		if newAPIError != nil {
+			traceErr = newAPIError
+		}
+		conversationtrace.Finalize(c, traceCapture, requestId, traceErr)
+	}()
 	// Registered first so that it runs last: the request plugins' report
 	// hooks receive the request once the client has the whole response and
 	// the request has settled.
@@ -161,6 +176,14 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		return
 	}
 	relayInfo.SetRequestPluginIngress(ingressSteps, ingressRecord)
+	if relayFormat != types.RelayFormatOpenAIRealtime {
+		bodyStorage, bodyErr := common.GetBodyStorage(c)
+		if bodyErr == nil {
+			if body, readErr := bodyStorage.Bytes(); readErr == nil {
+				traceCapture = conversationtrace.Start(c, relayInfo.UserId, c.GetString("username"), relayInfo.UsingGroup, string(relayFormat), relayInfo.OriginModelName, body)
+			}
+		}
+	}
 
 	defer func() {
 		recovered := recover()
