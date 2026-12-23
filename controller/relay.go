@@ -185,6 +185,15 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		}
 	}
 
+	// The client-facing body must name the requested model just like the
+	// usage log does. Wrapping here covers every relay helper (JSON and SSE,
+	// including the ones under the request-plugin capture/reply writers)
+	// without exposing the real upstream model. Realtime uses WebSocket
+	// frames and is handled separately.
+	if relayFormat != types.RelayFormatOpenAIRealtime {
+		relaycommon.WrapResponseModelWriter(c, relayInfo.OriginModelName)
+	}
+
 	defer func() {
 		recovered := recover()
 		resultErr := newAPIError

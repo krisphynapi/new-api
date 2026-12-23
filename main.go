@@ -442,6 +442,9 @@ func InitResources() error {
 		if err := model.MigrateRetiredFrontendOptions(); err != nil {
 			common.SysError(common.LogText("failed to migrate retired frontend options: %s", err.Error()))
 		}
+		if err := model.MigrateGroupCategoryAssignments(); err != nil {
+			common.SysError(common.LogText("failed to backfill group category assignments: %s", err.Error()))
+		}
 		if err := model.MigrateSensitiveWords(); err != nil {
 			common.SysError(common.LogText("failed to migrate sensitive words: %s", err.Error()))
 		}

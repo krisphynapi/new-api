@@ -174,7 +174,8 @@ func TestResponseModelHandlersNeverRetainUpstreamModel(t *testing.T) {
 		{"gemini to responses stream", geminiStream, types.RelayFormatOpenAIResponses, true, gemini.GeminiResponsesStreamHandler},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			recorder := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(recorder)
 			c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
 			info := &relaycommon.RelayInfo{
 				OriginModelName: "requested", RelayFormat: tc.format, RelayMode: relayconstant.RelayModeChatCompletions,
@@ -182,6 +183,10 @@ func TestResponseModelHandlersNeverRetainUpstreamModel(t *testing.T) {
 				ChannelMeta:         &relaycommon.ChannelMeta{UpstreamModelName: "mapped"},
 				ThinkingContentInfo: relaycommon.ThinkingContentInfo{IsFirstThinkingContent: true},
 			}
+			// Production wraps the writer in requestplugin.Reply before the
+			// handler runs; mirror that boundary here so the actual client
+			// body is asserted alongside the log fields.
+			require.NotNil(t, relaycommon.WrapResponseModelWriter(c, info.OriginModelName))
 			usage, apiErr := tc.handler(c, info, &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(tc.body))})
 			require.Nil(t, apiErr)
 			require.NotNil(t, usage)
@@ -191,6 +196,9 @@ func TestResponseModelHandlersNeverRetainUpstreamModel(t *testing.T) {
 			assert.False(t, info.ResponseModel.Mismatch())
 			other := service.GenerateTextOtherInfo(c, info, 1, 1, 1, 0, 0, 0, 1)
 			assert.Equal(t, *info.ResponseModel, other.Snapshot()["response_model"])
+			body := recorder.Body.String()
+			assert.Contains(t, body, `"requested"`, "actual response body must name the requested model")
+			assert.NotContains(t, body, `"returned"`, "actual response body must not expose the upstream model")
 		})
 	}
 }

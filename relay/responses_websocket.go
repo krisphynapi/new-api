@@ -474,6 +474,12 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 				ConsumeResponsesQuota(c, info, accumulator.Finish())
 				return nil
 			}
+			// WebSocket responses bypass the HTTP ResponseWriter, so rewrite
+			// their model fields here before reply checks, reports, and the
+			// client observe the event.
+			if incoming.kind == websocket.TextMessage {
+				incoming.body = relaycommon.RewriteResponseModelJSON(incoming.body, info.OriginModelName)
+			}
 			info.SetFirstResponseTime()
 			var event struct {
 				dto.ResponsesStreamResponse
