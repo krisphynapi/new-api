@@ -92,14 +92,14 @@ describe('playground mobile settings sheet (spec255 拆分入口)', () => {
     expect(screen.queryByText('Temperature')).not.toBeInTheDocument()
   })
 
-  test('does not collect our own thinking selector', async () => {
+  test('collects thinking effort inside parameter settings', async () => {
     const user = userEvent.setup()
     renderSheet({ section: 'parameters' })
 
     await user.click(screen.getByRole('button', { name: 'Parameter settings' }))
 
     expect(await screen.findByText('Temperature')).toBeVisible()
-    expect(screen.queryByText('Thinking effort')).not.toBeInTheDocument()
+    expect(await screen.findByText('Thinking effort')).toBeVisible()
   })
 
   test('clear chat stays available behind a confirmation', async () => {
