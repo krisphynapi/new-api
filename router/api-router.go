@@ -818,6 +818,15 @@ func SetApiRouter(router *gin.Engine) {
 		}
 		handlePermissionRoute(apiRouter.Group("", middleware.DisableCache(), middleware.AdminAuth()), http.MethodGet, "/audit", authz.AuditRead, controller.GetAuditLogs)
 		apiRouter.GET("/audit/self", middleware.DisableCache(), middleware.UserAuth(), controller.GetAuditLogs)
+		conversationTraceRoute := apiRouter.Group("/conversation-traces")
+		conversationTraceRoute.Use(middleware.DisableCache(), middleware.RootAuth())
+		{
+			conversationTraceRoute.GET("/settings", controller.GetConversationTraceSettings)
+			conversationTraceRoute.PUT("/settings", controller.UpdateConversationTraceSettings)
+			conversationTraceRoute.GET("/", controller.ListConversationTraces)
+			conversationTraceRoute.GET("/:id", controller.GetConversationTrace)
+			conversationTraceRoute.GET("/:id/export", controller.DownloadConversationTrace)
+		}
 		logRoute := apiRouter.Group("/log")
 		logRoute.GET("/", middleware.AdminAuth(), middleware.RequirePermission(authz.LogRead), controller.GetAllLogs)
 		logRoute.GET("/export", middleware.AdminAuth(), middleware.RequirePermission(authz.LogRead), middleware.DisableCache(), controller.ExportAllLogs)

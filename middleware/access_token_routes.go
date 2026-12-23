@@ -296,6 +296,13 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	"PUT /api/option/email-pool":           accessTokenAnyRule,
 	"GET /api/option/referral_declaration": accessTokenAnyRule,
 
+	// router/api-router.go: /api/conversation-traces (root only; trace content is sensitive)
+	"GET /api/conversation-traces/settings":   accessTokenScopeRule("ops:read"),
+	"PUT /api/conversation-traces/settings":   accessTokenScopeRule("ops:write"),
+	"GET /api/conversation-traces/":           accessTokenScopeRule("ops:read"),
+	"GET /api/conversation-traces/:id":        accessTokenScopeRule("ops:read"),
+	"GET /api/conversation-traces/:id/export": accessTokenScopeRule("ops:read"),
+
 	// router/api-router.go: /api/custom-oauth-provider, /api/ratio_sync
 	"POST /api/custom-oauth-provider/discovery": accessTokenAnyRule,
 	"GET /api/custom-oauth-provider/":           accessTokenAnyRule,
