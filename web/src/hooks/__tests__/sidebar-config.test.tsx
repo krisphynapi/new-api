@@ -421,7 +421,12 @@ describe('admin sidebar fine-grained permissions', () => {
     function Probe() {
       const { navGroups } = useSidebarView()
       const adminGroup = navGroups.find((group) => group.id === 'admin')
-      const visibleItems = initialUrl.startsWith('/system-settings')
+      const visibleItems: Array<{
+        id?: string
+        url?: string
+        title?: string
+        items?: Array<{ id?: string; url?: string; title?: string }>
+      }> = initialUrl.startsWith('/system-settings')
         ? navGroups.flatMap((group) => group.items)
         : (adminGroup?.items ?? [])
       ids = visibleItems

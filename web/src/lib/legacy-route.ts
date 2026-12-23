@@ -100,5 +100,15 @@ export function resolveLegacyRoute(rawHref: string): string | null {
     return buildTargetHref('/dashboard', source)
   }
 
+  // Retired standalone pages: injection center and media processing were
+  // removed from the frontend (their APIs remain), so old bookmarks go home.
+  if (
+    ['/inject-center', '/wild-monkey', '/image-generator'].some(
+      (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+    )
+  ) {
+    return buildTargetHref('/dashboard', source)
+  }
+
   return null
 }

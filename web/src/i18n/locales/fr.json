@@ -3307,7 +3307,7 @@
     "Enter a number": "Saisissez un nombre",
     "Enter a positive integer": "Saisissez un entier positif",
     "Enter a positive or negative amount to adjust the quota": "Saisir un montant positif ou négatif pour ajuster le quota",
-    "Enter a react-icons component name. Invalid names show no icon.": "Saisissez le nom d’un composant react-icons. Les noms invalides n’affichent aucune icône.",
+    "Enter a react-icons component name. Invalid names show no icon.": "Saisissez un nom d’icône de paiement pris en charge, par ex. SiAlipay, SiWechat, SiStripe ou LuCreditCard. Les noms inconnus n’affichent aucune icône.",
     "Enter a rule to preview mappings.": "Renseignez une règle pour voir les correspondances.",
     "Enter a valid channel ID.": "Saisissez un ID de canal valide.",
     "Enter a valid condition value.": "Saisissez une valeur de condition valide.",

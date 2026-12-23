@@ -43,12 +43,6 @@ import { Route as AuthenticatedDashboardIndexRouteImport } from './routes/_authe
 import { Route as AuthenticatedDashboardSectionRouteImport } from './routes/_authenticated/dashboard/$section'
 import { Route as AuthenticatedErrorsErrorRouteImport } from './routes/_authenticated/errors/$error'
 import { Route as AuthenticatedFingerprintIndexRouteImport } from './routes/_authenticated/fingerprint/index'
-import { Route as AuthenticatedImageGeneratorIndexRouteImport } from './routes/_authenticated/image-generator/index'
-import { Route as AuthenticatedImageGeneratorAudioRouteImport } from './routes/_authenticated/image-generator/audio'
-import { Route as AuthenticatedImageGeneratorImageRouteImport } from './routes/_authenticated/image-generator/image'
-import { Route as AuthenticatedImageGeneratorVideoRouteImport } from './routes/_authenticated/image-generator/video'
-import { Route as AuthenticatedImageGeneratorWorkbenchRouteImport } from './routes/_authenticated/image-generator/workbench'
-import { Route as AuthenticatedInjectCenterIndexRouteImport } from './routes/_authenticated/inject-center/index'
 import { Route as AuthenticatedKeysIndexRouteImport } from './routes/_authenticated/keys/index'
 import { Route as AuthenticatedLuckyWheelAdminIndexRouteImport } from './routes/_authenticated/lucky-wheel-admin/index'
 import { Route as AuthenticatedLuckyWheelIndexRouteImport } from './routes/_authenticated/lucky-wheel/index'
@@ -77,9 +71,7 @@ import { Route as AuthenticatedUsageLogsAuditRouteImport } from './routes/_authe
 import { Route as AuthenticatedUsersIndexRouteImport } from './routes/_authenticated/users/index'
 import { Route as AuthenticatedUsersStatsRouteImport } from './routes/_authenticated/users/stats'
 import { Route as AuthenticatedWalletIndexRouteImport } from './routes/_authenticated/wallet/index'
-import { Route as AuthenticatedWildMonkeyIndexRouteImport } from './routes/_authenticated/wild-monkey/index'
 import { Route as PricingModelIdIndexRouteImport } from './routes/pricing/$modelId/index'
-import { Route as AuthenticatedInjectCenterAdminIndexRouteImport } from './routes/_authenticated/inject-center/admin/index'
 import { Route as AuthenticatedMarketPIdRouteImport } from './routes/_authenticated/market/p/$id'
 import { Route as AuthenticatedSystemSettingsAuthIndexRouteImport } from './routes/_authenticated/system-settings/auth/index'
 import { Route as AuthenticatedSystemSettingsAuthSectionRouteImport } from './routes/_authenticated/system-settings/auth/$section'
@@ -100,7 +92,6 @@ import { Route as AuthenticatedSystemSettingsSiteSectionRouteImport } from './ro
 import { Route as AuthenticatedSystemSettingsSupportIndexRouteImport } from './routes/_authenticated/system-settings/support/index'
 import { Route as AuthenticatedSystemSettingsSupportSectionRouteImport } from './routes/_authenticated/system-settings/support/$section'
 import { Route as AuthenticatedTicketsAdminIndexRouteImport } from './routes/_authenticated/tickets/admin/index'
-import { Route as AuthenticatedWildMonkeyAdminIndexRouteImport } from './routes/_authenticated/wild-monkey/admin/index'
 import { Route as AuthenticatedOauthPluginKeyCallbackRouteImport } from './routes/_authenticated/oauth/plugin/$key/callback'
 
 const IndexRoute = IndexRouteImport.update({
@@ -278,42 +269,6 @@ const AuthenticatedFingerprintIndexRoute =
     path: '/fingerprint/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
-const AuthenticatedImageGeneratorIndexRoute =
-  AuthenticatedImageGeneratorIndexRouteImport.update({
-    id: '/image-generator/',
-    path: '/image-generator/',
-    getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
-const AuthenticatedImageGeneratorAudioRoute =
-  AuthenticatedImageGeneratorAudioRouteImport.update({
-    id: '/image-generator/audio',
-    path: '/image-generator/audio',
-    getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
-const AuthenticatedImageGeneratorImageRoute =
-  AuthenticatedImageGeneratorImageRouteImport.update({
-    id: '/image-generator/image',
-    path: '/image-generator/image',
-    getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
-const AuthenticatedImageGeneratorVideoRoute =
-  AuthenticatedImageGeneratorVideoRouteImport.update({
-    id: '/image-generator/video',
-    path: '/image-generator/video',
-    getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
-const AuthenticatedImageGeneratorWorkbenchRoute =
-  AuthenticatedImageGeneratorWorkbenchRouteImport.update({
-    id: '/image-generator/workbench',
-    path: '/image-generator/workbench',
-    getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
-const AuthenticatedInjectCenterIndexRoute =
-  AuthenticatedInjectCenterIndexRouteImport.update({
-    id: '/inject-center/',
-    path: '/inject-center/',
-    getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
 const AuthenticatedKeysIndexRoute = AuthenticatedKeysIndexRouteImport.update({
   id: '/keys/',
   path: '/keys/',
@@ -477,23 +432,11 @@ const AuthenticatedWalletIndexRoute =
     path: '/wallet/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
-const AuthenticatedWildMonkeyIndexRoute =
-  AuthenticatedWildMonkeyIndexRouteImport.update({
-    id: '/wild-monkey/',
-    path: '/wild-monkey/',
-    getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
 const PricingModelIdIndexRoute = PricingModelIdIndexRouteImport.update({
   id: '/pricing/$modelId/',
   path: '/pricing/$modelId/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AuthenticatedInjectCenterAdminIndexRoute =
-  AuthenticatedInjectCenterAdminIndexRouteImport.update({
-    id: '/inject-center/admin/',
-    path: '/inject-center/admin/',
-    getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
 const AuthenticatedMarketPIdRoute = AuthenticatedMarketPIdRouteImport.update({
   id: '/market/p/$id',
   path: '/market/p/$id',
@@ -613,12 +556,6 @@ const AuthenticatedTicketsAdminIndexRoute =
     path: '/tickets/admin/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
-const AuthenticatedWildMonkeyAdminIndexRoute =
-  AuthenticatedWildMonkeyAdminIndexRouteImport.update({
-    id: '/wild-monkey/admin/',
-    path: '/wild-monkey/admin/',
-    getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
 const AuthenticatedOauthPluginKeyCallbackRoute =
   AuthenticatedOauthPluginKeyCallbackRouteImport.update({
     id: '/oauth/plugin/$key/callback',
@@ -655,10 +592,6 @@ export interface FileRoutesByFullPath {
   '/chat/$chatId': typeof AuthenticatedChatChatIdRoute
   '/dashboard/$section': typeof AuthenticatedDashboardSectionRoute
   '/errors/$error': typeof AuthenticatedErrorsErrorRoute
-  '/image-generator/audio': typeof AuthenticatedImageGeneratorAudioRoute
-  '/image-generator/image': typeof AuthenticatedImageGeneratorImageRoute
-  '/image-generator/video': typeof AuthenticatedImageGeneratorVideoRoute
-  '/image-generator/workbench': typeof AuthenticatedImageGeneratorWorkbenchRoute
   '/models/$section': typeof AuthenticatedModelsSectionRoute
   '/rice/admin': typeof AuthenticatedRiceAdminRoute
   '/usage-logs/$section': typeof AuthenticatedUsageLogsSectionRoute
@@ -668,8 +601,6 @@ export interface FileRoutesByFullPath {
   '/commerce/': typeof AuthenticatedCommerceIndexRoute
   '/dashboard/': typeof AuthenticatedDashboardIndexRoute
   '/fingerprint/': typeof AuthenticatedFingerprintIndexRoute
-  '/image-generator/': typeof AuthenticatedImageGeneratorIndexRoute
-  '/inject-center/': typeof AuthenticatedInjectCenterIndexRoute
   '/keys/': typeof AuthenticatedKeysIndexRoute
   '/lucky-wheel-admin/': typeof AuthenticatedLuckyWheelAdminIndexRoute
   '/lucky-wheel/': typeof AuthenticatedLuckyWheelIndexRoute
@@ -693,7 +624,6 @@ export interface FileRoutesByFullPath {
   '/usage-logs/': typeof AuthenticatedUsageLogsIndexRoute
   '/users/': typeof AuthenticatedUsersIndexRoute
   '/wallet/': typeof AuthenticatedWalletIndexRoute
-  '/wild-monkey/': typeof AuthenticatedWildMonkeyIndexRoute
   '/pricing/$modelId/': typeof PricingModelIdIndexRoute
   '/market/p/$id': typeof AuthenticatedMarketPIdRoute
   '/system-settings/auth/$section': typeof AuthenticatedSystemSettingsAuthSectionRoute
@@ -705,7 +635,6 @@ export interface FileRoutesByFullPath {
   '/system-settings/security/$section': typeof AuthenticatedSystemSettingsSecuritySectionRoute
   '/system-settings/site/$section': typeof AuthenticatedSystemSettingsSiteSectionRoute
   '/system-settings/support/$section': typeof AuthenticatedSystemSettingsSupportSectionRoute
-  '/inject-center/admin/': typeof AuthenticatedInjectCenterAdminIndexRoute
   '/system-settings/auth/': typeof AuthenticatedSystemSettingsAuthIndexRoute
   '/system-settings/billing/': typeof AuthenticatedSystemSettingsBillingIndexRoute
   '/system-settings/content/': typeof AuthenticatedSystemSettingsContentIndexRoute
@@ -716,7 +645,6 @@ export interface FileRoutesByFullPath {
   '/system-settings/site/': typeof AuthenticatedSystemSettingsSiteIndexRoute
   '/system-settings/support/': typeof AuthenticatedSystemSettingsSupportIndexRoute
   '/tickets/admin/': typeof AuthenticatedTicketsAdminIndexRoute
-  '/wild-monkey/admin/': typeof AuthenticatedWildMonkeyAdminIndexRoute
   '/oauth/plugin/$key/callback': typeof AuthenticatedOauthPluginKeyCallbackRoute
 }
 export interface FileRoutesByTo {
@@ -747,10 +675,6 @@ export interface FileRoutesByTo {
   '/chat/$chatId': typeof AuthenticatedChatChatIdRoute
   '/dashboard/$section': typeof AuthenticatedDashboardSectionRoute
   '/errors/$error': typeof AuthenticatedErrorsErrorRoute
-  '/image-generator/audio': typeof AuthenticatedImageGeneratorAudioRoute
-  '/image-generator/image': typeof AuthenticatedImageGeneratorImageRoute
-  '/image-generator/video': typeof AuthenticatedImageGeneratorVideoRoute
-  '/image-generator/workbench': typeof AuthenticatedImageGeneratorWorkbenchRoute
   '/models/$section': typeof AuthenticatedModelsSectionRoute
   '/rice/admin': typeof AuthenticatedRiceAdminRoute
   '/usage-logs/$section': typeof AuthenticatedUsageLogsSectionRoute
@@ -760,8 +684,6 @@ export interface FileRoutesByTo {
   '/commerce': typeof AuthenticatedCommerceIndexRoute
   '/dashboard': typeof AuthenticatedDashboardIndexRoute
   '/fingerprint': typeof AuthenticatedFingerprintIndexRoute
-  '/image-generator': typeof AuthenticatedImageGeneratorIndexRoute
-  '/inject-center': typeof AuthenticatedInjectCenterIndexRoute
   '/keys': typeof AuthenticatedKeysIndexRoute
   '/lucky-wheel-admin': typeof AuthenticatedLuckyWheelAdminIndexRoute
   '/lucky-wheel': typeof AuthenticatedLuckyWheelIndexRoute
@@ -785,7 +707,6 @@ export interface FileRoutesByTo {
   '/usage-logs': typeof AuthenticatedUsageLogsIndexRoute
   '/users': typeof AuthenticatedUsersIndexRoute
   '/wallet': typeof AuthenticatedWalletIndexRoute
-  '/wild-monkey': typeof AuthenticatedWildMonkeyIndexRoute
   '/pricing/$modelId': typeof PricingModelIdIndexRoute
   '/market/p/$id': typeof AuthenticatedMarketPIdRoute
   '/system-settings/auth/$section': typeof AuthenticatedSystemSettingsAuthSectionRoute
@@ -797,7 +718,6 @@ export interface FileRoutesByTo {
   '/system-settings/security/$section': typeof AuthenticatedSystemSettingsSecuritySectionRoute
   '/system-settings/site/$section': typeof AuthenticatedSystemSettingsSiteSectionRoute
   '/system-settings/support/$section': typeof AuthenticatedSystemSettingsSupportSectionRoute
-  '/inject-center/admin': typeof AuthenticatedInjectCenterAdminIndexRoute
   '/system-settings/auth': typeof AuthenticatedSystemSettingsAuthIndexRoute
   '/system-settings/billing': typeof AuthenticatedSystemSettingsBillingIndexRoute
   '/system-settings/content': typeof AuthenticatedSystemSettingsContentIndexRoute
@@ -808,7 +728,6 @@ export interface FileRoutesByTo {
   '/system-settings/site': typeof AuthenticatedSystemSettingsSiteIndexRoute
   '/system-settings/support': typeof AuthenticatedSystemSettingsSupportIndexRoute
   '/tickets/admin': typeof AuthenticatedTicketsAdminIndexRoute
-  '/wild-monkey/admin': typeof AuthenticatedWildMonkeyAdminIndexRoute
   '/oauth/plugin/$key/callback': typeof AuthenticatedOauthPluginKeyCallbackRoute
 }
 export interface FileRoutesById {
@@ -843,10 +762,6 @@ export interface FileRoutesById {
   '/_authenticated/chat/$chatId': typeof AuthenticatedChatChatIdRoute
   '/_authenticated/dashboard/$section': typeof AuthenticatedDashboardSectionRoute
   '/_authenticated/errors/$error': typeof AuthenticatedErrorsErrorRoute
-  '/_authenticated/image-generator/audio': typeof AuthenticatedImageGeneratorAudioRoute
-  '/_authenticated/image-generator/image': typeof AuthenticatedImageGeneratorImageRoute
-  '/_authenticated/image-generator/video': typeof AuthenticatedImageGeneratorVideoRoute
-  '/_authenticated/image-generator/workbench': typeof AuthenticatedImageGeneratorWorkbenchRoute
   '/_authenticated/models/$section': typeof AuthenticatedModelsSectionRoute
   '/_authenticated/rice/admin': typeof AuthenticatedRiceAdminRoute
   '/_authenticated/usage-logs/$section': typeof AuthenticatedUsageLogsSectionRoute
@@ -856,8 +771,6 @@ export interface FileRoutesById {
   '/_authenticated/commerce/': typeof AuthenticatedCommerceIndexRoute
   '/_authenticated/dashboard/': typeof AuthenticatedDashboardIndexRoute
   '/_authenticated/fingerprint/': typeof AuthenticatedFingerprintIndexRoute
-  '/_authenticated/image-generator/': typeof AuthenticatedImageGeneratorIndexRoute
-  '/_authenticated/inject-center/': typeof AuthenticatedInjectCenterIndexRoute
   '/_authenticated/keys/': typeof AuthenticatedKeysIndexRoute
   '/_authenticated/lucky-wheel-admin/': typeof AuthenticatedLuckyWheelAdminIndexRoute
   '/_authenticated/lucky-wheel/': typeof AuthenticatedLuckyWheelIndexRoute
@@ -881,7 +794,6 @@ export interface FileRoutesById {
   '/_authenticated/usage-logs/': typeof AuthenticatedUsageLogsIndexRoute
   '/_authenticated/users/': typeof AuthenticatedUsersIndexRoute
   '/_authenticated/wallet/': typeof AuthenticatedWalletIndexRoute
-  '/_authenticated/wild-monkey/': typeof AuthenticatedWildMonkeyIndexRoute
   '/pricing/$modelId/': typeof PricingModelIdIndexRoute
   '/_authenticated/market/p/$id': typeof AuthenticatedMarketPIdRoute
   '/_authenticated/system-settings/auth/$section': typeof AuthenticatedSystemSettingsAuthSectionRoute
@@ -893,7 +805,6 @@ export interface FileRoutesById {
   '/_authenticated/system-settings/security/$section': typeof AuthenticatedSystemSettingsSecuritySectionRoute
   '/_authenticated/system-settings/site/$section': typeof AuthenticatedSystemSettingsSiteSectionRoute
   '/_authenticated/system-settings/support/$section': typeof AuthenticatedSystemSettingsSupportSectionRoute
-  '/_authenticated/inject-center/admin/': typeof AuthenticatedInjectCenterAdminIndexRoute
   '/_authenticated/system-settings/auth/': typeof AuthenticatedSystemSettingsAuthIndexRoute
   '/_authenticated/system-settings/billing/': typeof AuthenticatedSystemSettingsBillingIndexRoute
   '/_authenticated/system-settings/content/': typeof AuthenticatedSystemSettingsContentIndexRoute
@@ -904,7 +815,6 @@ export interface FileRoutesById {
   '/_authenticated/system-settings/site/': typeof AuthenticatedSystemSettingsSiteIndexRoute
   '/_authenticated/system-settings/support/': typeof AuthenticatedSystemSettingsSupportIndexRoute
   '/_authenticated/tickets/admin/': typeof AuthenticatedTicketsAdminIndexRoute
-  '/_authenticated/wild-monkey/admin/': typeof AuthenticatedWildMonkeyAdminIndexRoute
   '/_authenticated/oauth/plugin/$key/callback': typeof AuthenticatedOauthPluginKeyCallbackRoute
 }
 export interface FileRouteTypes {
@@ -938,10 +848,6 @@ export interface FileRouteTypes {
     | '/chat/$chatId'
     | '/dashboard/$section'
     | '/errors/$error'
-    | '/image-generator/audio'
-    | '/image-generator/image'
-    | '/image-generator/video'
-    | '/image-generator/workbench'
     | '/models/$section'
     | '/rice/admin'
     | '/usage-logs/$section'
@@ -951,8 +857,6 @@ export interface FileRouteTypes {
     | '/commerce/'
     | '/dashboard/'
     | '/fingerprint/'
-    | '/image-generator/'
-    | '/inject-center/'
     | '/keys/'
     | '/lucky-wheel-admin/'
     | '/lucky-wheel/'
@@ -976,7 +880,6 @@ export interface FileRouteTypes {
     | '/usage-logs/'
     | '/users/'
     | '/wallet/'
-    | '/wild-monkey/'
     | '/pricing/$modelId/'
     | '/market/p/$id'
     | '/system-settings/auth/$section'
@@ -988,7 +891,6 @@ export interface FileRouteTypes {
     | '/system-settings/security/$section'
     | '/system-settings/site/$section'
     | '/system-settings/support/$section'
-    | '/inject-center/admin/'
     | '/system-settings/auth/'
     | '/system-settings/billing/'
     | '/system-settings/content/'
@@ -999,7 +901,6 @@ export interface FileRouteTypes {
     | '/system-settings/site/'
     | '/system-settings/support/'
     | '/tickets/admin/'
-    | '/wild-monkey/admin/'
     | '/oauth/plugin/$key/callback'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -1030,10 +931,6 @@ export interface FileRouteTypes {
     | '/chat/$chatId'
     | '/dashboard/$section'
     | '/errors/$error'
-    | '/image-generator/audio'
-    | '/image-generator/image'
-    | '/image-generator/video'
-    | '/image-generator/workbench'
     | '/models/$section'
     | '/rice/admin'
     | '/usage-logs/$section'
@@ -1043,8 +940,6 @@ export interface FileRouteTypes {
     | '/commerce'
     | '/dashboard'
     | '/fingerprint'
-    | '/image-generator'
-    | '/inject-center'
     | '/keys'
     | '/lucky-wheel-admin'
     | '/lucky-wheel'
@@ -1068,7 +963,6 @@ export interface FileRouteTypes {
     | '/usage-logs'
     | '/users'
     | '/wallet'
-    | '/wild-monkey'
     | '/pricing/$modelId'
     | '/market/p/$id'
     | '/system-settings/auth/$section'
@@ -1080,7 +974,6 @@ export interface FileRouteTypes {
     | '/system-settings/security/$section'
     | '/system-settings/site/$section'
     | '/system-settings/support/$section'
-    | '/inject-center/admin'
     | '/system-settings/auth'
     | '/system-settings/billing'
     | '/system-settings/content'
@@ -1091,7 +984,6 @@ export interface FileRouteTypes {
     | '/system-settings/site'
     | '/system-settings/support'
     | '/tickets/admin'
-    | '/wild-monkey/admin'
     | '/oauth/plugin/$key/callback'
   id:
     | '__root__'
@@ -1125,10 +1017,6 @@ export interface FileRouteTypes {
     | '/_authenticated/chat/$chatId'
     | '/_authenticated/dashboard/$section'
     | '/_authenticated/errors/$error'
-    | '/_authenticated/image-generator/audio'
-    | '/_authenticated/image-generator/image'
-    | '/_authenticated/image-generator/video'
-    | '/_authenticated/image-generator/workbench'
     | '/_authenticated/models/$section'
     | '/_authenticated/rice/admin'
     | '/_authenticated/usage-logs/$section'
@@ -1138,8 +1026,6 @@ export interface FileRouteTypes {
     | '/_authenticated/commerce/'
     | '/_authenticated/dashboard/'
     | '/_authenticated/fingerprint/'
-    | '/_authenticated/image-generator/'
-    | '/_authenticated/inject-center/'
     | '/_authenticated/keys/'
     | '/_authenticated/lucky-wheel-admin/'
     | '/_authenticated/lucky-wheel/'
@@ -1163,7 +1049,6 @@ export interface FileRouteTypes {
     | '/_authenticated/usage-logs/'
     | '/_authenticated/users/'
     | '/_authenticated/wallet/'
-    | '/_authenticated/wild-monkey/'
     | '/pricing/$modelId/'
     | '/_authenticated/market/p/$id'
     | '/_authenticated/system-settings/auth/$section'
@@ -1175,7 +1060,6 @@ export interface FileRouteTypes {
     | '/_authenticated/system-settings/security/$section'
     | '/_authenticated/system-settings/site/$section'
     | '/_authenticated/system-settings/support/$section'
-    | '/_authenticated/inject-center/admin/'
     | '/_authenticated/system-settings/auth/'
     | '/_authenticated/system-settings/billing/'
     | '/_authenticated/system-settings/content/'
@@ -1186,7 +1070,6 @@ export interface FileRouteTypes {
     | '/_authenticated/system-settings/site/'
     | '/_authenticated/system-settings/support/'
     | '/_authenticated/tickets/admin/'
-    | '/_authenticated/wild-monkey/admin/'
     | '/_authenticated/oauth/plugin/$key/callback'
   fileRoutesById: FileRoutesById
 }
@@ -1451,48 +1334,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedFingerprintIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/image-generator/': {
-      id: '/_authenticated/image-generator/'
-      path: '/image-generator'
-      fullPath: '/image-generator/'
-      preLoaderRoute: typeof AuthenticatedImageGeneratorIndexRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
-    '/_authenticated/image-generator/audio': {
-      id: '/_authenticated/image-generator/audio'
-      path: '/image-generator/audio'
-      fullPath: '/image-generator/audio'
-      preLoaderRoute: typeof AuthenticatedImageGeneratorAudioRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
-    '/_authenticated/image-generator/image': {
-      id: '/_authenticated/image-generator/image'
-      path: '/image-generator/image'
-      fullPath: '/image-generator/image'
-      preLoaderRoute: typeof AuthenticatedImageGeneratorImageRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
-    '/_authenticated/image-generator/video': {
-      id: '/_authenticated/image-generator/video'
-      path: '/image-generator/video'
-      fullPath: '/image-generator/video'
-      preLoaderRoute: typeof AuthenticatedImageGeneratorVideoRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
-    '/_authenticated/image-generator/workbench': {
-      id: '/_authenticated/image-generator/workbench'
-      path: '/image-generator/workbench'
-      fullPath: '/image-generator/workbench'
-      preLoaderRoute: typeof AuthenticatedImageGeneratorWorkbenchRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
-    '/_authenticated/inject-center/': {
-      id: '/_authenticated/inject-center/'
-      path: '/inject-center'
-      fullPath: '/inject-center/'
-      preLoaderRoute: typeof AuthenticatedInjectCenterIndexRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
     '/_authenticated/keys/': {
       id: '/_authenticated/keys/'
       path: '/keys'
@@ -1689,26 +1530,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedWalletIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/wild-monkey/': {
-      id: '/_authenticated/wild-monkey/'
-      path: '/wild-monkey'
-      fullPath: '/wild-monkey/'
-      preLoaderRoute: typeof AuthenticatedWildMonkeyIndexRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
     '/pricing/$modelId/': {
       id: '/pricing/$modelId/'
       path: '/pricing/$modelId'
       fullPath: '/pricing/$modelId/'
       preLoaderRoute: typeof PricingModelIdIndexRouteImport
       parentRoute: typeof rootRouteImport
-    }
-    '/_authenticated/inject-center/admin/': {
-      id: '/_authenticated/inject-center/admin/'
-      path: '/inject-center/admin'
-      fullPath: '/inject-center/admin/'
-      preLoaderRoute: typeof AuthenticatedInjectCenterAdminIndexRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/market/p/$id': {
       id: '/_authenticated/market/p/$id'
@@ -1850,13 +1677,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedTicketsAdminIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/wild-monkey/admin/': {
-      id: '/_authenticated/wild-monkey/admin/'
-      path: '/wild-monkey/admin'
-      fullPath: '/wild-monkey/admin/'
-      preLoaderRoute: typeof AuthenticatedWildMonkeyAdminIndexRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
     '/_authenticated/oauth/plugin/$key/callback': {
       id: '/_authenticated/oauth/plugin/$key/callback'
       path: '/oauth/plugin/$key/callback'
@@ -1968,10 +1788,6 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedChatChatIdRoute: typeof AuthenticatedChatChatIdRoute
   AuthenticatedDashboardSectionRoute: typeof AuthenticatedDashboardSectionRoute
   AuthenticatedErrorsErrorRoute: typeof AuthenticatedErrorsErrorRoute
-  AuthenticatedImageGeneratorAudioRoute: typeof AuthenticatedImageGeneratorAudioRoute
-  AuthenticatedImageGeneratorImageRoute: typeof AuthenticatedImageGeneratorImageRoute
-  AuthenticatedImageGeneratorVideoRoute: typeof AuthenticatedImageGeneratorVideoRoute
-  AuthenticatedImageGeneratorWorkbenchRoute: typeof AuthenticatedImageGeneratorWorkbenchRoute
   AuthenticatedModelsSectionRoute: typeof AuthenticatedModelsSectionRoute
   AuthenticatedRiceAdminRoute: typeof AuthenticatedRiceAdminRoute
   AuthenticatedUsageLogsSectionRoute: typeof AuthenticatedUsageLogsSectionRoute
@@ -1981,8 +1797,6 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedCommerceIndexRoute: typeof AuthenticatedCommerceIndexRoute
   AuthenticatedDashboardIndexRoute: typeof AuthenticatedDashboardIndexRoute
   AuthenticatedFingerprintIndexRoute: typeof AuthenticatedFingerprintIndexRoute
-  AuthenticatedImageGeneratorIndexRoute: typeof AuthenticatedImageGeneratorIndexRoute
-  AuthenticatedInjectCenterIndexRoute: typeof AuthenticatedInjectCenterIndexRoute
   AuthenticatedKeysIndexRoute: typeof AuthenticatedKeysIndexRoute
   AuthenticatedLuckyWheelAdminIndexRoute: typeof AuthenticatedLuckyWheelAdminIndexRoute
   AuthenticatedLuckyWheelIndexRoute: typeof AuthenticatedLuckyWheelIndexRoute
@@ -2005,11 +1819,8 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedUsageLogsIndexRoute: typeof AuthenticatedUsageLogsIndexRoute
   AuthenticatedUsersIndexRoute: typeof AuthenticatedUsersIndexRoute
   AuthenticatedWalletIndexRoute: typeof AuthenticatedWalletIndexRoute
-  AuthenticatedWildMonkeyIndexRoute: typeof AuthenticatedWildMonkeyIndexRoute
   AuthenticatedMarketPIdRoute: typeof AuthenticatedMarketPIdRoute
-  AuthenticatedInjectCenterAdminIndexRoute: typeof AuthenticatedInjectCenterAdminIndexRoute
   AuthenticatedTicketsAdminIndexRoute: typeof AuthenticatedTicketsAdminIndexRoute
-  AuthenticatedWildMonkeyAdminIndexRoute: typeof AuthenticatedWildMonkeyAdminIndexRoute
   AuthenticatedOauthPluginKeyCallbackRoute: typeof AuthenticatedOauthPluginKeyCallbackRoute
 }
 
@@ -2020,11 +1831,6 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedChatChatIdRoute: AuthenticatedChatChatIdRoute,
   AuthenticatedDashboardSectionRoute: AuthenticatedDashboardSectionRoute,
   AuthenticatedErrorsErrorRoute: AuthenticatedErrorsErrorRoute,
-  AuthenticatedImageGeneratorAudioRoute: AuthenticatedImageGeneratorAudioRoute,
-  AuthenticatedImageGeneratorImageRoute: AuthenticatedImageGeneratorImageRoute,
-  AuthenticatedImageGeneratorVideoRoute: AuthenticatedImageGeneratorVideoRoute,
-  AuthenticatedImageGeneratorWorkbenchRoute:
-    AuthenticatedImageGeneratorWorkbenchRoute,
   AuthenticatedModelsSectionRoute: AuthenticatedModelsSectionRoute,
   AuthenticatedRiceAdminRoute: AuthenticatedRiceAdminRoute,
   AuthenticatedUsageLogsSectionRoute: AuthenticatedUsageLogsSectionRoute,
@@ -2034,8 +1840,6 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedCommerceIndexRoute: AuthenticatedCommerceIndexRoute,
   AuthenticatedDashboardIndexRoute: AuthenticatedDashboardIndexRoute,
   AuthenticatedFingerprintIndexRoute: AuthenticatedFingerprintIndexRoute,
-  AuthenticatedImageGeneratorIndexRoute: AuthenticatedImageGeneratorIndexRoute,
-  AuthenticatedInjectCenterIndexRoute: AuthenticatedInjectCenterIndexRoute,
   AuthenticatedKeysIndexRoute: AuthenticatedKeysIndexRoute,
   AuthenticatedLuckyWheelAdminIndexRoute:
     AuthenticatedLuckyWheelAdminIndexRoute,
@@ -2061,13 +1865,8 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedUsageLogsIndexRoute: AuthenticatedUsageLogsIndexRoute,
   AuthenticatedUsersIndexRoute: AuthenticatedUsersIndexRoute,
   AuthenticatedWalletIndexRoute: AuthenticatedWalletIndexRoute,
-  AuthenticatedWildMonkeyIndexRoute: AuthenticatedWildMonkeyIndexRoute,
   AuthenticatedMarketPIdRoute: AuthenticatedMarketPIdRoute,
-  AuthenticatedInjectCenterAdminIndexRoute:
-    AuthenticatedInjectCenterAdminIndexRoute,
   AuthenticatedTicketsAdminIndexRoute: AuthenticatedTicketsAdminIndexRoute,
-  AuthenticatedWildMonkeyAdminIndexRoute:
-    AuthenticatedWildMonkeyAdminIndexRoute,
   AuthenticatedOauthPluginKeyCallbackRoute:
     AuthenticatedOauthPluginKeyCallbackRoute,
 }

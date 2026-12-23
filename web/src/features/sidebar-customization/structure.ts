@@ -120,23 +120,20 @@ function toNavItem(
   if (
     /^(?:ads|ads-review|coupons|checkin-activation)$/.test(item.id) ||
     /^(?:wild-monkey-ops|wild_monkey_ops)$/.test(item.id) ||
+    /^(?:wild-monkey|inject-center|media-processing|media-workbench|media-audio|media-video)$/.test(
+      item.id
+    ) ||
     /^\/checkin-activation(?:[/?#]|$)/.test(url) ||
-    /^\/(?:ads|coupons)(?:[/?#]|$)/.test(url) ||
+    /^\/(?:ads|coupons|inject-center|wild-monkey|image-generator)(?:[/?#]|$)/.test(
+      url
+    ) ||
     /^\/system-settings\/billing\/coupons(?:[/?#]|$)/.test(url)
   ) {
     return null
   }
   // title 可能是 i18n key（内置默认结构），也可能是管理员改过的字面量。
   // t() 找不到 key 时会原样返回，因此两种写法都能正确显示。
-  //
-  // spec 340 遗留迁移：早期版本把「注入中心」保存成「野生猴子」字面量。
-  // 服务端保存的 sidebar_structure 会覆盖内置标题；这里按稳定 id 归一化旧名，
-  // 避免已保存配置把旧文案继续带到界面上。
-  const legacyInjectionTitle =
-    /^(?:野生猴子|野猴|Wild Monkey|WildMonkey)$/i.test(item.title.trim()) ||
-    item.title.trim() === 'wild_monkey'
-  const titleKey = legacyInjectionTitle ? 'Injection Center' : item.title
-  const title = translate ? translate(titleKey) : titleKey
+  const title = translate ? translate(item.title) : item.title
 
   const icon = resolveSidebarIcon(item.icon)
   const requiredRole = item.required_role

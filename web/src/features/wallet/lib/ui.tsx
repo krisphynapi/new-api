@@ -59,7 +59,7 @@ function normalizeHttpIconUrl(raw: string | undefined | null): string | null {
  * Get payment method icon component
  *
  * When icon is provided, render a safe http(s) image URL or resolve it as a
- * react-icons component name. Invalid configured icons intentionally render
+ * supported payment icon name. Invalid configured icons intentionally render
  * nothing instead of falling back to the payment type.
  */
 export function getPaymentIcon(

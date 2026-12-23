@@ -18,9 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import {
   Activity,
-  AudioLines,
   Box,
-  Clapperboard,
   ClipboardList,
   ShoppingBag,
   FileText,
@@ -29,14 +27,12 @@ import {
   FlaskConical,
   Gauge,
   HeartPulse,
-  Image as ImageIcon,
   Key,
   LayoutDashboard,
   ListChecks,
   ListTodo,
   MessageSquare,
   MonitorCog,
-  Syringe,
   PlugZap,
   Radio,
   ServerCog,
@@ -45,7 +41,6 @@ import {
   User,
   Users,
   Wallet,
-  WandSparkles,
   Wheat,
   Store,
   Workflow,
@@ -227,47 +222,7 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
           url: '/rice',
           icon: Wheat,
         },
-        {
-          // spec 340：注入中心（原名野生猴子）—— 用户自配上游、按流量计费，
-          // 请求抵达上游前可被看清与改写。
-          // 放在「常规」分组 —— 它是所有用户都能用的自助业务，跟 API 密钥同级，
-          // 不属于「个人」设置类。
-          // 注意 id 保持 'wild-monkey' 不变：用户已保存的侧边栏自定义配置按 id 索引，
-          // 改 id 会让他们的配置静默丢失。
-          id: 'wild-monkey',
-          title: t('Injection Center'),
-          url: '/inject-center',
-          icon: Syringe,
-        },
         ...logNavItems,
-        {
-          // 媒体处理：与「日志」一致的可展开母项，包含图像处理与音频处理。
-          id: 'media-processing',
-          title: t('Media Processing'),
-          icon: ImageIcon,
-          items: [
-            {
-              // spec 250：图像工作台（合并原「图像处理」与「生图工作台」）
-              id: 'media-workbench',
-              title: t('Image Workbench'),
-              url: '/image-generator/workbench',
-              icon: WandSparkles,
-            },
-            {
-              id: 'media-audio',
-              title: t('Audio Processing'),
-              url: '/image-generator/audio',
-              icon: AudioLines,
-            },
-            {
-              // spec 174：视频处理（异步视频生成任务）
-              id: 'media-video',
-              title: t('Video Processing'),
-              url: '/image-generator/video',
-              icon: Clapperboard,
-            },
-          ],
-        },
       ],
     },
     {

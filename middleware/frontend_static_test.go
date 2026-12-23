@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/andybalholm/brotli"
 	"github.com/gin-contrib/static"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
@@ -72,24 +73,40 @@ func TestServeFrontendFilesCompressesEachFileOnce(t *testing.T) {
 	wg.Wait()
 	for _, response := range responses {
 		require.Equal(t, http.StatusOK, response.Code)
-		assert.Equal(t, "gzip", response.Header().Get("Content-Encoding"))
+		assert.Equal(t, "br", response.Header().Get("Content-Encoding"))
 		assert.Equal(t, "Accept-Encoding", response.Header().Get("Vary"))
 		assert.Equal(t, plain.Header().Get("Content-Type"), response.Header().Get("Content-Type"))
 		assert.Equal(t, strconv.Itoa(response.Body.Len()), response.Header().Get("Content-Length"))
 		assert.Equal(t, responses[0].Body.Bytes(), response.Body.Bytes())
 	}
-	reader, err := gzip.NewReader(bytes.NewReader(responses[0].Body.Bytes()))
-	require.NoError(t, err)
+	reader := brotli.NewReader(bytes.NewReader(responses[0].Body.Bytes()))
 	decoded, err := io.ReadAll(reader)
 	require.NoError(t, err)
 	assert.Equal(t, script, decoded)
+	assert.Equal(t, int32(1), frontendFS.opens.Load(), "the file must be read and compressed once per encoding")
+
+	gzipResponse := performFrontendRequest(router, http.MethodGet, "/static/js/app.js", "gzip")
+	require.Equal(t, http.StatusOK, gzipResponse.Code)
+	assert.Equal(t, "gzip", gzipResponse.Header().Get("Content-Encoding"))
+	gzipReader, err := gzip.NewReader(bytes.NewReader(gzipResponse.Body.Bytes()))
+	require.NoError(t, err)
+	gzipDecoded, err := io.ReadAll(gzipReader)
+	require.NoError(t, err)
+	assert.Equal(t, script, gzipDecoded)
+	assert.Equal(t, int32(2), frontendFS.opens.Load())
+
+	disabledBrotli := performFrontendRequest(router, http.MethodGet, "/static/js/app.js", "br;q=0, gzip")
+	require.Equal(t, http.StatusOK, disabledBrotli.Code)
+	assert.Equal(t, "gzip", disabledBrotli.Header().Get("Content-Encoding"))
+	assert.Equal(t, gzipResponse.Body.Bytes(), disabledBrotli.Body.Bytes())
+	assert.Equal(t, int32(2), frontendFS.opens.Load())
 
 	head := performFrontendRequest(router, http.MethodHead, "/static/js/app.js", "gzip")
 	assert.Equal(t, http.StatusOK, head.Code)
 	assert.Equal(t, "gzip", head.Header().Get("Content-Encoding"))
-	assert.Equal(t, strconv.Itoa(responses[0].Body.Len()), head.Header().Get("Content-Length"))
+	assert.Equal(t, strconv.Itoa(gzipResponse.Body.Len()), head.Header().Get("Content-Length"))
 	assert.Empty(t, head.Body.Bytes())
-	assert.Equal(t, int32(1), frontendFS.opens.Load(), "the file must be read and compressed once")
+	assert.Equal(t, int32(2), frontendFS.opens.Load(), "the gzip cache entry must be reused")
 
 	png := performFrontendRequest(router, http.MethodGet, "/logo.png", "gzip")
 	assert.Equal(t, http.StatusOK, png.Code)

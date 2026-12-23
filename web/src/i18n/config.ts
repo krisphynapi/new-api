@@ -26,7 +26,6 @@ import {
   type InterfaceLanguageCode,
 } from './languages'
 import { loadLocaleModule } from './locale-loaders'
-import en from './locales/en.json'
 
 const SUPPORTED_LANGUAGES: readonly InterfaceLanguageCode[] = [
   'en',
@@ -38,17 +37,14 @@ const SUPPORTED_LANGUAGES: readonly InterfaceLanguageCode[] = [
   'zhTW',
 ]
 
-// Only English ships in the entry chunk as the fallback bundle. Every other
-// locale is loaded on demand by loadInterfaceLanguage, keeping the first
-// screen download small.
-export const resources = {
-  en,
-} as const
+// Every locale, including English, is loaded on demand so the entry chunk stays
+// small and doesn't ship a language the visitor isn't using.
+export const resources = {} as const
 
 async function loadInterfaceLanguage(
   code: InterfaceLanguageCode
 ): Promise<void> {
-  if (code === 'en' || i18n.hasResourceBundle(code, 'translation')) return
+  if (i18n.hasResourceBundle(code, 'translation')) return
   const locale = await loadLocaleModule(code)
   i18n.addResourceBundle(
     code,
@@ -94,7 +90,15 @@ export const i18nReady = i18n
     try {
       await loadInterfaceLanguage(language)
     } catch {
-      // Keep the bundled English fallback when the locale chunk cannot load.
+      // Fall back to English when the requested locale chunk cannot load.
+      if (language !== 'en') {
+        try {
+          await loadInterfaceLanguage('en')
+          await i18n.changeLanguage('en')
+        } catch {
+          // Keep keys visible if even the fallback chunk is unavailable.
+        }
+      }
       return i18n
     }
     if (language !== i18n.language) {

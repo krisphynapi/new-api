@@ -3053,7 +3053,7 @@
     "Enter a number": "请输入数字",
     "Enter a positive integer": "请输入正整数",
     "Enter a positive or negative amount to adjust the quota": "输入正数或负数以调整配额",
-    "Enter a react-icons component name. Invalid names show no icon.": "输入 react-icons 组件名。无法解析的名称不会显示图标。",
+    "Enter a react-icons component name. Invalid names show no icon.": "输入支持的支付图标名，例如 SiAlipay、SiWechat、SiStripe 或 LuCreditCard。未知名称不会显示图标。",
     "Enter a rule to preview mappings.": "填写规则后，这里会显示具体映射。",
     "Enter a valid channel ID.": "请输入有效的渠道 ID。",
     "Enter a valid condition value.": "请输入有效的条件值。",

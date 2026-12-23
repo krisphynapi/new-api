@@ -3307,7 +3307,7 @@
     "Enter a number": "Введите число",
     "Enter a positive integer": "Введите положительное целое число",
     "Enter a positive or negative amount to adjust the quota": "Введите положительную или отрицательную сумму для корректировки квоты",
-    "Enter a react-icons component name. Invalid names show no icon.": "Введите имя компонента react-icons. Недопустимые имена не отображают значок.",
+    "Enter a react-icons component name. Invalid names show no icon.": "Введите поддерживаемое имя значка оплаты, например SiAlipay, SiWechat, SiStripe или LuCreditCard. Неизвестные имена не отображают значок.",
     "Enter a rule to preview mappings.": "Введите правило для просмотра сопоставлений.",
     "Enter a valid channel ID.": "Введите корректный ID канала.",
     "Enter a valid condition value.": "Введите допустимое значение условия.",

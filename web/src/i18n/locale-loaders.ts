@@ -36,9 +36,8 @@ const LOCALE_LOADERS: Record<
 const loading = new Map<InterfaceLanguageCode, Promise<LocaleModule>>()
 
 /**
- * Load one interface locale on demand. English is the fallback and is the only
- * bundle embedded in the entry chunk; every other locale is a separate chunk
- * fetched the first time the user's language needs it.
+ * Load one interface locale on demand. Every locale ships as a separate chunk
+ * and is fetched the first time the user's language needs it.
  */
 export function loadLocaleModule(
   code: InterfaceLanguageCode

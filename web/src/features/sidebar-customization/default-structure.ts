@@ -72,15 +72,6 @@ export const DEFAULT_SIDEBAR_STRUCTURE: SidebarStructureSection[] = [
       { id: 'keys', title: 'API Keys', url: '/keys', icon: 'key' },
       // Market：站内卡密市场，所有登录用户可见。
       { id: 'market', title: 'Market', url: '/market', icon: 'store' },
-      // spec 340：注入中心（原名野生猴子）—— 用户自配上游、按流量计费，
-      // 请求抵达上游前可被看清与改写。与 API 密钥同属「常规」分组。
-      // id 保持不变：用户已保存的侧边栏结构按 id 索引。
-      {
-        id: 'wild-monkey',
-        title: 'Injection Center',
-        url: '/inject-center',
-        icon: 'paw',
-      },
       {
         id: 'logs',
         title: 'Logs',
@@ -109,32 +100,6 @@ export const DEFAULT_SIDEBAR_STRUCTURE: SidebarStructureSection[] = [
             title: 'Task Logs',
             url: '/usage-logs/task',
             icon: 'list',
-          },
-        ],
-      },
-      {
-        id: 'media-processing',
-        title: 'Media Processing',
-        icon: 'image',
-        items: [
-          // spec 250：图像工作台（合并原「图像处理」与「生图工作台」）
-          {
-            id: 'media-workbench',
-            title: 'Image Workbench',
-            url: '/image-generator/workbench',
-            icon: 'layers',
-          },
-          {
-            id: 'media-audio',
-            title: 'Audio Processing',
-            url: '/image-generator/audio',
-            icon: 'audio-lines',
-          },
-          {
-            id: 'media-video',
-            title: 'Video Processing',
-            url: '/image-generator/video',
-            icon: 'clapperboard',
           },
         ],
       },

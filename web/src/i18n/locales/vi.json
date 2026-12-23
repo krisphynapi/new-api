@@ -3307,7 +3307,7 @@
     "Enter a number": "Nhập một số",
     "Enter a positive integer": "Nhập một số nguyên dương",
     "Enter a positive or negative amount to adjust the quota": "Nhập một giá trị dương hoặc âm để điều chỉnh hạn ngạch",
-    "Enter a react-icons component name. Invalid names show no icon.": "Nhập tên component react-icons. Tên không hợp lệ sẽ không hiển thị biểu tượng.",
+    "Enter a react-icons component name. Invalid names show no icon.": "Nhập tên biểu tượng thanh toán được hỗ trợ, ví dụ SiAlipay, SiWechat, SiStripe hoặc LuCreditCard. Tên không xác định sẽ không hiển thị biểu tượng.",
     "Enter a rule to preview mappings.": "Nhập quy tắc để xem trước ánh xạ.",
     "Enter a valid channel ID.": "Nhập ID kênh hợp lệ.",
     "Enter a valid condition value.": "Nhập giá trị điều kiện hợp lệ.",

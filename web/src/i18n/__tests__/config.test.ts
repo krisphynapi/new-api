@@ -62,12 +62,22 @@ describe('interface locale loading', () => {
     )
   })
 
-  test('English is bundled and skips the on-demand locale chunk', async () => {
+  test('English also loads on demand before switching', async () => {
     const { changeInterfaceLanguage } = await import('../config')
+    const en = await import('../locales/en.json')
 
     await changeInterfaceLanguage('en')
 
-    expect(addResourceBundle).not.toHaveBeenCalled()
+    expect(addResourceBundle).toHaveBeenCalledWith(
+      'en',
+      'translation',
+      en.default.translation,
+      true,
+      true
+    )
     expect(changeLanguage).toHaveBeenCalledWith('en')
+    expect(addResourceBundle.mock.invocationCallOrder[0]).toBeLessThan(
+      changeLanguage.mock.invocationCallOrder[0]
+    )
   })
 })
