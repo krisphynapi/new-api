@@ -11350,7 +11350,11 @@
     "Manage categories": "Manage categories",
     "Group categories": "Group categories",
     "JSON object with an ordered categories list and a group → category assignment map. Unassigned groups appear under Uncategorized.": "JSON object with an ordered categories list and a group → category assignment map. Unassigned groups appear under Uncategorized.",
-    "Expected a JSON object with categories and assignments": "Expected a JSON object with categories and assignments"
+    "Expected a JSON object with categories and assignments": "Expected a JSON object with categories and assignments",
+    "Choose a vendor to see its groups": "Choose a vendor to see its groups",
+    "Choose Vendor": "Choose Vendor",
+    "Select groups in {{vendor}}": "Select groups in {{vendor}}",
+    "{{count}} groups": "{{count}} groups"
   },
   "Login session": "Login session",
   "Session Cookie": "Session Cookie",

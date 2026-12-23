@@ -11350,7 +11350,11 @@
     "Manage categories": "カテゴリを管理",
     "Group categories": "グループカテゴリ",
     "JSON object with an ordered categories list and a group → category assignment map. Unassigned groups appear under Uncategorized.": "順序付きの categories リストと グループ → カテゴリ割り当ての assignments マップを含む JSON オブジェクト。未割り当てのグループは未分類に表示されます。",
-    "Expected a JSON object with categories and assignments": "categories と assignments を含む JSON オブジェクトが必要です"
+    "Expected a JSON object with categories and assignments": "categories と assignments を含む JSON オブジェクトが必要です",
+    "Choose a vendor to see its groups": "グループを表示するベンダーを選択",
+    "Choose Vendor": "ベンダーを選択",
+    "Select groups in {{vendor}}": "「{{vendor}}」のグループを選択",
+    "{{count}} groups": "{{count}} グループ"
   },
   "Login session": "ログインセッション",
   "Session Cookie": "セッション Cookie",

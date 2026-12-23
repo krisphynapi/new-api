@@ -11350,7 +11350,11 @@
     "Manage categories": "Quản lý danh mục",
     "Group categories": "Danh mục nhóm",
     "JSON object with an ordered categories list and a group → category assignment map. Unassigned groups appear under Uncategorized.": "Đối tượng JSON với danh sách categories có thứ tự và bảng gán nhóm → danh mục trong assignments. Các nhóm chưa gán sẽ xuất hiện dưới mục Chưa phân loại.",
-    "Expected a JSON object with categories and assignments": "Cần một đối tượng JSON gồm categories và assignments"
+    "Expected a JSON object with categories and assignments": "Cần một đối tượng JSON gồm categories và assignments",
+    "Choose a vendor to see its groups": "Chọn nhà cung cấp để xem các nhóm",
+    "Choose Vendor": "Chọn nhà cung cấp",
+    "Select groups in {{vendor}}": "Chọn nhóm trong {{vendor}}",
+    "{{count}} groups": "{{count}} nhóm"
   },
   "Login session": "Phiên đăng nhập",
   "Session Cookie": "Cookie phiên",

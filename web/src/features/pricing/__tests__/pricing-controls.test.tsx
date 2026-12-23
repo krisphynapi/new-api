@@ -411,9 +411,11 @@ describe('pricing controls', () => {
     render(<PricingSidebar {...props} />)
 
     expect(screen.getByRole('button', { name: /OpenAI\s*2/ })).toBeVisible()
-    expect(
-      screen.getByRole('button', { name: /Anthropic \/ Claude\s*1/ })
-    ).toBeVisible()
+    const anthropicHeader = screen.getByRole('button', {
+      name: /Anthropic \/ Claude\s*1/,
+    })
+    expect(anthropicHeader).toBeVisible()
+    expect(anthropicHeader.querySelector('svg.lucide-folder')).not.toBeNull()
     expect(
       screen.getByRole('button', { name: /Uncategorized\s*1/ })
     ).toBeVisible()

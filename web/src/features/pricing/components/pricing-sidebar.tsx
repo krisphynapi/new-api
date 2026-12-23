@@ -27,10 +27,11 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from '@/components/ui/collapsible'
+import type { GroupCategorySetting } from '@/lib/group-categories'
 import {
-  defaultGroupCategorySetting,
-  type GroupCategorySetting,
-} from '@/lib/group-categories'
+  buildGroupCategorySections,
+  type GroupCategorySection,
+} from '@/lib/group-category-sections'
 import { getLobeIcon } from '@/lib/lobe-icon'
 import { cn } from '@/lib/utils'
 
@@ -152,15 +153,8 @@ function FilterSection(props: FilterSectionProps) {
   )
 }
 
-type GroupFilterSectionData = {
-  id: string
-  name: string
-  icon?: string
-  groups: string[]
-}
-
 function GroupCategoryBlock(props: {
-  section: GroupFilterSectionData
+  section: GroupCategorySection
   groupRatios?: Record<string, number>
   groupFilter: string
   onGroupChange: (value: string) => void
@@ -213,51 +207,15 @@ function GroupFilterSection(props: {
   onGroupChange: (value: string) => void
 }) {
   const { t } = useTranslation()
-  const sections = useMemo<GroupFilterSectionData[]>(() => {
-    const config = props.groupCategories ?? defaultGroupCategorySetting()
-    const validCategoryIds = new Set(
-      config.categories.map((category) => category.id)
-    )
-    const sortGroups = (groups: string[]) =>
-      [...groups].sort((left, right) =>
-        left.localeCompare(right, 'zh-Hans-CN-u-co-pinyin', {
-          sensitivity: 'base',
-          numeric: true,
-        })
-      )
-    const assigned = new Set<string>()
-    const result: GroupFilterSectionData[] = []
-    for (const category of config.categories) {
-      const categoryGroups = props.groups.filter((group) => {
-        const assignedId = config.assignments[group]
-        if (assignedId === category.id) {
-          assigned.add(group)
-          return true
-        }
-        return false
-      })
-      if (categoryGroups.length === 0) continue
-      result.push({
-        id: category.id,
-        name: category.name,
-        icon: category.icon,
-        groups: sortGroups(categoryGroups),
-      })
-    }
-    const uncategorized = props.groups.filter((group) => {
-      if (assigned.has(group)) return false
-      const assignedId = config.assignments[group]
-      return !assignedId || !validCategoryIds.has(assignedId)
-    })
-    if (uncategorized.length > 0) {
-      result.push({
-        id: '__uncategorized__',
-        name: t('Uncategorized'),
-        groups: sortGroups(uncategorized),
-      })
-    }
-    return result
-  }, [props.groupCategories, props.groups, t])
+  const sections = useMemo<GroupCategorySection[]>(
+    () =>
+      buildGroupCategorySections(
+        props.groups,
+        props.groupCategories,
+        t('Uncategorized')
+      ),
+    [props.groupCategories, props.groups, t]
+  )
 
   return (
     <Collapsible

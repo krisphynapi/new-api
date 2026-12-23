@@ -126,9 +126,19 @@ func GetUserGroups(c *gin.Context) {
 			"desc":  setting.GetUsableGroupDescription("auto"),
 		}
 	}
+	visibleUsableGroups := make(map[string]string, len(usableGroups))
+	for group := range usableGroups {
+		visibleUsableGroups[group] = group
+	}
+	groupCategories := filterGroupCategoriesByUsableGroups(
+		ratio_setting.GetGroupCategoriesCopy(),
+		visibleUsableGroups,
+	)
+
 	c.JSON(http.StatusOK, gin.H{
-		"success": true,
-		"message": "",
-		"data":    usableGroups,
+		"success":          true,
+		"message":          "",
+		"data":             usableGroups,
+		"group_categories": groupCategories,
 	})
 }

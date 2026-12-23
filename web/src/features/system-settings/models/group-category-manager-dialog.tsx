@@ -30,13 +30,19 @@ import {
 } from '@/lib/group-categories'
 import { getLobeIcon, getLobeIconNames } from '@/lib/lobe-icon'
 
-const SUGGESTED_ICON_NAMES = [
+// Keep the most common provider icons near the top for quick access. The
+// picker still exposes the complete installed LobeHub provider icon library
+// below these, so any provider available in the built-in library can be used.
+const PREFERRED_ICON_NAMES = [
   'OpenAI',
   'Claude.Color',
+  'Anthropic',
   'Gemini.Color',
+  'Google.Color',
   'Grok',
   'DeepSeek.Color',
   'Kimi.Color',
+  'Moonshot',
   'Qwen.Color',
   'Doubao.Color',
   'Minimax.Color',
@@ -44,10 +50,11 @@ const SUGGESTED_ICON_NAMES = [
   'Hailuo.Color',
   'Mistral.Color',
   'Meta.Color',
-  'Google.Color',
-  'Anthropic',
   'ChatGLM.Color',
   'Spark.Color',
+  'XAI',
+  'Perplexity.Color',
+  'Nvidia.Color',
 ]
 
 type GroupCategoryManagerDialogProps = {
@@ -74,14 +81,19 @@ export function GroupCategoryManagerDialog({
   const { t } = useTranslation()
   const parsed = useMemo(() => parseGroupCategorySetting(value), [value])
   const iconOptions = useMemo(() => {
-    const available = new Set(getLobeIconNames())
-    return SUGGESTED_ICON_NAMES.filter((name) => available.has(name)).map(
-      (name) => ({
-        value: name,
-        label: name,
-        icon: getLobeIcon(name, 16),
-      })
-    )
+    const allNames = getLobeIconNames()
+    const available = new Set(allNames)
+    const preferred = PREFERRED_ICON_NAMES.filter((name) => available.has(name))
+    const preferredSet = new Set(preferred)
+    const orderedNames = [
+      ...preferred,
+      ...allNames.filter((name) => !preferredSet.has(name)),
+    ]
+    return orderedNames.map((name) => ({
+      value: name,
+      label: name,
+      icon: getLobeIcon(name, 16),
+    }))
   }, [])
   const [draft, setDraft] = useState<GroupCategory[]>(parsed.categories)
 

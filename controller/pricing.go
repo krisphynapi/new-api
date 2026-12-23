@@ -39,6 +39,20 @@ func filterPricingByUsableGroups(pricing []model.Pricing, usableGroup map[string
 	return filtered
 }
 
+func filterGroupCategoriesByUsableGroups(
+	groupCategories ratio_setting.GroupCategorySetting,
+	usableGroup map[string]string,
+) ratio_setting.GroupCategorySetting {
+	visibleAssignments := make(map[string]string, len(groupCategories.Assignments))
+	for group, categoryID := range groupCategories.Assignments {
+		if _, ok := usableGroup[group]; ok {
+			visibleAssignments[group] = categoryID
+		}
+	}
+	groupCategories.Assignments = visibleAssignments
+	return groupCategories
+}
+
 func GetPricing(c *gin.Context) {
 	userGroup := common.GetContextKeyString(c, constant.ContextKeyUserGroup)
 	role := c.GetInt("role")
@@ -57,14 +71,10 @@ func GetPricing(c *gin.Context) {
 		}
 	}
 
-	groupCategories := ratio_setting.GetGroupCategoriesCopy()
-	visibleAssignments := make(map[string]string, len(groupCategories.Assignments))
-	for group, categoryID := range groupCategories.Assignments {
-		if _, ok := usableGroup[group]; ok {
-			visibleAssignments[group] = categoryID
-		}
-	}
-	groupCategories.Assignments = visibleAssignments
+	groupCategories := filterGroupCategoriesByUsableGroups(
+		ratio_setting.GetGroupCategoriesCopy(),
+		usableGroup,
+	)
 
 	c.JSON(200, gin.H{
 		"success":          true,

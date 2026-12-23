@@ -20,10 +20,16 @@ import { ArrowDown, ArrowUp } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { GroupCategoryCards } from '@/components/group-category-cards'
 import { MultiSelect } from '@/components/multi-select'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { api } from '@/lib/api'
+import type { GroupCategorySetting } from '@/lib/group-categories'
+import {
+  buildGroupCategorySections,
+  UNCATEGORIZED_SECTION_ID,
+} from '@/lib/group-category-sections'
 import { cn } from '@/lib/utils'
 
 import type { ApiKeyGroupOption } from './api-key-group-combobox'
@@ -34,6 +40,7 @@ interface ApiKeyGroupsSelectorProps {
   /** 选择顺序即优先级顺序，靠前的分组优先被使用。 */
   value: string[]
   maxCount: number
+  groupCategories?: GroupCategorySetting
   onChange: (groups: string[]) => void
   className?: string
   id?: string
@@ -103,6 +110,43 @@ export function ApiKeyGroupsSelector(props: ApiKeyGroupsSelectorProps) {
     [props.options]
   )
 
+  const sections = useMemo(
+    () =>
+      buildGroupCategorySections(
+        selectableOptions.map((option) => option.value),
+        props.groupCategories,
+        t('Uncategorized')
+      ),
+    [props.groupCategories, selectableOptions, t]
+  )
+  const showCategories = useMemo(
+    () => sections.some((section) => section.id !== UNCATEGORIZED_SECTION_ID),
+    [sections]
+  )
+  const [activeCategory, setActiveCategory] = useState('')
+  useEffect(() => {
+    if (!showCategories || sections.length === 0) return
+    if (sections.some((section) => section.id === activeCategory)) return
+    const selectedSection = sections.find((section) =>
+      props.value.some((group) => section.groups.includes(group))
+    )
+    setActiveCategory(selectedSection?.id ?? sections[0].id)
+  }, [activeCategory, props.value, sections, showCategories])
+
+  const activeSection =
+    sections.find((section) => section.id === activeCategory) ?? sections[0]
+  const visibleOptions = useMemo(() => {
+    if (!showCategories || !activeSection) return selectableOptions
+    const byValue = new Map(
+      selectableOptions.map((option) => [option.value, option])
+    )
+    return activeSection.groups
+      .map((group) => byValue.get(group))
+      .filter((option): option is (typeof selectableOptions)[number] =>
+        Boolean(option)
+      )
+  }, [activeSection, selectableOptions, showCategories])
+
   const labelOf = (group: string) => {
     const option = props.options.find((item) => item.value === group)
     return option ? option.label : group
@@ -120,24 +164,58 @@ export function ApiKeyGroupsSelector(props: ApiKeyGroupsSelectorProps) {
     props.onChange(next)
   }
 
+  const renderGroupSelect = (
+    options: typeof selectableOptions,
+    placeholder: string
+  ) => (
+    <MultiSelect
+      options={options}
+      selected={props.value}
+      onChange={(values) => props.onChange(values.slice(0, maxCount))}
+      placeholder={placeholder}
+      emptyText={t('No matching groups')}
+      maxVisibleChips={6}
+      renderOptionSuffix={(group) => {
+        const option = props.options.find((entry) => entry.value === group)
+        return (
+          <span className='flex shrink-0 items-center gap-2'>
+            <GroupRatioBadge ratio={option?.ratio} />
+          </span>
+        )
+      }}
+    />
+  )
+
   return (
     <div className={cn('flex flex-col gap-2', props.className)} id={props.id}>
-      <MultiSelect
-        options={selectableOptions}
-        selected={props.value}
-        onChange={(values) => props.onChange(values.slice(0, maxCount))}
-        placeholder={t('Select one or more groups')}
-        emptyText={t('No matching groups')}
-        maxVisibleChips={6}
-        renderOptionSuffix={(group) => {
-          const option = props.options.find((entry) => entry.value === group)
-          return (
-            <span className='flex shrink-0 items-center gap-2'>
-              <GroupRatioBadge ratio={option?.ratio} />
-            </span>
-          )
-        }}
-      />
+      {showCategories && activeSection ? (
+        <div className='space-y-2'>
+          <GroupCategoryCards
+            sections={sections}
+            value={activeSection.id}
+            onChange={setActiveCategory}
+            ariaLabel={t('Vendors')}
+          />
+          <div className='space-y-1.5'>
+            <div className='text-muted-foreground px-0.5 text-xs font-medium'>
+              {t('Groups')}
+            </div>
+            <div
+              key={activeSection.id}
+              className='animate-in fade-in-0 slide-in-from-top-1 duration-200 motion-reduce:animate-none'
+            >
+              {renderGroupSelect(
+                visibleOptions,
+                t('Select groups in {{vendor}}', {
+                  vendor: activeSection.name,
+                })
+              )}
+            </div>
+          </div>
+        </div>
+      ) : (
+        renderGroupSelect(selectableOptions, t('Select one or more groups'))
+      )}
       <p className='text-muted-foreground text-xs'>
         {t(
           'Select multiple groups to let this key fall back in order: the first group with an available channel wins.'

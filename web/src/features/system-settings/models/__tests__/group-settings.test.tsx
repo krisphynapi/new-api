@@ -469,6 +469,59 @@ describe('group settings workspace', () => {
     expect(saved.assignments.default).toBe(newCategory.id)
   })
 
+  it('offers the full built-in provider icon library when adding a category', async () => {
+    const user = userEvent.setup()
+    const onSave = vi.fn(
+      async (_values: typeof defaults, _renames?: Record<string, string>) => {}
+    )
+    render(
+      <Fixture
+        onSave={onSave}
+        initial={{
+          GroupCategories: JSON.stringify({
+            categories: [{ id: 'openai', name: 'OpenAI', icon: 'OpenAI' }],
+            assignments: {},
+          }),
+        }}
+      />
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Manage categories' }))
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Manage group categories',
+    })
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Add category' })
+    )
+    const nameInputs = within(dialog).getAllByRole('textbox', {
+      name: 'Category name',
+    })
+    await user.type(nameInputs[nameInputs.length - 1], 'Perplexity')
+    // A new category starts with the folder fallback until an icon is chosen.
+    expect(dialog.querySelector('svg.lucide-folder')).not.toBeNull()
+
+    const iconInputs = within(dialog).getAllByRole('combobox', {
+      name: 'Category icon',
+    })
+    await user.type(iconInputs[iconInputs.length - 1], 'Perplexity')
+    // Perplexity is outside the old hand-picked icon shortlist, so finding it
+    // confirms the complete @lobehub/icons provider library is available.
+    await user.click(
+      await screen.findByRole('option', { name: /Perplexity\.Color/ })
+    )
+    await user.click(within(dialog).getByRole('button', { name: 'Apply' }))
+    await user.click(
+      screen.getByRole('button', { name: 'Save group settings' })
+    )
+    await waitFor(() => expect(onSave).toHaveBeenCalled())
+    const saved = JSON.parse(onSave.mock.calls[0][0].GroupCategories)
+    expect(saved.categories).toContainEqual({
+      id: expect.any(String),
+      name: 'Perplexity',
+      icon: 'Perplexity.Color',
+    })
+  })
+
   it('preserves pricing edits when switching between visual and JSON editors', async () => {
     const user = userEvent.setup()
     render(<Fixture />)

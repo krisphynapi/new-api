@@ -27,6 +27,7 @@ import {
   usePromptInputController,
   type PromptInputMessage,
 } from '@/components/ai-elements/prompt-input'
+import type { GroupCategorySetting } from '@/lib/group-categories'
 
 import { getSubmittableInputText } from '../../lib'
 import type {
@@ -53,6 +54,7 @@ interface PlaygroundInputProps {
   isModelLoading?: boolean
   groups: GroupOption[]
   groupValue: string
+  groupCategories?: GroupCategorySetting
   onGroupChange: (value: string) => void
   hasMessages?: boolean
   modeVoices: PlaygroundMediaVoiceOption[]
@@ -93,6 +95,7 @@ export function PlaygroundInput({
   isModelLoading = false,
   groups,
   groupValue,
+  groupCategories,
   onGroupChange,
   hasMessages = false,
   modeVoices,
@@ -151,6 +154,7 @@ export function PlaygroundInput({
             disabled={disabled}
             groups={groups}
             groupValue={groupValue}
+            groupCategories={groupCategories}
             hasMessages={hasMessages}
             hasAttachments={attachments.files.length > 0}
             isGenerating={isGenerating}

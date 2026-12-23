@@ -92,7 +92,9 @@ export function usePlaygroundOptions({
   } = useQuery({
     queryKey: ['playground-groups'],
     queryFn: async () => requireServerSuccess(await getUserGroups()),
-    enabled,
+    // Group categories drive the vendor picker in every playground mode, so
+    // keep this lightweight request enabled even for media modes.
+    enabled: true,
   })
 
   useEffect(() => {
@@ -138,8 +140,8 @@ export function usePlaygroundOptions({
   useEffect(() => {
     if (!enabled || !groupsData) return
 
-    setGroups(groupsData)
-    const fallback = getGroupFallback(groupsData, currentGroup)
+    setGroups(groupsData.groups)
+    const fallback = getGroupFallback(groupsData.groups, currentGroup)
 
     if (fallback) {
       updateConfig('group', fallback)
@@ -148,5 +150,6 @@ export function usePlaygroundOptions({
 
   return {
     isLoadingModels,
+    groupCategories: groupsData?.groupCategories,
   }
 }

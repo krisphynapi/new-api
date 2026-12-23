@@ -17,6 +17,11 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { api } from '@/lib/api'
+import {
+  defaultGroupCategorySetting,
+  parseGroupCategorySetting,
+  type GroupCategorySetting,
+} from '@/lib/group-categories'
 import { requireServerSuccess } from '@/lib/server-error-message'
 
 import { API_ENDPOINTS } from './constants'
@@ -171,16 +176,23 @@ export async function getUserModels(
   }))
 }
 
+export type PlaygroundGroupPayload = {
+  groups: GroupOption[]
+  groupCategories: GroupCategorySetting
+}
+
 /**
- * Get user groups
+ * Get user groups together with the admin-defined group categories shown in
+ * the vendor/category → group → model selection flow.
  */
-export async function getUserGroups(): Promise<GroupOption[]> {
+export async function getUserGroups(): Promise<PlaygroundGroupPayload> {
   const res = await api.get(API_ENDPOINTS.USER_GROUPS)
   const { data } = res
   requireServerSuccess(data)
 
+  const fallbackCategories = defaultGroupCategorySetting()
   if (!data.success || !data.data) {
-    return []
+    return { groups: [], groupCategories: fallbackCategories }
   }
 
   const groupData = data.data as Record<
@@ -189,12 +201,16 @@ export async function getUserGroups(): Promise<GroupOption[]> {
   >
 
   // label is for button display (name only); desc is for dropdown content
-  return Object.entries(groupData).map(([group, info]) => ({
+  const groups = Object.entries(groupData).map(([group, info]) => ({
     label: group,
     value: group,
     ratio: info.ratio,
     desc: info.desc,
   }))
+  const groupCategories = data.group_categories
+    ? parseGroupCategorySetting(data.group_categories, fallbackCategories)
+    : fallbackCategories
+  return { groups, groupCategories }
 }
 
 export type PlaygroundWebSearchResult = {

@@ -57,3 +57,62 @@ it('shows the group name as the option label and keeps the description as a hint
       .some((option) => option.textContent?.trim().startsWith('使用前请在'))
   ).toBe(false)
 })
+
+it('filters the selectable groups by the chosen vendor card', async () => {
+  const user = userEvent.setup()
+  render(
+    <ApiKeyGroupsSelector
+      options={[
+        { value: 'gpt-main', label: 'gpt-main', desc: 'GPT', ratio: 1 },
+        {
+          value: 'claude-main',
+          label: 'claude-main',
+          desc: 'Claude',
+          ratio: 2,
+        },
+        { value: 'claude-backup', label: 'claude-backup', ratio: 3 },
+      ]}
+      value={[]}
+      maxCount={5}
+      groupCategories={{
+        categories: [
+          { id: 'openai', name: 'OpenAI', icon: 'OpenAI' },
+          { id: 'anthropic', name: 'Anthropic / Claude', icon: 'Claude.Color' },
+        ],
+        assignments: {
+          'gpt-main': 'openai',
+          'claude-main': 'anthropic',
+          'claude-backup': 'anthropic',
+        },
+      }}
+      onChange={() => undefined}
+    />
+  )
+
+  const openaiCard = screen.getByRole('button', { name: /OpenAI/ })
+  expect(openaiCard).toHaveAttribute('aria-pressed', 'true')
+  await user.click(screen.getByRole('combobox'))
+  expect(
+    screen
+      .getAllByRole('option')
+      .some((option) => option.textContent?.includes('gpt-main'))
+  ).toBe(true)
+  expect(
+    screen
+      .getAllByRole('option')
+      .some((option) => option.textContent?.includes('claude-main'))
+  ).toBe(false)
+  await user.keyboard('{Escape}')
+
+  await user.click(screen.getByRole('button', { name: /Anthropic \/ Claude/ }))
+  expect(
+    screen.getByRole('button', { name: /Anthropic \/ Claude/ })
+  ).toHaveAttribute('aria-pressed', 'true')
+  await user.click(screen.getByRole('combobox'))
+  const labels = screen
+    .getAllByRole('option')
+    .map((option) => option.textContent ?? '')
+  expect(labels.some((label) => label.includes('claude-main'))).toBe(true)
+  expect(labels.some((label) => label.includes('claude-backup'))).toBe(true)
+  expect(labels.some((label) => label.includes('gpt-main'))).toBe(false)
+})

@@ -17,11 +17,17 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { SendIcon, SquareIcon } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { PromptInputButton } from '@/components/ai-elements/prompt-input'
 import { GroupSelector, ModelSelector } from '@/components/model-group-selector'
+import { CategorySelector } from '@/components/model-group-selector/group-category-selector'
+import type { GroupCategorySetting } from '@/lib/group-categories'
+import {
+  buildGroupCategorySections,
+  UNCATEGORIZED_SECTION_ID,
+} from '@/lib/group-category-sections'
 
 import { getInputControlState } from '../../lib'
 import type {
@@ -44,6 +50,7 @@ type PlaygroundInputControlsProps = {
   disabled?: boolean
   groups: GroupOption[]
   groupValue: string
+  groupCategories?: GroupCategorySetting
   hasMessages?: boolean
   hasAttachments?: boolean
   isGenerating?: boolean
@@ -77,6 +84,7 @@ export function PlaygroundInputControls({
   disabled,
   groups,
   groupValue,
+  groupCategories,
   hasMessages = false,
   hasAttachments = false,
   isGenerating,
@@ -110,12 +118,68 @@ export function PlaygroundInputControls({
       text,
     })
 
-  // spec 193：分组 + 模型两个独立选择栏；spec 208：与工具行并排一行。
+  const sections = useMemo(
+    () =>
+      buildGroupCategorySections(
+        groups.map((group) => group.value),
+        groupCategories,
+        t('Uncategorized')
+      ),
+    [groupCategories, groups, t]
+  )
+  // Only show the vendor step when at least one group is assigned to a real
+  // category; otherwise keep the original flat group → model behavior.
+  const showCategories = useMemo(
+    () => sections.some((section) => section.id !== UNCATEGORIZED_SECTION_ID),
+    [sections]
+  )
+  const activeSection = useMemo(
+    () =>
+      sections.find((section) => section.groups.includes(groupValue)) ??
+      sections[0],
+    [groupValue, sections]
+  )
+  const visibleGroups = useMemo(() => {
+    if (!showCategories || !activeSection) return groups
+    return activeSection.groups
+      .map((group) => groups.find((option) => option.value === group))
+      .filter((option): option is GroupOption => Boolean(option))
+  }, [activeSection, groups, showCategories])
+
+  const lastGroupByCategory = useRef<Record<string, string>>({})
+  useEffect(() => {
+    if (activeSection?.groups.includes(groupValue)) {
+      lastGroupByCategory.current[activeSection.id] = groupValue
+    }
+  }, [activeSection, groupValue])
+
+  const handleCategoryChange = (categoryId: string) => {
+    const section = sections.find((item) => item.id === categoryId)
+    if (!section) return
+    const remembered = lastGroupByCategory.current[categoryId]
+    const nextGroup =
+      remembered && section.groups.includes(remembered)
+        ? remembered
+        : section.groups[0]
+    if (nextGroup && nextGroup !== groupValue) {
+      onGroupChange(nextGroup)
+    }
+  }
+
+  // spec 193：供应商/分类 + 分组 + 模型三个独立选择栏；spec 208：与工具行并排一行。
   const renderSelector = () => (
     <div className='flex min-w-0 items-center gap-1.5'>
+      {showCategories && activeSection ? (
+        <CategorySelector
+          selectedCategory={activeSection.id}
+          sections={sections}
+          onCategoryChange={handleCategoryChange}
+          disabled={isSelectorDisabled}
+        />
+      ) : null}
       <GroupSelector
         selectedGroup={groupValue}
-        groups={groups}
+        groups={visibleGroups}
         onGroupChange={onGroupChange}
         disabled={isSelectorDisabled}
       />

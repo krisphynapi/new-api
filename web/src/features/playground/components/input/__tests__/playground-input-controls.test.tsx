@@ -17,6 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import i18next from 'i18next'
 import { beforeAll, describe, expect, test, vi } from 'vitest'
 
@@ -27,6 +28,12 @@ import type { GroupOption, ModelOption } from '../../../types'
 import { PlaygroundInputControls } from '../playground-input-controls'
 
 vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => true }))
+
+// jsdom does not implement pointer capture used by the mobile Drawer.
+Object.defineProperty(HTMLElement.prototype, 'setPointerCapture', {
+  configurable: true,
+  value: () => {},
+})
 
 const groups: GroupOption[] = [
   { label: 'default', value: 'default', ratio: 1 },
@@ -95,5 +102,40 @@ describe('playground mobile toolbar (spec213)', () => {
     expect(
       screen.getByTestId('playground-desktop-selectors')
     ).toBeInTheDocument()
+  })
+
+  test('shows the vendor picker first and switches to a group under that vendor', async () => {
+    const user = userEvent.setup()
+    const onGroupChange = vi.fn()
+    render(
+      <PromptInputProvider>
+        <PlaygroundInputControls
+          {...baseProps}
+          groupValue='workbuddy'
+          onGroupChange={onGroupChange}
+          groupCategories={{
+            categories: [
+              { id: 'openai', name: 'OpenAI', icon: 'OpenAI' },
+              {
+                id: 'anthropic',
+                name: 'Anthropic / Claude',
+                icon: 'Claude.Color',
+              },
+            ],
+            assignments: {
+              default: 'openai',
+              workbuddy: 'anthropic',
+            },
+          }}
+        />
+      </PromptInputProvider>
+    )
+
+    const vendorTrigger = screen.getAllByRole('combobox', { name: 'Vendor' })[0]
+    expect(vendorTrigger).toHaveTextContent('Anthropic / Claude')
+    await user.click(vendorTrigger)
+    const openaiCard = await screen.findByRole('button', { name: /OpenAI/ })
+    await user.click(openaiCard)
+    expect(onGroupChange).toHaveBeenCalledWith('default')
   })
 })

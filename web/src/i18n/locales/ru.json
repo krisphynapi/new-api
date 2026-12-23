@@ -11350,7 +11350,11 @@
     "Manage categories": "Управлять категориями",
     "Group categories": "Категории групп",
     "JSON object with an ordered categories list and a group → category assignment map. Unassigned groups appear under Uncategorized.": "JSON-объект с упорядоченным списком categories и картой назначений группа → категория в assignments. Группы без назначения отображаются в разделе «Без категории».",
-    "Expected a JSON object with categories and assignments": "Ожидается JSON-объект с categories и assignments"
+    "Expected a JSON object with categories and assignments": "Ожидается JSON-объект с categories и assignments",
+    "Choose a vendor to see its groups": "Выберите поставщика, чтобы увидеть его группы",
+    "Choose Vendor": "Выберите поставщика",
+    "Select groups in {{vendor}}": "Выберите группы в {{vendor}}",
+    "{{count}} groups": "{{count}} групп"
   },
   "Login session": "Сессия входа",
   "Session Cookie": "Cookie сессии",

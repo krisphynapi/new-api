@@ -11350,7 +11350,11 @@
     "Manage categories": "管理分類",
     "Group categories": "分組分類",
     "JSON object with an ordered categories list and a group → category assignment map. Unassigned groups appear under Uncategorized.": "JSON 物件：有序的 categories 清單和 分組 → 分類 ID 的 assignments 對應。未分配的分組會顯示在「未分類」下。",
-    "Expected a JSON object with categories and assignments": "需要包含 categories 與 assignments 的 JSON 物件"
+    "Expected a JSON object with categories and assignments": "需要包含 categories 與 assignments 的 JSON 物件",
+    "Choose a vendor to see its groups": "選擇供應商後查看對應分組",
+    "Choose Vendor": "選擇供應商",
+    "Select groups in {{vendor}}": "選擇「{{vendor}}」下的分組",
+    "{{count}} groups": "{{count}} 個分組"
   },
   "Login session": "登入工作階段",
   "Session Cookie": "工作階段 Cookie",

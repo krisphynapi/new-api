@@ -108,7 +108,7 @@ function PlaygroundSession() {
     clearMessages()
   }
 
-  const { isLoadingModels } = usePlaygroundOptions({
+  const { isLoadingModels, groupCategories } = usePlaygroundOptions({
     enabled: config.mode === 'chat',
     currentGroup: config.group,
     currentModel: config.model,
@@ -250,6 +250,7 @@ function PlaygroundSession() {
           disabled={isLoadingMessages || isGenerating || isMediaGenerating}
           groups={activeGroups}
           groupValue={config.group}
+          groupCategories={groupCategories}
           isGenerating={isGenerating || isMediaGenerating}
           isModelLoading={isLoadingModels}
           modelValue={config.model}

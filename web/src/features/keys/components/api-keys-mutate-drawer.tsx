@@ -18,7 +18,13 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronDown, KeyRound, Settings2, Trash2, WalletCards } from 'lucide-react'
+import {
+  ChevronDown,
+  KeyRound,
+  Settings2,
+  Trash2,
+  WalletCards,
+} from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useForm, type SubmitErrorHandler } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
@@ -37,13 +43,6 @@ import {
 import { MultiSelect } from '@/components/multi-select'
 import { Button } from '@/components/ui/button'
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
-import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
@@ -59,6 +58,13 @@ import {
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import {
   Sheet,
   SheetClose,
   SheetContent,
@@ -72,6 +78,14 @@ import { Textarea } from '@/components/ui/textarea'
 import { useStatus } from '@/hooks/use-status'
 import { getUserModels, getUserGroups } from '@/lib/api'
 import { getCurrencyDisplay, getCurrencyLabel } from '@/lib/currency'
+import {
+  defaultGroupCategorySetting,
+  parseGroupCategorySetting,
+} from '@/lib/group-categories'
+import {
+  buildGroupCategorySections,
+  UNCATEGORIZED_SECTION_ID,
+} from '@/lib/group-category-sections'
 import { handleServerError } from '@/lib/handle-server-error'
 import {
   requireServerSuccess,
@@ -163,7 +177,10 @@ function ProtocolConversionRulesField(props: {
     setNewTo('')
   }
 
-  const updateRule = (index: number, patch: Partial<ProtocolConversionRule>) => {
+  const updateRule = (
+    index: number,
+    patch: Partial<ProtocolConversionRule>
+  ) => {
     const next = value.map((rule, i) =>
       i === index ? { ...rule, ...patch } : rule
     )
@@ -245,7 +262,6 @@ function ProtocolConversionRulesField(props: {
   )
 }
 
-
 export function ApiKeysMutateDrawer({
   open,
   onOpenChange,
@@ -317,6 +333,23 @@ export function ApiKeysMutateDrawer({
       })),
     [groupsData, t]
   )
+  const groupCategories = useMemo(
+    () =>
+      parseGroupCategorySetting(
+        groupsData?.group_categories ?? defaultGroupCategorySetting()
+      ),
+    [groupsData]
+  )
+  const hasConfiguredGroupCategories = useMemo(() => {
+    const selectableGroups = groups
+      .filter((group) => group.value !== 'auto')
+      .map((group) => group.value)
+    return buildGroupCategorySections(
+      selectableGroups,
+      groupCategories,
+      t('Uncategorized')
+    ).some((section) => section.id !== UNCATEGORIZED_SECTION_ID)
+  }, [groupCategories, groups, t])
   const backendHasAuto = groups.some((g) => g.value === 'auto')
   const availableAutoGroupNames = useMemo(
     () => groups.filter((group) => group.value !== 'auto').map((g) => g.value),
@@ -595,13 +628,16 @@ export function ApiKeysMutateDrawer({
                 control={form.control}
                 name='group'
                 render={() => (
-                  <FormItem>
-                    <FormLabel>{t('Groups')}</FormLabel>
+                  <FormItem className='gap-2.5'>
+                    <FormLabel>
+                      {hasConfiguredGroupCategories ? t('Vendor') : t('Groups')}
+                    </FormLabel>
                     <FormControl>
                       <ApiKeyGroupsSelector
                         options={groups}
                         value={selectedGroups}
                         maxCount={maxAutoGroups}
+                        groupCategories={groupCategories}
                         onChange={applySelectedGroups}
                       />
                     </FormControl>
@@ -875,9 +911,7 @@ export function ApiKeysMutateDrawer({
                       name='protocol_conversion_rules'
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>
-                            {t('Protocol Conversion')}
-                          </FormLabel>
+                          <FormLabel>{t('Protocol Conversion')}</FormLabel>
                           <FormControl>
                             <ProtocolConversionRulesField
                               value={field.value}
