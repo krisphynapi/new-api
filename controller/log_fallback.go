@@ -2,6 +2,8 @@ package controller
 
 import (
 	"encoding/json"
+	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -11,13 +13,24 @@ import (
 )
 
 // These helpers make the drawing/task log pages useful for sites that generate
-// images through the generic relay (/v1/chat/completions, /v1/responses).
-// Such requests write consume logs but never create Midjourney/Task rows.
-// We only synthesize read-only rows from image/video consume logs when the
-// native task tables have nothing to show; nothing is written to the DB.
+// images through the generic relay (/v1/images/generations, /v1/images/edits,
+// /v1/chat/completions, /v1/responses). Such requests write consume/error logs
+// but never create Midjourney task rows. We project read-only rows from those
+// logs and merge them with native Midjourney tasks; nothing is written to DB.
+
+func logFallbackImagePatterns() []string {
+	return []string{
+		"%image%",
+		"%seedream%",
+		"%flux%",
+		"%dall-e%",
+		"%imagen%",
+		"%agnes-image%",
+	}
+}
 
 func logFallbackModelPattern(groups ...string) []string {
-	patterns := []string{"%image%", "%video%"}
+	patterns := append([]string{"%video%"}, logFallbackImagePatterns()...)
 	for _, g := range groups {
 		if g != "" {
 			patterns = append(patterns, "%"+strings.ToLower(g)+"%")
@@ -26,8 +39,11 @@ func logFallbackModelPattern(groups ...string) []string {
 	return patterns
 }
 
-func logFallbackWhere(userId int, startTS, endTS int64, taskID string, patterns []string) (*gorm.DB, error) {
-	q := model.DB.Model(&model.Log{}).Where("type = ?", model.LogTypeConsume)
+func logFallbackWhere(userId int, startTS, endTS int64, taskID, channelID string, patterns []string) (*gorm.DB, error) {
+	if model.LOG_DB == nil {
+		return nil, fmt.Errorf("log database is not initialized")
+	}
+	q := model.LOG_DB.Model(&model.Log{}).Where("type IN ?", []int{model.LogTypeConsume, model.LogTypeError})
 	if userId > 0 {
 		q = q.Where("user_id = ?", userId)
 	}
@@ -40,53 +56,118 @@ func logFallbackWhere(userId int, startTS, endTS int64, taskID string, patterns 
 	if taskID != "" {
 		q = q.Where("request_id = ?", taskID)
 	}
-	or := model.DB.Where("lower(model_name) LIKE ?", patterns[0])
-	for _, p := range patterns[1:] {
-		or = or.Or("lower(model_name) LIKE ?", p)
+	if channelID != "" {
+		if id, err := strconv.Atoi(channelID); err == nil {
+			q = q.Where("channel_id = ?", id)
+		}
 	}
-	return q.Where(or), nil
+
+	conds := make([]string, 0, len(patterns)+2)
+	args := make([]any, 0, len(patterns)+2)
+	for _, p := range patterns {
+		conds = append(conds, "lower(model_name) LIKE ?")
+		args = append(args, p)
+	}
+	// Route path catches image endpoints even when a custom model alias has no
+	// "image" keyword. /v1/edits is the OpenAI-compatible image edit route.
+	conds = append(conds, "other LIKE ?", "other LIKE ?")
+	args = append(args, "%/images/%", "%/v1/edits%")
+	return q.Where("("+strings.Join(conds, " OR ")+")", args...), nil
 }
 
+// parseLogTime normalizes a query timestamp to Unix seconds. Drawing log
+// queries use milliseconds for legacy Midjourney rows, while logs.created_at
+// is stored in seconds; accept both so neither page can silently return empty.
 func parseLogTime(raw string) int64 {
 	if raw == "" {
 		return 0
 	}
-	v, _ := strconv.ParseInt(raw, 10, 64)
+	v, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || v <= 0 {
+		return 0
+	}
+	if v >= 1_000_000_000_000 {
+		v /= 1000
+	}
 	return v
 }
 
+func logRequestPath(other string) string {
+	if other == "" {
+		return ""
+	}
+	var parsed struct {
+		RequestPath string `json:"request_path"`
+	}
+	if err := json.Unmarshal([]byte(other), &parsed); err == nil {
+		return parsed.RequestPath
+	}
+	return ""
+}
+
 func logFallbackMidjourneys(userId int, params model.TaskQueryParams, startIdx, num int) []*model.Midjourney {
-	patterns := logFallbackModelPattern()
+	if num <= 0 {
+		return []*model.Midjourney{}
+	}
 	startTS, endTS := parseLogTime(params.StartTimestamp), parseLogTime(params.EndTimestamp)
-	q, err := logFallbackWhere(userId, startTS, endTS, params.MjID, patterns)
+	q, err := logFallbackWhere(userId, startTS, endTS, params.MjID, params.ChannelID, logFallbackImagePatterns())
 	if err != nil {
-		return nil
+		return []*model.Midjourney{}
 	}
 	var logs []model.Log
-	if err := q.Order("id desc").Limit(num).Offset(startIdx).Find(&logs).Error; err != nil {
-		return nil
+	if err := q.Order("created_at desc").Limit(num).Offset(startIdx).Find(&logs).Error; err != nil {
+		return []*model.Midjourney{}
 	}
 	out := make([]*model.Midjourney, 0, len(logs))
-	for _, l := range logs {
+	for i := range logs {
+		l := &logs[i]
 		status := "SUCCESS"
-		if strings.Contains(l.Other, "stream_not_successful") || strings.Contains(l.Other, `"status":"error"`) {
+		if l.Type == model.LogTypeError ||
+			strings.Contains(l.Other, "stream_not_successful") ||
+			strings.Contains(l.Other, `"status":"error"`) {
 			status = "FAILURE"
 		}
+		submitTime := l.CreatedAt * 1000
+		finishTime := submitTime
+		if l.UseTime > 0 {
+			finishTime = submitTime + int64(l.UseTime)*1000
+		}
+		requestPath := logRequestPath(l.Other)
+		props := map[string]any{
+			"source":       "consume_log",
+			"group":        l.Group,
+			"model_name":   l.ModelName,
+			"request_id":   l.RequestId,
+			"request_path": requestPath,
+		}
+		propsJSON, _ := json.Marshal(props)
 		out = append(out, &model.Midjourney{
-			Id: l.Id, Code: 200, UserId: l.UserId, Action: "relay-image",
-			MjId: l.RequestId, Description: l.ModelName, State: "SUCCESS",
-			SubmitTime: l.CreatedAt, StartTime: l.CreatedAt, FinishTime: l.CreatedAt,
-			Status: status, Progress: "100%", ChannelId: l.ChannelId, Quota: l.Quota,
-			Properties: `{"source":"consume_log","group":"` + l.Group + `"}`,
+			Id:          l.Id,
+			Code:        map[bool]int{true: 1, false: 0}[status == "SUCCESS"],
+			UserId:      l.UserId,
+			Action:      "relay-image",
+			MjId:        l.RequestId,
+			Description: l.ModelName,
+			ModelName:   l.ModelName,
+			RequestId:   l.RequestId,
+			Source:      "consume_log",
+			State:       status,
+			SubmitTime:  submitTime,
+			StartTime:   submitTime,
+			FinishTime:  finishTime,
+			Status:      status,
+			Progress:    "100%",
+			ChannelId:   l.ChannelId,
+			Quota:       l.Quota,
+			Properties:  string(propsJSON),
 		})
 	}
 	return out
 }
 
 func logFallbackMidjourneyCount(userId int, params model.TaskQueryParams) int64 {
-	patterns := logFallbackModelPattern()
 	startTS, endTS := parseLogTime(params.StartTimestamp), parseLogTime(params.EndTimestamp)
-	q, err := logFallbackWhere(userId, startTS, endTS, params.MjID, patterns)
+	q, err := logFallbackWhere(userId, startTS, endTS, params.MjID, params.ChannelID, logFallbackImagePatterns())
 	if err != nil {
 		return 0
 	}
@@ -95,25 +176,72 @@ func logFallbackMidjourneyCount(userId int, params model.TaskQueryParams) int64 
 	return count
 }
 
-func logFallbackTaskDtos(userId int, startTS, endTS int64, taskID, channelID, keyword string, startIdx, num int) []*dto.TaskDto {
-	patterns := logFallbackModelPattern()
-	q, err := logFallbackWhere(userId, startTS, endTS, taskID, patterns)
-	if err != nil {
-		return nil
+// mergedMidjourneyLogs combines legacy Midjourney task rows with sync image
+// consume/error logs, newest first. Each source is fetched up to the requested
+// page depth so the merged page is correct without loading whole tables.
+func mergedMidjourneyLogs(userId int, params model.TaskQueryParams, startIdx, num int) ([]*model.Midjourney, int64) {
+	if num <= 0 {
+		return []*model.Midjourney{}, 0
 	}
-	if channelID != "" {
-		if id, e := strconv.Atoi(channelID); e == nil {
-			q = q.Where("channel_id = ?", id)
+	if startIdx < 0 {
+		startIdx = 0
+	}
+	need := startIdx + num
+
+	var tasks []*model.Midjourney
+	var taskTotal int64
+	if userId > 0 {
+		tasks = model.GetAllUserTask(userId, 0, need, params)
+		taskTotal = model.CountAllUserTask(userId, params)
+	} else {
+		tasks = model.GetAllTasks(0, need, params)
+		taskTotal = model.CountAllTasks(params)
+	}
+	imageLogs := logFallbackMidjourneys(userId, params, 0, need)
+	total := taskTotal + logFallbackMidjourneyCount(userId, params)
+
+	all := make([]*model.Midjourney, 0, len(tasks)+len(imageLogs))
+	all = append(all, tasks...)
+	all = append(all, imageLogs...)
+	sort.SliceStable(all, func(i, j int) bool {
+		if all[i].SubmitTime == all[j].SubmitTime {
+			if (all[i].Source == "") != (all[j].Source == "") {
+				return all[i].Source == ""
+			}
+			return all[i].Id > all[j].Id
 		}
+		return all[i].SubmitTime > all[j].SubmitTime
+	})
+	if startIdx >= len(all) {
+		return []*model.Midjourney{}, total
+	}
+	end := startIdx + num
+	if end > len(all) {
+		end = len(all)
+	}
+	return all[startIdx:end], total
+}
+
+func logFallbackTaskDtos(userId int, startTS, endTS int64, taskID, channelID, keyword string, startIdx, num int) []*dto.TaskDto {
+	if num <= 0 {
+		return []*dto.TaskDto{}
+	}
+	patterns := logFallbackModelPattern()
+	q, err := logFallbackWhere(userId, startTS, endTS, taskID, channelID, patterns)
+	if err != nil {
+		return []*dto.TaskDto{}
 	}
 	var logs []model.Log
-	if err := q.Order("id desc").Limit(num).Offset(startIdx).Find(&logs).Error; err != nil {
-		return nil
+	if err := q.Order("created_at desc").Limit(num).Offset(startIdx).Find(&logs).Error; err != nil {
+		return []*dto.TaskDto{}
 	}
 	out := make([]*dto.TaskDto, 0, len(logs))
-	for _, l := range logs {
+	for i := range logs {
+		l := &logs[i]
 		status := "success"
-		if strings.Contains(l.Other, "stream_not_successful") || strings.Contains(l.Other, `"status":"error"`) {
+		if l.Type == model.LogTypeError ||
+			strings.Contains(l.Other, "stream_not_successful") ||
+			strings.Contains(l.Other, `"status":"error"`) {
 			status = "failed"
 		}
 		props, _ := json.Marshal(map[string]any{
@@ -134,14 +262,9 @@ func logFallbackTaskDtos(userId int, startTS, endTS int64, taskID, channelID, ke
 
 func logFallbackTaskCount(userId int, startTS, endTS int64, taskID, channelID, keyword string) int64 {
 	patterns := logFallbackModelPattern()
-	q, err := logFallbackWhere(userId, startTS, endTS, taskID, patterns)
+	q, err := logFallbackWhere(userId, startTS, endTS, taskID, channelID, patterns)
 	if err != nil {
 		return 0
-	}
-	if channelID != "" {
-		if id, e := strconv.Atoi(channelID); e == nil {
-			q = q.Where("channel_id = ?", id)
-		}
 	}
 	var count int64
 	_ = q.Count(&count).Error

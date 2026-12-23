@@ -43,7 +43,6 @@ import {
 } from './playground-media-settings'
 import { PlaygroundMobileSettingsSheet } from './playground-mobile-settings-sheet'
 import { PlaygroundModeSelector } from './playground-mode-selector'
-import { PlaygroundThinkingSelector } from './playground-thinking-selector'
 
 type PlaygroundInputControlsProps = {
   config: PlaygroundConfig
@@ -168,7 +167,7 @@ export function PlaygroundInputControls({
 
   // spec 193：供应商/分类 + 分组 + 模型三个独立选择栏；spec 208：与工具行并排一行。
   const renderSelector = () => (
-    <div className='flex min-w-0 items-center gap-1.5'>
+    <div className='flex min-w-0 items-center gap-1 sm:gap-1.5'>
       {showCategories && activeSection ? (
         <CategorySelector
           selectedCategory={activeSection.id}
@@ -205,7 +204,7 @@ export function PlaygroundInputControls({
       </PromptInputButton>
     ) : (
       <PromptInputButton
-        className='bg-primary text-primary-foreground hover:bg-primary/90 disabled:bg-muted disabled:text-muted-foreground h-8 px-3 font-medium shadow-sm'
+        className='bg-primary text-primary-foreground hover:bg-primary/90 disabled:bg-muted disabled:text-muted-foreground h-7 px-2 font-medium shadow-sm sm:h-8 sm:px-3'
         disabled={!canSubmit}
         type='submit'
         variant='default'
@@ -217,8 +216,8 @@ export function PlaygroundInputControls({
     )
 
   return (
-    <div className='flex w-full flex-wrap items-center gap-2'>
-      {/* spec 213：模式 + 分组/模型 + 思考强度/媒体参数 + 设置 + 发送，同一排并行 */}
+    <div className='flex w-full flex-nowrap items-center gap-1 sm:flex-wrap sm:gap-2'>
+      {/* spec 213：模式 + 分组/模型 + 媒体参数 + 设置 + 发送，手机端始终同一排 */}
       <PlaygroundModeSelector
         disabled={disabled}
         onChange={onModeChange}
@@ -226,7 +225,7 @@ export function PlaygroundInputControls({
       />
       {/* 手机端分组/模型保持可见（图标形态），内置工具收进「设置」抽屉 */}
       <div
-        className='flex min-w-0 items-center gap-1.5 sm:hidden'
+        className='flex min-w-0 items-center gap-1 sm:hidden'
         data-testid='playground-mobile-selectors'
       >
         {renderSelector()}
@@ -240,14 +239,7 @@ export function PlaygroundInputControls({
         onOpenAudioPanel={onOpenAudioPanel}
         voices={modeVoices}
       />
-      {mode === 'chat' && (
-        <PlaygroundThinkingSelector
-          disabled={disabled}
-          onChange={(value) => onConfigChange('reasoning_effort', value)}
-          value={config.reasoning_effort}
-        />
-      )}
-      <div className='ml-auto flex min-w-0 items-center justify-end gap-1.5'>
+      <div className='ml-auto flex min-w-0 shrink-0 items-center justify-end gap-1 sm:gap-1.5'>
         <div
           className='hidden min-w-0 items-center gap-1.5 sm:flex'
           data-testid='playground-desktop-selectors'
@@ -255,7 +247,7 @@ export function PlaygroundInputControls({
           {renderSelector()}
         </div>
         <div
-          className='flex sm:hidden'
+          className='flex gap-1 sm:hidden'
           data-testid='playground-mobile-settings'
         >
           <PlaygroundMobileSettingsSheet

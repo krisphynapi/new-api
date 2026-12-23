@@ -116,3 +116,40 @@ it('filters the selectable groups by the chosen vendor card', async () => {
   expect(labels.some((label) => label.includes('claude-backup'))).toBe(true)
   expect(labels.some((label) => label.includes('gpt-main'))).toBe(false)
 })
+
+it('shows four vendor cards per page and switches pages', async () => {
+  const user = userEvent.setup()
+  const groups = ['g1', 'g2', 'g3', 'g4', 'g5', 'g6']
+  render(
+    <ApiKeyGroupsSelector
+      options={groups.map((value) => ({ value, label: value, ratio: 1 }))}
+      value={[]}
+      maxCount={5}
+      groupCategories={{
+        categories: groups.map((id, index) => ({
+          id,
+          name: `Vendor ${index + 1}`,
+          icon: 'OpenAI',
+        })),
+        assignments: Object.fromEntries(groups.map((group) => [group, group])),
+      }}
+      onChange={() => undefined}
+    />
+  )
+
+  expect(screen.getByRole('button', { name: /Vendor 1/ })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /Vendor 4/ })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /Vendor 5/ })).toBeNull()
+  const previous = screen.getByRole('button', { name: /Previous|上一页/ })
+  const next = screen.getByRole('button', { name: /Next|下一页/ })
+  expect(previous).toBeDisabled()
+
+  await user.click(next)
+  expect(screen.getByRole('button', { name: /Vendor 5/ })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /Vendor 6/ })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /Vendor 1/ })).toBeNull()
+  expect(next).toBeDisabled()
+
+  await user.click(screen.getByRole('button', { name: /Previous|上一页/ }))
+  expect(screen.getByRole('button', { name: /Vendor 1/ })).toBeInTheDocument()
+})

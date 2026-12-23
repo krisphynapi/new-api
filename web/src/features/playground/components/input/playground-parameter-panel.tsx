@@ -28,6 +28,13 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover'
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import {
   Sheet,
   SheetContent,
   SheetHeader,
@@ -44,6 +51,7 @@ import {
 import { useIsMobile } from '@/hooks/use-mobile'
 import { cn } from '@/lib/utils'
 
+import { REASONING_EFFORT_OPTIONS } from '../../constants'
 import {
   getParameterControlValueText,
   normalizeParameterNumberValue,
@@ -52,6 +60,15 @@ import {
   type PlaygroundParameterKey,
 } from '../../lib/parameters/playground-parameters'
 import type { ParameterEnabled, PlaygroundConfig } from '../../types'
+
+function getReasoningEffortLabelKey(value: string | null): string {
+  if (!value) return 'Default (not sent)'
+  if (value === 'minimal') return 'Minimal'
+  if (value === 'low') return 'Low'
+  if (value === 'medium') return 'Medium'
+  if (value === 'xhigh') return 'Extra high'
+  return 'High'
+}
 
 type PlaygroundParameterPanelProps = {
   config: PlaygroundConfig
@@ -102,9 +119,67 @@ export function PlaygroundParameterContent({
         'grid gap-3',
         embedded
           ? 'p-0'
-          : [PLAYGROUND_PARAMETER_PANEL_SCROLL_CLASS, compact ? 'px-4 pb-4' : 'p-1']
+          : [
+              PLAYGROUND_PARAMETER_PANEL_SCROLL_CLASS,
+              compact ? 'px-4 pb-4' : 'p-1',
+            ]
       )}
     >
+      {config.mode === 'chat' && (
+        <div
+          className={cn(
+            'border-border/70 bg-background/60 grid gap-2 rounded-lg border p-3 transition-opacity',
+            disabled && 'opacity-55'
+          )}
+        >
+          <div className='min-w-0 space-y-1'>
+            <div className='flex min-w-0 items-center gap-2'>
+              <label
+                className='truncate text-sm leading-5 font-medium'
+                htmlFor='playground-reasoning-effort'
+              >
+                {t('Thinking effort')}
+              </label>
+              <Badge
+                className='h-5 max-w-24 shrink-0 px-1.5 text-[11px]'
+                variant='outline'
+              >
+                {t(getReasoningEffortLabelKey(config.reasoning_effort))}
+              </Badge>
+            </div>
+            <p className='text-muted-foreground text-xs leading-4'>
+              {t('Controls how much reasoning effort is sent to the model.')}
+            </p>
+          </div>
+          <Select
+            value={config.reasoning_effort ?? 'default'}
+            onValueChange={(value) => {
+              if (value === null) return
+              onConfigChange(
+                'reasoning_effort',
+                value === 'default' ? null : value
+              )
+            }}
+            disabled={disabled}
+          >
+            <SelectTrigger
+              id='playground-reasoning-effort'
+              aria-label={t('Thinking effort')}
+              className='w-full'
+            >
+              <SelectValue placeholder={t('Default (not sent)')} />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value='default'>{t('Default (not sent)')}</SelectItem>
+              {REASONING_EFFORT_OPTIONS.map((option) => (
+                <SelectItem key={option} value={option}>
+                  {t(getReasoningEffortLabelKey(option))}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
       {PLAYGROUND_PARAMETER_CONTROLS.map((control) => {
         const enabled = parameterEnabled[control.key]
         const value = config[control.key]
@@ -202,9 +277,11 @@ export function PlaygroundParameterContent({
 export function PlaygroundParameterPanel(props: PlaygroundParameterPanelProps) {
   const { t } = useTranslation()
   const isMobile = useIsMobile()
-  const activeCount = PLAYGROUND_PARAMETER_CONTROLS.filter(
-    (control) => props.parameterEnabled[control.key]
-  ).length
+  const activeCount =
+    PLAYGROUND_PARAMETER_CONTROLS.filter(
+      (control) => props.parameterEnabled[control.key]
+    ).length +
+    (props.config.mode === 'chat' && props.config.reasoning_effort ? 1 : 0)
 
   const trigger = (
     <PromptInputButton

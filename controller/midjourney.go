@@ -289,12 +289,7 @@ func GetAllMidjourney(c *gin.Context) {
 		EndTimestamp:   c.Query("end_timestamp"),
 	}
 
-	items := model.GetAllTasks(pageInfo.GetStartIdx(), pageInfo.GetPageSize(), queryParams)
-	total := model.CountAllTasks(queryParams)
-	if len(items) == 0 {
-		items = logFallbackMidjourneys(0, queryParams, pageInfo.GetStartIdx(), pageInfo.GetPageSize())
-		total = logFallbackMidjourneyCount(0, queryParams)
-	}
+	items, total := mergedMidjourneyLogs(0, queryParams, pageInfo.GetStartIdx(), pageInfo.GetPageSize())
 
 	if setting.MjForwardUrlEnabled {
 		for i, midjourney := range items {
@@ -318,12 +313,7 @@ func GetUserMidjourney(c *gin.Context) {
 		EndTimestamp:   c.Query("end_timestamp"),
 	}
 
-	items := model.GetAllUserTask(userId, pageInfo.GetStartIdx(), pageInfo.GetPageSize(), queryParams)
-	total := model.CountAllUserTask(userId, queryParams)
-	if len(items) == 0 {
-		items = logFallbackMidjourneys(userId, queryParams, pageInfo.GetStartIdx(), pageInfo.GetPageSize())
-		total = logFallbackMidjourneyCount(userId, queryParams)
-	}
+	items, total := mergedMidjourneyLogs(userId, queryParams, pageInfo.GetStartIdx(), pageInfo.GetPageSize())
 
 	if setting.MjForwardUrlEnabled {
 		for i, midjourney := range items {

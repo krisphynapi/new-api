@@ -65,8 +65,8 @@ const CategoryTriggerButton = React.forwardRef<
       aria-label={t('Vendor')}
       title={currentLabel}
       className={cn(
-        'flex h-8 items-center gap-2 border px-3 font-medium',
-        'w-8 justify-center p-0 sm:w-auto sm:justify-start sm:px-3',
+        'flex h-7 items-center gap-2 border px-0 font-medium sm:h-8 sm:px-3',
+        'w-7 justify-center sm:w-auto sm:justify-start',
         'bg-background text-foreground hover:bg-accent transition-[background-color,border-color,box-shadow] duration-200',
         'focus:!ring-0 focus:!outline-none shadow-none',
         triggerClassName

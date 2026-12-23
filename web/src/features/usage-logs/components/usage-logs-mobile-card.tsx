@@ -210,6 +210,11 @@ function DrawingLogsCard<TData>({
       </div>
 
       <div className='grid grid-cols-2 gap-1.5'>
+        <SummaryField
+          label={t('Model')}
+          cell={cells.get('model_name')}
+          className='col-span-2'
+        />
         <SummaryField label={t('Submit Time')} cell={submitTimeCell} />
         <SummaryField
           label={t('Channel')}

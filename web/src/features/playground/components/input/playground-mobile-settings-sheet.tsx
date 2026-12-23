@@ -41,9 +41,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 
-import {
-  ATTACHMENT_ACTIONS,
-} from '../../lib'
+import { ATTACHMENT_ACTIONS } from '../../lib'
 import type { ParameterEnabled, PlaygroundConfig } from '../../types'
 import { PlaygroundParameterContent } from './playground-parameter-panel'
 import { usePlaygroundAttachmentActions } from './use-playground-attachment-actions'
@@ -91,7 +89,7 @@ export function PlaygroundMobileSettingsSheet(
   const trigger = (
     <PromptInputButton
       aria-label={label}
-      className='text-muted-foreground hover:text-foreground hover:bg-muted/70 font-medium'
+      className='text-muted-foreground hover:text-foreground hover:bg-muted/70 size-7 font-medium'
       disabled={props.disabled && (isParameters || !canClear)}
       variant='ghost'
     >
@@ -160,7 +158,7 @@ export function PlaygroundMobileSettingsSheet(
                 <span className='truncate font-medium'>{t('Search')}</span>
               </PromptInputButton>
               <PromptInputButton
-                className='h-auto w-full justify-start gap-2 px-2.5 py-2 text-left text-[13px] text-destructive hover:bg-destructive/10'
+                className='text-destructive hover:bg-destructive/10 h-auto w-full justify-start gap-2 px-2.5 py-2 text-left text-[13px]'
                 disabled={!canClear}
                 onClick={() => setClearConfirmOpen(true)}
                 type='button'

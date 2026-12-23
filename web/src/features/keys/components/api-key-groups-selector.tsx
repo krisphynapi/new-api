@@ -16,8 +16,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { ArrowDown, ArrowUp } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { GroupCategoryCards } from '@/components/group-category-cards'
@@ -34,6 +34,8 @@ import { cn } from '@/lib/utils'
 
 import type { ApiKeyGroupOption } from './api-key-group-combobox'
 import { GroupRatioBadge } from './auto-group-visuals'
+
+const VENDOR_PAGE_SIZE = 4
 
 interface ApiKeyGroupsSelectorProps {
   options: ApiKeyGroupOption[]
@@ -135,6 +137,40 @@ export function ApiKeyGroupsSelector(props: ApiKeyGroupsSelectorProps) {
 
   const activeSection =
     sections.find((section) => section.id === activeCategory) ?? sections[0]
+
+  const [vendorPage, setVendorPage] = useState(0)
+  const totalVendorPages = Math.max(
+    1,
+    Math.ceil(sections.length / VENDOR_PAGE_SIZE)
+  )
+  const safeVendorPage = Math.min(vendorPage, totalVendorPages - 1)
+  const pagedSections = useMemo(
+    () =>
+      sections.slice(
+        safeVendorPage * VENDOR_PAGE_SIZE,
+        (safeVendorPage + 1) * VENDOR_PAGE_SIZE
+      ),
+    [safeVendorPage, sections]
+  )
+  const lastActiveCategoryRef = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    if (vendorPage !== safeVendorPage) setVendorPage(safeVendorPage)
+  }, [safeVendorPage, vendorPage])
+  // Keep the selected vendor visible when edit mode pre-selects a group on a
+  // later page. Deliberately keyed on the category id so manually flipping
+  // pages while keeping the same active vendor does not snap back.
+  useEffect(() => {
+    if (!activeSection) return
+    if (lastActiveCategoryRef.current === activeSection.id) return
+    lastActiveCategoryRef.current = activeSection.id
+    const index = sections.findIndex(
+      (section) => section.id === activeSection.id
+    )
+    if (index < 0) return
+    const targetPage = Math.floor(index / VENDOR_PAGE_SIZE)
+    if (targetPage !== vendorPage) setVendorPage(targetPage)
+  }, [activeSection, sections, vendorPage])
+
   const visibleOptions = useMemo(() => {
     if (!showCategories || !activeSection) return selectableOptions
     const byValue = new Map(
@@ -189,13 +225,63 @@ export function ApiKeyGroupsSelector(props: ApiKeyGroupsSelectorProps) {
   return (
     <div className={cn('flex flex-col gap-2', props.className)} id={props.id}>
       {showCategories && activeSection ? (
-        <div className='space-y-2'>
-          <GroupCategoryCards
-            sections={sections}
-            value={activeSection.id}
-            onChange={setActiveCategory}
-            ariaLabel={t('Vendors')}
-          />
+        <div className='space-y-1.5'>
+          <div
+            key={safeVendorPage}
+            className='animate-in fade-in-0 zoom-in-95 duration-200 ease-out motion-reduce:animate-none'
+          >
+            <GroupCategoryCards
+              sections={pagedSections}
+              value={activeSection.id}
+              onChange={setActiveCategory}
+              ariaLabel={t('Vendors')}
+              compact
+            />
+          </div>
+          {sections.length > VENDOR_PAGE_SIZE && (
+            <div className='flex items-center justify-between gap-2'>
+              <Button
+                type='button'
+                variant='outline'
+                size='sm'
+                className='h-8 gap-1 px-2.5 text-xs'
+                disabled={safeVendorPage === 0}
+                onClick={() => setVendorPage(Math.max(0, safeVendorPage - 1))}
+              >
+                <ChevronLeft className='size-3.5' aria-hidden='true' />
+                {t('Previous')}
+              </Button>
+              <div
+                className='flex min-w-0 flex-col items-center leading-tight'
+                aria-live='polite'
+              >
+                <span className='text-[11px] font-medium tabular-nums'>
+                  {t('Page {{current}} of {{total}}', {
+                    current: safeVendorPage + 1,
+                    total: totalVendorPages,
+                  })}
+                </span>
+                <span className='text-muted-foreground text-[10px] tabular-nums'>
+                  {t('{{count}} vendors', { count: sections.length })}
+                </span>
+              </div>
+              <Button
+                type='button'
+                variant='outline'
+                size='sm'
+                className='h-8 gap-1 px-2.5 text-xs'
+                disabled={safeVendorPage >= totalVendorPages - 1}
+                onClick={() =>
+                  setVendorPage(
+                    Math.min(totalVendorPages - 1, safeVendorPage + 1)
+                  )
+                }
+              >
+                {t('Next')}
+                <ChevronRight className='size-3.5' aria-hidden='true' />
+              </Button>
+            </div>
+          )}
           <div className='space-y-1.5'>
             <div className='text-muted-foreground px-0.5 text-xs font-medium'>
               {t('Groups')}

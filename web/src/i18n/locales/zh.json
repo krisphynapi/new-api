@@ -1,5 +1,6 @@
 {
   "translation": {
+    "Controls how much reasoning effort is sent to the model.": "控制发送给模型的思考强度。",
     "\"default\": \"us-central1\", \"claude-3-5-sonnet-20240620\": \"europe-west1\"": "\"default\": \"us-central1\", \"claude-3-5-sonnet-20240620\": \"europe-west1\"",
     "#1 App": "#1 应用",
     "#1 Model": "#1 模型",

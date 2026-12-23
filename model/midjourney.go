@@ -23,6 +23,10 @@ type Midjourney struct {
 	Quota       int    `json:"quota"`
 	Buttons     string `json:"buttons"`
 	Properties  string `json:"properties"`
+	// 以下字段仅用于把同步生图请求的消费日志投影到绘图日志列表，不落库。
+	ModelName string `json:"model_name,omitempty" gorm:"-"`
+	RequestId string `json:"request_id,omitempty" gorm:"-"`
+	Source    string `json:"source,omitempty" gorm:"-"`
 
 	TokenId          int `json:"-" gorm:"default:0"`
 	BillingChannelId int `json:"-" gorm:"default:0"`

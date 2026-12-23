@@ -1,5 +1,6 @@
 {
   "translation": {
+    "Controls how much reasoning effort is sent to the model.": "モデルに送信する推論の強さを制御します。",
     "360": "360",
     "1000": "1000",
     "10000": "10000",

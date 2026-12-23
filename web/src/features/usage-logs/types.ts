@@ -408,6 +408,9 @@ export interface MidjourneyLog {
   properties?: string
   image_url?: string
   status: string // NOT_START, SUBMITTED, IN_PROGRESS, SUCCESS, FAILURE, MODAL
+  model_name?: string
+  request_id?: string
+  source?: string
   other?: string
   created_at?: number
   updated_at?: number
