@@ -90,7 +90,12 @@ type NavItemLike = {
   items?: NavItemLike[]
 }
 
-function sidebarFor(admin?: object, user?: object, canConfigure = true, role = 1) {
+function sidebarFor(
+  admin?: object,
+  user?: object,
+  canConfigure = true,
+  role = 1
+) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
@@ -120,12 +125,26 @@ function sidebarFor(admin?: object, user?: object, canConfigure = true, role = 1
 
 describe('security sidebar visibility', () => {
   it('does not add a standalone QQ bindings entry after merging into Users', () => {
-    const { result } = sidebarFor({
-      sections: [{
-        id: 'admin',
-        items: [{ id: 'channels', title: 'Channels', url: '/channels', icon: 'Radio' }],
-      }],
-    }, undefined, true, 100)
+    const { result } = sidebarFor(
+      {
+        sections: [
+          {
+            id: 'admin',
+            items: [
+              {
+                id: 'channels',
+                title: 'Channels',
+                url: '/channels',
+                icon: 'Radio',
+              },
+            ],
+          },
+        ],
+      },
+      undefined,
+      true,
+      100
+    )
     const admin = result.current.find((group) => group.id === 'admin')
     expect(admin?.items.map((item) => item.id)).not.toContain('qq-bindings')
   })
@@ -377,7 +396,10 @@ describe('admin sidebar fine-grained permissions', () => {
       client.setQueryData(['sidebar-structure'], sidebarStructure)
     }
     if (systemSidebarStructure) {
-      client.setQueryData(['sidebar-structure', 'system'], systemSidebarStructure)
+      client.setQueryData(
+        ['sidebar-structure', 'system'],
+        systemSidebarStructure
+      )
     }
     client.setQueryData(['status'], {
       SidebarModulesAdmin: sidebarModulesAdmin,
@@ -402,18 +424,25 @@ describe('admin sidebar fine-grained permissions', () => {
       const visibleItems = initialUrl.startsWith('/system-settings')
         ? navGroups.flatMap((group) => group.items)
         : (adminGroup?.items ?? [])
-      ids = (
-        visibleItems.flatMap((item) => [
+      ids = visibleItems
+        .flatMap((item) => [
           item.id ?? '',
           ...(item.items ?? []).map((child) => child.id ?? ''),
         ])
-      ).filter(Boolean)
+        .filter(Boolean)
       return (
         <>
           <div data-testid='admin-ids'>{ids.join(',')}</div>
-          {visibleItems.flatMap((item) => item.items ?? [item]).map((item) => (
-            <span key={item.id ?? item.url ?? item.title} data-testid='nav-url'>{item.url}</span>
-          ))}
+          {visibleItems
+            .flatMap((item) => item.items ?? [item])
+            .map((item) => (
+              <span
+                key={item.id ?? item.url ?? item.title}
+                data-testid='nav-url'
+              >
+                {item.url}
+              </span>
+            ))}
         </>
       )
     }
@@ -436,58 +465,88 @@ describe('admin sidebar fine-grained permissions', () => {
     const ids = await renderAdminSidebarItems(
       {},
       {
-        sections: [{
-          id: 'admin',
-          items: [
-            { id: 'channels', title: 'My channels', url: '/channels' },
-            { id: 'models', title: 'My models', url: '/models/metadata' },
-          ],
-        }],
+        sections: [
+          {
+            id: 'admin',
+            items: [
+              { id: 'channels', title: 'My channels', url: '/channels' },
+              { id: 'models', title: 'My models', url: '/models/metadata' },
+            ],
+          },
+        ],
       },
       undefined,
       undefined,
       ROLE.SUPER_ADMIN
     )
-    expect(ids).toEqual(['channels', 'upstream-accounts', 'models'])
-    expect(screen.getAllByTestId('nav-url').map((item) => item.textContent)).toContain(
-      '/upstream-accounts'
-    )
+    expect(ids).toEqual([
+      'channels',
+      'upstream-accounts',
+      'models',
+      'request-processing',
+    ])
+    expect(
+      screen.getAllByTestId('nav-url').map((item) => item.textContent)
+    ).toContain('/upstream-accounts')
+    expect(
+      screen.getAllByTestId('nav-url').map((item) => item.textContent)
+    ).toContain('/request-processing')
   })
 
   it('does not duplicate an upstream accounts link already nested under a custom menu', async () => {
     const ids = await renderAdminSidebarItems(
       {},
       {
-        sections: [{
-          id: 'admin',
-          items: [{
-            id: 'custom-channels',
-            title: 'My channels',
-            items: [{ id: 'vendor-accounts', title: 'My upstreams', url: '/upstream-accounts/' }],
-          }],
-        }],
+        sections: [
+          {
+            id: 'admin',
+            items: [
+              {
+                id: 'custom-channels',
+                title: 'My channels',
+                items: [
+                  {
+                    id: 'vendor-accounts',
+                    title: 'My upstreams',
+                    url: '/upstream-accounts/',
+                  },
+                ],
+              },
+            ],
+          },
+        ],
       },
       undefined,
       undefined,
       ROLE.SUPER_ADMIN
     )
-    expect(ids).toEqual(['custom-channels', 'vendor-accounts'])
-    expect(screen.getAllByTestId('nav-url').map((item) => item.textContent)).toEqual([
-      '/upstream-accounts/',
+    expect(ids).toEqual([
+      'custom-channels',
+      'vendor-accounts',
+      'request-processing',
     ])
+    expect(
+      screen.getAllByTestId('nav-url').map((item) => item.textContent)
+    ).toEqual(['/upstream-accounts/', '/request-processing'])
   })
 
   it('keeps a saved upstream accounts shortcut root-only even without a saved role', async () => {
     const ids = await renderAdminSidebarItems(
       { channel: { read: true } },
       {
-        sections: [{
-          id: 'admin',
-          items: [
-            { id: 'channels', title: 'Channels', url: '/channels' },
-            { id: 'vendor-accounts', title: 'My upstreams', url: '/upstream-accounts?tab=accounts' },
-          ],
-        }],
+        sections: [
+          {
+            id: 'admin',
+            items: [
+              { id: 'channels', title: 'Channels', url: '/channels' },
+              {
+                id: 'vendor-accounts',
+                title: 'My upstreams',
+                url: '/upstream-accounts?tab=accounts',
+              },
+            ],
+          },
+        ],
       }
     )
     expect(ids).toEqual(['channels'])
@@ -497,17 +556,57 @@ describe('admin sidebar fine-grained permissions', () => {
     const ids = await renderAdminSidebarItems(
       {},
       {
-        sections: [{
-          id: 'admin',
-          items: [{ id: 'models', title: 'Models', url: '/models/metadata' }],
-        }],
+        sections: [
+          {
+            id: 'admin',
+            items: [{ id: 'models', title: 'Models', url: '/models/metadata' }],
+          },
+        ],
       },
       undefined,
       undefined,
       ROLE.SUPER_ADMIN,
       JSON.stringify({ admin: { enabled: true, channel: false } })
     )
-    expect(ids).toEqual(['models'])
+    expect(ids).toEqual(['models', 'request-processing'])
+  })
+
+  it('restores the request processing link only for admins with task_plugin:bind', async () => {
+    const customStructure = {
+      sections: [
+        {
+          id: 'admin',
+          items: [
+            { id: 'task-plugins', title: 'Plugins', url: '/task-plugins' },
+            {
+              id: 'system-settings',
+              title: 'System Settings',
+              url: '/system-settings/site',
+            },
+          ],
+        },
+      ],
+    }
+    const withBind = await renderAdminSidebarItems(
+      {
+        ops: { read: true },
+        task_plugin: { bind: true },
+        settings_site: { read: true },
+      },
+      customStructure
+    )
+    expect(withBind).toEqual([
+      'task-plugins',
+      'request-processing',
+      'system-settings',
+    ])
+
+    cleanup()
+    const withoutBind = await renderAdminSidebarItems(
+      { ops: { read: true }, settings_site: { read: true } },
+      customStructure
+    )
+    expect(withoutBind).toEqual(['task-plugins', 'system-settings'])
   })
 
   it.each([
@@ -594,9 +693,9 @@ describe('admin sidebar fine-grained permissions', () => {
 
   it('links a content-only administrator directly to an allowed settings page', async () => {
     await renderAdminSidebarItems({ settings_content: { read: true } })
-    expect(screen.getAllByTestId('nav-url').map((item) => item.textContent)).toContain(
-      '/system-settings/content/dashboard'
-    )
+    expect(
+      screen.getAllByTestId('nav-url').map((item) => item.textContent)
+    ).toContain('/system-settings/content/dashboard')
   })
 
   it('filters custom settings links by their destination, including protected query-string links', async () => {
@@ -605,24 +704,44 @@ describe('admin sidebar fine-grained permissions', () => {
       undefined,
       '/system-settings/content/dashboard',
       {
-        sections: [{
-          id: 'system-settings',
-          items: [{
-            id: 'custom-settings',
-            title: 'Settings',
+        sections: [
+          {
+            id: 'system-settings',
             items: [
-              { id: 'faq', title: 'FAQ', url: '/system-settings/content/faq' },
-              { id: 'oauth', title: 'OAuth', url: '/system-settings/auth/oauth' },
-              { id: 'payment', title: 'Payment', url: '/system-settings/billing/payment?tab=keys' },
-              { id: 'worker', title: 'Worker', url: '/system-settings/operations/worker#config' },
+              {
+                id: 'custom-settings',
+                title: 'Settings',
+                items: [
+                  {
+                    id: 'faq',
+                    title: 'FAQ',
+                    url: '/system-settings/content/faq',
+                  },
+                  {
+                    id: 'oauth',
+                    title: 'OAuth',
+                    url: '/system-settings/auth/oauth',
+                  },
+                  {
+                    id: 'payment',
+                    title: 'Payment',
+                    url: '/system-settings/billing/payment?tab=keys',
+                  },
+                  {
+                    id: 'worker',
+                    title: 'Worker',
+                    url: '/system-settings/operations/worker#config',
+                  },
+                ],
+              },
             ],
-          }],
-        }],
+          },
+        ],
       }
     )
-    expect(screen.getAllByTestId('nav-url').map((item) => item.textContent)).toEqual([
-      '/system-settings/content/faq',
-    ])
+    expect(
+      screen.getAllByTestId('nav-url').map((item) => item.textContent)
+    ).toEqual(['/system-settings/content/faq'])
   })
 
   it('preserves requiredAnyPermission and requiredPermission across custom sidebar structure', async () => {

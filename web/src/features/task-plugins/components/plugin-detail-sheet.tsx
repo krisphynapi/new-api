@@ -72,6 +72,8 @@ import { UsageSchemaTable } from './usage-schema-table'
 type PluginDetailSheetProps = {
   plugin: TaskPluginListItem | null
   onOpenChange: (open: boolean) => void
+  /** Opens the page where this plugin's instances are configured. */
+  onManageRequestProcessing?: () => void
 }
 
 export function PluginDetailSheet(props: PluginDetailSheetProps) {
@@ -81,13 +83,17 @@ export function PluginDetailSheet(props: PluginDetailSheetProps) {
         <PluginDetailContent
           key={props.plugin.meta.key}
           plugin={props.plugin}
+          onManageRequestProcessing={props.onManageRequestProcessing}
         />
       )}
     </Sheet>
   )
 }
 
-function PluginDetailContent(props: { plugin: TaskPluginListItem }) {
+function PluginDetailContent(props: {
+  plugin: TaskPluginListItem
+  onManageRequestProcessing?: () => void
+}) {
   const { t, i18n } = useTranslation()
   const queryClient = useQueryClient()
   const currentUser = useAuthStore((s) => s.auth.user)
@@ -276,6 +282,9 @@ function PluginDetailContent(props: { plugin: TaskPluginListItem }) {
                 skippedRoutes={detail.skipped_routes}
                 transformHooks={detail.transform_hooks}
                 parts={parts}
+                onManageRequestProcessing={
+                  parts.transform ? props.onManageRequestProcessing : undefined
+                }
               />
             ))}
         </TabsContent>
@@ -348,8 +357,12 @@ function PluginDetailContent(props: { plugin: TaskPluginListItem }) {
                         <Button
                           size='sm'
                           variant='outline'
-                          disabled={version.active || activateMutation.isPending}
-                          onClick={() => activateMutation.mutate(version.version)}
+                          disabled={
+                            version.active || activateMutation.isPending
+                          }
+                          onClick={() =>
+                            activateMutation.mutate(version.version)
+                          }
                         >
                           <RotateCcw />
                           {t('Activate / Roll back')}

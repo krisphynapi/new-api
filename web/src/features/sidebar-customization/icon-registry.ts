@@ -72,6 +72,7 @@ import {
   Users,
   Wallet,
   Wheat,
+  Workflow,
   Wrench,
   Zap,
   type LucideIcon,
@@ -142,6 +143,7 @@ export const SIDEBAR_ICON_REGISTRY: Record<string, LucideIcon> = {
   users: Users,
   wallet: Wallet,
   wheat: Wheat,
+  workflow: Workflow,
   wrench: Wrench,
   zap: Zap,
 }
@@ -187,6 +189,7 @@ export const SIDEBAR_ICON_CHOICES: Array<{
   { name: 'settings', label: 'Settings' },
   { name: 'terminal', label: 'Plugins' },
   { name: 'plug', label: 'Plugins alt' },
+  { name: 'workflow', label: 'Request processing' },
   { name: 'rocket', label: 'Performance' },
   { name: 'heart', label: 'Health' },
   { name: 'activity', label: 'Activity' },

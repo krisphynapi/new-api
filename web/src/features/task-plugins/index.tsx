@@ -18,7 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
-import { CircleHelp, Upload } from 'lucide-react'
+import { CircleHelp, Upload, Workflow } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -63,6 +63,11 @@ export function TaskPlugins() {
   const navigate = route.useNavigate()
   const currentUser = useAuthStore((s) => s.auth.user)
   const canManage = hasPermission(currentUser, 'ops', 'write')
+  const canManageRequestProcessing = hasPermission(
+    currentUser,
+    'task_plugin',
+    'bind'
+  )
   const canReadOptions = currentUser?.role === ROLE.SUPER_ADMIN
   const canWriteOptions = currentUser?.role === ROLE.SUPER_ADMIN
   const [detail, setDetail] = useState<TaskPluginListItem | null>(null)
@@ -113,6 +118,15 @@ export function TaskPlugins() {
               ])
             )}
           />
+          {canManageRequestProcessing && (
+            <Button
+              variant='outline'
+              onClick={() => void navigate({ to: '/request-processing' })}
+            >
+              <Workflow aria-hidden='true' />
+              {t('Manage request processing')}
+            </Button>
+          )}
           {canReadOptions && (
             <div className='flex items-center gap-2'>
               <Switch
@@ -210,6 +224,14 @@ export function TaskPlugins() {
       <PluginDetailSheet
         key={detail?.meta.key ?? ''}
         plugin={detail}
+        onManageRequestProcessing={
+          canManageRequestProcessing
+            ? () => {
+                setDetail(null)
+                void navigate({ to: '/request-processing' })
+              }
+            : undefined
+        }
         onOpenChange={(open) => {
           if (!open) setDetail(null)
         }}

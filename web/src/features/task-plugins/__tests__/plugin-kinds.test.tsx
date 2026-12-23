@@ -129,8 +129,12 @@ async function renderPluginsPage(
     validateSearch: taskPluginsSearchSchema,
     component: TaskPlugins,
   })
+  const requestProcessing = createRoute({
+    getParentRoute: () => auth,
+    path: '/request-processing/',
+  })
   const router = createRouter({
-    routeTree: root.addChildren([auth.addChildren([page])]),
+    routeTree: root.addChildren([auth.addChildren([page, requestProcessing])]),
     history: createMemoryHistory({ initialEntries: [initialEntry] }),
   })
   await router.load()
@@ -161,11 +165,38 @@ test('admin with ops and option write can manage plugins but cannot read or chan
 
   await renderPluginsPage('/task-plugins', installedPlugins, false)
 
-  expect(await screen.findByRole('button', { name: 'Upload plugin' })).toBeVisible()
+  expect(
+    await screen.findByRole('button', { name: 'Upload plugin' })
+  ).toBeVisible()
   expect(screen.queryByRole('switch', { name: 'Enable plugins' })).toBeNull()
-  expect(screen.queryByRole('button', { name: 'Built-in and custom plugins' })).toBeNull()
+  expect(
+    screen.queryByRole('button', { name: 'Built-in and custom plugins' })
+  ).toBeNull()
   expect(get).not.toHaveBeenCalledWith('/api/option/')
   expect(put).not.toHaveBeenCalled()
+})
+
+test('admin with task_plugin bind can open request processing from the plugin page', async () => {
+  useAuthStore.getState().auth.setUser({
+    id: 2,
+    username: 'plugin-admin',
+    role: ROLE.ADMIN,
+    permissions: {
+      admin_permissions: {
+        ops: { read: true },
+        task_plugin: { bind: true },
+      },
+    },
+  })
+
+  const { router } = await renderPluginsPage('/task-plugins')
+
+  await userEvent.click(
+    await screen.findByRole('button', { name: 'Manage request processing' })
+  )
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe('/request-processing')
+  )
 })
 
 test('root can read and enable the global plugin switch', async () => {
@@ -175,15 +206,24 @@ test('root can read and enable the global plugin switch', async () => {
     role: ROLE.SUPER_ADMIN,
   })
   const get = vi.spyOn(api, 'get').mockResolvedValue({
-    data: { success: true, data: [{ key: 'TaskPluginEnabled', value: 'false' }] },
+    data: {
+      success: true,
+      data: [{ key: 'TaskPluginEnabled', value: 'false' }],
+    },
   })
   const put = vi.spyOn(api, 'put').mockResolvedValue({
     data: { success: true, data: null },
   })
-  const { user } = await renderPluginsPage('/task-plugins', installedPlugins, false)
+  const { user } = await renderPluginsPage(
+    '/task-plugins',
+    installedPlugins,
+    false
+  )
 
   const toggle = await screen.findByRole('switch', { name: 'Enable plugins' })
-  await waitFor(() => expect(toggle).not.toHaveAttribute('aria-disabled', 'true'))
+  await waitFor(() =>
+    expect(toggle).not.toHaveAttribute('aria-disabled', 'true')
+  )
   expect(get).toHaveBeenCalledWith('/api/option/')
   expect(toggle).toHaveAttribute('aria-checked', 'false')
   await user.click(toggle)

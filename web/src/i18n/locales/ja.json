@@ -5091,6 +5091,7 @@
     "Manage accounts, roles and status.": "アカウント・ロール・状態を管理します。",
     "Manage administrator roles": "管理者ロールの管理",
     "Manage Bindings": "バインド管理",
+    "Manage request processing": "リクエスト処理を管理",
     "Manage catalog visibility and pricing.": "カタログの表示と価格設定を管理。",
     "Manage custom OAuth providers for user authentication": "ユーザー認証用のカスタムOAuthプロバイダーの管理",
     "Manage deployments": "デプロイの管理",
