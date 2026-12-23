@@ -353,6 +353,7 @@ func migrateDB() error {
 	err := DB.AutoMigrate(
 		&Channel{},
 		&Token{},
+		&TokenMonitorState{},
 		&User{},
 		&UserSession{},
 		&AuthFlow{},

@@ -154,8 +154,8 @@ function findButton(text: string, required = true): HTMLButtonElement | null {
   return button ?? null
 }
 
-function getControlByLabel(labelText: 'Name' | 'Quantity'): HTMLInputElement
 function getControlByLabel(labelText: 'Groups'): HTMLElement
+function getControlByLabel(labelText: string): HTMLInputElement
 function getControlByLabel(labelText: string): HTMLElement {
   const label = [...document.querySelectorAll<HTMLLabelElement>('label')].find(
     (candidate) => candidate.textContent?.trim() === labelText
@@ -235,9 +235,9 @@ describe('API keys mutate drawer multi-group selection', () => {
     await user.click(crossGroupRetry)
     await user.click(riceWalletFallback)
 
-    expect(
-      document.body.textContent?.includes('Fallback order (2 / 3)')
-    ).toBe(true)
+    expect(document.body.textContent?.includes('Fallback order (2 / 3)')).toBe(
+      true
+    )
 
     changeInput(getControlByLabel('Name'), 'multi')
     fireEvent.click(findButton('Save changes', true))
@@ -417,5 +417,36 @@ describe('API keys mutate drawer user quota query switch', () => {
     fireEvent.click(findButton('Save changes', true))
     await waitFor(() => expect(createdPayloads).toHaveLength(1))
     expect(createdPayloads[0]?.allow_user_quota_query).toBe(false)
+  })
+})
+
+describe('API keys mutate drawer monitor settings', () => {
+  test('submits enabled monitor thresholds with the formatted config', async () => {
+    const createdPayloads: Array<Record<string, unknown>> = []
+    installApiFixtures(createdPayloads)
+    await renderCreateDrawer()
+
+    fireEvent.click(
+      screen.getByRole('switch', { name: 'Abnormal billing monitoring' })
+    )
+    changeInput(getControlByLabel('Recent requests (n)'), '20')
+    changeInput(getControlByLabel('Single-charge threshold (USD)'), '2.25')
+    changeInput(getControlByLabel('Cache requests (n)'), '12')
+    changeInput(getControlByLabel('Cache hit-rate threshold (%)'), '40')
+
+    changeInput(getControlByLabel('Name'), 'monitored')
+    fireEvent.click(findButton('Save changes', true))
+    await waitFor(() => expect(createdPayloads).toHaveLength(1))
+    expect(createdPayloads[0]?.monitor_config).toEqual({
+      enabled: true,
+      billing_enabled: true,
+      billing_window_n: 20,
+      billing_max_high: 4,
+      billing_threshold_usd: 2.25,
+      cache_enabled: true,
+      cache_window_n: 12,
+      cache_max_low: 4,
+      cache_hit_threshold_percent: 40,
+    })
   })
 })

@@ -113,6 +113,7 @@ import {
 import type { ApiKey } from '../types'
 import type { ApiKeyGroupOption } from './api-key-group-combobox'
 import { ApiKeyGroupsSelector } from './api-key-groups-selector'
+import { ApiKeyMonitorSection } from './api-key-monitor-section'
 import { useApiKeys } from './api-keys-provider'
 
 type ApiKeyMutateDrawerProps = {
@@ -853,6 +854,16 @@ export function ApiKeysMutateDrawer({
                 )}
               />
             </SideDrawerSection>
+
+            <ApiKeyMonitorSection
+              triggeredRule={
+                isUpdate
+                  ? (apiKeyData?.data?.monitor_triggered_rule ??
+                    currentRow?.monitor_triggered_rule ??
+                    '')
+                  : ''
+              }
+            />
 
             <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
               <SideDrawerSection>

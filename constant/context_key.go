@@ -23,6 +23,7 @@ const (
 	ContextKeyTokenCrossGroupRetry    ContextKey = "token_cross_group_retry"
 	ContextKeyTokenAutoGroups         ContextKey = "token_auto_groups"
 	ContextKeyTokenProtocolConversion ContextKey = "token_protocol_conversion"
+	ContextKeyTokenMonitorConfig      ContextKey = "token_monitor_config"
 
 	/* channel related keys */
 	ContextKeyChannelId                ContextKey = "channel_id"

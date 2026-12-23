@@ -22,7 +22,12 @@ import { z } from 'zod'
 import { parseQuotaFromDollars, quotaUnitsToDollars } from '@/lib/format'
 
 import { DEFAULT_GROUP } from '../constants'
-import type { ApiKey, ApiKeyFormData } from '../types'
+import {
+  DEFAULT_TOKEN_MONITOR_CONFIG,
+  type ApiKey,
+  type ApiKeyFormData,
+  type TokenMonitorConfig,
+} from '../types'
 
 // ============================================================================
 // Form Schema
@@ -47,9 +52,7 @@ export function serializeProtocolConversionRules(
   rules: ProtocolConversionRule[]
 ): string {
   if (rules.length === 0) return ''
-  return JSON.stringify(
-    rules.map((rule) => ({ from: rule.from, to: rule.to }))
-  )
+  return JSON.stringify(rules.map((rule) => ({ from: rule.from, to: rule.to })))
 }
 
 // 解析后端 protocol_conversion 字段：兼容 legacy "chat_to_responses" 与 JSON 数组
@@ -67,9 +70,7 @@ export function parseProtocolConversionRules(
     return parsed
       .filter(
         (rule): rule is ProtocolConversionRule =>
-          !!rule &&
-          typeof rule.from === 'string' &&
-          typeof rule.to === 'string'
+          !!rule && typeof rule.from === 'string' && typeof rule.to === 'string'
       )
       .slice(0, PROTOCOL_CONVERSION_RULE_LIMIT)
   } catch {
@@ -77,6 +78,81 @@ export function parseProtocolConversionRules(
   }
 }
 
+export function normalizeTokenMonitorConfig(
+  config?: Partial<TokenMonitorConfig> | null
+): TokenMonitorConfig {
+  const merged = { ...DEFAULT_TOKEN_MONITOR_CONFIG, ...config }
+  return {
+    enabled: !!merged.enabled,
+    billing_enabled: !!merged.billing_enabled,
+    billing_window_n: Number(merged.billing_window_n),
+    billing_max_high: Number(merged.billing_max_high),
+    billing_threshold_usd: Number(merged.billing_threshold_usd),
+    cache_enabled: !!merged.cache_enabled,
+    cache_window_n: Number(merged.cache_window_n),
+    cache_max_low: Number(merged.cache_max_low),
+    cache_hit_threshold_percent: Number(merged.cache_hit_threshold_percent),
+  }
+}
+
+function getTokenMonitorConfigSchema(t: TFunction) {
+  return z
+    .object({
+      enabled: z.boolean(),
+      billing_enabled: z.boolean(),
+      billing_window_n: z
+        .number()
+        .int()
+        .min(1, t('Window size must be between 1 and 1000'))
+        .max(1000, t('Window size must be between 1 and 1000')),
+      billing_max_high: z
+        .number()
+        .int()
+        .min(0, t('Allowed exception count cannot be negative')),
+      billing_threshold_usd: z
+        .number()
+        .finite()
+        .gt(0, t('Threshold must be greater than 0')),
+      cache_enabled: z.boolean(),
+      cache_window_n: z
+        .number()
+        .int()
+        .min(1, t('Window size must be between 1 and 1000'))
+        .max(1000, t('Window size must be between 1 and 1000')),
+      cache_max_low: z
+        .number()
+        .int()
+        .min(0, t('Allowed exception count cannot be negative')),
+      cache_hit_threshold_percent: z
+        .number()
+        .finite()
+        .gt(0, t('Hit rate threshold must be greater than 0 and at most 100'))
+        .max(
+          100,
+          t('Hit rate threshold must be greater than 0 and at most 100')
+        ),
+    })
+    .superRefine((config, ctx) => {
+      if (config.billing_max_high >= config.billing_window_n) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['billing_max_high'],
+          message: t(
+            'Allowed exception count must be less than the window size'
+          ),
+        })
+      }
+      if (config.cache_max_low >= config.cache_window_n) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['cache_max_low'],
+          message: t(
+            'Allowed exception count must be less than the window size'
+          ),
+        })
+      }
+    })
+}
 
 export function getApiKeyFormSchema(t: TFunction, maxAutoGroups = 5) {
   const autoGroupLimit =
@@ -132,6 +208,7 @@ export function getApiKeyFormSchema(t: TFunction, maxAutoGroups = 5) {
       auto_groups: z.array(z.string()),
       cross_group_retry: z.boolean().optional(),
       allow_rice_fallback: z.boolean(),
+      monitor_config: getTokenMonitorConfigSchema(t),
       tokenCount: z.number().min(1).optional(),
     })
     .superRefine((data, ctx) => {
@@ -205,6 +282,7 @@ export const API_KEY_FORM_DEFAULT_VALUES: ApiKeyFormValues = {
   auto_groups: [],
   cross_group_retry: true,
   allow_rice_fallback: false,
+  monitor_config: { ...DEFAULT_TOKEN_MONITOR_CONFIG },
   tokenCount: 1,
 }
 
@@ -252,8 +330,8 @@ export function transformFormDataToPayload(
         ? data.auto_groups
         : [],
     cross_group_retry: data.group === 'auto' ? !!data.cross_group_retry : false,
-    allow_rice_fallback:
-      data.group === 'auto' && !!data.allow_rice_fallback,
+    allow_rice_fallback: data.group === 'auto' && !!data.allow_rice_fallback,
+    monitor_config: normalizeTokenMonitorConfig(data.monitor_config),
   }
 }
 
@@ -293,6 +371,7 @@ export function transformApiKeyToFormDefaults(
     auto_groups: autoGroups,
     cross_group_retry: !!apiKey.cross_group_retry,
     allow_rice_fallback: !!apiKey.allow_rice_fallback,
+    monitor_config: normalizeTokenMonitorConfig(apiKey.monitor_config),
     tokenCount: 1,
   }
 }

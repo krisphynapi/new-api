@@ -14,8 +14,8 @@ const (
 )
 
 type SimpleResponse struct {
-	Usage `json:"usage"`
-	Error any `json:"error"`
+	Usage Usage `json:"usage"`
+	Error any   `json:"error"`
 }
 
 // GetOpenAIError 从动态错误类型中提取OpenAIError结构
@@ -29,7 +29,7 @@ type TextResponse struct {
 	Created int64                      `json:"created"`
 	Model   string                     `json:"model"`
 	Choices []OpenAITextResponseChoice `json:"choices"`
-	Usage   `json:"usage"`
+	Usage   Usage                      `json:"usage"`
 }
 
 type OpenAITextResponseChoice struct {
@@ -45,7 +45,7 @@ type OpenAITextResponse struct {
 	Created any                        `json:"created"`
 	Choices []OpenAITextResponseChoice `json:"choices"`
 	Error   any                        `json:"error,omitempty"`
-	Usage   `json:"usage"`
+	Usage   Usage                      `json:"usage"`
 }
 
 // GetOpenAIError 从动态错误类型中提取OpenAIError结构
@@ -63,7 +63,7 @@ type OpenAIEmbeddingResponse struct {
 	Object string                        `json:"object"`
 	Data   []OpenAIEmbeddingResponseItem `json:"data"`
 	Model  string                        `json:"model"`
-	Usage  `json:"usage"`
+	Usage  Usage                         `json:"usage"`
 }
 
 type FlexibleEmbeddingResponseItem struct {
@@ -76,7 +76,7 @@ type FlexibleEmbeddingResponse struct {
 	Object string                          `json:"object"`
 	Data   []FlexibleEmbeddingResponseItem `json:"data"`
 	Model  string                          `json:"model"`
-	Usage  `json:"usage"`
+	Usage  Usage                           `json:"usage"`
 }
 
 type ChatCompletionsStreamResponseChoice struct {
@@ -247,6 +247,48 @@ type Usage struct {
 
 	// OpenRouter Params
 	Cost any `json:"cost,omitempty"`
+
+	// CacheTelemetryReported is true when the upstream response explicitly
+	// carried a cache usage field (even when its value is zero). It is not
+	// serialized: it only distinguishes "reported zero cache" from "cache
+	// telemetry absent", which token monitoring needs.
+	CacheTelemetryReported bool `json:"-"`
+}
+
+// UnmarshalJSON preserves whether cache usage keys were present in the raw
+// upstream payload. Standard unmarshalling into int fields cannot tell an
+// explicit 0 apart from a missing field.
+func (u *Usage) UnmarshalJSON(data []byte) error {
+	type alias Usage
+	var aux alias
+	if err := json.Unmarshal(data, &aux); err != nil {
+		return err
+	}
+	*u = Usage(aux)
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return nil
+	}
+	if _, ok := raw["prompt_cache_hit_tokens"]; ok {
+		u.CacheTelemetryReported = true
+	}
+	for _, key := range []string{"prompt_tokens_details", "input_tokens_details"} {
+		detail, ok := raw[key]
+		if !ok {
+			continue
+		}
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(detail, &fields); err != nil {
+			continue
+		}
+		for _, cacheKey := range []string{"cached_tokens", "cache_write_tokens", "cached_creation_tokens", "cache_creation_input_tokens"} {
+			if _, ok := fields[cacheKey]; ok {
+				u.CacheTelemetryReported = true
+				break
+			}
+		}
+	}
+	return nil
 }
 
 type OpenAIVideoResponse struct {
@@ -260,7 +302,7 @@ type OpenAIVideoResponse struct {
 }
 
 type InputTokenDetails struct {
-	CachedTokens         int                 `json:"cached_tokens"`
+	CachedTokens         int                 `json:"cached_tokens,omitempty"`
 	CachedTokensDetails  *CachedTokenDetails `json:"cached_tokens_details,omitempty"`
 	CachedCreationTokens int                 `json:"cached_creation_tokens,omitempty"`
 	// CacheWriteTokens is OpenAI's native cache-write count, reported as

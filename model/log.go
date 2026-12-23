@@ -404,12 +404,21 @@ type RecordConsumeLogParams struct {
 	IsStream         bool              `json:"is_stream"`
 	Group            string            `json:"group"`
 	Other            *LogOther         `json:"other"`
+
+	// Token monitor observations. Cache values are normalized upstream usage
+	// passed by the text settlement path; non-text paths leave cache telemetry
+	// unavailable so only the billing rule observes them.
+	CacheTelemetryAvailable bool `json:"-"`
+	CacheInputTokens        int  `json:"-"`
+	CacheHitTokens          int  `json:"-"`
+	SkipTokenMonitor        bool `json:"-"`
 }
 
 func RecordConsumeLog(c *gin.Context, userId int, params RecordConsumeLogParams) {
 	// Request plugin report hooks read what the request settled, whether or
 	// not consume logs are kept.
 	common.SetContextKey(c, constant.ContextKeyConsumeLog, &params)
+	observeTokenConsume(c, params)
 	if !common.LogConsumeEnabled {
 		return
 	}

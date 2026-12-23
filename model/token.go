@@ -36,8 +36,13 @@ type Token struct {
 	// 该令牌发来的 /v1/chat/completions 请求会被转成 /v1/responses 上游请求。
 	// 只作用于这一个令牌，不影响全局策略与其他令牌。
 	ProtocolConversion string `json:"protocol_conversion" gorm:"default:''"`
-	CacheExpiresAt     int64  `json:"-" gorm:"-"`
-	CacheMAC           string `json:"-" gorm:"-"`
+	// MonitorConfig stores the token auto-disable monitoring rules as JSON.
+	// It is serialized through the API as a parsed monitor_config object.
+	MonitorConfig        string `json:"-" gorm:"type:text;default:''"`
+	MonitorTriggeredRule string `json:"monitor_triggered_rule,omitempty" gorm:"type:varchar(64);default:''"`
+	MonitorTriggeredAt   int64  `json:"monitor_triggered_at,omitempty" gorm:"bigint;default:0"`
+	CacheExpiresAt       int64  `json:"-" gorm:"-"`
+	CacheMAC             string `json:"-" gorm:"-"`
 }
 
 type tokenAutoGroupSettings struct {
@@ -487,7 +492,8 @@ func (token *Token) Update() (err error) {
 	}
 	return DB.Model(token).Select("name", "status", "expired_time", "remain_quota", "unlimited_quota",
 		"model_limits_enabled", "model_limits", "allow_ips", "group", "cross_group_retry", "auto_groups",
-		"allow_user_quota_query", "protocol_conversion").Updates(token).Error
+		"allow_user_quota_query", "protocol_conversion", "monitor_config",
+		"monitor_triggered_rule", "monitor_triggered_at").Updates(token).Error
 }
 
 func (token *Token) SelectUpdate() (err error) {
@@ -502,7 +508,13 @@ func (token *Token) Delete() (err error) {
 	if cacheErr := invalidateTokenCacheForMutation(token.Key); cacheErr != nil {
 		common.SysLog(common.LogText("failed to invalidate token cache before delete: %s", cacheErr.Error()))
 	}
-	return DB.Delete(token).Error
+	if err = DB.Delete(token).Error; err != nil {
+		return err
+	}
+	if DB != nil && token.Id > 0 {
+		_ = DB.Where("token_id = ?", token.Id).Delete(&TokenMonitorState{}).Error
+	}
+	return nil
 }
 
 func (token *Token) IsModelLimitsEnabled() bool {
