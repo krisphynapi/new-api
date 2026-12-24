@@ -16,45 +16,41 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { lazy, Suspense } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { CollapsibleCard } from '@/components/collapsible-card'
 import { SectionPageLayout } from '@/components/layout'
-import { QQBindingOverview } from '@/features/qq-bind/overview-card'
+import { LoadingState } from '@/components/loading-state'
 import { Users } from '@/features/users'
 import { hasPermission } from '@/lib/admin-permissions'
 import { useAuthStore } from '@/stores/auth-store'
 
-import { UserInsightsRisk } from './insights'
+const UserInsights = lazy(() => import('./insights'))
+const AccessV2Panel = lazy(() =>
+  import('@/features/access-v2/components/access-v2-panel').then((m) => ({
+    default: m.AccessV2Panel,
+  }))
+)
+const QQBindingOverview = lazy(() =>
+  import('@/features/qq-bind/overview-card').then((m) => ({
+    default: m.QQBindingOverview,
+  }))
+)
 
-export type UserCenterTab = 'users' | 'insights'
+export type UserCenterTab = 'users' | 'insights' | 'stats'
+type UserCenterProps = { tab?: UserCenterTab }
 
-type UserCenterProps = {
-  /** 兼容旧链接 ?tab=：现在不再切换视图，只用于把页面滚动到对应区块。 */
-  tab?: UserCenterTab
-  onTabChange?: (tab: UserCenterTab) => void
-}
-
-/**
- * 用户中心 —— 单页卡片流。
- *
- * 旧版顶部有「账号管理 / 洞察与风控」两个切换，来回跳且手机端挤：
- * 现在改成一页自上而下：① 概览与增长  ② 访问控制（access_v2 卡片）
- * ③ 账号列表。三块都用项目原生 Card 风格，窄屏自然堆叠、不再折行错位。
- *
- * 权限：没有 user.read 就不渲染账号列表；没有 risk.read / user_stats.read
- * 就不渲染洞察与访问控制。旧 ?tab= 链接仍可打开，只是不再隐藏其它区块。
- */
-export function UserCenter(_props: UserCenterProps) {
+export function UserCenter(props: UserCenterProps) {
   const { t } = useTranslation()
   const currentUser = useAuthStore((state) => state.auth.user)
 
   const canReadUsers = hasPermission(currentUser, 'user', 'read')
   const canReadQQ = hasPermission(currentUser, 'qq_binding', 'read')
-  const canReadInsights =
-    hasPermission(currentUser, 'risk', 'read') ||
-    hasPermission(currentUser, 'user_stats', 'read')
-
-  if (!canReadUsers && !canReadInsights) {
+  const canReadStats = hasPermission(currentUser, 'user_stats', 'read')
+  const canReadRisk = hasPermission(currentUser, 'risk', 'read')
+  const showInsights = props.tab === 'insights' || props.tab === 'stats'
+  if (!canReadUsers && !canReadRisk && !canReadStats && !canReadQQ) {
     return (
       <SectionPageLayout>
         <SectionPageLayout.Title>{t('Users')}</SectionPageLayout.Title>
@@ -71,11 +67,43 @@ export function UserCenter(_props: UserCenterProps) {
     <SectionPageLayout>
       <SectionPageLayout.Title>{t('Users')}</SectionPageLayout.Title>
       <SectionPageLayout.Content>
-        {/* 单列卡片流：手机端不再有两层 Tab 抢宽，卡片自带圆角与留白 */}
-        <div className='mx-auto flex w-full max-w-7xl flex-col gap-4'>
-          {canReadInsights ? <UserInsightsRisk /> : null}
-          {canReadQQ ? <QQBindingOverview /> : null}
-          {canReadUsers ? <Users /> : null}
+        <div className='mx-auto flex w-full max-w-7xl min-w-0 flex-col gap-3'>
+          {canReadUsers && <Users />}
+          <div
+            key={props.tab}
+            className={showInsights ? 'order-first space-y-2' : 'space-y-2'}
+          >
+            {canReadStats && (
+              <CollapsibleCard
+                title={t('User Statistics')}
+                defaultOpen={showInsights || !canReadUsers}
+              >
+                <Suspense fallback={<LoadingState className='min-h-16' />}>
+                  <UserInsights />
+                </Suspense>
+              </CollapsibleCard>
+            )}
+            {canReadRisk && (
+              <CollapsibleCard
+                title={t('Access control console')}
+                defaultOpen={!canReadStats && (showInsights || !canReadUsers)}
+              >
+                <Suspense fallback={<LoadingState className='min-h-16' />}>
+                  <AccessV2Panel />
+                </Suspense>
+              </CollapsibleCard>
+            )}
+          </div>
+          {canReadQQ && (
+            <CollapsibleCard
+              title={t('QQ Bindings')}
+              defaultOpen={!canReadUsers && !canReadStats && !canReadRisk}
+            >
+              <Suspense fallback={<LoadingState className='min-h-16' />}>
+                <QQBindingOverview />
+              </Suspense>
+            </CollapsibleCard>
+          )}
         </div>
       </SectionPageLayout.Content>
     </SectionPageLayout>

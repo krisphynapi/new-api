@@ -147,6 +147,25 @@ type ApiResponse<T = unknown> = {
   data?: T
 }
 
+type UserGrowth = {
+  overview: Pick<
+    UserStatsOverview,
+    'total_users' | 'new_users' | 'active_users' | 'active_rate'
+  >
+  series: Pick<UserStatsSeriesPoint, 'label' | 'new_users' | 'active_users'>[]
+  granularity: UserStatsGranularity
+}
+
+export async function getUserGrowth(
+  range: UserStatsRange,
+  granularity: UserStatsGranularity
+): Promise<ApiResponse<UserGrowth>> {
+  const res = await api.get('/api/user/stats', {
+    params: { range, granularity, summary: 1 },
+  })
+  return res.data
+}
+
 /** 用户统计（仅 root）。只读接口，无副作用。 */
 export async function getUserStats(
   range: UserStatsRange,

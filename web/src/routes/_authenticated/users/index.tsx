@@ -37,7 +37,8 @@ export const Route = createFileRoute('/_authenticated/users/')({
   component: UserCenterRoute,
 })
 
-/** 单页卡片流：不再有标签切换，旧 ?tab= 链接也能正常打开整页。 */
+/** 单页卡片流：不再有标签切换，旧 ?tab= 链接会展开对应的洞察区块。 */
 function UserCenterRoute() {
-  return <UserCenter />
+  const { tab } = Route.useSearch()
+  return <UserCenter tab={tab} />
 }

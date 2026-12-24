@@ -20,62 +20,54 @@ import { useQuery } from '@tanstack/react-query'
 import { Activity, Users } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
+import { ErrorState } from '@/components/error-state'
+import { LoadingState } from '@/components/loading-state'
+
 import { adminListQQBind } from './api'
 
-/** Users 页面顶部的 QQ 绑定概览，不再单独保留 /qq-bindings 页面。 */
 export function QQBindingOverview() {
   const { t } = useTranslation()
-  const { data } = useQuery({
+  const { data, isLoading, refetch } = useQuery({
     queryKey: ['qq-admin', 'overview'],
     queryFn: () => adminListQQBind({ p: 1, page_size: 1 }),
-    refetchInterval: 5000,
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
   })
   const stats = data?.stats
 
+  if (isLoading) return <LoadingState className='min-h-16' />
+  if (!stats) {
+    return <ErrorState className='min-h-24' onRetry={() => void refetch()} />
+  }
   return (
-    <Card className='gap-0 overflow-hidden py-0'>
-      <CardHeader className='px-4 py-4'>
-        <CardTitle className='text-base'>{t('QQ Bindings')}</CardTitle>
-        <CardDescription className='mt-1 text-xs'>
-          {t('Manage QQ bindings for users.')}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className='grid grid-cols-1 gap-3 border-t p-4 sm:grid-cols-3'>
-        <div className='rounded-lg border bg-muted/40 p-4'>
-          <div className='flex items-center gap-2 text-xs text-muted-foreground'>
-            <Users className='size-4' />
-            {t('Bound accounts')}
-          </div>
-          <div className='mt-1 text-2xl font-semibold tabular-nums'>
-            {stats?.bound_total ?? 0}
-          </div>
+    <div className='grid gap-2 sm:grid-cols-3'>
+      <div className='bg-muted/40 rounded-lg border p-3'>
+        <div className='text-muted-foreground flex items-center gap-2 text-xs'>
+          <Users className='size-4' />
+          {t('Bound accounts')}
         </div>
-        <div className='rounded-lg border bg-muted/40 p-4'>
-          <div className='flex items-center gap-2 text-xs text-muted-foreground'>
-            <Activity className='size-4' />
-            {t("Today's check-ins")}
-          </div>
-          <div className='mt-1 text-2xl font-semibold tabular-nums'>
-            {stats?.today_checked_in ?? 0}
-          </div>
+        <div className='mt-1 text-2xl font-semibold tabular-nums'>
+          {stats.bound_total}
         </div>
-        <div className='rounded-lg border bg-muted/40 p-4'>
-          <div className='flex items-center gap-2 text-xs text-muted-foreground'>
-            <Activity className='size-4' />
-            {t("Today's check-in rate")}
-          </div>
-          <div className='mt-1 text-2xl font-semibold tabular-nums'>
-            {(stats?.today_checkin_rate ?? 0).toFixed(1)}%
-          </div>
+      </div>
+      <div className='bg-muted/40 rounded-lg border p-3'>
+        <div className='text-muted-foreground flex items-center gap-2 text-xs'>
+          <Activity className='size-4' />
+          {t("Today's check-ins")}
         </div>
-      </CardContent>
-    </Card>
+        <div className='mt-1 text-2xl font-semibold tabular-nums'>
+          {stats.today_checked_in}
+        </div>
+      </div>
+      <div className='bg-muted/40 rounded-lg border p-3'>
+        <div className='text-muted-foreground flex items-center gap-2 text-xs'>
+          <Activity className='size-4' />
+          {t("Today's check-in rate")}
+        </div>
+        <div className='mt-1 text-2xl font-semibold tabular-nums'>
+          {stats.today_checkin_rate.toFixed(1)}%
+        </div>
+      </div>
+    </div>
   )
 }
