@@ -2,9 +2,12 @@ package controller
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/QuantumNous/new-api/model"
+	"github.com/QuantumNous/new-api/setting"
+	"github.com/QuantumNous/new-api/setting/system_setting"
 	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -97,4 +100,52 @@ func TestMergedMidjourneyLogsIncludesNativeTasksAndImageLogsAcrossPages(t *testi
 	require.Equal(t, int64(3), total)
 	require.Len(t, second, 1)
 	require.Equal(t, "dall-e-3", second[0].ModelName)
+}
+
+func TestLogFallbackMidjourneysUsesStoredPreviewOnly(t *testing.T) {
+	_, logDB := setupLogFallbackTestDB(t)
+	createdAt := int64(1_765_000_100)
+	preview := "/api/image-logs/file/" + strings.Repeat("a", 32) + ".jpg"
+	require.NoError(t, logDB.Create(&model.Log{
+		Id: 20, UserId: 7, CreatedAt: createdAt, Type: model.LogTypeConsume,
+		ModelName: "gpt-image-2.6-flare", RequestId: "req-with-preview", ChannelId: 3,
+		Other: `{"request_path":"/v1/images/edits","image_urls":["` + preview + `"]}`,
+	}).Error)
+	require.NoError(t, logDB.Create(&model.Log{
+		Id: 21, UserId: 7, CreatedAt: createdAt + 1, Type: model.LogTypeConsume,
+		ModelName: "gpt-image-2.6-flare", RequestId: "req-without-preview", ChannelId: 3,
+		Other: `{"request_path":"/v1/images/edits","image_urls":["https://evil.example/x.jpg"]}`,
+	}).Error)
+
+	params := model.TaskQueryParams{
+		StartTimestamp: fmt.Sprintf("%d", (createdAt-60)*1000),
+		EndTimestamp:   fmt.Sprintf("%d", (createdAt+60)*1000),
+	}
+	items := logFallbackMidjourneys(7, params, 0, 10)
+	require.Len(t, items, 2)
+	require.Equal(t, "req-without-preview", items[0].MjId)
+	require.Empty(t, items[0].ImageUrl)
+	require.Equal(t, "req-with-preview", items[1].MjId)
+	require.Equal(t, preview, items[1].ImageUrl)
+}
+
+func TestDecorateMidjourneyImageURLsOnlyExposesServableImages(t *testing.T) {
+	previousServerAddress := system_setting.ServerAddress
+	previousForward := setting.MjForwardUrlEnabled
+	system_setting.ServerAddress = "https://api.example"
+	setting.MjForwardUrlEnabled = true
+	t.Cleanup(func() {
+		system_setting.ServerAddress = previousServerAddress
+		setting.MjForwardUrlEnabled = previousForward
+	})
+	preview := "/api/image-logs/file/" + strings.Repeat("b", 32) + ".jpg"
+	items := []*model.Midjourney{
+		{MjId: "legacy", Source: "", ImageUrl: "https://upstream.example/a.png"},
+		{MjId: "req-preview", Source: "consume_log", ImageUrl: preview},
+		{MjId: "req-none", Source: "consume_log"},
+	}
+	decorateMidjourneyImageURLs(items)
+	require.Equal(t, "https://api.example/mj/image/legacy", items[0].ImageUrl)
+	require.Equal(t, "https://api.example"+preview, items[1].ImageUrl)
+	require.Empty(t, items[2].ImageUrl)
 }

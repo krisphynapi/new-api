@@ -105,6 +105,28 @@ func logRequestPath(other string) string {
 	return ""
 }
 
+// logStoredImagePreview returns the first self-hosted preview produced by the
+// relay response. Only server-generated /api/image-logs/file/<hash>.jpg paths
+// are accepted so legacy/raw log rows cannot inject arbitrary image URLs.
+func logStoredImagePreview(other string) string {
+	if other == "" {
+		return ""
+	}
+	var parsed struct {
+		ImageURLs []string `json:"image_urls"`
+	}
+	if err := json.Unmarshal([]byte(other), &parsed); err != nil {
+		return ""
+	}
+	for _, imageURL := range parsed.ImageURLs {
+		if strings.HasPrefix(imageURL, "/api/image-logs/file/") &&
+			strings.HasSuffix(imageURL, ".jpg") {
+			return imageURL
+		}
+	}
+	return ""
+}
+
 func logFallbackMidjourneys(userId int, params model.TaskQueryParams, startIdx, num int) []*model.Midjourney {
 	if num <= 0 {
 		return []*model.Midjourney{}
@@ -159,6 +181,7 @@ func logFallbackMidjourneys(userId int, params model.TaskQueryParams, startIdx, 
 			Progress:    "100%",
 			ChannelId:   l.ChannelId,
 			Quota:       l.Quota,
+			ImageUrl:    logStoredImagePreview(l.Other),
 			Properties:  string(propsJSON),
 		})
 	}

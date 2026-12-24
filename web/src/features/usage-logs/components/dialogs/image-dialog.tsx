@@ -16,18 +16,31 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Dialog } from '@/components/dialog'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Skeleton } from '@/components/ui/skeleton'
+import { api } from '@/lib/http-client'
 
 interface ImageDialogProps {
   imageUrl: string
   taskId?: string
   open: boolean
   onOpenChange: (open: boolean) => void
+}
+
+function needsAuthenticatedImageFetch(imageUrl: string): boolean {
+  try {
+    const url = new URL(imageUrl, window.location.origin)
+    return (
+      url.origin === window.location.origin &&
+      url.pathname.startsWith('/mj/image/')
+    )
+  } catch {
+    return false
+  }
 }
 
 export function ImageDialog({
@@ -39,6 +52,43 @@ export function ImageDialog({
   const { t } = useTranslation()
   const [isLoading, setIsLoading] = useState(true)
   const [hasError, setHasError] = useState(false)
+  const [displayUrl, setDisplayUrl] = useState(imageUrl)
+
+  // Legacy Midjourney image URLs are protected and need the dashboard bearer
+  // token, which a bare <img> cannot send. Fetch those as a blob; self-hosted
+  // drawing-log previews and external URLs load directly.
+  useEffect(() => {
+    if (!open) return
+    setIsLoading(true)
+    setHasError(false)
+    if (!needsAuthenticatedImageFetch(imageUrl)) {
+      setDisplayUrl(imageUrl)
+      return
+    }
+    let cancelled = false
+    let objectUrl = ''
+    setDisplayUrl('')
+    api
+      .get<Blob>(imageUrl, {
+        responseType: 'blob',
+        skipErrorHandler: true,
+        disableDuplicate: true,
+      })
+      .then((response) => {
+        if (cancelled) return
+        objectUrl = URL.createObjectURL(response.data)
+        setDisplayUrl(objectUrl)
+      })
+      .catch(() => {
+        if (cancelled) return
+        setIsLoading(false)
+        setHasError(true)
+      })
+    return () => {
+      cancelled = true
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+    }
+  }, [imageUrl, open])
 
   // Reset loading state when dialog opens or image URL changes
   const handleOpenChange = (newOpen: boolean) => {
@@ -80,16 +130,18 @@ export function ImageDialog({
             )}
 
             {/* Actual Image */}
-            <img
-              src={imageUrl}
-              alt={t('Generated image')}
-              className={`max-h-[550px] w-full rounded-lg object-contain ${
-                isLoading || hasError ? 'opacity-0' : 'opacity-100'
-              }`}
-              onLoad={handleImageLoad}
-              onError={handleImageError}
-              loading='lazy'
-            />
+            {displayUrl && (
+              <img
+                src={displayUrl}
+                alt={t('Generated image')}
+                className={`max-h-[550px] w-full rounded-lg object-contain ${
+                  isLoading || hasError ? 'opacity-0' : 'opacity-100'
+                }`}
+                onLoad={handleImageLoad}
+                onError={handleImageError}
+                loading='lazy'
+              />
+            )}
 
             {/* Error text overlay (shown on skeleton) */}
             {hasError && (

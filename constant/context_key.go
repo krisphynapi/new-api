@@ -96,4 +96,8 @@ const (
 	ContextKeyTokenAuditParams ContextKey = "token_audit_params"
 	// ContextKeyTokenAuditSucceeded disambiguates token responses that exceed the audit buffer.
 	ContextKeyTokenAuditSucceeded ContextKey = "token_audit_succeeded"
+
+	// ContextKeyImageLogURLs stores the self-hosted preview URLs of images
+	// produced by the current relay request, so the consume log can link them.
+	ContextKeyImageLogURLs ContextKey = "image_log_urls"
 )

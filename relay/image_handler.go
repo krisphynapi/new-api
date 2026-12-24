@@ -29,6 +29,37 @@ type outboundImageCounter interface {
 	OutboundImageCount(body []byte) (*uint, error)
 }
 
+const imageResponseCaptureLimit = 48 << 20
+
+type imageResponseCaptureWriter struct {
+	gin.ResponseWriter
+	buf      bytes.Buffer
+	limit    int
+	overflow bool
+}
+
+func (w *imageResponseCaptureWriter) Write(p []byte) (int, error) {
+	w.capture(p)
+	return w.ResponseWriter.Write(p)
+}
+
+func (w *imageResponseCaptureWriter) WriteString(s string) (int, error) {
+	w.capture([]byte(s))
+	return w.ResponseWriter.WriteString(s)
+}
+
+func (w *imageResponseCaptureWriter) capture(p []byte) {
+	if w.overflow {
+		return
+	}
+	if w.buf.Len()+len(p) > w.limit {
+		w.overflow = true
+		w.buf.Reset()
+		return
+	}
+	_, _ = w.buf.Write(p)
+}
+
 func ImageHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types.NewAPIError) {
 	info.InitChannelMeta(c)
 	info.BillingImageCount = nil
@@ -216,11 +247,23 @@ func ImageHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *type
 		}
 	}
 
+	originalWriter := c.Writer
+	var capture *imageResponseCaptureWriter
+	if !info.IsStream && httpResp != nil {
+		capture = &imageResponseCaptureWriter{ResponseWriter: originalWriter, limit: imageResponseCaptureLimit}
+		c.Writer = capture
+	}
 	usage, newAPIError := adaptor.DoResponse(c, httpResp, info)
+	if capture != nil {
+		c.Writer = originalWriter
+	}
 	if newAPIError != nil {
 		// reset status code 重置状态码
 		service.ResetStatusCode(newAPIError, statusCodeMappingStr)
 		return newAPIError
+	}
+	if capture != nil && !capture.overflow && capture.buf.Len() > 0 {
+		service.CaptureImageLogPreviews(c, capture.buf.Bytes())
 	}
 
 	// The log content shows the settled count: the count the handler derived

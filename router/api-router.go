@@ -355,6 +355,7 @@ func SetApiRouter(router *gin.Engine) {
 
 		// 生图结果本地落盘（公开读取，图片经 <img> 直接展示）
 		apiRouter.GET("/image-tasks/file/:name", controller.GetImageTaskFile)
+		apiRouter.GET("/image-logs/file/:name", controller.GetImageLogFile)
 
 		userRoute := apiRouter.Group("/user")
 		{

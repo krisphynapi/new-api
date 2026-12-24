@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
@@ -278,6 +279,33 @@ func checkMjTaskNeedUpdate(oldTask *model.Midjourney, newTask dto.MidjourneyDto)
 	return false
 }
 
+// decorateMidjourneyImageURLs publishes only images the server can actually
+// serve. Legacy Midjourney task rows may still use the token-protected
+// /mj/image/<id> proxy when enabled; synchronous consume-log rows have no
+// Midjourney task row, so they expose only the preview captured at relay time.
+func decorateMidjourneyImageURLs(items []*model.Midjourney) {
+	base := strings.TrimRight(system_setting.ServerAddress, "/")
+	for _, item := range items {
+		if item == nil {
+			continue
+		}
+		if strings.HasPrefix(item.ImageUrl, "/api/image-logs/file/") {
+			if base != "" {
+				item.ImageUrl = base + item.ImageUrl
+			}
+			continue
+		}
+		if item.Source == "consume_log" {
+			// Do not fabricate /mj/image/<request_id>: no midjourney row exists
+			// for generic /v1/images requests, and the URL is not browser-loadable.
+			continue
+		}
+		if setting.MjForwardUrlEnabled {
+			item.ImageUrl = base + "/mj/image/" + item.MjId
+		}
+	}
+}
+
 func GetAllMidjourney(c *gin.Context) {
 	pageInfo := common.GetPageQuery(c)
 
@@ -291,12 +319,7 @@ func GetAllMidjourney(c *gin.Context) {
 
 	items, total := mergedMidjourneyLogs(0, queryParams, pageInfo.GetStartIdx(), pageInfo.GetPageSize())
 
-	if setting.MjForwardUrlEnabled {
-		for i, midjourney := range items {
-			midjourney.ImageUrl = system_setting.ServerAddress + "/mj/image/" + midjourney.MjId
-			items[i] = midjourney
-		}
-	}
+	decorateMidjourneyImageURLs(items)
 	pageInfo.SetTotal(int(total))
 	pageInfo.SetItems(items)
 	common.ApiSuccess(c, pageInfo)
@@ -315,12 +338,7 @@ func GetUserMidjourney(c *gin.Context) {
 
 	items, total := mergedMidjourneyLogs(userId, queryParams, pageInfo.GetStartIdx(), pageInfo.GetPageSize())
 
-	if setting.MjForwardUrlEnabled {
-		for i, midjourney := range items {
-			midjourney.ImageUrl = system_setting.ServerAddress + "/mj/image/" + midjourney.MjId
-			items[i] = midjourney
-		}
-	}
+	decorateMidjourneyImageURLs(items)
 	pageInfo.SetTotal(int(total))
 	pageInfo.SetItems(items)
 	common.ApiSuccess(c, pageInfo)
