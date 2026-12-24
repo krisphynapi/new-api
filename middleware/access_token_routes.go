@@ -503,6 +503,8 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	"POST /api/image-tasks/prompt-assets/:id/use": accessTokenScopeRule("usage:write"),
 	// 生图结果文件按文件名公开读取（无鉴权）。
 	"GET /api/image-tasks/file/:name": accessTokenAnyRule,
+	// 绘图日志预览图按内容哈希公开读取（无鉴权）。
+	"GET /api/image-logs/file/:name": accessTokenAnyRule,
 
 	// router/api-router.go: /api/model-monitor（测活，仅 root）
 	"GET /api/model-monitor/models":     accessTokenScopeRule("model:read"),
