@@ -21,8 +21,12 @@ import { describe, expect, test } from 'vitest'
 import type { UserTokenOption } from '../api'
 import { tokenGroups, tokensForGroup, tokenServesGroup } from '../token-groups'
 
-function token(group: string, id = 1): UserTokenOption {
-  return { id, name: `t${id}`, group, status: 1 }
+function token(
+  group: string,
+  id = 1,
+  autoGroups: string[] = []
+): UserTokenOption {
+  return { id, name: `t${id}`, group, autoGroups, status: 1 }
 }
 
 describe('tokenGroups', () => {
@@ -52,20 +56,37 @@ describe('tokenServesGroup', () => {
   })
 })
 
+describe('tokenServesGroup with auto tokens', () => {
+  test('matches an auto token through its configured auto groups', () => {
+    const auto = token('auto', 1, ['image generations'])
+    expect(tokenServesGroup(auto, 'image generations')).toBe(true)
+    expect(tokenServesGroup(auto, 'video generations')).toBe(false)
+    expect(tokenServesGroup(auto, 'auto')).toBe(true)
+  })
+})
+
 describe('tokensForGroup', () => {
-  test('shows all owned keys regardless of the selected group', () => {
+  // 之前所有密钥都会出现在媒体页，选中之后提交才报分组不支持。
+  test('only lists keys that can submit in the selected group', () => {
     const tokens = [
       token('image generations', 1),
       token('audio', 2),
       token('free,image generations', 3),
       token('video generations', 4),
+      token('auto', 5, ['image generations']),
     ]
     expect(
       tokensForGroup(tokens, 'image generations').map((t) => t.id)
-    ).toEqual([1, 2, 3, 4])
+    ).toEqual([1, 3, 5])
     expect(
       tokensForGroup(tokens, 'video generations').map((t) => t.id)
-    ).toEqual([1, 2, 3, 4])
+    ).toEqual([4])
+  })
+
+  test('keeps an auto key without a configured list for server validation', () => {
+    expect(tokensForGroup([token('auto', 7)], 'image generations')).toHaveLength(
+      1
+    )
   })
 
   test('keeps the key selector populated when no group is selected', () => {

@@ -69,6 +69,8 @@ export type UserTokenOption = {
   id: number
   name: string
   group: string
+  /** Groups an auto token may pick; empty for a fixed-group token. */
+  autoGroups: string[]
   status: number
   key?: string
 }
@@ -80,6 +82,7 @@ type TokenApiResponse = {
       id?: number
       name?: string
       group?: string
+      auto_groups?: string[] | null
       status?: number
       [k: string]: unknown
     }>
@@ -122,6 +125,7 @@ export async function getUserTokens(): Promise<UserTokenOption[]> {
         id: t.id as number,
         name: (t.name as string) || `#${t.id}`,
         group: (t.group as string) || 'default',
+        autoGroups: Array.isArray(t.auto_groups) ? t.auto_groups : [],
         status: (t.status as number) ?? 1,
       }))
   } catch {

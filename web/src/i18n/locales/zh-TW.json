@@ -1,5 +1,8 @@
 {
   "translation": {
+    "No group available for this mode": "目前模式下沒有可用分組",
+    "No group can generate this media type for your account. Ask the administrator to enable one.": "你的帳號沒有可生成該媒體類型的分組，請聯絡管理員開通。",
+    "Change type": "切換類型",
     "Controls how much reasoning effort is sent to the model.": "控制傳送給模型的思考強度。",
     "\"default\": \"us-central1\", \"claude-3-5-sonnet-20240620\": \"europe-west1\"": "\"default\": \"us-central1\", \"claude-3-5-sonnet-20240620\": \"europe-west1\"",
     "#1 App": "#1 套用程式",

@@ -165,6 +165,10 @@ export function PlaygroundInputControls({
     }
   }
 
+  // 媒体模式下没有可用分组时，直接说明原因，而不是给一个空下拉。
+  const showEmptyGroupsHint =
+    mode !== 'chat' && groups.length === 0 && !isModelLoading
+
   // spec 193：供应商/分类 + 分组 + 模型三个独立选择栏；spec 208：与工具行并排一行。
   const renderSelector = () => (
     <div className='flex min-w-0 items-center gap-1 sm:gap-1.5'>
@@ -223,6 +227,16 @@ export function PlaygroundInputControls({
         onChange={onModeChange}
         value={mode}
       />
+      {showEmptyGroupsHint ? (
+        <span
+          className='text-muted-foreground hidden min-w-0 truncate text-xs sm:inline'
+          title={t(
+            'No group can generate this media type for your account. Ask the administrator to enable one.'
+          )}
+        >
+          {t('No group available for this mode')}
+        </span>
+      ) : null}
       {/* 手机端分组/模型保持可见（图标形态），内置工具收进「设置」抽屉 */}
       <div
         className='flex min-w-0 items-center gap-1 sm:hidden'
