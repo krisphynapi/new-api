@@ -863,6 +863,18 @@ export function ApiKeysMutateDrawer({
                     '')
                   : ''
               }
+              monitorStartedAt={
+                isUpdate
+                  ? (apiKeyData?.data?.monitor_started_at ??
+                    currentRow?.monitor_started_at)
+                  : undefined
+              }
+              cacheSamples={
+                isUpdate
+                  ? (apiKeyData?.data?.monitor_runtime?.cache_samples ??
+                    currentRow?.monitor_runtime?.cache_samples)
+                  : undefined
+              }
             />
 
             <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>

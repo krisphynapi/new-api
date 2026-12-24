@@ -54,6 +54,8 @@ func loadMonitoredToken(t *testing.T, id int) Token {
 func TestTokenMonitorConfigDefaultsAndValidation(t *testing.T) {
 	cfg := DefaultTokenMonitorConfig()
 	assert.False(t, cfg.Enabled)
+	assert.False(t, cfg.BillingEnabled)
+	assert.False(t, cfg.CacheEnabled)
 	assert.Equal(t, 10, cfg.BillingWindowN)
 	assert.Equal(t, 4, cfg.BillingMaxHigh)
 	assert.Equal(t, 1.5, cfg.BillingThresholdUSD)
@@ -231,4 +233,63 @@ func TestTokenMonitorRuleChangeResetsWindowAndMasterGate(t *testing.T) {
 	token = loadMonitoredToken(t, token.Id)
 	assert.Equal(t, common.TokenStatusDisabled, token.Status)
 	assert.Equal(t, TokenMonitorRuleCacheHit, token.MonitorTriggeredRule)
+}
+
+func TestTokenMonitorCacheProbeKeepsReliableSamples(t *testing.T) {
+	setupTokenMonitorTestDB(t)
+	cfg := DefaultTokenMonitorConfig()
+	cfg.Enabled = true
+	cfg.BillingEnabled = false
+	cfg.CacheEnabled = true
+	cfg.CacheWindowN = 100
+	cfg.CacheMaxLow = 99
+	cfg.CacheHitThresholdPercent = 50
+	token := createMonitoredToken(t, cfg, false)
+
+	// Missing telemetry and zero-input requests never become probe samples.
+	require.NoError(t, recordTokenMonitorEvent(token.Id, cfg, RecordConsumeLogParams{
+		TokenId: token.Id, Quota: 1, CacheTelemetryAvailable: false, CacheInputTokens: 100,
+	}))
+	require.NoError(t, recordTokenMonitorEvent(token.Id, cfg, RecordConsumeLogParams{
+		TokenId: token.Id, Quota: 1, CacheTelemetryAvailable: true, CacheInputTokens: 0,
+	}))
+
+	for i := 0; i < 14; i++ {
+		require.NoError(t, recordTokenMonitorEvent(token.Id, cfg, RecordConsumeLogParams{
+			TokenId:                 token.Id,
+			Quota:                   1,
+			CacheTelemetryAvailable: true,
+			CacheInputTokens:        100,
+			CacheHitTokens:          i * 7,
+		}))
+	}
+
+	runtime := GetTokenMonitorRuntime(token.Id)
+	require.Len(t, runtime.CacheSamples, TokenMonitorCacheProbeLimit)
+	assert.Equal(t, 14.0, runtime.CacheSamples[0].Rate)
+	assert.Equal(t, 91.0, runtime.CacheSamples[11].Rate)
+	assert.NotZero(t, runtime.CacheSamples[11].At)
+
+	var state TokenMonitorState
+	require.NoError(t, DB.First(&state, "token_id = ?", token.Id).Error)
+	assert.NotEmpty(t, state.CacheProbe)
+
+	// Changing any rule resets the statistics including probe history.
+	changed := cfg
+	changed.CacheHitThresholdPercent = 60
+	require.NoError(t, recordTokenMonitorEvent(token.Id, changed, RecordConsumeLogParams{
+		TokenId: token.Id, Quota: 1, CacheTelemetryAvailable: true, CacheInputTokens: 100, CacheHitTokens: 80,
+	}))
+	runtime = GetTokenMonitorRuntime(token.Id)
+	require.Len(t, runtime.CacheSamples, 1)
+	assert.Equal(t, 80.0, runtime.CacheSamples[0].Rate)
+}
+
+func TestTokenMonitorRuntimeEmptySamplesAreArray(t *testing.T) {
+	setupTokenMonitorTestDB(t)
+	token := createMonitoredToken(t, DefaultTokenMonitorConfig(), false)
+	runtime := GetTokenMonitorRuntime(token.Id)
+	require.NotNil(t, runtime)
+	assert.NotNil(t, runtime.CacheSamples)
+	assert.Empty(t, runtime.CacheSamples)
 }

@@ -49,9 +49,10 @@ type tokenRequest struct {
 
 type tokenResponse struct {
 	*model.Token
-	AutoGroups        []string                 `json:"auto_groups"`
-	AllowRiceFallback bool                     `json:"allow_rice_fallback"`
-	MonitorConfig     model.TokenMonitorConfig `json:"monitor_config"`
+	AutoGroups        []string                   `json:"auto_groups"`
+	AllowRiceFallback bool                       `json:"allow_rice_fallback"`
+	MonitorConfig     model.TokenMonitorConfig   `json:"monitor_config"`
+	MonitorRuntime    *model.TokenMonitorRuntime `json:"monitor_runtime"`
 }
 
 func maxTokenQuota() int {
@@ -67,6 +68,16 @@ func maxTokenQuota() int {
 func buildMaskedTokenResponse(token *model.Token) *tokenResponse {
 	if token == nil {
 		return nil
+	}
+	return buildMaskedTokenResponseWithRuntime(token, model.GetTokenMonitorRuntime(token.Id))
+}
+
+func buildMaskedTokenResponseWithRuntime(token *model.Token, runtime *model.TokenMonitorRuntime) *tokenResponse {
+	if token == nil {
+		return nil
+	}
+	if runtime == nil {
+		runtime = &model.TokenMonitorRuntime{CacheSamples: []model.TokenMonitorCacheSample{}}
 	}
 	maskedToken := *token
 	maskedToken.Key = token.GetMaskedKey()
@@ -88,13 +99,21 @@ func buildMaskedTokenResponse(token *model.Token) *tokenResponse {
 		AutoGroups:        autoGroups,
 		AllowRiceFallback: allowRiceFallback,
 		MonitorConfig:     token.GetMonitorConfig(),
+		MonitorRuntime:    runtime,
 	}
 }
 
 func buildMaskedTokenResponses(tokens []*model.Token) []*tokenResponse {
+	ids := make([]int, 0, len(tokens))
+	for _, token := range tokens {
+		if token != nil {
+			ids = append(ids, token.Id)
+		}
+	}
+	runtimes := model.GetTokenMonitorRuntimes(ids)
 	maskedTokens := make([]*tokenResponse, 0, len(tokens))
 	for _, token := range tokens {
-		maskedTokens = append(maskedTokens, buildMaskedTokenResponse(token))
+		maskedTokens = append(maskedTokens, buildMaskedTokenResponseWithRuntime(token, runtimes[token.Id]))
 	}
 	return maskedTokens
 }
@@ -420,6 +439,9 @@ func AddToken(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
+	if model.TokenMonitorConfigActive(monitorConfig) {
+		cleanToken.MonitorStartedAt = common.GetTimestamp()
+	}
 	cleanToken.AllowUserQuotaQuery = request.AllowUserQuotaQuery == nil || *request.AllowUserQuotaQuery
 	err = cleanToken.Insert()
 	if err != nil {
@@ -505,6 +527,7 @@ func UpdateToken(c *gin.Context) {
 	}
 	monitorConfigChanged := false
 	resetMonitorState := false
+	previousMonitor := previous.GetMonitorConfig()
 	if token.Status == common.TokenStatusEnabled {
 		if cleanToken.Status == common.TokenStatusExpired && cleanToken.ExpiredTime <= common.GetTimestamp() && cleanToken.ExpiredTime != -1 {
 			common.ApiErrorT(c, "Token has expired and cannot be enabled. Please modify the expiration time or set it to never expire")
@@ -562,7 +585,6 @@ func UpdateToken(c *gin.Context) {
 			}
 		}
 		if request.MonitorConfig != nil {
-			previousMonitor := previous.GetMonitorConfig()
 			monitorConfig := model.NormalizeTokenMonitorConfig(*request.MonitorConfig)
 			if err := model.ValidateTokenMonitorConfig(monitorConfig); err != nil {
 				common.ApiError(c, err)
@@ -571,6 +593,13 @@ func UpdateToken(c *gin.Context) {
 			if err := model.SetTokenMonitorConfig(cleanToken, monitorConfig); err != nil {
 				common.ApiError(c, err)
 				return
+			}
+			wasActive := model.TokenMonitorConfigActive(previousMonitor)
+			isActive := model.TokenMonitorConfigActive(monitorConfig)
+			if !isActive {
+				cleanToken.MonitorStartedAt = 0
+			} else if !wasActive || cleanToken.MonitorStartedAt <= 0 {
+				cleanToken.MonitorStartedAt = common.GetTimestamp()
 			}
 			if model.TokenMonitorConfigHash(previousMonitor) != model.TokenMonitorConfigHash(monitorConfig) {
 				monitorConfigChanged = true

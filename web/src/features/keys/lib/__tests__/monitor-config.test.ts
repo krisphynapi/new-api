@@ -1,0 +1,56 @@
+import { describe, expect, test } from 'vitest'
+
+import {
+  DEFAULT_TOKEN_MONITOR_CONFIG,
+  type TokenMonitorConfig,
+} from '../../types'
+import { normalizeTokenMonitorConfig } from '../api-key-form'
+
+const legacyMasterOff: TokenMonitorConfig = {
+  ...DEFAULT_TOKEN_MONITOR_CONFIG,
+  enabled: false,
+  billing_enabled: true,
+  cache_enabled: true,
+}
+
+describe('API key monitor config compatibility', () => {
+  test('new keys default both monitoring rules to off', () => {
+    expect(DEFAULT_TOKEN_MONITOR_CONFIG.enabled).toBe(false)
+    expect(DEFAULT_TOKEN_MONITOR_CONFIG.billing_enabled).toBe(false)
+    expect(DEFAULT_TOKEN_MONITOR_CONFIG.cache_enabled).toBe(false)
+  })
+
+  test('legacy master-off configs stay off even if old sub-rule flags are true', () => {
+    const effective = normalizeTokenMonitorConfig(legacyMasterOff)
+    expect(effective.enabled).toBe(false)
+    expect(effective.billing_enabled).toBe(false)
+    expect(effective.cache_enabled).toBe(false)
+  })
+
+  test('payload derives the backend master gate from independent rule switches', () => {
+    expect(
+      normalizeTokenMonitorConfig(
+        { ...legacyMasterOff, billing_enabled: true, cache_enabled: false },
+        false
+      )
+    ).toMatchObject({
+      enabled: true,
+      billing_enabled: true,
+      cache_enabled: false,
+    })
+    expect(
+      normalizeTokenMonitorConfig(
+        {
+          ...legacyMasterOff,
+          billing_enabled: false,
+          cache_enabled: false,
+        },
+        false
+      )
+    ).toMatchObject({
+      enabled: false,
+      billing_enabled: false,
+      cache_enabled: false,
+    })
+  })
+})

@@ -1476,7 +1476,7 @@
     "Cache Directory Disk Space": "キャッシュディレクトリのディスク容量",
     "Cache Directory Info": "キャッシュディレクトリ情報",
     "Cache Entries": "キャッシュエントリ",
-    "Cache hit rate": "キャッシュヒット率",
+    "Cache hit rate": "キャッシュ命中率",
     "Cache mode": "キャッシュモード",
     "Cache pricing": "キャッシュ料金",
     "Cache rate": "キャッシュ率",
@@ -11418,6 +11418,22 @@
     "Allowed exception count cannot be negative": "許可する例外回数は負の値にできません",
     "Threshold must be greater than 0": "閾値は 0 より大きい必要があります",
     "Hit rate threshold must be greater than 0 and at most 100": "ヒット率の閾値は 0 より大きく 100 以下にしてください",
-    "Allowed exception count must be less than the window size": "許可する例外回数はウィンドウサイズより小さくしてください"
+    "Allowed exception count must be less than the window size": "許可する例外回数はウィンドウサイズより小さくしてください",
+    "Auto-disable monitoring": "自動無効化モニタリング",
+    "Guardian worker": "見守りワーカー",
+    "Guarding you for {{duration}}": "{{duration}} 見守っています",
+    "Guardian is off": "見守りはオフです",
+    "Starts guarding after saving": "保存後に見守りを開始します",
+    "Less than 1 min": "1分未満",
+    "{{days}}d {{hours}}h": "{{days}}日 {{hours}}時間",
+    "{{hours}}h {{minutes}}m": "{{hours}}時間 {{minutes}}分",
+    "{{minutes}}m": "{{minutes}}分",
+    "Recent cache hit-rate probes": "直近のキャッシュ命中率プローブ",
+    "Recent cache hit rates": "直近のキャッシュ命中率",
+    "Turn on cache monitoring to collect probes.": "キャッシュ監視をオンにするとプローブを収集します。",
+    "Waiting for the first reliable cache sample.": "最初の信頼できるキャッシュサンプルを待っています。",
+    "Green: 85% and above": "緑：85% 以上",
+    "Yellow: 75% to below 85%": "黄：75% 以上 85% 未満",
+    "Red: below 75%": "赤：75% 未満"
   }
 }

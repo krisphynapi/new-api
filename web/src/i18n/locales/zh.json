@@ -11418,6 +11418,22 @@
     "Allowed exception count cannot be negative": "允许的异常次数不能为负数",
     "Threshold must be greater than 0": "阈值必须大于 0",
     "Hit rate threshold must be greater than 0 and at most 100": "命中率阈值必须大于 0 且不超过 100",
-    "Allowed exception count must be less than the window size": "允许的异常次数必须小于窗口大小"
+    "Allowed exception count must be less than the window size": "允许的异常次数必须小于窗口大小",
+    "Auto-disable monitoring": "自动停用监测",
+    "Guardian worker": "守护工人",
+    "Guarding you for {{duration}}": "已守护你 {{duration}}",
+    "Guardian is off": "守护未开启",
+    "Starts guarding after saving": "保存后开始守护",
+    "Less than 1 min": "不到 1 分钟",
+    "{{days}}d {{hours}}h": "{{days}}天 {{hours}}小时",
+    "{{hours}}h {{minutes}}m": "{{hours}}小时 {{minutes}}分钟",
+    "{{minutes}}m": "{{minutes}}分钟",
+    "Recent cache hit-rate probes": "最近缓存命中率探针",
+    "Recent cache hit rates": "最近缓存命中率",
+    "Turn on cache monitoring to collect probes.": "开启缓存监测后开始采集探针。",
+    "Waiting for the first reliable cache sample.": "等待首个可靠缓存样本。",
+    "Green: 85% and above": "绿色：85% 及以上",
+    "Yellow: 75% to below 85%": "黄色：75% 及以上、85% 以下",
+    "Red: below 75%": "红色：75% 以下"
   }
 }

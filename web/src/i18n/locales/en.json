@@ -11418,6 +11418,22 @@
     "Allowed exception count cannot be negative": "Allowed exception count cannot be negative",
     "Threshold must be greater than 0": "Threshold must be greater than 0",
     "Hit rate threshold must be greater than 0 and at most 100": "Hit rate threshold must be greater than 0 and at most 100",
-    "Allowed exception count must be less than the window size": "Allowed exception count must be less than the window size"
+    "Allowed exception count must be less than the window size": "Allowed exception count must be less than the window size",
+    "Auto-disable monitoring": "Auto-disable monitoring",
+    "Guardian worker": "Guardian worker",
+    "Guarding you for {{duration}}": "Guarding you for {{duration}}",
+    "Guardian is off": "Guardian is off",
+    "Starts guarding after saving": "Starts guarding after saving",
+    "Less than 1 min": "Less than 1 min",
+    "{{days}}d {{hours}}h": "{{days}}d {{hours}}h",
+    "{{hours}}h {{minutes}}m": "{{hours}}h {{minutes}}m",
+    "{{minutes}}m": "{{minutes}}m",
+    "Recent cache hit-rate probes": "Recent cache hit-rate probes",
+    "Recent cache hit rates": "Recent cache hit rates",
+    "Turn on cache monitoring to collect probes.": "Turn on cache monitoring to collect probes.",
+    "Waiting for the first reliable cache sample.": "Waiting for the first reliable cache sample.",
+    "Green: 85% and above": "Green: 85% and above",
+    "Yellow: 75% to below 85%": "Yellow: 75% to below 85%",
+    "Red: below 75%": "Red: below 75%"
   }
 }

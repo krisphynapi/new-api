@@ -79,16 +79,28 @@ export function parseProtocolConversionRules(
 }
 
 export function normalizeTokenMonitorConfig(
-  config?: Partial<TokenMonitorConfig> | null
+  config?: Partial<TokenMonitorConfig> | null,
+  // Legacy configs (and the old UI) used `enabled` as an overall master
+  // gate. Reading a config therefore requires the master to be on before
+  // either rule is treated as active. When building a payload from the new
+  // two-switch UI we instead derive the master as the OR of the two rules.
+  honorMasterGate = true
 ): TokenMonitorConfig {
   const merged = { ...DEFAULT_TOKEN_MONITOR_CONFIG, ...config }
+  const masterEnabled = !!merged.enabled
+  const billingEnabled = honorMasterGate
+    ? masterEnabled && !!merged.billing_enabled
+    : !!merged.billing_enabled
+  const cacheEnabled = honorMasterGate
+    ? masterEnabled && !!merged.cache_enabled
+    : !!merged.cache_enabled
   return {
-    enabled: !!merged.enabled,
-    billing_enabled: !!merged.billing_enabled,
+    enabled: honorMasterGate ? masterEnabled : billingEnabled || cacheEnabled,
+    billing_enabled: billingEnabled,
     billing_window_n: Number(merged.billing_window_n),
     billing_max_high: Number(merged.billing_max_high),
     billing_threshold_usd: Number(merged.billing_threshold_usd),
-    cache_enabled: !!merged.cache_enabled,
+    cache_enabled: cacheEnabled,
     cache_window_n: Number(merged.cache_window_n),
     cache_max_low: Number(merged.cache_max_low),
     cache_hit_threshold_percent: Number(merged.cache_hit_threshold_percent),
@@ -331,7 +343,7 @@ export function transformFormDataToPayload(
         : [],
     cross_group_retry: data.group === 'auto' ? !!data.cross_group_retry : false,
     allow_rice_fallback: data.group === 'auto' && !!data.allow_rice_fallback,
-    monitor_config: normalizeTokenMonitorConfig(data.monitor_config),
+    monitor_config: normalizeTokenMonitorConfig(data.monitor_config, false),
   }
 }
 

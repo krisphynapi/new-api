@@ -1476,7 +1476,7 @@
     "Cache Directory Disk Space": "Espace disque du répertoire de cache",
     "Cache Directory Info": "Infos du répertoire de cache",
     "Cache Entries": "Entrées de cache",
-    "Cache hit rate": "Taux de succès du cache",
+    "Cache hit rate": "Taux de cache",
     "Cache mode": "Mode de cache",
     "Cache pricing": "Tarification du cache",
     "Cache rate": "Taux de cache",
@@ -11418,6 +11418,22 @@
     "Allowed exception count cannot be negative": "Le nombre d’exceptions autorisées ne peut pas être négatif",
     "Threshold must be greater than 0": "Le seuil doit être supérieur à 0",
     "Hit rate threshold must be greater than 0 and at most 100": "Le seuil du taux de réussite doit être supérieur à 0 et au plus égal à 100",
-    "Allowed exception count must be less than the window size": "Le nombre d’exceptions autorisées doit être inférieur à la taille de la fenêtre"
+    "Allowed exception count must be less than the window size": "Le nombre d’exceptions autorisées doit être inférieur à la taille de la fenêtre",
+    "Auto-disable monitoring": "Désactivation automatique",
+    "Guardian worker": "Gardien de surveillance",
+    "Guarding you for {{duration}}": "Vous protège depuis {{duration}}",
+    "Guardian is off": "Le gardien est désactivé",
+    "Starts guarding after saving": "Commence la surveillance après enregistrement",
+    "Less than 1 min": "Moins d’1 min",
+    "{{days}}d {{hours}}h": "{{days}} j {{hours}} h",
+    "{{hours}}h {{minutes}}m": "{{hours}} h {{minutes}} min",
+    "{{minutes}}m": "{{minutes}} min",
+    "Recent cache hit-rate probes": "Sondes récentes du taux de cache",
+    "Recent cache hit rates": "Taux de cache récents",
+    "Turn on cache monitoring to collect probes.": "Activez la surveillance du cache pour collecter des sondes.",
+    "Waiting for the first reliable cache sample.": "En attente du premier échantillon de cache fiable.",
+    "Green: 85% and above": "Vert : 85 % et plus",
+    "Yellow: 75% to below 85%": "Jaune : 75 % à moins de 85 %",
+    "Red: below 75%": "Rouge : moins de 75 %"
   }
 }

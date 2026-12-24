@@ -1476,7 +1476,7 @@
     "Cache Directory Disk Space": "Дисковое пространство каталога кэша",
     "Cache Directory Info": "Информация о каталоге кэша",
     "Cache Entries": "Записи кэша",
-    "Cache hit rate": "Доля попаданий в кеш",
+    "Cache hit rate": "Доля попаданий в кэш",
     "Cache mode": "Режим кэша",
     "Cache pricing": "Цены кэша",
     "Cache rate": "Доля кэша",
@@ -11418,6 +11418,22 @@
     "Allowed exception count cannot be negative": "Допустимое число исключений не может быть отрицательным",
     "Threshold must be greater than 0": "Порог должен быть больше 0",
     "Hit rate threshold must be greater than 0 and at most 100": "Порог попаданий должен быть больше 0 и не более 100",
-    "Allowed exception count must be less than the window size": "Допустимое число исключений должно быть меньше размера окна"
+    "Allowed exception count must be less than the window size": "Допустимое число исключений должно быть меньше размера окна",
+    "Auto-disable monitoring": "Автоотключение по мониторингу",
+    "Guardian worker": "Работник-хранитель",
+    "Guarding you for {{duration}}": "Защищает вас {{duration}}",
+    "Guardian is off": "Хранитель выключен",
+    "Starts guarding after saving": "Начнёт защиту после сохранения",
+    "Less than 1 min": "Менее 1 мин",
+    "{{days}}d {{hours}}h": "{{days}} д {{hours}} ч",
+    "{{hours}}h {{minutes}}m": "{{hours}} ч {{minutes}} мин",
+    "{{minutes}}m": "{{minutes}} мин",
+    "Recent cache hit-rate probes": "Недавние пробы попаданий в кэш",
+    "Recent cache hit rates": "Недавние показатели попаданий в кэш",
+    "Turn on cache monitoring to collect probes.": "Включите мониторинг кэша для сбора проб.",
+    "Waiting for the first reliable cache sample.": "Ожидание первого надёжного замера кэша.",
+    "Green: 85% and above": "Зелёный: 85% и выше",
+    "Yellow: 75% to below 85%": "Жёлтый: от 75% до 85%",
+    "Red: below 75%": "Красный: ниже 75%"
   }
 }

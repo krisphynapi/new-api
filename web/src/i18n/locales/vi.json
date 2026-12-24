@@ -1476,7 +1476,7 @@
     "Cache Directory Disk Space": "Dung lượng đĩa thư mục bộ nhớ đệm",
     "Cache Directory Info": "Thông tin thư mục bộ nhớ đệm",
     "Cache Entries": "Mục bộ nhớ đệm",
-    "Cache hit rate": "Tỷ lệ trúng bộ nhớ đệm",
+    "Cache hit rate": "Tỷ lệ cache",
     "Cache mode": "Chế độ bộ đệm",
     "Cache pricing": "Giá bộ nhớ đệm",
     "Cache rate": "Tỷ lệ cache",
@@ -11418,6 +11418,22 @@
     "Allowed exception count cannot be negative": "Số ngoại lệ được phép không thể âm",
     "Threshold must be greater than 0": "Ngưỡng phải lớn hơn 0",
     "Hit rate threshold must be greater than 0 and at most 100": "Ngưỡng tỷ lệ trúng phải lớn hơn 0 và không quá 100",
-    "Allowed exception count must be less than the window size": "Số ngoại lệ được phép phải nhỏ hơn kích thước cửa sổ"
+    "Allowed exception count must be less than the window size": "Số ngoại lệ được phép phải nhỏ hơn kích thước cửa sổ",
+    "Auto-disable monitoring": "Tự động vô hiệu hóa",
+    "Guardian worker": "Nhân viên bảo vệ",
+    "Guarding you for {{duration}}": "Đã bảo vệ bạn {{duration}}",
+    "Guardian is off": "Nhân viên bảo vệ đang tắt",
+    "Starts guarding after saving": "Bắt đầu bảo vệ sau khi lưu",
+    "Less than 1 min": "Dưới 1 phút",
+    "{{days}}d {{hours}}h": "{{days}} ngày {{hours}} giờ",
+    "{{hours}}h {{minutes}}m": "{{hours}} giờ {{minutes}} phút",
+    "{{minutes}}m": "{{minutes}} phút",
+    "Recent cache hit-rate probes": "Đầu dò tỷ lệ cache gần đây",
+    "Recent cache hit rates": "Tỷ lệ cache gần đây",
+    "Turn on cache monitoring to collect probes.": "Bật giám sát cache để thu thập đầu dò.",
+    "Waiting for the first reliable cache sample.": "Đang chờ mẫu cache đáng tin cậy đầu tiên.",
+    "Green: 85% and above": "Xanh lá: từ 85% trở lên",
+    "Yellow: 75% to below 85%": "Vàng: từ 75% đến dưới 85%",
+    "Red: below 75%": "Đỏ: dưới 75%"
   }
 }

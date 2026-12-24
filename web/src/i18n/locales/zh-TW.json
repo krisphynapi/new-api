@@ -11418,6 +11418,22 @@
     "Allowed exception count cannot be negative": "允許的異常次數不能為負數",
     "Threshold must be greater than 0": "閾值必須大於 0",
     "Hit rate threshold must be greater than 0 and at most 100": "命中率閾值必須大於 0 且不超過 100",
-    "Allowed exception count must be less than the window size": "允許的異常次數必須小於視窗大小"
+    "Allowed exception count must be less than the window size": "允許的異常次數必須小於視窗大小",
+    "Auto-disable monitoring": "自動停用監測",
+    "Guardian worker": "守護工人",
+    "Guarding you for {{duration}}": "已守護你 {{duration}}",
+    "Guardian is off": "守護未開啟",
+    "Starts guarding after saving": "儲存後開始守護",
+    "Less than 1 min": "不到 1 分鐘",
+    "{{days}}d {{hours}}h": "{{days}}天 {{hours}}小時",
+    "{{hours}}h {{minutes}}m": "{{hours}}小時 {{minutes}}分鐘",
+    "{{minutes}}m": "{{minutes}}分鐘",
+    "Recent cache hit-rate probes": "最近快取命中率探針",
+    "Recent cache hit rates": "最近快取命中率",
+    "Turn on cache monitoring to collect probes.": "開啟快取監測後開始採集探針。",
+    "Waiting for the first reliable cache sample.": "等待首個可靠快取樣本。",
+    "Green: 85% and above": "綠色：85% 及以上",
+    "Yellow: 75% to below 85%": "黃色：75% 及以上、85% 以下",
+    "Red: below 75%": "紅色：75% 以下"
   }
 }

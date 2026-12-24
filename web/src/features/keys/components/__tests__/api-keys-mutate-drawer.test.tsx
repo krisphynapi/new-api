@@ -421,6 +421,28 @@ describe('API keys mutate drawer user quota query switch', () => {
 })
 
 describe('API keys mutate drawer monitor settings', () => {
+  test('defaults both monitor switches off and shows one switch per rule', async () => {
+    const createdPayloads: Array<Record<string, unknown>> = []
+    installApiFixtures(createdPayloads)
+    await renderCreateDrawer()
+
+    const billingSwitch = screen.getByRole('switch', {
+      name: 'Abnormal billing monitoring',
+    })
+    const cacheSwitch = screen.getByRole('switch', {
+      name: 'Cache hit-rate monitoring',
+    })
+    expect(billingSwitch).not.toBeChecked()
+    expect(cacheSwitch).not.toBeChecked()
+    expect(
+      screen.queryByRole('switch', { name: 'Usage billing monitoring' })
+    ).toBeNull()
+    expect(screen.getByText('Guardian worker')).toBeVisible()
+    expect(screen.getByText('Green: 85% and above')).toBeVisible()
+    expect(screen.getByText('Yellow: 75% to below 85%')).toBeVisible()
+    expect(screen.getByText('Red: below 75%')).toBeVisible()
+  })
+
   test('submits enabled monitor thresholds with the formatted config', async () => {
     const createdPayloads: Array<Record<string, unknown>> = []
     installApiFixtures(createdPayloads)
@@ -428,6 +450,9 @@ describe('API keys mutate drawer monitor settings', () => {
 
     fireEvent.click(
       screen.getByRole('switch', { name: 'Abnormal billing monitoring' })
+    )
+    fireEvent.click(
+      screen.getByRole('switch', { name: 'Cache hit-rate monitoring' })
     )
     changeInput(getControlByLabel('Recent requests (n)'), '20')
     changeInput(getControlByLabel('Single-charge threshold (USD)'), '2.25')
@@ -447,6 +472,24 @@ describe('API keys mutate drawer monitor settings', () => {
       cache_window_n: 12,
       cache_max_low: 4,
       cache_hit_threshold_percent: 40,
+    })
+  })
+
+  test('enabling only billing monitoring keeps cache monitoring off', async () => {
+    const createdPayloads: Array<Record<string, unknown>> = []
+    installApiFixtures(createdPayloads)
+    await renderCreateDrawer()
+
+    fireEvent.click(
+      screen.getByRole('switch', { name: 'Abnormal billing monitoring' })
+    )
+    changeInput(getControlByLabel('Name'), 'billing-only')
+    fireEvent.click(findButton('Save changes', true))
+    await waitFor(() => expect(createdPayloads).toHaveLength(1))
+    expect(createdPayloads[0]?.monitor_config).toMatchObject({
+      enabled: true,
+      billing_enabled: true,
+      cache_enabled: false,
     })
   })
 })

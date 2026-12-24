@@ -41,8 +41,11 @@ type Token struct {
 	MonitorConfig        string `json:"-" gorm:"type:text"`
 	MonitorTriggeredRule string `json:"monitor_triggered_rule,omitempty" gorm:"type:varchar(64);default:''"`
 	MonitorTriggeredAt   int64  `json:"monitor_triggered_at,omitempty" gorm:"bigint;default:0"`
-	CacheExpiresAt       int64  `json:"-" gorm:"-"`
-	CacheMAC             string `json:"-" gorm:"-"`
+	// MonitorStartedAt records when the key's monitoring was last switched on.
+	// The key detail page uses it to show how long the guardian has been active.
+	MonitorStartedAt int64  `json:"monitor_started_at,omitempty" gorm:"bigint;default:0"`
+	CacheExpiresAt   int64  `json:"-" gorm:"-"`
+	CacheMAC         string `json:"-" gorm:"-"`
 }
 
 type tokenAutoGroupSettings struct {
@@ -493,7 +496,7 @@ func (token *Token) Update() (err error) {
 	return DB.Model(token).Select("name", "status", "expired_time", "remain_quota", "unlimited_quota",
 		"model_limits_enabled", "model_limits", "allow_ips", "group", "cross_group_retry", "auto_groups",
 		"allow_user_quota_query", "protocol_conversion", "monitor_config",
-		"monitor_triggered_rule", "monitor_triggered_at").Updates(token).Error
+		"monitor_triggered_rule", "monitor_triggered_at", "monitor_started_at").Updates(token).Error
 }
 
 func (token *Token) SelectUpdate() (err error) {

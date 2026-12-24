@@ -63,3 +63,79 @@ func TestAddTokenPersistsAndValidatesMonitorConfig(t *testing.T) {
 	require.NoError(t, model.DB.Model(&model.Token{}).Where("name = ?", "monitor-invalid").Count(&count).Error)
 	assert.Zero(t, count)
 }
+
+func TestUpdateTokenTracksMonitorStartedAt(t *testing.T) {
+	configureTokenAutoGroupsTest(t, "5", `["default","vip"]`)
+	user := setupTokenAutoGroupsControllerTest(t)
+	require.NoError(t, model.DB.AutoMigrate(&model.TokenMonitorState{}))
+
+	createReq := baseAutoTokenRequest("monitor-start-track")
+	createReq["group"] = "default"
+	ctx, recorder := newTokenAutoGroupsAuthenticatedContext(t, http.MethodPost, "/api/token/", createReq, user.Id)
+	AddToken(ctx)
+	require.True(t, decodeAPIResponse(t, recorder).Success)
+
+	var token model.Token
+	require.NoError(t, model.DB.Where("name = ?", "monitor-start-track").First(&token).Error)
+	assert.Zero(t, token.MonitorStartedAt, "new keys are created with monitoring off")
+	assert.False(t, token.GetMonitorConfig().Enabled)
+	assert.False(t, token.GetMonitorConfig().BillingEnabled)
+	assert.False(t, token.GetMonitorConfig().CacheEnabled)
+
+	updateMonitor := func(name string, cfg map[string]any) {
+		t.Helper()
+		body := baseAutoTokenRequest(name)
+		body["id"] = token.Id
+		body["group"] = "default"
+		body["monitor_config"] = cfg
+		updateCtx, updateRecorder := newTokenAutoGroupsAuthenticatedContext(t, http.MethodPut, "/api/token/", body, user.Id)
+		UpdateToken(updateCtx)
+		assert.True(t, decodeAPIResponse(t, updateRecorder).Success)
+		require.NoError(t, model.DB.First(&token, "id = ?", token.Id).Error)
+	}
+
+	// Enabling only billing monitoring starts the guardian clock.
+	updateMonitor("monitor-start-track", map[string]any{
+		"enabled":                     true,
+		"billing_enabled":             true,
+		"billing_window_n":            10,
+		"billing_max_high":            4,
+		"billing_threshold_usd":       1.5,
+		"cache_enabled":               false,
+		"cache_window_n":              10,
+		"cache_max_low":               4,
+		"cache_hit_threshold_percent": 50,
+	})
+	assert.Positive(t, token.MonitorStartedAt)
+	assert.True(t, token.GetMonitorConfig().BillingEnabled)
+	assert.False(t, token.GetMonitorConfig().CacheEnabled)
+
+	// Editing an active rule restarts statistics but not the guarding duration.
+	require.NoError(t, model.DB.Model(&model.Token{}).Where("id = ?", token.Id).Update("monitor_started_at", 1000).Error)
+	updateMonitor("monitor-start-track", map[string]any{
+		"enabled":                     true,
+		"billing_enabled":             true,
+		"billing_window_n":            12,
+		"billing_max_high":            3,
+		"billing_threshold_usd":       2,
+		"cache_enabled":               false,
+		"cache_window_n":              10,
+		"cache_max_low":               4,
+		"cache_hit_threshold_percent": 50,
+	})
+	assert.Equal(t, int64(1000), token.MonitorStartedAt)
+
+	// Turning both rules off stops the guardian clock.
+	updateMonitor("monitor-start-track", map[string]any{
+		"enabled":                     false,
+		"billing_enabled":             false,
+		"billing_window_n":            12,
+		"billing_max_high":            3,
+		"billing_threshold_usd":       2,
+		"cache_enabled":               false,
+		"cache_window_n":              10,
+		"cache_max_low":               4,
+		"cache_hit_threshold_percent": 50,
+	})
+	assert.Zero(t, token.MonitorStartedAt)
+}

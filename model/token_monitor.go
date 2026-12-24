@@ -26,6 +26,7 @@ const (
 	TokenMonitorDefaultBillingUSD   = 1.5
 	TokenMonitorDefaultCachePercent = 50.0
 	TokenMonitorMaxWindowN          = 1000
+	TokenMonitorCacheProbeLimit     = 12
 	TokenMonitorStateTableName      = "token_monitor_states"
 	tokenMonitorConfigColumn        = "monitor_config"
 	tokenMonitorTriggeredRuleColumn = "monitor_triggered_rule"
@@ -52,13 +53,28 @@ type TokenMonitorConfig struct {
 // per token is locked during settlement so concurrent requests cannot lose
 // events or disable a key with a stale window.
 type TokenMonitorState struct {
-	TokenId          int    `gorm:"primaryKey;autoIncrement:false"`
-	RuleHash         string `gorm:"type:varchar(64)"`
-	BillingWindow    string `gorm:"type:text"`
-	CacheWindow      string `gorm:"type:text"`
+	TokenId       int    `gorm:"primaryKey;autoIncrement:false"`
+	RuleHash      string `gorm:"type:varchar(64)"`
+	BillingWindow string `gorm:"type:text"`
+	CacheWindow   string `gorm:"type:text"`
+	// CacheProbe stores the most recent reliable cache hit-rate samples
+	// (JSON array of TokenMonitorCacheSample) for the key-detail mini probe.
+	CacheProbe       string `gorm:"type:text"`
 	BillingTriggered bool
 	CacheTriggered   bool
 	UpdatedAt        int64 `gorm:"bigint"`
+}
+
+// TokenMonitorCacheSample is one reliable upstream cache observation.
+// Rate is a percentage in [0, 100].
+type TokenMonitorCacheSample struct {
+	Rate float64 `json:"rate"`
+	At   int64   `json:"at,omitempty"`
+}
+
+// TokenMonitorRuntime is the read-only monitoring view returned with a token.
+type TokenMonitorRuntime struct {
+	CacheSamples []TokenMonitorCacheSample `json:"cache_samples"`
 }
 
 func (TokenMonitorState) TableName() string {
@@ -68,11 +84,11 @@ func (TokenMonitorState) TableName() string {
 func DefaultTokenMonitorConfig() TokenMonitorConfig {
 	return TokenMonitorConfig{
 		Enabled:                  false,
-		BillingEnabled:           true,
+		BillingEnabled:           false,
 		BillingWindowN:           TokenMonitorDefaultWindowN,
 		BillingMaxHigh:           TokenMonitorDefaultAllowed,
 		BillingThresholdUSD:      TokenMonitorDefaultBillingUSD,
-		CacheEnabled:             true,
+		CacheEnabled:             false,
 		CacheWindowN:             TokenMonitorDefaultWindowN,
 		CacheMaxLow:              TokenMonitorDefaultAllowed,
 		CacheHitThresholdPercent: TokenMonitorDefaultCachePercent,
@@ -173,6 +189,69 @@ func TokenMonitorConfigHash(cfg TokenMonitorConfig) string {
 	data, _ := json.Marshal(cfg.normalized())
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:])
+}
+
+// TokenMonitorConfigActive reports whether the master gate and at least one
+// monitoring rule are all enabled. Legacy configs saved while the master gate
+// was off stay inactive even if their old sub-rule flags are still true.
+func TokenMonitorConfigActive(cfg TokenMonitorConfig) bool {
+	return cfg.Enabled && (cfg.BillingEnabled || cfg.CacheEnabled)
+}
+
+func parseCacheProbeSamples(raw string) []TokenMonitorCacheSample {
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	var samples []TokenMonitorCacheSample
+	if err := json.Unmarshal([]byte(raw), &samples); err != nil {
+		return nil
+	}
+	return samples
+}
+
+func appendCacheProbeSample(samples []TokenMonitorCacheSample, sample TokenMonitorCacheSample) []TokenMonitorCacheSample {
+	samples = append(samples, sample)
+	if len(samples) > TokenMonitorCacheProbeLimit {
+		samples = samples[len(samples)-TokenMonitorCacheProbeLimit:]
+	}
+	return samples
+}
+
+func encodeCacheProbeSamples(samples []TokenMonitorCacheSample) string {
+	if len(samples) == 0 {
+		return ""
+	}
+	data, _ := json.Marshal(samples)
+	return string(data)
+}
+
+// GetTokenMonitorRuntimes returns runtime monitoring views for a batch of
+// token IDs in one query, avoiding an N+1 lookup on the API-key list.
+func GetTokenMonitorRuntimes(tokenIds []int) map[int]*TokenMonitorRuntime {
+	runtimes := make(map[int]*TokenMonitorRuntime, len(tokenIds))
+	if DB == nil || len(tokenIds) == 0 {
+		return runtimes
+	}
+	var states []TokenMonitorState
+	if err := DB.Select("token_id", "cache_probe").Where("token_id IN ?", tokenIds).Find(&states).Error; err != nil {
+		return runtimes
+	}
+	for _, state := range states {
+		samples := parseCacheProbeSamples(state.CacheProbe)
+		if samples == nil {
+			samples = []TokenMonitorCacheSample{}
+		}
+		runtimes[state.TokenId] = &TokenMonitorRuntime{CacheSamples: samples}
+	}
+	return runtimes
+}
+
+// GetTokenMonitorRuntime returns the runtime monitoring view for one token.
+func GetTokenMonitorRuntime(tokenId int) *TokenMonitorRuntime {
+	if runtime := GetTokenMonitorRuntimes([]int{tokenId})[tokenId]; runtime != nil {
+		return runtime
+	}
+	return &TokenMonitorRuntime{CacheSamples: []TokenMonitorCacheSample{}}
 }
 
 func parseMonitorWindow(raw string) []bool {
@@ -308,12 +387,14 @@ func recordTokenMonitorEvent(tokenId int, cfg TokenMonitorConfig, params RecordC
 			state.RuleHash = hash
 			state.BillingWindow = ""
 			state.CacheWindow = ""
+			state.CacheProbe = ""
 			state.BillingTriggered = false
 			state.CacheTriggered = false
 		}
 
 		billingEvents := parseMonitorWindow(state.BillingWindow)
 		cacheEvents := parseMonitorWindow(state.CacheWindow)
+		cacheProbe := parseCacheProbeSamples(state.CacheProbe)
 
 		if cfg.BillingEnabled {
 			quotaLimit := decimal.NewFromFloat(cfg.BillingThresholdUSD).Mul(decimal.NewFromFloat(common.QuotaPerUnit))
@@ -323,6 +404,9 @@ func recordTokenMonitorEvent(tokenId int, cfg TokenMonitorConfig, params RecordC
 		if cfg.CacheEnabled && params.CacheTelemetryAvailable && params.CacheInputTokens > 0 {
 			isLow := isTokenMonitorCacheLow(cfg, params.CacheInputTokens, params.CacheHitTokens)
 			cacheEvents = appendMonitorWindow(cacheEvents, isLow, cfg.CacheWindowN)
+			rate := float64(params.CacheHitTokens) * 100 / float64(params.CacheInputTokens)
+			rate = math.Max(0, math.Min(100, math.Round(rate*10)/10))
+			cacheProbe = appendCacheProbeSample(cacheProbe, TokenMonitorCacheSample{Rate: rate, At: now})
 		}
 
 		billingTriggered := cfg.BillingEnabled && countTrue(billingEvents) > cfg.BillingMaxHigh
@@ -331,6 +415,7 @@ func recordTokenMonitorEvent(tokenId int, cfg TokenMonitorConfig, params RecordC
 
 		state.BillingWindow = encodeMonitorWindow(billingEvents)
 		state.CacheWindow = encodeMonitorWindow(cacheEvents)
+		state.CacheProbe = encodeCacheProbeSamples(cacheProbe)
 		state.BillingTriggered = billingTriggered
 		state.CacheTriggered = cacheTriggered
 		state.UpdatedAt = now
@@ -338,6 +423,7 @@ func recordTokenMonitorEvent(tokenId int, cfg TokenMonitorConfig, params RecordC
 			"rule_hash":         state.RuleHash,
 			"billing_window":    state.BillingWindow,
 			"cache_window":      state.CacheWindow,
+			"cache_probe":       state.CacheProbe,
 			"billing_triggered": state.BillingTriggered,
 			"cache_triggered":   state.CacheTriggered,
 			"updated_at":        state.UpdatedAt,

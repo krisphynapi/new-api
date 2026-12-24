@@ -16,7 +16,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { ShieldAlert } from 'lucide-react'
+import { HardHat, ShieldAlert } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { useFormContext, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 
@@ -35,18 +36,28 @@ import {
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
+import { cn } from '@/lib/utils'
 
 import type { ApiKeyFormValues } from '../lib/api-key-form'
+import {
+  CACHE_PROBE_MAX_HEIGHT,
+  CACHE_PROBE_SLOT_COUNT,
+  cacheProbeHeight,
+  cacheProbeTone,
+  fillCacheProbeSlots,
+  splitGuardDuration,
+  type CacheProbeTone,
+} from '../lib/monitor-visuals'
+import type { TokenMonitorCacheSample } from '../types'
 
 interface ApiKeyMonitorSectionProps {
   triggeredRule?: string
+  monitorStartedAt?: number
+  cacheSamples?: TokenMonitorCacheSample[]
 }
 
 function MonitorSwitchItem(props: {
-  name:
-    | 'monitor_config.enabled'
-    | 'monitor_config.billing_enabled'
-    | 'monitor_config.cache_enabled'
+  name: 'monitor_config.billing_enabled' | 'monitor_config.cache_enabled'
   label: string
   description: string
 }) {
@@ -121,6 +132,186 @@ function MonitorNumberField(props: {
   )
 }
 
+function guardianDurationLabel(
+  elapsedSeconds: number,
+  t: (key: string, options?: Record<string, unknown>) => string
+) {
+  if (elapsedSeconds < 60) return t('Less than 1 min')
+  const { days, hours, minutes } = splitGuardDuration(elapsedSeconds)
+  if (days > 0) return t('{{days}}d {{hours}}h', { days, hours })
+  if (hours > 0) return t('{{hours}}h {{minutes}}m', { hours, minutes })
+  return t('{{minutes}}m', { minutes })
+}
+
+/** Tiny worker mascot that shows how long billing monitoring has guarded the key. */
+function MonitorGuardianBadge(props: { active: boolean; startedAt?: number }) {
+  const { t } = useTranslation()
+  const { active, startedAt } = props
+  const [now, setNow] = useState(() => Math.floor(Date.now() / 1000))
+
+  useEffect(() => {
+    if (!active || !startedAt) return
+    setNow(Math.floor(Date.now() / 1000))
+    const timer = setInterval(() => {
+      setNow(Math.floor(Date.now() / 1000))
+    }, 60_000)
+    return () => clearInterval(timer)
+  }, [active, startedAt])
+
+  let status = t('Guardian is off')
+  if (active) {
+    status =
+      startedAt && startedAt > 0
+        ? t('Guarding you for {{duration}}', {
+            duration: guardianDurationLabel(
+              Math.max(0, now - startedAt),
+              t as (key: string, options?: Record<string, unknown>) => string
+            ),
+          })
+        : t('Starts guarding after saving')
+  }
+
+  return (
+    <div
+      role='status'
+      className={cn(
+        'flex items-center gap-2.5 rounded-lg border px-2.5 py-2',
+        active ? 'border-emerald-500/25 bg-emerald-500/[0.06]' : 'bg-muted/30'
+      )}
+    >
+      <span
+        aria-hidden='true'
+        className={cn(
+          'inline-flex size-7 shrink-0 items-center justify-center rounded-full',
+          active
+            ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+            : 'bg-muted text-muted-foreground'
+        )}
+      >
+        <HardHat className='size-4' />
+      </span>
+      <div className='min-w-0 text-xs leading-4'>
+        <div className='font-medium'>{t('Guardian worker')}</div>
+        <div className='text-muted-foreground tabular-nums'>{status}</div>
+      </div>
+    </div>
+  )
+}
+
+const PROBE_BAR_CLASSES: Record<CacheProbeTone, string> = {
+  green: 'bg-emerald-500/80',
+  yellow: 'bg-amber-400/90',
+  red: 'bg-red-500/80',
+}
+const PROBE_DOT_CLASSES: Record<CacheProbeTone, string> = {
+  green: 'bg-emerald-500',
+  yellow: 'bg-amber-400',
+  red: 'bg-red-500',
+}
+const PROBE_TEXT_CLASSES: Record<CacheProbeTone, string> = {
+  green: 'text-emerald-600 dark:text-emerald-400',
+  yellow: 'text-amber-600 dark:text-amber-400',
+  red: 'text-red-600 dark:text-red-400',
+}
+
+/** Mini probe strip: bar height tracks cache hit rate, color follows 85/75 bands. */
+function CacheHitProbe(props: {
+  active: boolean
+  samples?: TokenMonitorCacheSample[]
+}) {
+  const { t } = useTranslation()
+  const { active } = props
+  const samples = props.samples ?? []
+  const slots = fillCacheProbeSlots(samples, CACHE_PROBE_SLOT_COUNT)
+  const latest = samples.length > 0 ? samples[samples.length - 1] : null
+  const latestTone = latest ? cacheProbeTone(latest.rate) : null
+
+  return (
+    <div className='bg-muted/20 rounded-lg border p-2.5'>
+      <div className='flex items-center justify-between gap-2'>
+        <span className='text-muted-foreground text-[11px]'>
+          {t('Recent cache hit-rate probes')}
+        </span>
+        {latest && latestTone ? (
+          <span
+            className={cn(
+              'text-xs font-semibold tabular-nums',
+              PROBE_TEXT_CLASSES[latestTone]
+            )}
+          >
+            {latest.rate.toFixed(1)}%
+          </span>
+        ) : (
+          <span className='text-muted-foreground text-xs'>—</span>
+        )}
+      </div>
+      <div
+        role='img'
+        aria-label={`${t('Recent cache hit rates')}: ${
+          latest ? `${latest.rate.toFixed(1)}%` : t('No data')
+        }`}
+        className='mt-2 flex items-end gap-[3px]'
+        style={{ height: `${CACHE_PROBE_MAX_HEIGHT}px` }}
+      >
+        {slots.map((sample, index) =>
+          sample ? (
+            <span
+              // Probe slots are positional (oldest → newest), so index is the key.
+              // eslint-disable-next-line react/no-array-index-key
+              key={`cache-probe-${index}-${sample.at ?? ''}`}
+              title={`${t('Cache hit rate')}: ${sample.rate.toFixed(1)}%`}
+              className={cn(
+                'w-[5px] rounded-sm transition-colors',
+                PROBE_BAR_CLASSES[cacheProbeTone(sample.rate)]
+              )}
+              style={{ height: `${cacheProbeHeight(sample.rate)}px` }}
+            />
+          ) : (
+            <span
+              // eslint-disable-next-line react/no-array-index-key
+              key={`cache-probe-empty-${index}`}
+              title={t('No data')}
+              className='bg-border h-1.5 w-[5px] rounded-sm'
+            />
+          )
+        )}
+      </div>
+      {!active ? (
+        <div className='text-muted-foreground mt-2 text-[11px]'>
+          {t('Turn on cache monitoring to collect probes.')}
+        </div>
+      ) : samples.length === 0 ? (
+        <div className='text-muted-foreground mt-2 text-[11px]'>
+          {t('Waiting for the first reliable cache sample.')}
+        </div>
+      ) : null}
+      <div className='text-muted-foreground mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px]'>
+        <span className='inline-flex items-center gap-1'>
+          <span
+            aria-hidden='true'
+            className={cn('size-1.5 rounded-full', PROBE_DOT_CLASSES.green)}
+          />
+          {t('Green: 85% and above')}
+        </span>
+        <span className='inline-flex items-center gap-1'>
+          <span
+            aria-hidden='true'
+            className={cn('size-1.5 rounded-full', PROBE_DOT_CLASSES.yellow)}
+          />
+          {t('Yellow: 75% to below 85%')}
+        </span>
+        <span className='inline-flex items-center gap-1'>
+          <span
+            aria-hidden='true'
+            className={cn('size-1.5 rounded-full', PROBE_DOT_CLASSES.red)}
+          />
+          {t('Red: below 75%')}
+        </span>
+      </div>
+    </div>
+  )
+}
+
 export function ApiKeyMonitorSection(props: ApiKeyMonitorSectionProps) {
   const { t } = useTranslation()
   const { control } = useFormContext<ApiKeyFormValues>()
@@ -131,6 +322,8 @@ export function ApiKeyMonitorSection(props: ApiKeyMonitorSectionProps) {
   const cacheWindowN = monitor?.cache_window_n ?? 10
   const cacheMaxLow = monitor?.cache_max_low ?? 4
   const cacheThreshold = monitor?.cache_hit_threshold_percent ?? 50
+  const billingActive = !!monitor?.billing_enabled
+  const cacheActive = !!monitor?.cache_enabled
 
   let triggeredMessage = ''
   if (props.triggeredRule === 'both') {
@@ -150,7 +343,7 @@ export function ApiKeyMonitorSection(props: ApiKeyMonitorSectionProps) {
   return (
     <SideDrawerSection>
       <SideDrawerSectionHeader
-        title={t('Abnormal billing monitoring')}
+        title={t('Auto-disable monitoring')}
         description={t(
           'Automatically disable this API key when enabled monitoring rules detect repeated anomalies. Applies to unlimited-quota keys as well.'
         )}
@@ -165,11 +358,6 @@ export function ApiKeyMonitorSection(props: ApiKeyMonitorSectionProps) {
           {triggeredMessage}
         </div>
       ) : null}
-      <MonitorSwitchItem
-        name='monitor_config.enabled'
-        label='Abnormal billing monitoring'
-        description='Automatically disable this API key when enabled monitoring rules detect repeated anomalies. Applies to unlimited-quota keys as well.'
-      />
       <p className='text-muted-foreground text-xs leading-5'>
         {t(
           'When both rules are enabled, the key is disabled only when both rules trigger. When only one rule is enabled, that rule alone decides. When both rules are disabled, neither rule will disable the key. Requests without reliable cache data (including requests with no input tokens) are not counted in the cache window. Changing either rule restarts the statistics.'
@@ -180,7 +368,7 @@ export function ApiKeyMonitorSection(props: ApiKeyMonitorSectionProps) {
         <div className='flex flex-col gap-3'>
           <MonitorSwitchItem
             name='monitor_config.billing_enabled'
-            label='Usage billing monitoring'
+            label='Abnormal billing monitoring'
             description='Monitor abnormally high charges.'
           />
           <div className='grid gap-3 sm:grid-cols-3'>
@@ -213,6 +401,10 @@ export function ApiKeyMonitorSection(props: ApiKeyMonitorSectionProps) {
               }
             )}
           </p>
+          <MonitorGuardianBadge
+            active={billingActive}
+            startedAt={props.monitorStartedAt}
+          />
         </div>
       </div>
 
@@ -249,6 +441,7 @@ export function ApiKeyMonitorSection(props: ApiKeyMonitorSectionProps) {
               { n: cacheWindowN, k: cacheMaxLow, threshold: cacheThreshold }
             )}
           </p>
+          <CacheHitProbe active={cacheActive} samples={props.cacheSamples} />
         </div>
       </div>
     </SideDrawerSection>
