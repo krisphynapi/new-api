@@ -1,6 +1,7 @@
 import type { AxiosResponse } from 'axios'
 
 import { api } from '@/lib/api'
+import { requireServerSuccess } from '@/lib/server-error-message'
 
 type ApiEnvelope<T> = { success: boolean; data: T; message?: string }
 
@@ -55,18 +56,44 @@ export type ConversationTrace = {
 type TraceListData = { items: ConversationTraceSummary[]; total: number }
 
 function value<T>(response: AxiosResponse<ApiEnvelope<T>>): T {
-  if (!response.data.success) throw new Error(response.data.message || 'Request failed')
-  return response.data.data
+  return requireServerSuccess(response.data).data
+}
+
+type TraceSettingsResponse = Omit<
+  ConversationTraceSettings,
+  'groups' | 'allowed_users' | 'excluded_users'
+> & {
+  groups?: string[] | null
+  allowed_users?: number[] | null
+  excluded_users?: number[] | null
+}
+
+function normalizeTraceSettings(
+  settings: TraceSettingsResponse
+): ConversationTraceSettings {
+  return {
+    ...settings,
+    groups: settings.groups ?? [],
+    allowed_users: settings.allowed_users ?? [],
+    excluded_users: settings.excluded_users ?? [],
+  }
 }
 
 export async function getTraceSettings(): Promise<ConversationTraceSettings> {
-  return value(await api.get('/api/conversation-traces/settings'))
+  const response = await api.get<ApiEnvelope<TraceSettingsResponse>>(
+    '/api/conversation-traces/settings'
+  )
+  return normalizeTraceSettings(value(response))
 }
 
 export async function saveTraceSettings(
   settings: ConversationTraceSettings
 ): Promise<ConversationTraceSettings> {
-  return value(await api.put('/api/conversation-traces/settings', settings))
+  const response = await api.put<ApiEnvelope<TraceSettingsResponse>>(
+    '/api/conversation-traces/settings',
+    settings
+  )
+  return normalizeTraceSettings(value(response))
 }
 
 export async function getConversationTraces(
@@ -79,7 +106,9 @@ export async function getConversationTraces(
   )
 }
 
-export async function getConversationTrace(id: string): Promise<ConversationTrace> {
+export async function getConversationTrace(
+  id: string
+): Promise<ConversationTrace> {
   return value(await api.get(`/api/conversation-traces/${id}`))
 }
 

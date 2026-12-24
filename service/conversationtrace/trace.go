@@ -175,12 +175,13 @@ var traceStore = struct {
 }
 
 func GetSettings() Settings {
-	settings := Settings{AllGroups: true, RetentionDays: 30, MaxSizeMB: 1024}
+	defaults := Settings{AllGroups: true}
 	common.OptionMapRWMutex.RLock()
 	raw := common.OptionMap[SettingsOptionKey]
 	common.OptionMapRWMutex.RUnlock()
-	if raw == "" || common.UnmarshalJsonStr(raw, &settings) != nil {
-		return settings
+	settings := defaults
+	if raw != "" && common.UnmarshalJsonStr(raw, &settings) != nil {
+		settings = defaults
 	}
 	return normalizeSettings(settings)
 }
