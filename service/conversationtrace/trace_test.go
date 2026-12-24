@@ -97,3 +97,23 @@ func TestUserExceptionsOverrideGroupsAndGlobalSwitch(t *testing.T) {
 	assert.False(t, ShouldCapture(10, "enabled"))
 	assert.False(t, ShouldCapture(10, "disabled"))
 }
+
+func TestTraceSettingsWithoutSavedConfigReturnEmptyArrays(t *testing.T) {
+	for _, raw := range []string{"", `{"enabled":true,"all_groups":"invalid"}`} {
+		t.Run(raw, func(t *testing.T) {
+			common.OptionMapRWMutex.Lock()
+			previous := common.OptionMap
+			common.OptionMap = map[string]string{SettingsOptionKey: raw}
+			common.OptionMapRWMutex.Unlock()
+			t.Cleanup(func() {
+				common.OptionMapRWMutex.Lock()
+				common.OptionMap = previous
+				common.OptionMapRWMutex.Unlock()
+			})
+
+			data, err := common.Marshal(GetSettings())
+			require.NoError(t, err)
+			assert.JSONEq(t, `{"enabled":false,"all_groups":true,"groups":[],"allowed_users":[],"excluded_users":[],"retention_days":30,"max_size_mb":1024}`, string(data))
+		})
+	}
+}
