@@ -1,7 +1,10 @@
 package model
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/QuantumNous/new-api/common"
@@ -10,6 +13,8 @@ import (
 	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/driver/mysql"
+	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 )
 
@@ -168,6 +173,114 @@ func TestTokenMonitorCacheRuleStrictThresholdAndTelemetry(t *testing.T) {
 	token = loadMonitoredToken(t, token.Id)
 	assert.Equal(t, common.TokenStatusDisabled, token.Status)
 	assert.Equal(t, TokenMonitorRuleCacheHit, token.MonitorTriggeredRule)
+}
+
+func TestTokenMonitorConsecutiveCacheRuleDatabaseMatrix(t *testing.T) {
+	for _, dialect := range []string{"sqlite", "mysql", "postgres"} {
+		t.Run(dialect, func(t *testing.T) {
+			var driver gorm.Dialector
+			switch dialect {
+			case "sqlite":
+				driver = sqlite.Open(filepath.Join(t.TempDir(), "monitor.db") + "?_pragma=busy_timeout(30000)&_pragma=journal_mode(WAL)&_txlock=immediate")
+			case "mysql":
+				dsn := os.Getenv("TEST_MYSQL_DSN")
+				if dsn == "" {
+					t.Skip("TEST_MYSQL_DSN is not configured")
+				}
+				driver = mysql.Open(dsn)
+			case "postgres":
+				dsn := os.Getenv("TEST_POSTGRES_DSN")
+				if dsn == "" {
+					t.Skip("TEST_POSTGRES_DSN is not configured")
+				}
+				driver = postgres.Open(dsn)
+			}
+			db, err := gorm.Open(driver, &gorm.Config{})
+			require.NoError(t, err)
+			sqlDB, err := db.DB()
+			require.NoError(t, err)
+			sqlDB.SetMaxOpenConns(4)
+			oldDB, oldType, oldRedis := DB, common.MainDatabaseType(), common.RedisEnabled
+			DB = db
+			common.SetMainDatabaseType(common.DatabaseType(dialect))
+			common.RedisEnabled = false
+			initCol()
+			t.Cleanup(func() {
+				DB = oldDB
+				common.SetMainDatabaseType(oldType)
+				common.RedisEnabled = oldRedis
+				initCol()
+				assert.NoError(t, sqlDB.Close())
+			})
+			require.NoError(t, db.AutoMigrate(&Token{}, &TokenMonitorState{}))
+			query := "SELECT version()"
+			if dialect == "sqlite" {
+				query = "SELECT sqlite_version()"
+			}
+			var version string
+			require.NoError(t, db.Raw(query).Scan(&version).Error)
+			t.Logf("database version: %s", version)
+
+			cfg := NewTokenMonitorConfig()
+			cfg.Enabled = true
+			cfg.CacheEnabled = true
+			token := createMonitoredToken(t, cfg, true)
+			otherToken := Token{UserId: token.UserId, Key: token.Key + "-other", Name: "untouched", UnlimitedQuota: true}
+			require.NoError(t, db.Create(&otherToken).Error)
+			t.Cleanup(func() {
+				ids := []int{token.Id, otherToken.Id}
+				assert.NoError(t, db.Where("token_id IN ?", ids).Delete(&TokenMonitorState{}).Error)
+				assert.NoError(t, db.Unscoped().Delete(&Token{}, ids).Error)
+			})
+
+			staleEdit := loadMonitoredToken(t, token.Id)
+			low := RecordConsumeLogParams{TokenId: token.Id, CacheTelemetryAvailable: true, CacheInputTokens: 100, CacheHitTokens: 64}
+			atThreshold := low
+			atThreshold.CacheHitTokens = 65
+			unknown := low
+			unknown.CacheTelemetryAvailable = false
+			for _, sample := range []RecordConsumeLogParams{low, low, atThreshold, low, unknown, low, low, low} {
+				require.NoError(t, recordTokenMonitorEvent(token.Id, sample))
+			}
+			_, err = ValidateUserToken(token.Key)
+			require.NoError(t, err, "a hit at the threshold resets the streak")
+			require.NoError(t, recordTokenMonitorEvent(token.Id, low))
+			disabled, err := ValidateUserToken(token.Key)
+			require.ErrorIs(t, err, ErrTokenMonitorDisabled, "unreported telemetry does not break the streak")
+			assert.Equal(t, TokenMonitorRuleCacheHit, disabled.MonitorTriggeredRule)
+			staleEdit.Name = "renamed"
+			require.NoError(t, staleEdit.Update())
+			disabled, err = ValidateUserToken(token.Key)
+			require.ErrorIs(t, err, ErrTokenMonitorDisabled, "saving metadata cannot undo a stop")
+			assert.Equal(t, "renamed", disabled.Name)
+			assert.Equal(t, TokenMonitorRuleCacheHit, disabled.MonitorTriggeredRule)
+			_, err = ValidateUserToken(strings.ToUpper(token.Key))
+			assert.ErrorIs(t, err, ErrTokenInvalid)
+			_, err = ValidateUserToken(otherToken.Key)
+			assert.NoError(t, err, "other keys are not disabled")
+
+			oldStatus, err := disabled.UpdateStatus(common.TokenStatusEnabled)
+			require.NoError(t, err)
+			assert.Equal(t, common.TokenStatusDisabled, oldStatus)
+			assert.Empty(t, disabled.MonitorTriggeredRule)
+			require.NoError(t, recordTokenMonitorEvent(token.Id, low))
+			_, err = ValidateUserToken(token.Key)
+			require.NoError(t, err, "manual recovery clears the streak")
+
+			var wg sync.WaitGroup
+			errs := make(chan error, 4)
+			for range cap(errs) {
+				wg.Go(func() { errs <- recordTokenMonitorEvent(token.Id, low) })
+			}
+			wg.Wait()
+			close(errs)
+			for err := range errs {
+				require.NoError(t, err)
+			}
+			_, err = ValidateUserToken(token.Key)
+			assert.ErrorIs(t, err, ErrTokenMonitorDisabled, "concurrent samples must all count")
+		})
+	}
 }
 
 func TestTokenMonitorBothRulesRequireBothTriggered(t *testing.T) {

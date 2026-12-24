@@ -83,13 +83,14 @@ export function parseProtocolConversionRules(
 // sub-rule flags were true.
 export function readTokenMonitorConfig(
   config?: Partial<TokenMonitorConfig> | null
-): TokenMonitorConfig {
+) {
   const merged = { ...DEFAULT_TOKEN_MONITOR_CONFIG, ...config }
   const masterEnabled = !!merged.enabled
   return {
     ...merged,
     enabled: masterEnabled,
     billing_enabled: masterEnabled && !!merged.billing_enabled,
+    cache_consecutive_low: config?.cache_consecutive_low ?? 0,
     cache_enabled: masterEnabled && !!merged.cache_enabled,
   }
 }
@@ -124,15 +125,16 @@ function getTokenMonitorConfigSchema(t: TFunction) {
         .finite()
         .gt(0, t('Threshold must be greater than 0')),
       cache_enabled: z.boolean(),
-      cache_window_n: z
+      cache_consecutive_low: z
         .number()
-        .int()
-        .min(1, t('Window size must be between 1 and 1000'))
-        .max(1000, t('Window size must be between 1 and 1000')),
-      cache_max_low: z
-        .number()
-        .int()
-        .min(0, t('Allowed exception count cannot be negative')),
+        .int(t('Consecutive low-hit requests must be between 0 and 1000'))
+        .min(0, t('Consecutive low-hit requests must be between 0 and 1000'))
+        .max(
+          1000,
+          t('Consecutive low-hit requests must be between 0 and 1000')
+        ),
+      cache_window_n: z.number().int(),
+      cache_max_low: z.number().int(),
       cache_hit_threshold_percent: z
         .number()
         .finite()
@@ -152,7 +154,21 @@ function getTokenMonitorConfigSchema(t: TFunction) {
           ),
         })
       }
-      if (config.cache_max_low >= config.cache_window_n) {
+      if (config.cache_consecutive_low !== 0) return
+      if (config.cache_window_n < 1 || config.cache_window_n > 1000) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['cache_window_n'],
+          message: t('Window size must be between 1 and 1000'),
+        })
+      }
+      if (config.cache_max_low < 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['cache_max_low'],
+          message: t('Allowed exception count cannot be negative'),
+        })
+      } else if (config.cache_max_low >= config.cache_window_n) {
         ctx.addIssue({
           code: 'custom',
           path: ['cache_max_low'],

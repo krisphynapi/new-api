@@ -3,7 +3,6 @@ package model
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"math"
 	"strings"
@@ -47,6 +46,8 @@ type TokenMonitorConfig struct {
 	CacheWindowN             int     `json:"cache_window_n"`
 	CacheMaxLow              int     `json:"cache_max_low"`
 	CacheHitThresholdPercent float64 `json:"cache_hit_threshold_percent"`
+	// Zero preserves the sliding-window rule used by existing keys.
+	CacheConsecutiveLow int `json:"cache_consecutive_low,omitempty"`
 }
 
 // TokenMonitorState keeps the sliding windows for a single API key. One row
@@ -95,6 +96,15 @@ func DefaultTokenMonitorConfig() TokenMonitorConfig {
 	}
 }
 
+// NewTokenMonitorConfig is the disabled preset for newly created API keys.
+// The legacy defaults still decode existing rules without changing them.
+func NewTokenMonitorConfig() TokenMonitorConfig {
+	cfg := DefaultTokenMonitorConfig()
+	cfg.CacheConsecutiveLow = 5
+	cfg.CacheHitThresholdPercent = 65
+	return cfg
+}
+
 func (cfg TokenMonitorConfig) normalized() TokenMonitorConfig {
 	def := DefaultTokenMonitorConfig()
 	if cfg.BillingWindowN == 0 {
@@ -118,7 +128,7 @@ func ParseTokenMonitorConfig(raw string) (TokenMonitorConfig, error) {
 	if trimmed == "" {
 		return cfg, nil
 	}
-	if err := json.Unmarshal([]byte(trimmed), &cfg); err != nil {
+	if err := common.Unmarshal([]byte(trimmed), &cfg); err != nil {
 		return DefaultTokenMonitorConfig(), fmt.Errorf("invalid token monitor config: %w", err)
 	}
 	return cfg.normalized(), nil
@@ -137,7 +147,7 @@ func (token *Token) GetMonitorConfig() TokenMonitorConfig {
 
 func SetTokenMonitorConfig(token *Token, cfg TokenMonitorConfig) error {
 	normalized := cfg.normalized()
-	data, err := json.Marshal(normalized)
+	data, err := common.Marshal(normalized)
 	if err != nil {
 		return err
 	}
@@ -159,11 +169,16 @@ func ValidateTokenMonitorConfig(cfg TokenMonitorConfig) error {
 	if math.IsNaN(cfg.BillingThresholdUSD) || math.IsInf(cfg.BillingThresholdUSD, 0) || cfg.BillingThresholdUSD <= 0 {
 		return fmt.Errorf("billing monitor threshold must be greater than 0 USD")
 	}
-	if cfg.CacheWindowN < 1 || cfg.CacheWindowN > TokenMonitorMaxWindowN {
-		return fmt.Errorf("cache monitor window must be between 1 and %d", TokenMonitorMaxWindowN)
+	if cfg.CacheConsecutiveLow < 0 || cfg.CacheConsecutiveLow > TokenMonitorMaxWindowN {
+		return common.NewMessage("Consecutive low-hit requests must be between 0 and 1000")
 	}
-	if cfg.CacheMaxLow < 0 || cfg.CacheMaxLow >= cfg.CacheWindowN {
-		return fmt.Errorf("cache monitor allowed low-hit count must be between 0 and window minus 1")
+	if cfg.CacheConsecutiveLow == 0 {
+		if cfg.CacheWindowN < 1 || cfg.CacheWindowN > TokenMonitorMaxWindowN {
+			return fmt.Errorf("cache monitor window must be between 1 and %d", TokenMonitorMaxWindowN)
+		}
+		if cfg.CacheMaxLow < 0 || cfg.CacheMaxLow >= cfg.CacheWindowN {
+			return fmt.Errorf("cache monitor allowed low-hit count must be between 0 and window minus 1")
+		}
 	}
 	if math.IsNaN(cfg.CacheHitThresholdPercent) || math.IsInf(cfg.CacheHitThresholdPercent, 0) ||
 		cfg.CacheHitThresholdPercent <= 0 || cfg.CacheHitThresholdPercent > 100 {
@@ -173,7 +188,7 @@ func ValidateTokenMonitorConfig(cfg TokenMonitorConfig) error {
 }
 
 func TokenMonitorConfigHash(cfg TokenMonitorConfig) string {
-	data, _ := json.Marshal(cfg.normalized())
+	data, _ := common.Marshal(cfg.normalized())
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:])
 }
@@ -190,7 +205,7 @@ func parseCacheProbeSamples(raw string) []TokenMonitorCacheSample {
 		return nil
 	}
 	var decoded []TokenMonitorCacheSample
-	if err := json.Unmarshal([]byte(raw), &decoded); err != nil {
+	if err := common.Unmarshal([]byte(raw), &decoded); err != nil {
 		return nil
 	}
 	samples := make([]TokenMonitorCacheSample, 0, min(len(decoded), TokenMonitorCacheProbeLimit))
@@ -219,7 +234,7 @@ func encodeMonitorJSON[T any](items []T) string {
 	if len(items) == 0 {
 		return ""
 	}
-	data, err := json.Marshal(items)
+	data, err := common.Marshal(items)
 	if err != nil {
 		return ""
 	}
@@ -260,7 +275,7 @@ func parseMonitorWindow(raw string, window int) []bool {
 		return nil
 	}
 	var events []bool
-	if err := json.Unmarshal([]byte(raw), &events); err != nil {
+	if err := common.Unmarshal([]byte(raw), &events); err != nil {
 		return nil
 	}
 	if window < 1 {
@@ -329,13 +344,6 @@ func observeTokenConsume(c *gin.Context, params RecordConsumeLogParams) {
 	}
 }
 
-func withRowLock(tx *gorm.DB) *gorm.DB {
-	if tx.Dialector.Name() == "sqlite" {
-		return tx
-	}
-	return tx.Clauses(clause.Locking{Strength: "UPDATE"})
-}
-
 func recordTokenMonitorEvent(tokenId int, params RecordConsumeLogParams) error {
 	if DB == nil || tokenId <= 0 {
 		return nil
@@ -348,8 +356,8 @@ func recordTokenMonitorEvent(tokenId int, params RecordConsumeLogParams) error {
 		// The persisted config is authoritative and also ensures deleted or
 		// disabled tokens never create orphaned monitor state.
 		var token Token
-		if err := withRowLock(tx).
-			Select("id", "key", "status", "name", "monitor_config").
+		if err := lockForUpdate(tx).
+			Select("id", commonKeyCol, "status", "name", "monitor_config").
 			First(&token, "id = ?", tokenId).Error; err != nil {
 			if err == gorm.ErrRecordNotFound {
 				return nil
@@ -372,7 +380,7 @@ func recordTokenMonitorEvent(tokenId int, params RecordConsumeLogParams) error {
 			return err
 		}
 		var state TokenMonitorState
-		if err := withRowLock(tx).First(&state, "token_id = ?", tokenId).Error; err != nil {
+		if err := lockForUpdate(tx).First(&state, "token_id = ?", tokenId).Error; err != nil {
 			return err
 		}
 		if state.RuleHash != hash {
@@ -387,7 +395,11 @@ func recordTokenMonitorEvent(tokenId int, params RecordConsumeLogParams) error {
 		}
 
 		billingEvents := parseMonitorWindow(state.BillingWindow, cfg.BillingWindowN)
-		cacheEvents := parseMonitorWindow(state.CacheWindow, cfg.CacheWindowN)
+		cacheWindowSize := cfg.CacheWindowN
+		if cfg.CacheConsecutiveLow > 0 {
+			cacheWindowSize = cfg.CacheConsecutiveLow
+		}
+		cacheEvents := parseMonitorWindow(state.CacheWindow, cacheWindowSize)
 		cacheProbe := parseCacheProbeSamples(state.CacheProbe)
 
 		if cfg.BillingEnabled {
@@ -401,14 +413,18 @@ func recordTokenMonitorEvent(tokenId int, params RecordConsumeLogParams) error {
 			params.CacheHitTokens <= params.CacheInputTokens
 		if cfg.CacheEnabled && cacheTelemetryValid {
 			isLow := isTokenMonitorCacheLow(cfg, params.CacheInputTokens, params.CacheHitTokens)
-			cacheEvents = appendBounded(cacheEvents, isLow, cfg.CacheWindowN)
+			cacheEvents = appendBounded(cacheEvents, isLow, cacheWindowSize)
 			rate := float64(params.CacheHitTokens) * 100 / float64(params.CacheInputTokens)
 			rate = math.Max(0, math.Min(100, math.Round(rate*10)/10))
 			cacheProbe = appendBounded(cacheProbe, TokenMonitorCacheSample{Rate: rate, At: now}, TokenMonitorCacheProbeLimit)
 		}
 
 		billingTriggered := cfg.BillingEnabled && countTrue(billingEvents) > cfg.BillingMaxHigh
-		cacheTriggered := cfg.CacheEnabled && countTrue(cacheEvents) > cfg.CacheMaxLow
+		lowCount := countTrue(cacheEvents)
+		cacheTriggered := cfg.CacheEnabled && lowCount > cfg.CacheMaxLow
+		if cfg.CacheConsecutiveLow > 0 {
+			cacheTriggered = cfg.CacheEnabled && lowCount == cfg.CacheConsecutiveLow
+		}
 		shouldDisable, rule := tokenMonitorShouldDisable(cfg, billingTriggered, cacheTriggered)
 
 		state.BillingWindow = encodeMonitorJSON(billingEvents)

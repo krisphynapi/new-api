@@ -30,13 +30,14 @@ export const tokenMonitorConfigSchema = z.object({
   billing_threshold_usd: z.number(),
   cache_enabled: z.boolean(),
   cache_window_n: z.number(),
+  cache_consecutive_low: z.number().optional(),
   cache_max_low: z.number(),
   cache_hit_threshold_percent: z.number(),
 })
 
 export type TokenMonitorConfig = z.infer<typeof tokenMonitorConfigSchema>
 
-export const DEFAULT_TOKEN_MONITOR_CONFIG: TokenMonitorConfig = {
+export const DEFAULT_TOKEN_MONITOR_CONFIG = {
   enabled: false,
   billing_enabled: false,
   billing_window_n: 10,
@@ -44,9 +45,10 @@ export const DEFAULT_TOKEN_MONITOR_CONFIG: TokenMonitorConfig = {
   billing_threshold_usd: 1.5,
   cache_enabled: false,
   cache_window_n: 10,
+  cache_consecutive_low: 5,
   cache_max_low: 4,
-  cache_hit_threshold_percent: 50,
-}
+  cache_hit_threshold_percent: 65,
+} satisfies TokenMonitorConfig
 
 export const tokenMonitorCacheSampleSchema = z.object({
   rate: z.number(),

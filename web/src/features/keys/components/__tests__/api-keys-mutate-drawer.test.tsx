@@ -421,32 +421,72 @@ describe('API keys mutate drawer user quota query switch', () => {
 })
 
 describe('API keys mutate drawer monitor settings', () => {
-  test('defaults both monitor switches off and shows one switch per rule', async () => {
+  test('starts collapsed and saves the preset without enabling monitoring', async () => {
     const createdPayloads: Array<Record<string, unknown>> = []
     installApiFixtures(createdPayloads)
     await renderCreateDrawer()
 
-    const billingSwitch = screen.getByRole('switch', {
-      name: 'Abnormal billing monitoring',
+    const disclosure = screen.getByRole('button', {
+      name: 'Auto-disable monitoring',
     })
+    expect(disclosure).toHaveAttribute('aria-expanded', 'false')
+    expect(
+      screen.queryByRole('switch', { name: 'Cache hit-rate monitoring' })
+    ).not.toBeInTheDocument()
+    changeInput(getControlByLabel('Name'), 'monitor-off')
+    fireEvent.click(findButton('Save changes', true))
+    await waitFor(() => expect(createdPayloads).toHaveLength(1))
+    expect(createdPayloads[0]?.monitor_config).toMatchObject({
+      enabled: false,
+      billing_enabled: false,
+      cache_enabled: false,
+      cache_consecutive_low: 5,
+      cache_hit_threshold_percent: 65,
+    })
+  })
+
+  test('opens via keyboard and enables the 65% and five-request preset', async () => {
+    const createdPayloads: Array<Record<string, unknown>> = []
+    installApiFixtures(createdPayloads)
+    const user = userEvent.setup()
+    await renderCreateDrawer()
+
+    const disclosure = screen.getByRole('button', {
+      name: 'Auto-disable monitoring',
+    })
+    disclosure.focus()
+    await user.keyboard('{Enter}')
+    expect(disclosure).toHaveAttribute('aria-expanded', 'true')
     const cacheSwitch = screen.getByRole('switch', {
       name: 'Cache hit-rate monitoring',
     })
-    expect(billingSwitch).not.toBeChecked()
     expect(cacheSwitch).not.toBeChecked()
     expect(
-      screen.queryByRole('switch', { name: 'Usage billing monitoring' })
-    ).toBeNull()
-    expect(screen.getByText('Guardian worker')).toBeVisible()
-    expect(screen.getByText('Green: 85% and above')).toBeVisible()
-    expect(screen.getByText('Yellow: 75% to below 85%')).toBeVisible()
-    expect(screen.getByText('Red: below 75%')).toBeVisible()
+      screen.getByRole('switch', { name: 'Abnormal billing monitoring' })
+    ).not.toBeChecked()
+    expect(getControlByLabel('Cache hit-rate threshold (%)')).toHaveValue(65)
+    expect(getControlByLabel('Consecutive low-hit requests')).toHaveValue(5)
+
+    await user.click(cacheSwitch)
+    changeInput(getControlByLabel('Name'), 'monitor-with-defaults')
+    fireEvent.click(findButton('Save changes', true))
+    await waitFor(() => expect(createdPayloads).toHaveLength(1))
+    expect(createdPayloads[0]?.monitor_config).toMatchObject({
+      enabled: true,
+      billing_enabled: false,
+      cache_enabled: true,
+      cache_consecutive_low: 5,
+      cache_hit_threshold_percent: 65,
+    })
   })
 
   test('submits enabled monitor thresholds with the formatted config', async () => {
     const createdPayloads: Array<Record<string, unknown>> = []
     installApiFixtures(createdPayloads)
     await renderCreateDrawer()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Auto-disable monitoring' })
+    )
 
     fireEvent.click(
       screen.getByRole('switch', { name: 'Abnormal billing monitoring' })
@@ -456,7 +496,7 @@ describe('API keys mutate drawer monitor settings', () => {
     )
     changeInput(getControlByLabel('Recent requests (n)'), '20')
     changeInput(getControlByLabel('Single-charge threshold (USD)'), '2.25')
-    changeInput(getControlByLabel('Cache requests (n)'), '12')
+    changeInput(getControlByLabel('Consecutive low-hit requests'), '3')
     changeInput(getControlByLabel('Cache hit-rate threshold (%)'), '40')
 
     changeInput(getControlByLabel('Name'), 'monitored')
@@ -469,9 +509,36 @@ describe('API keys mutate drawer monitor settings', () => {
       billing_max_high: 4,
       billing_threshold_usd: 2.25,
       cache_enabled: true,
-      cache_window_n: 12,
+      cache_window_n: 10,
+      cache_consecutive_low: 3,
       cache_max_low: 4,
       cache_hit_threshold_percent: 40,
+    })
+  })
+
+  test('shows rolling-window settings only when the consecutive count is zero', async () => {
+    const createdPayloads: Array<Record<string, unknown>> = []
+    installApiFixtures(createdPayloads)
+    await renderCreateDrawer()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Auto-disable monitoring' })
+    )
+
+    fireEvent.click(
+      screen.getByRole('switch', { name: 'Cache hit-rate monitoring' })
+    )
+    expect(screen.queryByText('Cache requests (n)')).not.toBeInTheDocument()
+    changeInput(getControlByLabel('Consecutive low-hit requests'), '0')
+    changeInput(getControlByLabel('Cache requests (n)'), '12')
+    changeInput(getControlByLabel('Name'), 'rolling-window')
+    fireEvent.click(findButton('Save changes', true))
+
+    await waitFor(() => expect(createdPayloads).toHaveLength(1))
+    expect(createdPayloads[0]?.monitor_config).toMatchObject({
+      billing_enabled: false,
+      cache_enabled: true,
+      cache_consecutive_low: 0,
+      cache_window_n: 12,
     })
   })
 
@@ -479,6 +546,9 @@ describe('API keys mutate drawer monitor settings', () => {
     const createdPayloads: Array<Record<string, unknown>> = []
     installApiFixtures(createdPayloads)
     await renderCreateDrawer()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Auto-disable monitoring' })
+    )
 
     fireEvent.click(
       screen.getByRole('switch', { name: 'Abnormal billing monitoring' })

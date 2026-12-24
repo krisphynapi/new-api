@@ -400,7 +400,7 @@ func AddToken(c *gin.Context) {
 		common.ApiErrorT(c, "Maximum number of tokens reached ({{max}})", map[string]any{"max": maxTokens})
 		return
 	}
-	monitorConfig := model.DefaultTokenMonitorConfig()
+	monitorConfig := model.NewTokenMonitorConfig()
 	if request.MonitorConfig != nil {
 		var ok bool
 		monitorConfig, ok = normalizeAndValidateMonitorConfig(c, *request.MonitorConfig)
@@ -539,25 +539,9 @@ func UpdateToken(c *gin.Context) {
 		return
 	}
 	monitorConfigChanged := false
-	resetMonitorState := false
 	previousMonitor := previous.GetMonitorConfig()
-	if token.Status == common.TokenStatusEnabled {
-		if cleanToken.Status == common.TokenStatusExpired && cleanToken.ExpiredTime <= common.GetTimestamp() && cleanToken.ExpiredTime != -1 {
-			common.ApiErrorT(c, "Token has expired and cannot be enabled. Please modify the expiration time or set it to never expire")
-			return
-		}
-		if cleanToken.Status == common.TokenStatusExhausted && cleanToken.RemainQuota <= 0 && !cleanToken.UnlimitedQuota {
-			common.ApiErrorT(c, "Token quota is exhausted and cannot be enabled. Please modify the remaining quota or set it to unlimited")
-			return
-		}
-	}
 	if statusOnly != "" {
-		cleanToken.Status = token.Status
-		if token.Status == common.TokenStatusEnabled && previous.Status != common.TokenStatusEnabled {
-			cleanToken.MonitorTriggeredRule = ""
-			cleanToken.MonitorTriggeredAt = 0
-			resetMonitorState = true
-		}
+		previous.Status, err = cleanToken.UpdateStatus(token.Status)
 	} else {
 		// If you add more fields, please also update token.Update()
 		cleanToken.Name = token.Name
@@ -615,16 +599,13 @@ func UpdateToken(c *gin.Context) {
 			}
 			if model.TokenMonitorConfigHash(previousMonitor) != model.TokenMonitorConfigHash(monitorConfig) {
 				monitorConfigChanged = true
-				resetMonitorState = true
-				cleanToken.MonitorTriggeredRule = ""
-				cleanToken.MonitorTriggeredAt = 0
 			}
 		}
-	}
-	if resetMonitorState {
-		err = cleanToken.UpdateWithMonitorReset()
-	} else {
-		err = cleanToken.Update()
+		if monitorConfigChanged {
+			err = cleanToken.UpdateWithMonitorReset()
+		} else {
+			err = cleanToken.Update()
+		}
 	}
 	if err != nil {
 		common.ApiError(c, err)
@@ -665,6 +646,14 @@ func UpdateToken(c *gin.Context) {
 			}
 		}
 		params["changed_fields"] = changedFields
+	}
+	// A monitor may have changed the status after the settings snapshot.
+	if statusOnly == "" {
+		cleanToken, err = model.GetTokenByIds(token.Id, userId)
+		if err != nil {
+			common.ApiError(c, err)
+			return
+		}
 	}
 	common.SetContextKey(c, constant.ContextKeyTokenAuditSucceeded, true)
 	c.JSON(http.StatusOK, gin.H{

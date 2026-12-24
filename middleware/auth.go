@@ -621,7 +621,17 @@ func TokenAuth() func(c *gin.Context) {
 			}
 		}
 		if err != nil {
-			if errors.Is(err, model.ErrDatabase) {
+			if errors.Is(err, model.ErrTokenMonitorDisabled) && token != nil {
+				messageKey := i18n.MsgTokenMonitorDisabled
+				if token.MonitorTriggeredRule == model.TokenMonitorRuleCacheHit {
+					messageKey = i18n.MsgTokenCacheMonitorDisabled
+				}
+				if allowIps := token.GetIpLimits(); len(allowIps) > 0 && !common.IsIpInCIDRList(net.ParseIP(c.ClientIP()), allowIps) {
+					abortWithOpenAiMessage(c, http.StatusUnauthorized, i18n.T(c, i18n.MsgTokenInvalid))
+					return
+				}
+				abortWithOpenAiMessage(c, http.StatusForbidden, i18n.T(c, messageKey), types.ErrorCode("token_monitor_disabled"))
+			} else if errors.Is(err, model.ErrDatabase) {
 				common.SysLog(common.LogText("TokenAuth ValidateUserToken database error: %s", err.Error()))
 				abortWithOpenAiMessage(c, http.StatusInternalServerError,
 					common.TranslateMessage(c, i18n.MsgDatabaseError))

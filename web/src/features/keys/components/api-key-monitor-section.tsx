@@ -16,14 +16,14 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { HardHat, ShieldAlert } from 'lucide-react'
+import { HardHat } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useFormContext, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 
+import { CollapsibleCard } from '@/components/collapsible-card'
 import {
   SideDrawerSection,
-  SideDrawerSectionHeader,
   sideDrawerSwitchItemClassName,
 } from '@/components/drawer-layout'
 import {
@@ -49,9 +49,14 @@ import {
   splitGuardDuration,
   type CacheProbeTone,
 } from '../lib/monitor-visuals'
-import type { TokenMonitorCacheSample } from '../types'
+import {
+  DEFAULT_TOKEN_MONITOR_CONFIG,
+  type TokenMonitorCacheSample,
+} from '../types'
 
 interface ApiKeyMonitorSectionProps {
+  open: boolean
+  onOpenChange: (open: boolean) => void
   triggeredRule?: string
   monitorStartedAt?: number
   cacheSamples?: TokenMonitorCacheSample[]
@@ -94,11 +99,13 @@ function MonitorNumberField(props: {
     | 'monitor_config.billing_window_n'
     | 'monitor_config.billing_max_high'
     | 'monitor_config.billing_threshold_usd'
+    | 'monitor_config.cache_consecutive_low'
     | 'monitor_config.cache_window_n'
     | 'monitor_config.cache_max_low'
     | 'monitor_config.cache_hit_threshold_percent'
   label: string
   min: number
+  max?: number
   step?: number
   integer?: boolean
 }) {
@@ -116,6 +123,7 @@ function MonitorNumberField(props: {
               {...field}
               type='number'
               min={props.min}
+              max={props.max}
               step={props.step ?? (props.integer ? 1 : 0.01)}
               inputMode={props.integer ? 'numeric' : 'decimal'}
               onChange={(event) => {
@@ -228,8 +236,14 @@ function CacheHitProbe(props: {
   const { active } = props
   const samples = props.samples ?? []
   const slots = fillCacheProbeSlots(samples, CACHE_PROBE_SLOT_COUNT)
-  const latest = samples.length > 0 ? samples[samples.length - 1] : null
+  const latest = samples.at(-1)
   const latestTone = latest ? cacheProbeTone(latest.rate) : null
+  let hint = ''
+  if (!active) {
+    hint = t('Turn on cache monitoring to collect probes.')
+  } else if (samples.length === 0) {
+    hint = t('Waiting for the first reliable cache sample.')
+  }
 
   return (
     <div className='bg-muted/20 rounded-lg border p-2.5'>
@@ -281,15 +295,9 @@ function CacheHitProbe(props: {
           )
         )}
       </div>
-      {!active ? (
-        <div className='text-muted-foreground mt-2 text-[11px]'>
-          {t('Turn on cache monitoring to collect probes.')}
-        </div>
-      ) : samples.length === 0 ? (
-        <div className='text-muted-foreground mt-2 text-[11px]'>
-          {t('Waiting for the first reliable cache sample.')}
-        </div>
-      ) : null}
+      {hint && (
+        <div className='text-muted-foreground mt-2 text-[11px]'>{hint}</div>
+      )}
       <div className='text-muted-foreground mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px]'>
         <span className='inline-flex items-center gap-1'>
           <span
@@ -327,28 +335,22 @@ export function ApiKeyMonitorSection(props: ApiKeyMonitorSectionProps) {
   const { t } = useTranslation()
   const { control } = useFormContext<ApiKeyFormValues>()
   const monitor = useWatch({ control, name: 'monitor_config' })
-  const billingWindowN = monitor?.billing_window_n ?? 10
-  const billingMaxHigh = monitor?.billing_max_high ?? 4
-  const billingThreshold = monitor?.billing_threshold_usd ?? 1.5
-  const cacheWindowN = monitor?.cache_window_n ?? 10
-  const cacheMaxLow = monitor?.cache_max_low ?? 4
-  const cacheThreshold = monitor?.cache_hit_threshold_percent ?? 50
-  const billingActive = !!monitor?.billing_enabled
-  const cacheActive = !!monitor?.cache_enabled
+  const config = monitor ?? DEFAULT_TOKEN_MONITOR_CONFIG
+  const billingWindowN = config.billing_window_n
+  const billingMaxHigh = config.billing_max_high
+  const billingThreshold = config.billing_threshold_usd
+  const consecutiveLow = config.cache_consecutive_low
+  const cacheWindowN = config.cache_window_n
+  const cacheMaxLow = config.cache_max_low
+  const cacheThreshold = config.cache_hit_threshold_percent
+  const billingActive = config.billing_enabled
+  const cacheActive = config.cache_enabled
 
   const triggeredMessageKey = monitorTriggeredMessageKey(props.triggeredRule)
   const triggeredMessage = triggeredMessageKey ? t(triggeredMessageKey) : ''
 
   return (
     <SideDrawerSection>
-      <SideDrawerSectionHeader
-        title={t('Auto-disable monitoring')}
-        description={t(
-          'Automatically disable this API key when enabled monitoring rules detect repeated anomalies. Applies to unlimited-quota keys as well.'
-        )}
-        icon={<ShieldAlert className='size-4' />}
-        iconTone='warning'
-      />
       {triggeredMessage ? (
         <div
           role='status'
@@ -357,92 +359,136 @@ export function ApiKeyMonitorSection(props: ApiKeyMonitorSectionProps) {
           {triggeredMessage}
         </div>
       ) : null}
-      <p className='text-muted-foreground text-xs leading-5'>
-        {t(
-          'When both rules are enabled, the key is disabled only when both rules trigger. When only one rule is enabled, that rule alone decides. When both rules are disabled, neither rule will disable the key. Requests without reliable cache data (including requests with no input tokens) are not counted in the cache window. Changing either rule restarts the statistics.'
+      <CollapsibleCard
+        open={props.open}
+        onOpenChange={props.onOpenChange}
+        title={t('Auto-disable monitoring')}
+        description={t(
+          'Automatically disable this API key when enabled monitoring rules detect repeated anomalies. Applies to unlimited-quota keys as well.'
         )}
-      </p>
-
-      <div className='rounded-lg border p-3'>
-        <div className='flex flex-col gap-3'>
-          <MonitorSwitchItem
-            name='monitor_config.billing_enabled'
-            label='Abnormal billing monitoring'
-            description='Monitor abnormally high charges.'
-          />
-          <div className='grid gap-3 sm:grid-cols-3'>
-            <MonitorNumberField
-              name='monitor_config.billing_window_n'
-              label='Recent requests (n)'
-              min={1}
-              integer
-            />
-            <MonitorNumberField
-              name='monitor_config.billing_max_high'
-              label='Allowed high-charge requests (k)'
-              min={0}
-              integer
-            />
-            <MonitorNumberField
-              name='monitor_config.billing_threshold_usd'
-              label='Single-charge threshold (USD)'
-              min={0}
-              step={0.01}
-            />
-          </div>
+      >
+        <div className='flex flex-col gap-4'>
           <p className='text-muted-foreground text-xs leading-5'>
             {t(
-              'When more than {{k}} of the last {{n}} requests are charged more than {{threshold}} USD, this key is disabled. Charges equal to the threshold do not count as anomalies. You can re-enable the key or turn off monitoring on the API keys page.',
-              {
-                n: billingWindowN,
-                k: billingMaxHigh,
-                threshold: billingThreshold,
-              }
+              'When both rules are enabled, the key is disabled only when both rules trigger. When only one rule is enabled, that rule alone decides. When both rules are disabled, neither rule will disable the key. Requests without reliable cache data (including requests with no input tokens) are not counted in the cache window. Changing either rule restarts the statistics.'
             )}
           </p>
-          <MonitorGuardianBadge
-            active={billingActive}
-            startedAt={props.monitorStartedAt}
-          />
-        </div>
-      </div>
 
-      <div className='rounded-lg border p-3'>
-        <div className='flex flex-col gap-3'>
-          <MonitorSwitchItem
-            name='monitor_config.cache_enabled'
-            label='Cache hit-rate monitoring'
-            description='Monitor requests with a low cache hit rate.'
-          />
-          <div className='grid gap-3 sm:grid-cols-3'>
-            <MonitorNumberField
-              name='monitor_config.cache_window_n'
-              label='Cache requests (n)'
-              min={1}
-              integer
-            />
-            <MonitorNumberField
-              name='monitor_config.cache_max_low'
-              label='Allowed low-hit requests (k)'
-              min={0}
-              integer
-            />
-            <MonitorNumberField
-              name='monitor_config.cache_hit_threshold_percent'
-              label='Cache hit-rate threshold (%)'
-              min={0}
-              step={0.1}
-            />
+          <div className='rounded-lg border p-3'>
+            <div className='flex flex-col gap-3'>
+              <MonitorSwitchItem
+                name='monitor_config.billing_enabled'
+                label='Abnormal billing monitoring'
+                description='Monitor abnormally high charges.'
+              />
+              <div className='grid gap-3 sm:grid-cols-3'>
+                <MonitorNumberField
+                  name='monitor_config.billing_window_n'
+                  label='Recent requests (n)'
+                  min={1}
+                  integer
+                />
+                <MonitorNumberField
+                  name='monitor_config.billing_max_high'
+                  label='Allowed high-charge requests (k)'
+                  min={0}
+                  integer
+                />
+                <MonitorNumberField
+                  name='monitor_config.billing_threshold_usd'
+                  label='Single-charge threshold (USD)'
+                  min={0}
+                  step={0.01}
+                />
+              </div>
+              <p className='text-muted-foreground text-xs leading-5'>
+                {t(
+                  'When more than {{k}} of the last {{n}} requests are charged more than {{threshold}} USD, this key is disabled. Charges equal to the threshold do not count as anomalies. You can re-enable the key or turn off monitoring on the API keys page.',
+                  {
+                    n: billingWindowN,
+                    k: billingMaxHigh,
+                    threshold: billingThreshold,
+                  }
+                )}
+              </p>
+              <MonitorGuardianBadge
+                active={billingActive}
+                startedAt={props.monitorStartedAt}
+              />
+            </div>
           </div>
-          <p className='text-muted-foreground text-xs leading-5'>
-            {t(
-              'When more than {{k}} of the last {{n}} requests have a cache hit rate below {{threshold}}%, this key is disabled. A hit rate equal to the threshold does not count as an anomaly.',
-              { n: cacheWindowN, k: cacheMaxLow, threshold: cacheThreshold }
-            )}
-          </p>
-          <CacheHitProbe active={cacheActive} samples={props.cacheSamples} />
+
+          <div className='rounded-lg border p-3'>
+            <div className='flex flex-col gap-3'>
+              <MonitorSwitchItem
+                name='monitor_config.cache_enabled'
+                label='Cache hit-rate monitoring'
+                description='Monitor requests with a low cache hit rate.'
+              />
+              <div className='grid gap-3 sm:grid-cols-2'>
+                <MonitorNumberField
+                  name='monitor_config.cache_hit_threshold_percent'
+                  label='Cache hit-rate threshold (%)'
+                  min={0}
+                  max={100}
+                  step={0.1}
+                />
+                <MonitorNumberField
+                  name='monitor_config.cache_consecutive_low'
+                  label='Consecutive low-hit requests'
+                  min={0}
+                  max={1000}
+                  integer
+                />
+              </div>
+              <p className='text-muted-foreground text-xs leading-5'>
+                {t(
+                  'Set consecutive low-hit requests to 0 to use a rolling window instead.'
+                )}
+              </p>
+              {consecutiveLow > 0 ? (
+                <p className='text-muted-foreground text-xs leading-5'>
+                  {t(
+                    'This rule triggers after {{count}} consecutive requests below {{threshold}}%. A hit rate at or above the threshold resets the count.',
+                    { count: consecutiveLow, threshold: cacheThreshold }
+                  )}
+                </p>
+              ) : (
+                <>
+                  <div className='grid gap-3 sm:grid-cols-2'>
+                    <MonitorNumberField
+                      name='monitor_config.cache_window_n'
+                      label='Cache requests (n)'
+                      min={1}
+                      integer
+                    />
+                    <MonitorNumberField
+                      name='monitor_config.cache_max_low'
+                      label='Allowed low-hit requests (k)'
+                      min={0}
+                      integer
+                    />
+                  </div>
+                  <p className='text-muted-foreground text-xs leading-5'>
+                    {t(
+                      'When more than {{k}} of the last {{n}} requests have a cache hit rate below {{threshold}}%, this key is disabled. A hit rate equal to the threshold does not count as an anomaly.',
+                      {
+                        n: cacheWindowN,
+                        k: cacheMaxLow,
+                        threshold: cacheThreshold,
+                      }
+                    )}
+                  </p>
+                </>
+              )}
+              <CacheHitProbe
+                active={cacheActive}
+                samples={props.cacheSamples}
+              />
+            </div>
+          </div>
         </div>
-      </div>
+      </CollapsibleCard>
     </SideDrawerSection>
   )
 }
