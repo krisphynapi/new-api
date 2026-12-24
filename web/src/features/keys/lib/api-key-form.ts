@@ -78,32 +78,30 @@ export function parseProtocolConversionRules(
   }
 }
 
-export function normalizeTokenMonitorConfig(
-  config?: Partial<TokenMonitorConfig> | null,
-  // Legacy configs (and the old UI) used `enabled` as an overall master
-  // gate. Reading a config therefore requires the master to be on before
-  // either rule is treated as active. When building a payload from the new
-  // two-switch UI we instead derive the master as the OR of the two rules.
-  honorMasterGate = true
+// Legacy configs stored `enabled` as an overall master gate. Reads must honor
+// that gate so old keys remain visibly and actually off even if their old
+// sub-rule flags were true.
+export function readTokenMonitorConfig(
+  config?: Partial<TokenMonitorConfig> | null
 ): TokenMonitorConfig {
   const merged = { ...DEFAULT_TOKEN_MONITOR_CONFIG, ...config }
   const masterEnabled = !!merged.enabled
-  const billingEnabled = honorMasterGate
-    ? masterEnabled && !!merged.billing_enabled
-    : !!merged.billing_enabled
-  const cacheEnabled = honorMasterGate
-    ? masterEnabled && !!merged.cache_enabled
-    : !!merged.cache_enabled
   return {
-    enabled: honorMasterGate ? masterEnabled : billingEnabled || cacheEnabled,
-    billing_enabled: billingEnabled,
-    billing_window_n: Number(merged.billing_window_n),
-    billing_max_high: Number(merged.billing_max_high),
-    billing_threshold_usd: Number(merged.billing_threshold_usd),
-    cache_enabled: cacheEnabled,
-    cache_window_n: Number(merged.cache_window_n),
-    cache_max_low: Number(merged.cache_max_low),
-    cache_hit_threshold_percent: Number(merged.cache_hit_threshold_percent),
+    ...merged,
+    enabled: masterEnabled,
+    billing_enabled: masterEnabled && !!merged.billing_enabled,
+    cache_enabled: masterEnabled && !!merged.cache_enabled,
+  }
+}
+
+// The two switches are the source of truth in the current UI; the backend
+// master gate is derived so a stale value can never suppress an active rule.
+export function toTokenMonitorPayload(
+  config: TokenMonitorConfig
+): TokenMonitorConfig {
+  return {
+    ...config,
+    enabled: config.billing_enabled || config.cache_enabled,
   }
 }
 
@@ -343,7 +341,7 @@ export function transformFormDataToPayload(
         : [],
     cross_group_retry: data.group === 'auto' ? !!data.cross_group_retry : false,
     allow_rice_fallback: data.group === 'auto' && !!data.allow_rice_fallback,
-    monitor_config: normalizeTokenMonitorConfig(data.monitor_config, false),
+    monitor_config: toTokenMonitorPayload(data.monitor_config),
   }
 }
 
@@ -383,7 +381,7 @@ export function transformApiKeyToFormDefaults(
     auto_groups: autoGroups,
     cross_group_retry: !!apiKey.cross_group_retry,
     allow_rice_fallback: !!apiKey.allow_rice_fallback,
-    monitor_config: normalizeTokenMonitorConfig(apiKey.monitor_config),
+    monitor_config: readTokenMonitorConfig(apiKey.monitor_config),
     tokenCount: 1,
   }
 }

@@ -623,10 +623,8 @@ func (m *GeminiUsageMetadata) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return nil
 	}
-	if _, ok := raw["cachedContentTokenCount"]; ok {
-		m.CacheTelemetryReported = true
-	}
-	if _, ok := raw["cached_content_token_count"]; ok {
+	if hasJSONValue(raw, "cachedContentTokenCount") ||
+		hasJSONValue(raw, "cached_content_token_count") {
 		m.CacheTelemetryReported = true
 	}
 	return nil

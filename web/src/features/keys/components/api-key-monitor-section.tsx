@@ -45,6 +45,7 @@ import {
   cacheProbeHeight,
   cacheProbeTone,
   fillCacheProbeSlots,
+  monitorTriggeredMessageKey,
   splitGuardDuration,
   type CacheProbeTone,
 } from '../lib/monitor-visuals'
@@ -173,7 +174,6 @@ function MonitorGuardianBadge(props: { active: boolean; startedAt?: number }) {
 
   return (
     <div
-      role='status'
       className={cn(
         'flex items-center gap-2.5 rounded-lg border px-2.5 py-2',
         active ? 'border-emerald-500/25 bg-emerald-500/[0.06]' : 'bg-muted/30'
@@ -198,20 +198,25 @@ function MonitorGuardianBadge(props: { active: boolean; startedAt?: number }) {
   )
 }
 
-const PROBE_BAR_CLASSES: Record<CacheProbeTone, string> = {
-  green: 'bg-emerald-500/80',
-  yellow: 'bg-amber-400/90',
-  red: 'bg-red-500/80',
-}
-const PROBE_DOT_CLASSES: Record<CacheProbeTone, string> = {
-  green: 'bg-emerald-500',
-  yellow: 'bg-amber-400',
-  red: 'bg-red-500',
-}
-const PROBE_TEXT_CLASSES: Record<CacheProbeTone, string> = {
-  green: 'text-emerald-600 dark:text-emerald-400',
-  yellow: 'text-amber-600 dark:text-amber-400',
-  red: 'text-red-600 dark:text-red-400',
+const PROBE_TONE_CLASSES: Record<
+  CacheProbeTone,
+  { bar: string; dot: string; text: string }
+> = {
+  green: {
+    bar: 'bg-emerald-500/80',
+    dot: 'bg-emerald-500',
+    text: 'text-emerald-600 dark:text-emerald-400',
+  },
+  yellow: {
+    bar: 'bg-amber-400/90',
+    dot: 'bg-amber-400',
+    text: 'text-amber-600 dark:text-amber-400',
+  },
+  red: {
+    bar: 'bg-red-500/80',
+    dot: 'bg-red-500',
+    text: 'text-red-600 dark:text-red-400',
+  },
 }
 
 /** Mini probe strip: bar height tracks cache hit rate, color follows 85/75 bands. */
@@ -236,7 +241,7 @@ function CacheHitProbe(props: {
           <span
             className={cn(
               'text-xs font-semibold tabular-nums',
-              PROBE_TEXT_CLASSES[latestTone]
+              PROBE_TONE_CLASSES[latestTone].text
             )}
           >
             {latest.rate.toFixed(1)}%
@@ -262,7 +267,7 @@ function CacheHitProbe(props: {
               title={`${t('Cache hit rate')}: ${sample.rate.toFixed(1)}%`}
               className={cn(
                 'w-[5px] rounded-sm transition-colors',
-                PROBE_BAR_CLASSES[cacheProbeTone(sample.rate)]
+                PROBE_TONE_CLASSES[cacheProbeTone(sample.rate)].bar
               )}
               style={{ height: `${cacheProbeHeight(sample.rate)}px` }}
             />
@@ -289,21 +294,27 @@ function CacheHitProbe(props: {
         <span className='inline-flex items-center gap-1'>
           <span
             aria-hidden='true'
-            className={cn('size-1.5 rounded-full', PROBE_DOT_CLASSES.green)}
+            className={cn(
+              'size-1.5 rounded-full',
+              PROBE_TONE_CLASSES.green.dot
+            )}
           />
           {t('Green: 85% and above')}
         </span>
         <span className='inline-flex items-center gap-1'>
           <span
             aria-hidden='true'
-            className={cn('size-1.5 rounded-full', PROBE_DOT_CLASSES.yellow)}
+            className={cn(
+              'size-1.5 rounded-full',
+              PROBE_TONE_CLASSES.yellow.dot
+            )}
           />
           {t('Yellow: 75% to below 85%')}
         </span>
         <span className='inline-flex items-center gap-1'>
           <span
             aria-hidden='true'
-            className={cn('size-1.5 rounded-full', PROBE_DOT_CLASSES.red)}
+            className={cn('size-1.5 rounded-full', PROBE_TONE_CLASSES.red.dot)}
           />
           {t('Red: below 75%')}
         </span>
@@ -325,20 +336,8 @@ export function ApiKeyMonitorSection(props: ApiKeyMonitorSectionProps) {
   const billingActive = !!monitor?.billing_enabled
   const cacheActive = !!monitor?.cache_enabled
 
-  let triggeredMessage = ''
-  if (props.triggeredRule === 'both') {
-    triggeredMessage = t(
-      'This API key was disabled automatically because both monitoring rules were triggered.'
-    )
-  } else if (props.triggeredRule === 'usage_charge') {
-    triggeredMessage = t(
-      'This API key was disabled automatically by usage billing monitoring.'
-    )
-  } else if (props.triggeredRule === 'cache_hit_rate') {
-    triggeredMessage = t(
-      'This API key was disabled automatically by cache hit-rate monitoring.'
-    )
-  }
+  const triggeredMessageKey = monitorTriggeredMessageKey(props.triggeredRule)
+  const triggeredMessage = triggeredMessageKey ? t(triggeredMessageKey) : ''
 
   return (
     <SideDrawerSection>

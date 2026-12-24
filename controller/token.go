@@ -113,9 +113,22 @@ func buildMaskedTokenResponses(tokens []*model.Token) []*tokenResponse {
 	runtimes := model.GetTokenMonitorRuntimes(ids)
 	maskedTokens := make([]*tokenResponse, 0, len(tokens))
 	for _, token := range tokens {
-		maskedTokens = append(maskedTokens, buildMaskedTokenResponseWithRuntime(token, runtimes[token.Id]))
+		var runtime *model.TokenMonitorRuntime
+		if token != nil {
+			runtime = runtimes[token.Id]
+		}
+		maskedTokens = append(maskedTokens, buildMaskedTokenResponseWithRuntime(token, runtime))
 	}
 	return maskedTokens
+}
+
+func normalizeAndValidateMonitorConfig(c *gin.Context, input model.TokenMonitorConfig) (model.TokenMonitorConfig, bool) {
+	cfg := model.NormalizeTokenMonitorConfig(input)
+	if err := model.ValidateTokenMonitorConfig(cfg); err != nil {
+		common.ApiError(c, err)
+		return cfg, false
+	}
+	return cfg, true
 }
 
 func getTokenRequestUserGroup(c *gin.Context) (string, error) {
@@ -389,9 +402,9 @@ func AddToken(c *gin.Context) {
 	}
 	monitorConfig := model.DefaultTokenMonitorConfig()
 	if request.MonitorConfig != nil {
-		monitorConfig = model.NormalizeTokenMonitorConfig(*request.MonitorConfig)
-		if err := model.ValidateTokenMonitorConfig(monitorConfig); err != nil {
-			common.ApiError(c, err)
+		var ok bool
+		monitorConfig, ok = normalizeAndValidateMonitorConfig(c, *request.MonitorConfig)
+		if !ok {
 			return
 		}
 	}
@@ -585,9 +598,8 @@ func UpdateToken(c *gin.Context) {
 			}
 		}
 		if request.MonitorConfig != nil {
-			monitorConfig := model.NormalizeTokenMonitorConfig(*request.MonitorConfig)
-			if err := model.ValidateTokenMonitorConfig(monitorConfig); err != nil {
-				common.ApiError(c, err)
+			monitorConfig, ok := normalizeAndValidateMonitorConfig(c, *request.MonitorConfig)
+			if !ok {
 				return
 			}
 			if err := model.SetTokenMonitorConfig(cleanToken, monitorConfig); err != nil {
@@ -609,17 +621,16 @@ func UpdateToken(c *gin.Context) {
 			}
 		}
 	}
-	err = cleanToken.Update()
+	if resetMonitorState {
+		err = cleanToken.UpdateWithMonitorReset()
+	} else {
+		err = cleanToken.Update()
+	}
 	if err != nil {
 		common.ApiError(c, err)
 		return
 	}
 	params["name"] = cleanToken.Name
-	if resetMonitorState {
-		if resetErr := model.ResetTokenMonitorState(cleanToken.Id); resetErr != nil {
-			common.SysError(common.LogText("failed to reset token monitor state for token %d: %s", cleanToken.Id, resetErr.Error()))
-		}
-	}
 	if statusOnly != "" {
 		params["from"], params["to"] = previous.Status, cleanToken.Status
 	} else {

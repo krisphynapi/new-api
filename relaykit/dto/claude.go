@@ -709,7 +709,7 @@ func (u *ClaudeUsage) UnmarshalJSON(data []byte) error {
 		return nil
 	}
 	for _, key := range []string{"cache_read_input_tokens", "cache_creation_input_tokens", "cache_creation", "claude_cache_creation_5_m_tokens", "claude_cache_creation_1_h_tokens"} {
-		if _, ok := raw[key]; ok {
+		if hasJSONValue(raw, key) {
 			u.CacheTelemetryReported = true
 			break
 		}

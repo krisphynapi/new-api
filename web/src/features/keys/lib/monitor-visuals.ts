@@ -22,6 +22,22 @@ export const CACHE_PROBE_MAX_HEIGHT = 28
 
 export type CacheProbeTone = 'green' | 'yellow' | 'red'
 
+/** Stable i18n key for the rule that auto-disabled a key, if any. */
+export function monitorTriggeredMessageKey(
+  rule?: string | null
+): string | null {
+  switch (rule) {
+    case 'both':
+      return 'This API key was disabled automatically because both monitoring rules were triggered.'
+    case 'usage_charge':
+      return 'This API key was disabled automatically by usage billing monitoring.'
+    case 'cache_hit_rate':
+      return 'This API key was disabled automatically by cache hit-rate monitoring.'
+    default:
+      return null
+  }
+}
+
 /**
  * Cache-hit-rate probe color thresholds requested for the key monitor:
  * >= 85% green, >= 75% and < 85% yellow, < 75% red.

@@ -4,7 +4,7 @@ import {
   DEFAULT_TOKEN_MONITOR_CONFIG,
   type TokenMonitorConfig,
 } from '../../types'
-import { normalizeTokenMonitorConfig } from '../api-key-form'
+import { readTokenMonitorConfig, toTokenMonitorPayload } from '../api-key-form'
 
 const legacyMasterOff: TokenMonitorConfig = {
   ...DEFAULT_TOKEN_MONITOR_CONFIG,
@@ -21,7 +21,7 @@ describe('API key monitor config compatibility', () => {
   })
 
   test('legacy master-off configs stay off even if old sub-rule flags are true', () => {
-    const effective = normalizeTokenMonitorConfig(legacyMasterOff)
+    const effective = readTokenMonitorConfig(legacyMasterOff)
     expect(effective.enabled).toBe(false)
     expect(effective.billing_enabled).toBe(false)
     expect(effective.cache_enabled).toBe(false)
@@ -29,24 +29,24 @@ describe('API key monitor config compatibility', () => {
 
   test('payload derives the backend master gate from independent rule switches', () => {
     expect(
-      normalizeTokenMonitorConfig(
-        { ...legacyMasterOff, billing_enabled: true, cache_enabled: false },
-        false
-      )
+      toTokenMonitorPayload({
+        ...legacyMasterOff,
+        enabled: false,
+        billing_enabled: true,
+        cache_enabled: false,
+      })
     ).toMatchObject({
       enabled: true,
       billing_enabled: true,
       cache_enabled: false,
     })
     expect(
-      normalizeTokenMonitorConfig(
-        {
-          ...legacyMasterOff,
-          billing_enabled: false,
-          cache_enabled: false,
-        },
-        false
-      )
+      toTokenMonitorPayload({
+        ...legacyMasterOff,
+        enabled: true,
+        billing_enabled: false,
+        cache_enabled: false,
+      })
     ).toMatchObject({
       enabled: false,
       billing_enabled: false,

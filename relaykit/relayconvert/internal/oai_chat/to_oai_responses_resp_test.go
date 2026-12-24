@@ -101,6 +101,18 @@ func TestUsageFromChatUsagePreservesCacheCreationInputTokensAlone(t *testing.T) 
 	assert.Equal(t, 9, converted.InputTokensDetails.CacheCreationInputTokens)
 }
 
+func TestUsageFromChatUsagePreservesExplicitZeroCacheTelemetry(t *testing.T) {
+	usage := dto.Usage{PromptTokens: 12, CacheTelemetryReported: true}
+
+	converted := UsageFromChatUsage(&usage)
+
+	assert.True(t, converted.CacheTelemetryReported)
+	require.NotNil(t, converted.BillingUsage)
+	canonical, ok := converted.BillingUsage.CanonicalUsage()
+	require.True(t, ok)
+	assert.True(t, canonical.CacheTelemetryReported)
+}
+
 func TestChatCompletionsResponseToResponsesEmitsReasoningSummaryBeforeText(t *testing.T) {
 	message := dto.Message{Role: "assistant", Content: "final answer"}
 	message.ReasoningContent = lo.ToPtr("thinking summary")

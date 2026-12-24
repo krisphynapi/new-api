@@ -112,6 +112,22 @@ func TestBuildTokenMonitorCacheObservation(t *testing.T) {
 			},
 			available: false,
 		},
+		{
+			name: "cache hits above input excluded",
+			prepare: func(c *gin.Context) (*dto.Usage, *dto.Usage, textQuotaSummary) {
+				usage := &dto.Usage{PromptTokens: 100, CacheTelemetryReported: true}
+				return usage, usage, textQuotaSummary{PromptTokens: 100, CacheTokens: 101}
+			},
+			available: false,
+		},
+		{
+			name: "negative cache hits excluded",
+			prepare: func(c *gin.Context) (*dto.Usage, *dto.Usage, textQuotaSummary) {
+				usage := &dto.Usage{PromptTokens: 100, CacheTelemetryReported: true}
+				return usage, usage, textQuotaSummary{PromptTokens: 100, CacheTokens: -1}
+			},
+			available: false,
+		},
 	}
 
 	for _, tt := range tests {

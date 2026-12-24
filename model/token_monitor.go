@@ -125,27 +125,14 @@ func ParseTokenMonitorConfig(raw string) (TokenMonitorConfig, error) {
 }
 
 func (token *Token) GetMonitorConfig() TokenMonitorConfig {
+	if token == nil {
+		return DefaultTokenMonitorConfig()
+	}
 	cfg, err := ParseTokenMonitorConfig(token.MonitorConfig)
 	if err != nil {
 		return DefaultTokenMonitorConfig()
 	}
 	return cfg
-}
-
-func (token *Token) GetMonitorConfigJSON() string {
-	if token == nil {
-		return "{}"
-	}
-	raw := strings.TrimSpace(token.MonitorConfig)
-	if raw == "" {
-		// Auth context gets a non-empty marker even for legacy keys so
-		// settlement can distinguish "disabled default" from "not loaded".
-		if data, err := json.Marshal(DefaultTokenMonitorConfig()); err == nil {
-			return string(data)
-		}
-		return "{}"
-	}
-	return raw
 }
 
 func SetTokenMonitorConfig(token *Token, cfg TokenMonitorConfig) error {
@@ -202,26 +189,40 @@ func parseCacheProbeSamples(raw string) []TokenMonitorCacheSample {
 	if strings.TrimSpace(raw) == "" {
 		return nil
 	}
-	var samples []TokenMonitorCacheSample
-	if err := json.Unmarshal([]byte(raw), &samples); err != nil {
+	var decoded []TokenMonitorCacheSample
+	if err := json.Unmarshal([]byte(raw), &decoded); err != nil {
 		return nil
 	}
-	return samples
-}
-
-func appendCacheProbeSample(samples []TokenMonitorCacheSample, sample TokenMonitorCacheSample) []TokenMonitorCacheSample {
-	samples = append(samples, sample)
-	if len(samples) > TokenMonitorCacheProbeLimit {
-		samples = samples[len(samples)-TokenMonitorCacheProbeLimit:]
+	samples := make([]TokenMonitorCacheSample, 0, min(len(decoded), TokenMonitorCacheProbeLimit))
+	for _, sample := range decoded {
+		if math.IsNaN(sample.Rate) || math.IsInf(sample.Rate, 0) || sample.Rate < 0 || sample.Rate > 100 {
+			continue
+		}
+		sample.Rate = math.Round(sample.Rate*10) / 10
+		samples = appendBounded(samples, sample, TokenMonitorCacheProbeLimit)
 	}
 	return samples
 }
 
-func encodeCacheProbeSamples(samples []TokenMonitorCacheSample) string {
-	if len(samples) == 0 {
+func appendBounded[T any](items []T, item T, limit int) []T {
+	if limit < 1 {
+		limit = 1
+	}
+	items = append(items, item)
+	if len(items) > limit {
+		items = items[len(items)-limit:]
+	}
+	return items
+}
+
+func encodeMonitorJSON[T any](items []T) string {
+	if len(items) == 0 {
 		return ""
 	}
-	data, _ := json.Marshal(samples)
+	data, err := json.Marshal(items)
+	if err != nil {
+		return ""
+	}
 	return string(data)
 }
 
@@ -254,7 +255,7 @@ func GetTokenMonitorRuntime(tokenId int) *TokenMonitorRuntime {
 	return &TokenMonitorRuntime{CacheSamples: []TokenMonitorCacheSample{}}
 }
 
-func parseMonitorWindow(raw string) []bool {
+func parseMonitorWindow(raw string, window int) []bool {
 	if strings.TrimSpace(raw) == "" {
 		return nil
 	}
@@ -262,14 +263,9 @@ func parseMonitorWindow(raw string) []bool {
 	if err := json.Unmarshal([]byte(raw), &events); err != nil {
 		return nil
 	}
-	return events
-}
-
-func appendMonitorWindow(events []bool, event bool, window int) []bool {
 	if window < 1 {
 		window = 1
 	}
-	events = append(events, event)
 	if len(events) > window {
 		events = events[len(events)-window:]
 	}
@@ -286,35 +282,23 @@ func countTrue(events []bool) int {
 	return count
 }
 
-func encodeMonitorWindow(events []bool) string {
-	if len(events) == 0 {
-		return ""
-	}
-	data, _ := json.Marshal(events)
-	return string(data)
-}
-
 func tokenMonitorShouldDisable(cfg TokenMonitorConfig, billingTriggered, cacheTriggered bool) (bool, string) {
-	if !cfg.Enabled {
+	if !TokenMonitorConfigActive(cfg) {
 		return false, ""
 	}
-	if cfg.BillingEnabled && cfg.CacheEnabled {
+	switch {
+	case cfg.BillingEnabled && cfg.CacheEnabled:
 		if billingTriggered && cacheTriggered {
 			return true, TokenMonitorRuleBoth
 		}
-		return false, ""
-	}
-	if cfg.BillingEnabled {
+	case cfg.BillingEnabled:
 		if billingTriggered {
 			return true, TokenMonitorRuleUsageCharge
 		}
-		return false, ""
-	}
-	if cfg.CacheEnabled {
+	case cfg.CacheEnabled:
 		if cacheTriggered {
 			return true, TokenMonitorRuleCacheHit
 		}
-		return false, ""
 	}
 	return false, ""
 }
@@ -325,7 +309,7 @@ func isTokenMonitorCacheLow(cfg TokenMonitorConfig, inputTokens, hitTokens int) 
 	}
 	// Compare with integers/decimals to avoid floating-point boundary errors:
 	// hitRate < threshold  <=>  hit*100 < threshold*input. Equal is normal.
-	left := decimal.NewFromInt(int64(hitTokens) * 100)
+	left := decimal.NewFromInt(int64(hitTokens)).Mul(decimal.NewFromInt(100))
 	right := decimal.NewFromFloat(cfg.CacheHitThresholdPercent).Mul(decimal.NewFromInt(int64(inputTokens)))
 	return left.LessThan(right)
 }
@@ -334,56 +318,66 @@ func observeTokenConsume(c *gin.Context, params RecordConsumeLogParams) {
 	if c == nil || params.TokenId <= 0 || params.SkipTokenMonitor {
 		return
 	}
-	rawCfg := common.GetContextKeyString(c, constant.ContextKeyTokenMonitorConfig)
-	if strings.TrimSpace(rawCfg) == "" {
-		// Requests not authenticated through TokenAuth (internal tests, channel
-		// tests, etc.) have no monitor config attached and are skipped.
+	// Fast path: only requests authenticated with an active monitor config need
+	// to enter the database transaction.
+	cfg, ok := common.GetContextKeyType[TokenMonitorConfig](c, constant.ContextKeyTokenMonitorConfig)
+	if !ok || !TokenMonitorConfigActive(cfg) {
 		return
 	}
-	cfg, err := ParseTokenMonitorConfig(rawCfg)
-	if err != nil {
-		return
-	}
-	if !cfg.Enabled || (!cfg.BillingEnabled && !cfg.CacheEnabled) {
-		return
-	}
-	if cfg.BillingEnabled || cfg.CacheEnabled {
-		if err := recordTokenMonitorEvent(params.TokenId, cfg, params); err != nil {
-			common.SysLog(common.LogText("token monitor event failed token=%d: %s", params.TokenId, err.Error()))
-		}
+	if err := recordTokenMonitorEvent(params.TokenId, params); err != nil {
+		common.SysLog(common.LogText("token monitor event failed token=%d: %s", params.TokenId, err.Error()))
 	}
 }
 
-func recordTokenMonitorEvent(tokenId int, cfg TokenMonitorConfig, params RecordConsumeLogParams) error {
+func withRowLock(tx *gorm.DB) *gorm.DB {
+	if tx.Dialector.Name() == "sqlite" {
+		return tx
+	}
+	return tx.Clauses(clause.Locking{Strength: "UPDATE"})
+}
+
+func recordTokenMonitorEvent(tokenId int, params RecordConsumeLogParams) error {
 	if DB == nil || tokenId <= 0 {
 		return nil
 	}
-	cfg = cfg.normalized()
-	if !cfg.Enabled || (!cfg.BillingEnabled && !cfg.CacheEnabled) {
-		return nil
-	}
-	hash := TokenMonitorConfigHash(cfg)
 	now := common.GetTimestamp()
 
 	return DB.Transaction(func(tx *gorm.DB) error {
-		// Ensure a row exists without racing on the primary key, then lock it
-		// for the remainder of the transaction on databases that support row
-		// locks (PostgreSQL in production).
+		// Lock and read the token first: an in-flight request may still carry a
+		// stale cached config after the owner turns monitoring off or edits it.
+		// The persisted config is authoritative and also ensures deleted or
+		// disabled tokens never create orphaned monitor state.
+		var token Token
+		if err := withRowLock(tx).
+			Select("id", "key", "status", "name", "monitor_config").
+			First(&token, "id = ?", tokenId).Error; err != nil {
+			if err == gorm.ErrRecordNotFound {
+				return nil
+			}
+			return err
+		}
+		if token.Status != common.TokenStatusEnabled {
+			return nil
+		}
+		cfg := token.GetMonitorConfig()
+		if !TokenMonitorConfigActive(cfg) {
+			return nil
+		}
+		hash := TokenMonitorConfigHash(cfg)
+
+		// Ensure a single state row exists, then lock it for the remainder of
+		// the transaction.
 		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).
 			Create(&TokenMonitorState{TokenId: tokenId, RuleHash: hash, UpdatedAt: now}).Error; err != nil {
 			return err
 		}
-		query := tx
-		if tx.Dialector.Name() != "sqlite" {
-			query = query.Clauses(clause.Locking{Strength: "UPDATE"})
-		}
 		var state TokenMonitorState
-		if err := query.First(&state, "token_id = ?", tokenId).Error; err != nil {
+		if err := withRowLock(tx).First(&state, "token_id = ?", tokenId).Error; err != nil {
 			return err
 		}
 		if state.RuleHash != hash {
 			// Any rule edit restarts both windows; the hash catches direct
-			// database changes as well as controller-side resets.
+			// database changes even if the controller-side reset did not run.
 			state.RuleHash = hash
 			state.BillingWindow = ""
 			state.CacheWindow = ""
@@ -392,30 +386,34 @@ func recordTokenMonitorEvent(tokenId int, cfg TokenMonitorConfig, params RecordC
 			state.CacheTriggered = false
 		}
 
-		billingEvents := parseMonitorWindow(state.BillingWindow)
-		cacheEvents := parseMonitorWindow(state.CacheWindow)
+		billingEvents := parseMonitorWindow(state.BillingWindow, cfg.BillingWindowN)
+		cacheEvents := parseMonitorWindow(state.CacheWindow, cfg.CacheWindowN)
 		cacheProbe := parseCacheProbeSamples(state.CacheProbe)
 
 		if cfg.BillingEnabled {
 			quotaLimit := decimal.NewFromFloat(cfg.BillingThresholdUSD).Mul(decimal.NewFromFloat(common.QuotaPerUnit))
 			isHigh := decimal.NewFromInt(int64(params.Quota)).GreaterThan(quotaLimit)
-			billingEvents = appendMonitorWindow(billingEvents, isHigh, cfg.BillingWindowN)
+			billingEvents = appendBounded(billingEvents, isHigh, cfg.BillingWindowN)
 		}
-		if cfg.CacheEnabled && params.CacheTelemetryAvailable && params.CacheInputTokens > 0 {
+		cacheTelemetryValid := params.CacheTelemetryAvailable &&
+			params.CacheInputTokens > 0 &&
+			params.CacheHitTokens >= 0 &&
+			params.CacheHitTokens <= params.CacheInputTokens
+		if cfg.CacheEnabled && cacheTelemetryValid {
 			isLow := isTokenMonitorCacheLow(cfg, params.CacheInputTokens, params.CacheHitTokens)
-			cacheEvents = appendMonitorWindow(cacheEvents, isLow, cfg.CacheWindowN)
+			cacheEvents = appendBounded(cacheEvents, isLow, cfg.CacheWindowN)
 			rate := float64(params.CacheHitTokens) * 100 / float64(params.CacheInputTokens)
 			rate = math.Max(0, math.Min(100, math.Round(rate*10)/10))
-			cacheProbe = appendCacheProbeSample(cacheProbe, TokenMonitorCacheSample{Rate: rate, At: now})
+			cacheProbe = appendBounded(cacheProbe, TokenMonitorCacheSample{Rate: rate, At: now}, TokenMonitorCacheProbeLimit)
 		}
 
 		billingTriggered := cfg.BillingEnabled && countTrue(billingEvents) > cfg.BillingMaxHigh
 		cacheTriggered := cfg.CacheEnabled && countTrue(cacheEvents) > cfg.CacheMaxLow
 		shouldDisable, rule := tokenMonitorShouldDisable(cfg, billingTriggered, cacheTriggered)
 
-		state.BillingWindow = encodeMonitorWindow(billingEvents)
-		state.CacheWindow = encodeMonitorWindow(cacheEvents)
-		state.CacheProbe = encodeCacheProbeSamples(cacheProbe)
+		state.BillingWindow = encodeMonitorJSON(billingEvents)
+		state.CacheWindow = encodeMonitorJSON(cacheEvents)
+		state.CacheProbe = encodeMonitorJSON(cacheProbe)
 		state.BillingTriggered = billingTriggered
 		state.CacheTriggered = cacheTriggered
 		state.UpdatedAt = now
@@ -434,16 +432,6 @@ func recordTokenMonitorEvent(tokenId int, cfg TokenMonitorConfig, params RecordC
 			return nil
 		}
 
-		var token Token
-		if err := tx.Select("id", "key", "status", "name").First(&token, "id = ?", tokenId).Error; err != nil {
-			if err == gorm.ErrRecordNotFound {
-				return nil
-			}
-			return err
-		}
-		if token.Status != common.TokenStatusEnabled {
-			return nil
-		}
 		// Follow Token.Update's fence-before-write pattern: the fence stops
 		// concurrent readers from repopulating the cache with the pre-disable
 		// snapshot between cache invalidation and transaction commit.
@@ -461,26 +449,22 @@ func recordTokenMonitorEvent(tokenId int, cfg TokenMonitorConfig, params RecordC
 			return result.Error
 		}
 		if result.RowsAffected > 0 {
-			common.SysLog(fmt.Sprintf("token %d (%s) auto-disabled by monitor rule %s", token.Id, token.Name, rule))
+			common.SysLog(fmt.Sprintf("token %d (%q) auto-disabled by monitor rule %s", token.Id, token.Name, rule))
 		}
 		return nil
 	})
 }
 
-// ResetTokenMonitorState clears the sliding windows and trigger bookkeeping
-// for a key. It is called whenever the key's monitoring rules change or the
-// key is manually re-enabled.
-func ResetTokenMonitorState(tokenId int) error {
-	if DB == nil || tokenId <= 0 {
-		return nil
-	}
-	return DB.Where("token_id = ?", tokenId).Delete(&TokenMonitorState{}).Error
-}
-
-// ResetTokenMonitorStateTx is the transaction-aware variant used when a
-// caller already owns a database transaction.
+// ResetTokenMonitorStateTx clears the sliding windows and trigger bookkeeping
+// for a key inside the caller's transaction. It is called whenever the key's
+// monitoring rules change or the key is manually re-enabled.
 func ResetTokenMonitorStateTx(tx *gorm.DB, tokenId int) error {
 	if tx == nil || tokenId <= 0 {
+		return nil
+	}
+	// Token updates and deletions must stay usable in minimal deployments/tests
+	// that have not migrated the optional monitor state table yet.
+	if !tx.Migrator().HasTable(&TokenMonitorState{}) {
 		return nil
 	}
 	return tx.Where("token_id = ?", tokenId).Delete(&TokenMonitorState{}).Error

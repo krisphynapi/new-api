@@ -4,6 +4,7 @@ import {
   cacheProbeHeight,
   cacheProbeTone,
   fillCacheProbeSlots,
+  monitorTriggeredMessageKey,
   splitGuardDuration,
 } from '../monitor-visuals'
 
@@ -45,5 +46,17 @@ describe('cache monitor probe visuals', () => {
       hours: 2,
       minutes: 5,
     })
+  })
+
+  test('maps only known triggered rules to a reason message', () => {
+    expect(monitorTriggeredMessageKey('both')).toContain('both monitoring')
+    expect(monitorTriggeredMessageKey('usage_charge')).toContain(
+      'usage billing'
+    )
+    expect(monitorTriggeredMessageKey('cache_hit_rate')).toContain(
+      'cache hit-rate'
+    )
+    expect(monitorTriggeredMessageKey('')).toBeNull()
+    expect(monitorTriggeredMessageKey('future_rule')).toBeNull()
   })
 })

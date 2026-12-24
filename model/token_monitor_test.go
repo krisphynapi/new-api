@@ -1,9 +1,12 @@
 package model
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
+	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -42,6 +45,14 @@ func createMonitoredToken(t *testing.T, cfg TokenMonitorConfig, unlimited bool) 
 
 func monitoredParams(tokenId int, quota int) RecordConsumeLogParams {
 	return RecordConsumeLogParams{TokenId: tokenId, Quota: quota}
+}
+
+func setMonitoredTokenConfig(t *testing.T, tokenId int, cfg TokenMonitorConfig) {
+	t.Helper()
+	var token Token
+	require.NoError(t, DB.First(&token, "id = ?", tokenId).Error)
+	require.NoError(t, SetTokenMonitorConfig(&token, cfg))
+	require.NoError(t, DB.Model(&Token{}).Where("id = ?", tokenId).Update("monitor_config", token.MonitorConfig).Error)
 }
 
 func loadMonitoredToken(t *testing.T, id int) Token {
@@ -94,18 +105,18 @@ func TestTokenMonitorBillingRuleDisablesAtStrictThreshold(t *testing.T) {
 	token := createMonitoredToken(t, cfg, true)
 
 	// Equal to the threshold is not an anomaly.
-	require.NoError(t, recordTokenMonitorEvent(token.Id, cfg, monitoredParams(token.Id, 750000)))
-	require.NoError(t, recordTokenMonitorEvent(token.Id, cfg, monitoredParams(token.Id, 750000)))
+	require.NoError(t, recordTokenMonitorEvent(token.Id, monitoredParams(token.Id, 750000)))
+	require.NoError(t, recordTokenMonitorEvent(token.Id, monitoredParams(token.Id, 750000)))
 	token = loadMonitoredToken(t, token.Id)
 	assert.Equal(t, common.TokenStatusEnabled, token.Status)
 
 	// One strict excess is allowed (k=1).
-	require.NoError(t, recordTokenMonitorEvent(token.Id, cfg, monitoredParams(token.Id, 750001)))
+	require.NoError(t, recordTokenMonitorEvent(token.Id, monitoredParams(token.Id, 750001)))
 	token = loadMonitoredToken(t, token.Id)
 	assert.Equal(t, common.TokenStatusEnabled, token.Status)
 
 	// Second excess within the last 3 triggers and disables even an unlimited key.
-	require.NoError(t, recordTokenMonitorEvent(token.Id, cfg, monitoredParams(token.Id, 750001)))
+	require.NoError(t, recordTokenMonitorEvent(token.Id, monitoredParams(token.Id, 750001)))
 	token = loadMonitoredToken(t, token.Id)
 	assert.Equal(t, common.TokenStatusDisabled, token.Status)
 	assert.Equal(t, TokenMonitorRuleUsageCharge, token.MonitorTriggeredRule)
@@ -140,20 +151,20 @@ func TestTokenMonitorCacheRuleStrictThresholdAndTelemetry(t *testing.T) {
 
 	// Missing cache telemetry / zero input never enter the cache window.
 	for i := 0; i < 5; i++ {
-		require.NoError(t, recordTokenMonitorEvent(token.Id, cfg, cacheParams(100, 0, false)))
-		require.NoError(t, recordTokenMonitorEvent(token.Id, cfg, cacheParams(0, 0, true)))
+		require.NoError(t, recordTokenMonitorEvent(token.Id, cacheParams(100, 0, false)))
+		require.NoError(t, recordTokenMonitorEvent(token.Id, cacheParams(0, 0, true)))
 	}
 	token = loadMonitoredToken(t, token.Id)
 	assert.Equal(t, common.TokenStatusEnabled, token.Status)
 
 	// Equal threshold (50%) is normal; one low request is allowed.
-	require.NoError(t, recordTokenMonitorEvent(token.Id, cfg, cacheParams(100, 50, true)))
-	require.NoError(t, recordTokenMonitorEvent(token.Id, cfg, cacheParams(100, 49, true)))
+	require.NoError(t, recordTokenMonitorEvent(token.Id, cacheParams(100, 50, true)))
+	require.NoError(t, recordTokenMonitorEvent(token.Id, cacheParams(100, 49, true)))
 	token = loadMonitoredToken(t, token.Id)
 	assert.Equal(t, common.TokenStatusEnabled, token.Status)
 
 	// Explicit zero cache (0/100) is valid telemetry and becomes the second low hit.
-	require.NoError(t, recordTokenMonitorEvent(token.Id, cfg, cacheParams(100, 0, true)))
+	require.NoError(t, recordTokenMonitorEvent(token.Id, cacheParams(100, 0, true)))
 	token = loadMonitoredToken(t, token.Id)
 	assert.Equal(t, common.TokenStatusDisabled, token.Status)
 	assert.Equal(t, TokenMonitorRuleCacheHit, token.MonitorTriggeredRule)
@@ -181,17 +192,17 @@ func TestTokenMonitorBothRulesRequireBothTriggered(t *testing.T) {
 		CacheInputTokens:        100,
 		CacheHitTokens:          10,
 	}
-	require.NoError(t, recordTokenMonitorEvent(token.Id, cfg, cacheLow))
+	require.NoError(t, recordTokenMonitorEvent(token.Id, cacheLow))
 	token = loadMonitoredToken(t, token.Id)
 	assert.Equal(t, common.TokenStatusEnabled, token.Status)
 
 	// A normal billing event does not trigger billing; still enabled.
-	require.NoError(t, recordTokenMonitorEvent(token.Id, cfg, monitoredParams(token.Id, 100)))
+	require.NoError(t, recordTokenMonitorEvent(token.Id, monitoredParams(token.Id, 100)))
 	token = loadMonitoredToken(t, token.Id)
 	assert.Equal(t, common.TokenStatusEnabled, token.Status)
 
 	// Now a high charge triggers billing while cache is still triggered -> both true.
-	require.NoError(t, recordTokenMonitorEvent(token.Id, cfg, monitoredParams(token.Id, 750001)))
+	require.NoError(t, recordTokenMonitorEvent(token.Id, monitoredParams(token.Id, 750001)))
 	token = loadMonitoredToken(t, token.Id)
 	assert.Equal(t, common.TokenStatusDisabled, token.Status)
 	assert.Equal(t, TokenMonitorRuleBoth, token.MonitorTriggeredRule)
@@ -215,21 +226,27 @@ func TestTokenMonitorRuleChangeResetsWindowAndMasterGate(t *testing.T) {
 		CacheHitTokens:          0,
 	}
 
-	// Master off never disables and records no state.
+	// Master off never disables or records state, even if an old task still
+	// carries an active config in its context.
 	off := cfg
 	off.Enabled = false
-	require.NoError(t, recordTokenMonitorEvent(token.Id, cfg, low))
-	require.NoError(t, recordTokenMonitorEvent(token.Id, off, low))
+	require.NoError(t, recordTokenMonitorEvent(token.Id, low))
+	setMonitoredTokenConfig(t, token.Id, off)
+	require.NoError(t, recordTokenMonitorEvent(token.Id, low))
 	token = loadMonitoredToken(t, token.Id)
 	assert.Equal(t, common.TokenStatusEnabled, token.Status)
+	var state TokenMonitorState
+	require.NoError(t, DB.First(&state, "token_id = ?", token.Id).Error)
+	assert.JSONEq(t, `[true]`, state.CacheWindow, "disabled config must not append events")
 
 	// Changing the threshold resets the previous single low event.
 	changed := cfg
 	changed.CacheHitThresholdPercent = 60
-	require.NoError(t, recordTokenMonitorEvent(token.Id, changed, low))
+	setMonitoredTokenConfig(t, token.Id, changed)
+	require.NoError(t, recordTokenMonitorEvent(token.Id, low))
 	token = loadMonitoredToken(t, token.Id)
 	assert.Equal(t, common.TokenStatusEnabled, token.Status)
-	require.NoError(t, recordTokenMonitorEvent(token.Id, changed, low))
+	require.NoError(t, recordTokenMonitorEvent(token.Id, low))
 	token = loadMonitoredToken(t, token.Id)
 	assert.Equal(t, common.TokenStatusDisabled, token.Status)
 	assert.Equal(t, TokenMonitorRuleCacheHit, token.MonitorTriggeredRule)
@@ -247,15 +264,15 @@ func TestTokenMonitorCacheProbeKeepsReliableSamples(t *testing.T) {
 	token := createMonitoredToken(t, cfg, false)
 
 	// Missing telemetry and zero-input requests never become probe samples.
-	require.NoError(t, recordTokenMonitorEvent(token.Id, cfg, RecordConsumeLogParams{
+	require.NoError(t, recordTokenMonitorEvent(token.Id, RecordConsumeLogParams{
 		TokenId: token.Id, Quota: 1, CacheTelemetryAvailable: false, CacheInputTokens: 100,
 	}))
-	require.NoError(t, recordTokenMonitorEvent(token.Id, cfg, RecordConsumeLogParams{
+	require.NoError(t, recordTokenMonitorEvent(token.Id, RecordConsumeLogParams{
 		TokenId: token.Id, Quota: 1, CacheTelemetryAvailable: true, CacheInputTokens: 0,
 	}))
 
 	for i := 0; i < 14; i++ {
-		require.NoError(t, recordTokenMonitorEvent(token.Id, cfg, RecordConsumeLogParams{
+		require.NoError(t, recordTokenMonitorEvent(token.Id, RecordConsumeLogParams{
 			TokenId:                 token.Id,
 			Quota:                   1,
 			CacheTelemetryAvailable: true,
@@ -277,7 +294,8 @@ func TestTokenMonitorCacheProbeKeepsReliableSamples(t *testing.T) {
 	// Changing any rule resets the statistics including probe history.
 	changed := cfg
 	changed.CacheHitThresholdPercent = 60
-	require.NoError(t, recordTokenMonitorEvent(token.Id, changed, RecordConsumeLogParams{
+	setMonitoredTokenConfig(t, token.Id, changed)
+	require.NoError(t, recordTokenMonitorEvent(token.Id, RecordConsumeLogParams{
 		TokenId: token.Id, Quota: 1, CacheTelemetryAvailable: true, CacheInputTokens: 100, CacheHitTokens: 80,
 	}))
 	runtime = GetTokenMonitorRuntime(token.Id)
@@ -292,4 +310,121 @@ func TestTokenMonitorRuntimeEmptySamplesAreArray(t *testing.T) {
 	require.NotNil(t, runtime)
 	assert.NotNil(t, runtime.CacheSamples)
 	assert.Empty(t, runtime.CacheSamples)
+}
+
+func TestTokenUpdateAndDeleteResetMonitorState(t *testing.T) {
+	setupTokenMonitorTestDB(t)
+	cfg := DefaultTokenMonitorConfig()
+	cfg.Enabled = true
+	cfg.CacheEnabled = true
+	cfg.CacheWindowN = 4
+	cfg.CacheMaxLow = 1
+	cfg.CacheHitThresholdPercent = 50
+	token := createMonitoredToken(t, cfg, true)
+	params := RecordConsumeLogParams{
+		TokenId:                 token.Id,
+		Quota:                   100,
+		CacheTelemetryAvailable: true,
+		CacheInputTokens:        100,
+		CacheHitTokens:          20,
+	}
+	require.NoError(t, recordTokenMonitorEvent(token.Id, params))
+	assert.NotEmpty(t, GetTokenMonitorRuntime(token.Id).CacheSamples)
+
+	changed := cfg
+	changed.CacheHitThresholdPercent = 60
+	require.NoError(t, SetTokenMonitorConfig(&token, changed))
+	require.NoError(t, token.UpdateWithMonitorReset())
+	assert.Empty(t, GetTokenMonitorRuntime(token.Id).CacheSamples)
+
+	params.CacheHitTokens = 10
+	require.NoError(t, recordTokenMonitorEvent(token.Id, params))
+	assert.Len(t, GetTokenMonitorRuntime(token.Id).CacheSamples, 1)
+	require.NoError(t, token.Delete())
+	var count int64
+	require.NoError(t, DB.Model(&TokenMonitorState{}).Where("token_id = ?", token.Id).Count(&count).Error)
+	assert.Zero(t, count)
+}
+
+func TestObserveTokenConsumeUsesPersistedConfig(t *testing.T) {
+	setupTokenMonitorTestDB(t)
+	cfg := DefaultTokenMonitorConfig()
+	cfg.Enabled = true
+	cfg.CacheEnabled = true
+	cfg.CacheWindowN = 4
+	cfg.CacheMaxLow = 1
+	cfg.CacheHitThresholdPercent = 50
+	token := createMonitoredToken(t, cfg, false)
+
+	c, _ := gin.CreateTestContext(nil)
+	common.SetContextKey(c, constant.ContextKeyTokenMonitorConfig, cfg)
+	params := RecordConsumeLogParams{
+		TokenId:                 token.Id,
+		Quota:                   100,
+		CacheTelemetryAvailable: true,
+		CacheInputTokens:        100,
+		CacheHitTokens:          55,
+	}
+
+	// An in-flight request still carries an active context after monitoring is
+	// switched off. Persisted config wins, so no state is created.
+	off := cfg
+	off.Enabled = false
+	setMonitoredTokenConfig(t, token.Id, off)
+	observeTokenConsume(c, params)
+	var count int64
+	require.NoError(t, DB.Model(&TokenMonitorState{}).Where("token_id = ?", token.Id).Count(&count).Error)
+	assert.Zero(t, count)
+
+	// A stale 50% context must not override a persisted 60% threshold: 55% is
+	// a low hit only under the new persisted rule.
+	changed := cfg
+	changed.CacheHitThresholdPercent = 60
+	setMonitoredTokenConfig(t, token.Id, changed)
+	observeTokenConsume(c, params)
+	var state TokenMonitorState
+	require.NoError(t, DB.First(&state, "token_id = ?", token.Id).Error)
+	assert.JSONEq(t, `[true]`, state.CacheWindow)
+}
+
+func TestTokenMonitorRejectsImpossibleCacheTelemetry(t *testing.T) {
+	setupTokenMonitorTestDB(t)
+	cfg := DefaultTokenMonitorConfig()
+	cfg.Enabled = true
+	cfg.CacheEnabled = true
+	cfg.CacheWindowN = 4
+	cfg.CacheMaxLow = 0
+	cfg.CacheHitThresholdPercent = 50
+	token := createMonitoredToken(t, cfg, false)
+
+	for _, hit := range []int{-1, 101} {
+		require.NoError(t, recordTokenMonitorEvent(token.Id, RecordConsumeLogParams{
+			TokenId:                 token.Id,
+			Quota:                   100,
+			CacheTelemetryAvailable: true,
+			CacheInputTokens:        100,
+			CacheHitTokens:          hit,
+		}))
+	}
+	assert.Empty(t, GetTokenMonitorRuntime(token.Id).CacheSamples)
+	token = loadMonitoredToken(t, token.Id)
+	assert.Equal(t, common.TokenStatusEnabled, token.Status)
+}
+
+func TestTokenMonitorCacheProbeSanitizesStoredSamples(t *testing.T) {
+	setupTokenMonitorTestDB(t)
+	token := createMonitoredToken(t, DefaultTokenMonitorConfig(), false)
+	raw := make([]string, 0, 17)
+	for i := 0; i < 14; i++ {
+		raw = append(raw, `{"rate":50,"at":1}`)
+	}
+	raw = append(raw, `{"rate":120}`, `{"rate":-1}`, `{"rate":75.04}`)
+	require.NoError(t, DB.Create(&TokenMonitorState{
+		TokenId:    token.Id,
+		CacheProbe: "[" + strings.Join(raw, ",") + "]",
+	}).Error)
+
+	runtime := GetTokenMonitorRuntime(token.Id)
+	require.Len(t, runtime.CacheSamples, TokenMonitorCacheProbeLimit)
+	assert.Equal(t, 75.0, runtime.CacheSamples[TokenMonitorCacheProbeLimit-1].Rate)
 }

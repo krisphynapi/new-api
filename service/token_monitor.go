@@ -28,10 +28,10 @@ func buildTokenMonitorCacheObservation(ctx *gin.Context, relayInfo *relaycommon.
 	}
 
 	hitTokens = summary.CacheTokens
-	if hitTokens < 0 {
-		hitTokens = 0
-	}
 	cacheWriteTokens := cacheWriteTokensTotal(summary)
+	if hitTokens < 0 || cacheWriteTokens < 0 {
+		return false, 0, 0
+	}
 	reliable := billingUsage.CacheTelemetryReported ||
 		hitTokens > 0 ||
 		cacheWriteTokens > 0
@@ -40,11 +40,19 @@ func buildTokenMonitorCacheObservation(ctx *gin.Context, relayInfo *relaycommon.
 	}
 
 	if summary.IsClaudeUsageSemantic {
-		inputTokens = summary.PromptTokens + hitTokens + cacheWriteTokens
+		maxInt := int(^uint(0) >> 1)
+		if summary.PromptTokens < 0 || hitTokens > maxInt-summary.PromptTokens {
+			return false, 0, 0
+		}
+		inputTokens = summary.PromptTokens + hitTokens
+		if cacheWriteTokens > maxInt-inputTokens {
+			return false, 0, 0
+		}
+		inputTokens += cacheWriteTokens
 	} else {
 		inputTokens = summary.PromptTokens
 	}
-	if inputTokens <= 0 {
+	if inputTokens <= 0 || hitTokens > inputTokens {
 		return false, 0, 0
 	}
 	return true, inputTokens, hitTokens

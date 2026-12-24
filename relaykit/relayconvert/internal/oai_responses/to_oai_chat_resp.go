@@ -199,6 +199,7 @@ func usageFromResponsesUsage(src *dto.Usage, createBillingSnapshot bool) *dto.Us
 	}
 	usage.UsageSemantic = src.UsageSemantic
 	usage.UsageSource = src.UsageSource
+	usage.CacheTelemetryReported = src.CacheTelemetryReported
 	usage.BillingUsage = dto.CloneBillingUsage(src.BillingUsage)
 	if usage.BillingUsage == nil && createBillingSnapshot {
 		usage.BillingUsage = dto.NewOpenAIResponsesBillingUsage(src)

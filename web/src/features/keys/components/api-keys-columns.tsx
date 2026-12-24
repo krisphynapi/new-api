@@ -31,6 +31,7 @@ import { requireServerSuccess } from '@/lib/server-error-message'
 import { useSystemConfigStore } from '@/stores/system-config-store'
 
 import { API_KEY_STATUSES } from '../constants'
+import { monitorTriggeredMessageKey } from '../lib/monitor-visuals'
 import type { ApiKey } from '../types'
 import { ApiKeyGroupCell } from './api-key-group-cell'
 import { ApiKeyQuotaCell } from './api-key-quota-cell'
@@ -121,28 +122,20 @@ export function useApiKeysColumns(now: number): ColumnDef<ApiKey>[] {
           if (!statusConfig) return null
           const monitorRule = row.original.monitor_triggered_rule
           if (status === 2 && monitorRule) {
-            let reason = t(
-              'This API key was disabled automatically by cache hit-rate monitoring.'
-            )
-            if (monitorRule === 'both') {
-              reason = t(
-                'This API key was disabled automatically because both monitoring rules were triggered.'
-              )
-            } else if (monitorRule === 'usage_charge') {
-              reason = t(
-                'This API key was disabled automatically by usage billing monitoring.'
+            const reasonKey = monitorTriggeredMessageKey(monitorRule)
+            if (reasonKey) {
+              const reason = t(reasonKey)
+              return (
+                <span title={reason}>
+                  <StatusBadge
+                    label={t('Disabled by monitor')}
+                    variant='danger'
+                    copyable={false}
+                    className='-ml-1.5'
+                  />
+                </span>
               )
             }
-            return (
-              <span title={reason}>
-                <StatusBadge
-                  label={t('Disabled by monitor')}
-                  variant='danger'
-                  copyable={false}
-                  className='-ml-1.5'
-                />
-              </span>
-            )
           }
           return (
             <StatusBadge

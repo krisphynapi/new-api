@@ -269,7 +269,7 @@ func (u *Usage) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return nil
 	}
-	if _, ok := raw["prompt_cache_hit_tokens"]; ok {
+	if hasJSONValue(raw, "prompt_cache_hit_tokens") {
 		u.CacheTelemetryReported = true
 	}
 	for _, key := range []string{"prompt_tokens_details", "input_tokens_details"} {
@@ -282,7 +282,7 @@ func (u *Usage) UnmarshalJSON(data []byte) error {
 			continue
 		}
 		for _, cacheKey := range []string{"cached_tokens", "cache_write_tokens", "cached_creation_tokens", "cache_creation_input_tokens"} {
-			if _, ok := fields[cacheKey]; ok {
+			if hasJSONValue(fields, cacheKey) {
 				u.CacheTelemetryReported = true
 				break
 			}
