@@ -101,11 +101,7 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		if relayInfo != nil {
 			traceCapture.SetMetadata(relayInfo.UsingGroup, relayInfo.OriginModelName)
 		}
-		var traceErr error
-		if newAPIError != nil {
-			traceErr = newAPIError
-		}
-		conversationtrace.Finalize(c, traceCapture, requestId, traceErr)
+		conversationtrace.Finalize(c, traceCapture)
 	}()
 	// Registered first so that it runs last: the request plugins' report
 	// hooks receive the request once the client has the whole response and

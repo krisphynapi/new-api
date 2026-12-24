@@ -9,10 +9,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
-	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -28,8 +29,10 @@ import (
 const (
 	SettingsOptionKey = "conversation_trace_setting"
 	traceIndexName    = "index.json"
-	traceVersion      = 1
-	maxCandidateCount = 64
+	traceVersion      = 3
+	MaxPageSize       = 50
+	DefaultPageSize   = 20
+	maxCachedBytes    = 64 << 20
 	maxResponseBytes  = 64 << 20
 )
 
@@ -37,6 +40,7 @@ type Settings struct {
 	Enabled       bool     `json:"enabled"`
 	AllGroups     bool     `json:"all_groups"`
 	Groups        []string `json:"groups"`
+	Models        []string `json:"models"`
 	AllowedUsers  []int    `json:"allowed_users"`
 	ExcludedUsers []int    `json:"excluded_users"`
 	RetentionDays int      `json:"retention_days"`
@@ -63,33 +67,39 @@ type TraceEvent struct {
 }
 
 type Conversation struct {
-	Version         int               `json:"version"`
-	ID              string            `json:"id"`
-	UserID          int               `json:"user_id"`
-	Username        string            `json:"username,omitempty"`
-	Group           string            `json:"group,omitempty"`
-	Protocol        string            `json:"protocol"`
-	Model           string            `json:"model,omitempty"`
-	CreatedAt       time.Time         `json:"created_at"`
-	UpdatedAt       time.Time         `json:"updated_at"`
-	Messages        []json.RawMessage `json:"messages,omitempty"`
-	Events          []TraceEvent      `json:"events"`
-	ResponseIDs     []string          `json:"response_ids,omitempty"`
-	LastRequestHash string            `json:"-"`
+	Version      int               `json:"version"`
+	ID           string            `json:"id"`
+	UserID       int               `json:"user_id"`
+	Username     string            `json:"username,omitempty"`
+	Group        string            `json:"group,omitempty"`
+	Protocol     string            `json:"protocol"`
+	Model        string            `json:"model,omitempty"`
+	CreatedAt    time.Time         `json:"created_at"`
+	UpdatedAt    time.Time         `json:"updated_at"`
+	Messages     []json.RawMessage `json:"messages,omitempty"`
+	Events       []TraceEvent      `json:"events"`
+	ResponseIDs  []string          `json:"response_ids,omitempty"`
+	MessageKeys  []string          `json:"message_keys,omitempty"`
+	ResponseKeys []string          `json:"response_keys,omitempty"`
 }
 
 type Summary struct {
-	ID        string    `json:"id"`
-	UserID    int       `json:"user_id"`
-	Username  string    `json:"username,omitempty"`
-	Group     string    `json:"group,omitempty"`
-	Protocol  string    `json:"protocol"`
-	Model     string    `json:"model,omitempty"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
-	Events    int       `json:"events"`
-	Messages  int       `json:"messages"`
-	Size      int64     `json:"size"`
+	RepairFailed bool          `json:"repair_failed,omitempty"`
+	ID           string        `json:"id"`
+	UserID       int           `json:"user_id"`
+	Username     string        `json:"username,omitempty"`
+	Group        string        `json:"group,omitempty"`
+	Protocol     string        `json:"protocol"`
+	Model        string        `json:"model,omitempty"`
+	CreatedAt    time.Time     `json:"created_at"`
+	UpdatedAt    time.Time     `json:"updated_at"`
+	Events       int           `json:"events"`
+	Messages     int           `json:"messages"`
+	Size         int64         `json:"size"`
+	Turns        int           `json:"turns"`
+	ToolCalls    int           `json:"tool_calls"`
+	Counted      bool          `json:"counted"`
+	History      *historyIndex `json:"history,omitempty"`
 }
 
 type Query struct {
@@ -102,14 +112,16 @@ type Query struct {
 }
 
 type Capture struct {
-	userID   int
-	username string
-	group    string
-	protocol string
-	model    string
-	body     []byte
-	started  time.Time
-	writer   *CaptureResponseWriter
+	userID    int
+	username  string
+	group     string
+	protocol  string
+	model     string
+	body      []byte
+	started   time.Time
+	writer    *CaptureResponseWriter
+	siteHosts []string
+	thread    string
 }
 
 type CaptureResponseWriter struct {
@@ -192,6 +204,7 @@ func NormalizeSettings(settings Settings) Settings {
 
 func normalizeSettings(settings Settings) Settings {
 	settings.Groups = uniqueStrings(settings.Groups)
+	settings.Models = uniqueStrings(settings.Models)
 	settings.AllowedUsers = uniquePositiveInts(settings.AllowedUsers)
 	settings.ExcludedUsers = uniquePositiveInts(settings.ExcludedUsers)
 	if settings.RetentionDays < 1 {
@@ -209,8 +222,11 @@ func normalizeSettings(settings Settings) Settings {
 	return settings
 }
 
-func ShouldCapture(userID int, group string) bool {
+func ShouldCapture(userID int, group, model string) bool {
 	settings := GetSettings()
+	if len(settings.Models) > 0 && !containsString(settings.Models, model) {
+		return false
+	}
 	if containsInt(settings.ExcludedUsers, userID) {
 		return false
 	}
@@ -227,18 +243,26 @@ func ShouldCapture(userID int, group string) bool {
 }
 
 func Start(c *gin.Context, userID int, username, group, protocol, model string, body []byte) *Capture {
-	if !ShouldCapture(userID, group) {
+	request, _, _ := conversationShapes(protocol)
+	if request == exportScalar || !ShouldCapture(userID, group, model) {
 		return nil
 	}
 	capture := &Capture{
-		userID:   userID,
-		username: username,
-		group:    group,
-		protocol: protocol,
-		model:    model,
-		body:     append([]byte(nil), body...),
-		started:  time.Now().UTC(),
-		writer:   NewCaptureResponseWriter(c.Writer),
+		userID:    userID,
+		username:  username,
+		group:     group,
+		protocol:  protocol,
+		model:     model,
+		body:      append([]byte(nil), body...),
+		started:   time.Now().UTC(),
+		writer:    NewCaptureResponseWriter(c.Writer),
+		siteHosts: SiteHosts(c.Request.Host),
+	}
+	for _, header := range []string{"X-New-API-Conversation-ID", "Conversation-Id", "Session-Id", "Session_id"} {
+		if value := strings.TrimSpace(c.GetHeader(header)); value != "" && len(value) <= 256 {
+			capture.thread = matchKey([]byte(header + ":" + value))
+			break
+		}
 	}
 	c.Writer = capture.writer
 	return capture
@@ -256,51 +280,50 @@ func (capture *Capture) SetMetadata(group, model string) {
 	}
 }
 
-func Finalize(c *gin.Context, capture *Capture, requestID string, relayErr error) {
+func Finalize(c *gin.Context, capture *Capture) {
 	if capture == nil {
 		return
 	}
-	response := capture.writer.CapturedBytes()
-	if capture.writer.Truncated() {
-		response = append(response, []byte("\n[conversation trace response truncated]\n")...)
-	}
-	if err := appendCapture(capture, requestID, response, capture.writer.Status(), capture.writer.Header().Get("Content-Type"), relayErr); err != nil {
+	if err := appendCapture(capture, capture.writer.CapturedBytes(), capture.writer.Header().Get("Content-Type")); err != nil {
 		logger.LogError(c, common.LogText("failed to save conversation trace: %v", err))
 	}
 }
 
-func appendCapture(capture *Capture, requestID string, response []byte, statusCode int, contentType string, relayErr error) error {
+func appendCapture(capture *Capture, response []byte, contentType string) error {
+	var body map[string]json.RawMessage
+	if common.UnmarshalNoCopy(capture.body, &body) != nil || body == nil {
+		return nil
+	}
+	in := inputHistory(body, capture.protocol, capture.thread)
+	event := TraceEvent{ID: uuid.NewString(), CreatedAt: capture.started, ResponseEvents: parseResponseEvents(response, contentType)}
+	if len(event.ResponseEvents) == 0 {
+		event.Response = response
+	}
+	output, responseKey := outputHistory(event, in.chat)
+	redactor := newSiteRedactor(capture.siteHosts)
+	_, shape, _ := conversationShapes(capture.protocol)
+	event.Response = redactor.encode(projectExportValue(event.Response, shape))
+	event.ResponseEvents = redactor.stream(event.ResponseEvents, in.chat)
 	if err := ensureTraceDir(); err != nil {
 		return err
 	}
-
 	traceStore.Lock()
 	defer traceStore.Unlock()
 	if err := loadIndexLocked(); err != nil {
 		return err
 	}
-
-	body := make(map[string]json.RawMessage)
-	if len(capture.body) > 0 && common.Unmarshal(capture.body, &body) != nil {
-		body = nil
-	}
-	messages := extractMessages(body)
-	responseIDs := extractResponseIDs(response, contentType)
-	conversation := findConversationLocked(capture.userID, capture.protocol, body, messages, responseIDs, capture.started)
-	if conversation == nil {
-		conversation = &Conversation{
-			Version:   traceVersion,
-			ID:        uuid.NewString(),
-			UserID:    capture.userID,
-			Username:  capture.username,
-			Group:     capture.group,
-			Protocol:  capture.protocol,
-			Model:     capture.model,
-			CreatedAt: capture.started,
-			Events:    make([]TraceEvent, 0, 1),
+	id := in.match(capture.userID, capture.protocol, capture.started, "")
+	var conversation *Conversation
+	var err error
+	summary := traceStore.summaries[id]
+	if id != "" {
+		conversation, err = readConversationLocked(id)
+		if err != nil {
+			return err
 		}
+	} else {
+		conversation = &Conversation{Version: traceVersion, ID: uuid.NewString(), UserID: capture.userID, Protocol: capture.protocol, CreatedAt: capture.started}
 	}
-
 	if capture.username != "" {
 		conversation.Username = capture.username
 	}
@@ -310,60 +333,46 @@ func appendCapture(capture *Capture, requestID string, response []byte, statusCo
 	if capture.model != "" {
 		conversation.Model = capture.model
 	}
-	previousMessages := cloneRawMessages(conversation.Messages)
-	added := addedMessages(previousMessages, messages)
-	if len(messages) > 0 {
-		conversation.Messages = cloneRawMessages(messages)
+	in.addEvent(conversation, &summary, event, body, output, responseKey, redactor)
+	if len(conversation.Events) == summary.Events {
+		return nil
 	}
-
-	event := TraceEvent{
-		ID:            uuid.NewString(),
-		CreatedAt:     capture.started,
-		RequestID:     requestID,
-		StatusCode:    statusCode,
-		ContentType:   contentType,
-		AddedMessages: added,
-	}
-	if len(body) > 0 {
-		event.Request = buildRequestDelta(body, event.AddedMessages)
-	}
-	if len(response) > 0 {
-		if events := parseResponseEvents(response, contentType); len(events) > 0 {
-			event.ResponseEvents = events
-		} else {
-			event.Response = json.RawMessage(append([]byte(nil), response...))
-		}
-	}
-	if assistant := buildChatAssistant(response, contentType); len(assistant) > 0 && len(messages) > 0 {
-		conversation.Messages = append(conversation.Messages, assistant)
-	}
-	if relayErr != nil {
-		event.Error = relayErr.Error()
-	}
-	conversation.Events = append(conversation.Events, event)
-	conversation.ResponseIDs = appendUniqueStrings(conversation.ResponseIDs, responseIDs...)
 	conversation.UpdatedAt = time.Now().UTC()
-	conversation.LastRequestHash = hashBytes(capture.body)
-
-	payload, err := common.Marshal(conversation)
-	if err != nil {
+	if err := storeConversationLocked(conversation, summary); err != nil {
 		return err
-	}
-	path := filepath.Join(traceDir(), conversation.ID+".json")
-	if err := writeAtomic(path, payload, 0o600); err != nil {
-		return err
-	}
-	traceStore.conversations[conversation.ID] = conversation
-	traceStore.summaries[conversation.ID] = Summary{
-		ID: conversation.ID, UserID: conversation.UserID, Username: conversation.Username,
-		Group: conversation.Group, Protocol: conversation.Protocol, Model: conversation.Model,
-		CreatedAt: conversation.CreatedAt, UpdatedAt: conversation.UpdatedAt,
-		Events: len(conversation.Events), Messages: len(conversation.Messages), Size: int64(len(payload)),
 	}
 	if err := pruneLocked(time.Now().UTC()); err != nil {
 		return err
 	}
 	return saveIndexLocked()
+}
+
+func storeConversationLocked(conversation *Conversation, summary Summary) error {
+	payload, err := common.Marshal(conversation)
+	if err != nil {
+		return err
+	}
+	if err := writeAtomic(filepath.Join(traceDir(), conversation.ID+".json"), payload, 0600); err != nil {
+		return err
+	}
+	summary.ID, summary.UserID, summary.Username = conversation.ID, conversation.UserID, conversation.Username
+	summary.Model, summary.Group, summary.Protocol = conversation.Model, conversation.Group, conversation.Protocol
+	summary.UpdatedAt, summary.CreatedAt = conversation.UpdatedAt, conversation.CreatedAt
+	summary.Size, summary.Events, summary.Counted = int64(len(payload)), len(conversation.Events), true
+	traceStore.summaries[conversation.ID] = summary
+	// Keep only a bounded hot set. Matching older sessions needs just the index.
+	delete(traceStore.conversations, conversation.ID)
+	if summary.Size <= maxCachedBytes {
+		var total int64
+		for id := range traceStore.conversations {
+			total += traceStore.summaries[id].Size
+		}
+		if total+summary.Size > maxCachedBytes {
+			clear(traceStore.conversations)
+		}
+		traceStore.conversations[conversation.ID] = conversation
+	}
+	return nil
 }
 
 func pruneLocked(now time.Time) error {
@@ -375,7 +384,7 @@ func pruneLocked(now time.Time) error {
 		items = append(items, summary)
 		totalBytes += summary.Size
 	}
-	sort.Slice(items, func(i, j int) bool { return items[i].UpdatedAt.After(items[j].UpdatedAt) })
+	sort.Slice(items, func(i, j int) bool { return items[i].UpdatedAt.Before(items[j].UpdatedAt) })
 	maxBytes := int64(settings.MaxSizeMB) << 20
 	for _, item := range items {
 		if item.UpdatedAt.After(cutoff) && totalBytes <= maxBytes {
@@ -391,32 +400,75 @@ func pruneLocked(now time.Time) error {
 	return nil
 }
 
+type Stats struct {
+	Conversations int   `json:"conversations"`
+	Events        int   `json:"events"`
+	Turns         int   `json:"turns"`
+	Messages      int   `json:"messages"`
+	ToolCalls     int   `json:"tool_calls"`
+	Size          int64 `json:"size"`
+	Pending       int   `json:"pending"`
+}
+
+func (stats *Stats) add(item Summary) {
+	stats.Conversations++
+	stats.Events += item.Events
+	stats.Size += item.Size
+	if !item.Counted {
+		stats.Pending++
+		return
+	}
+	stats.Turns += item.Turns
+	stats.Messages += item.Messages
+	stats.ToolCalls += item.ToolCalls
+}
+
 func List(q Query) ([]Summary, int, error) {
+	items, _, filtered, err := ListWithStats(q)
+	return items, filtered.Conversations, err
+}
+
+func ListWithStats(q Query) ([]Summary, Stats, Stats, error) {
+	var all, filtered Stats
 	traceStore.Lock()
-	defer traceStore.Unlock()
+
 	if err := loadIndexLocked(); err != nil {
-		return nil, 0, err
+		traceStore.Unlock()
+		return nil, all, filtered, err
 	}
 	items := make([]Summary, 0, len(traceStore.summaries))
 	for _, item := range traceStore.summaries {
-		if q.UserID > 0 && item.UserID != q.UserID || q.Group != "" && item.Group != q.Group || q.Protocol != "" && item.Protocol != q.Protocol || q.Model != "" && !strings.Contains(strings.ToLower(item.Model), strings.ToLower(q.Model)) {
+		all.add(item)
+		if q.UserID > 0 && item.UserID != q.UserID ||
+			q.Group != "" && item.Group != q.Group ||
+			q.Protocol != "" && item.Protocol != q.Protocol ||
+			q.Model != "" && item.Model != q.Model {
 			continue
 		}
+		filtered.add(item)
+		item.History = nil
+		item.RepairFailed = false
 		items = append(items, item)
 	}
-	sort.Slice(items, func(i, j int) bool { return items[i].UpdatedAt.After(items[j].UpdatedAt) })
+	traceStore.Unlock()
+	sort.Slice(items, func(i, j int) bool {
+		if items[i].UpdatedAt.Equal(items[j].UpdatedAt) {
+			return items[i].ID < items[j].ID
+		}
+		return items[i].UpdatedAt.After(items[j].UpdatedAt)
+	})
 	total := len(items)
 	page := max(q.Page, 1)
 	pageSize := q.PageSize
-	if pageSize <= 0 || pageSize > 100 {
-		pageSize = 20
+	if pageSize <= 0 || pageSize > MaxPageSize {
+		pageSize = DefaultPageSize
+	}
+	if total == 0 || page-1 > (total-1)/pageSize {
+		return []Summary{}, all, filtered, nil
 	}
 	start := (page - 1) * pageSize
-	if start >= len(items) {
-		return []Summary{}, total, nil
-	}
 	end := min(start+pageSize, len(items))
-	return items[start:end], total, nil
+	return items[start:end], all, filtered, nil
 }
 
 func Get(id string) (*Conversation, error) {
@@ -424,31 +476,81 @@ func Get(id string) (*Conversation, error) {
 		return nil, os.ErrNotExist
 	}
 	traceStore.Lock()
-	defer traceStore.Unlock()
 	if err := loadIndexLocked(); err != nil {
+		traceStore.Unlock()
 		return nil, err
 	}
+	if _, ok := traceStore.summaries[id]; !ok {
+		traceStore.Unlock()
+		return nil, os.ErrNotExist
+	}
 	if conversation, ok := traceStore.conversations[id]; ok {
+		traceStore.Unlock()
 		return cloneConversation(conversation), nil
 	}
-	path := filepath.Join(traceDir(), id+".json")
-	data, err := os.ReadFile(path)
+	// Atomic rename keeps an open file a consistent snapshot through concurrent updates.
+	file, err := os.Open(filepath.Join(traceDir(), id+".json"))
+	traceStore.Unlock()
 	if err != nil {
 		return nil, err
 	}
-	var conversation Conversation
-	if err := common.Unmarshal(data, &conversation); err != nil {
-		return nil, err
-	}
-	traceStore.conversations[id] = &conversation
-	return cloneConversation(&conversation), nil
+	defer file.Close()
+	return decodeConversation(file, id)
 }
 
-func ReadJSON(id string) ([]byte, error) {
-	if !validTraceID(id) {
-		return nil, os.ErrNotExist
+func readConversationLocked(id string) (*Conversation, error) {
+	if conversation, ok := traceStore.conversations[id]; ok {
+		return cloneConversation(conversation), nil
 	}
-	return os.ReadFile(filepath.Join(traceDir(), id+".json"))
+	f, err := os.Open(filepath.Join(traceDir(), id+".json"))
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return decodeConversation(f, id)
+}
+
+func decodeConversation(file *os.File, id string) (*Conversation, error) {
+	var conversation Conversation
+	if err := common.DecodeJsonBody(file, &conversation); err != nil {
+		return nil, err
+	}
+	if conversation.ID != id {
+		return nil, errors.New("conversation ID mismatch")
+	}
+	return &conversation, nil
+}
+
+// Delete removes validated traces from disk, the index and the in-memory cache.
+// Deleting a trace already removed by retention or another operator is a success.
+func Delete(ids []string) (deleted, failed []string, err error) {
+	if ids, err = ValidateBatch(ids); err != nil {
+		return nil, nil, err
+	}
+	traceStore.Lock()
+	defer traceStore.Unlock()
+	if err := loadIndexLocked(); err != nil {
+		return nil, nil, err
+	}
+
+	deleted, failed = []string{}, []string{}
+	indexChanged := false
+	for _, id := range ids {
+		if err := os.Remove(filepath.Join(traceDir(), id+".json")); err != nil && !errors.Is(err, os.ErrNotExist) {
+			failed = append(failed, id)
+			continue
+		}
+		if _, indexed := traceStore.summaries[id]; indexed {
+			indexChanged = true
+		}
+		delete(traceStore.summaries, id)
+		delete(traceStore.conversations, id)
+		deleted = append(deleted, id)
+	}
+	if indexChanged {
+		err = saveIndexLocked()
+	}
+	return deleted, failed, err
 }
 
 func TraceDirectory() string {
@@ -470,9 +572,9 @@ func loadIndexLocked() error {
 	if traceStore.loaded {
 		return nil
 	}
-	traceStore.loaded = true
 	data, err := os.ReadFile(filepath.Join(traceDir(), traceIndexName))
 	if errors.Is(err, os.ErrNotExist) {
+		traceStore.loaded = true
 		return nil
 	}
 	if err != nil {
@@ -483,10 +585,11 @@ func loadIndexLocked() error {
 		return fmt.Errorf("decode conversation trace index: %w", err)
 	}
 	for id, summary := range summaries {
-		if validTraceID(id) {
+		if validTraceID(id) && id == summary.ID {
 			traceStore.summaries[id] = summary
 		}
 	}
+	traceStore.loaded = true
 	return nil
 }
 
@@ -523,65 +626,6 @@ func writeAtomic(path string, data []byte, mode os.FileMode) error {
 	return os.Rename(tmpName, path)
 }
 
-func findConversationLocked(userID int, protocol string, body map[string]json.RawMessage, messages []json.RawMessage, responseIDs []string, now time.Time) *Conversation {
-	ids := make([]string, 0, len(traceStore.summaries))
-	for id, summary := range traceStore.summaries {
-		if summary.UserID == userID && summary.Protocol == protocol {
-			ids = append(ids, id)
-		}
-	}
-	sort.Slice(ids, func(i, j int) bool {
-		return traceStore.summaries[ids[i]].UpdatedAt.After(traceStore.summaries[ids[j]].UpdatedAt)
-	})
-	if len(ids) > maxCandidateCount {
-		ids = ids[:maxCandidateCount]
-	}
-	candidates := make([]*Conversation, 0, len(ids))
-	for _, id := range ids {
-		if conversation := traceStore.conversations[id]; conversation != nil {
-			candidates = append(candidates, conversation)
-			continue
-		}
-		data, err := os.ReadFile(filepath.Join(traceDir(), id+".json"))
-		if err != nil {
-			continue
-		}
-		var conversation Conversation
-		if common.Unmarshal(data, &conversation) == nil {
-			candidates = append(candidates, &conversation)
-		}
-	}
-
-	previousResponseID := rawString(body["previous_response_id"])
-	if previousResponseID != "" {
-		for _, candidate := range candidates {
-			if containsString(candidate.ResponseIDs, previousResponseID) {
-				return candidate
-			}
-		}
-	}
-	if len(messages) == 0 {
-		return nil
-	}
-	var best *Conversation
-	bestLength := -1
-	for _, candidate := range candidates {
-		if len(candidate.Messages) > len(messages) && !reflect.DeepEqual(candidate.Messages[:len(messages)], messages) {
-			continue
-		}
-		if len(candidate.Messages) <= len(messages) && !rawMessagePrefix(candidate.Messages, messages) {
-			continue
-		}
-		if len(candidate.Messages) == len(messages) || len(candidate.Messages) < len(messages) {
-			if len(candidate.Messages) > bestLength && candidate.UpdatedAt.Add(24*time.Hour).After(now) {
-				best = candidate
-				bestLength = len(candidate.Messages)
-			}
-		}
-	}
-	return best
-}
-
 func extractMessages(body map[string]json.RawMessage) []json.RawMessage {
 	var messages []json.RawMessage
 	if raw := body["messages"]; len(raw) > 0 {
@@ -590,68 +634,60 @@ func extractMessages(body map[string]json.RawMessage) []json.RawMessage {
 	return messages
 }
 
-func buildRequestDelta(body map[string]json.RawMessage, added []json.RawMessage) json.RawMessage {
-	if len(body) == 0 {
-		return nil
-	}
-	copyBody := make(map[string]json.RawMessage, len(body)+1)
-	for key, value := range body {
-		copyBody[key] = value
-	}
-	if _, ok := body["messages"]; ok {
-		copyBody["messages"], _ = common.Marshal(added)
-	}
-	data, err := common.Marshal(copyBody)
-	if err != nil {
-		return nil
-	}
-	return data
-}
-
-func addedMessages(previous, current []json.RawMessage) []json.RawMessage {
-	if len(current) == 0 {
-		return nil
-	}
-	if len(previous) == 0 {
-		return cloneRawMessages(current)
-	}
-	prefix := commonPrefixLength(previous, current)
-	if prefix == len(previous) {
-		return cloneRawMessages(current[prefix:])
-	}
-	return cloneRawMessages(current)
-}
-
-func commonPrefixLength(left, right []json.RawMessage) int {
-	limit := min(len(left), len(right))
-	for i := 0; i < limit; i++ {
-		if !jsonEqual(left[i], right[i]) {
-			return i
+// canonicalMatchJSON sorts object keys and normalizes JSON string escapes
+// without rounding application numbers through float64.
+func canonicalMatchJSON(raw json.RawMessage) []byte {
+	switch common.GetJsonType(raw) {
+	case "object":
+		var object map[string]json.RawMessage
+		if common.UnmarshalNoCopy(raw, &object) == nil {
+			var result bytes.Buffer
+			result.WriteByte('{')
+			for i, key := range slices.Sorted(maps.Keys(object)) {
+				if i > 0 {
+					result.WriteByte(',')
+				}
+				label, _ := common.Marshal(key)
+				result.Write(label)
+				result.WriteByte(':')
+				result.Write(canonicalMatchJSON(object[key]))
+			}
+			result.WriteByte('}')
+			return result.Bytes()
+		}
+	case "array":
+		var items []json.RawMessage
+		if common.UnmarshalNoCopy(raw, &items) == nil {
+			var result bytes.Buffer
+			result.WriteByte('[')
+			for i, item := range items {
+				if i > 0 {
+					result.WriteByte(',')
+				}
+				result.Write(canonicalMatchJSON(item))
+			}
+			result.WriteByte(']')
+			return result.Bytes()
+		}
+	case "string":
+		if normalized, err := common.Marshal(rawString(raw)); err == nil {
+			return normalized
 		}
 	}
-	return limit
+	return bytes.TrimSpace(raw)
 }
 
-func rawMessagePrefix(left, right []json.RawMessage) bool {
-	return commonPrefixLength(left, right) == len(left)
-}
-
-func jsonEqual(left, right json.RawMessage) bool {
-	if bytes.Equal(bytes.TrimSpace(left), bytes.TrimSpace(right)) {
-		return true
-	}
-	var leftValue, rightValue any
-	if common.Unmarshal(left, &leftValue) != nil || common.Unmarshal(right, &rightValue) != nil {
-		return false
-	}
-	return reflect.DeepEqual(leftValue, rightValue)
+func matchKey(value []byte) string {
+	sum := sha256.Sum256(value)
+	return hex.EncodeToString(sum[:])
 }
 
 func parseResponseEvents(response []byte, contentType string) []ResponseEvent {
-	if !strings.Contains(strings.ToLower(contentType), "text/event-stream") && !bytes.Contains(response, []byte("data:")) {
+	if !strings.Contains(strings.ToLower(contentType), "text/event-stream") && !bytes.HasPrefix(bytes.TrimSpace(response), []byte("data:")) && !bytes.HasPrefix(bytes.TrimSpace(response), []byte("event:")) {
 		return nil
 	}
 	scanner := bufio.NewScanner(bytes.NewReader(response))
+	scanner.Buffer(make([]byte, 4096), maxResponseBytes)
 	var eventName string
 	var dataLines []string
 	result := make([]ResponseEvent, 0)
@@ -688,7 +724,7 @@ func parseResponseEvents(response []byte, contentType string) []ResponseEvent {
 			continue
 		}
 		if strings.HasPrefix(line, "data:") {
-			dataLines = append(dataLines, strings.TrimPrefix(line, "data:"))
+			dataLines = append(dataLines, strings.TrimPrefix(strings.TrimPrefix(line, "data:"), " "))
 		}
 	}
 	flush()
@@ -728,9 +764,8 @@ type accumulatedToolCall struct {
 	} `json:"function"`
 }
 
-func buildChatAssistant(response []byte, contentType string) json.RawMessage {
-	if strings.Contains(strings.ToLower(contentType), "text/event-stream") || bytes.Contains(response, []byte("data:")) {
-		events := parseResponseEvents(response, contentType)
+func buildChatAssistant(response []byte, events []ResponseEvent) json.RawMessage {
+	if len(events) > 0 {
 		role := "assistant"
 		var content strings.Builder
 		tools := make(map[int]*accumulatedToolCall)
@@ -847,18 +882,15 @@ func cloneConversation(conversation *Conversation) *Conversation {
 	copy := *conversation
 	copy.Messages = cloneRawMessages(conversation.Messages)
 	copy.Events = append([]TraceEvent(nil), conversation.Events...)
-	copy.ResponseIDs = append([]string(nil), conversation.ResponseIDs...)
+	copy.ResponseIDs = slices.Clone(conversation.ResponseIDs)
+	copy.ResponseKeys = slices.Clone(conversation.ResponseKeys)
+	copy.MessageKeys = slices.Clone(conversation.MessageKeys)
 	return &copy
 }
 
-func hashBytes(data []byte) string {
-	sum := sha256.Sum256(data)
-	return hex.EncodeToString(sum[:])
-}
-
 func validTraceID(id string) bool {
-	_, err := uuid.Parse(id)
-	return err == nil
+	parsed, err := uuid.Parse(id)
+	return err == nil && parsed.String() == id
 }
 
 func uniqueStrings(values []string) []string {

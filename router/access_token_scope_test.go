@@ -165,6 +165,9 @@ var accessTokenHelperRoutes = map[string]authz.Permission{
 	"GET /api/conversation-traces/":           authz.OpsRead,
 	"GET /api/conversation-traces/:id":        authz.OpsRead,
 	"GET /api/conversation-traces/:id/export": authz.OpsRead,
+	"POST /api/conversation-traces/export":    authz.OpsRead,
+	"POST /api/conversation-traces/delete":    authz.OpsWrite,
+	"POST /api/conversation-traces/reconcile": authz.OpsWrite,
 }
 
 func newAccessTokenScopeTestEngine(t *testing.T) *gin.Engine {

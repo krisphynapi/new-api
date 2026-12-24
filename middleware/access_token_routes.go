@@ -302,6 +302,9 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	"GET /api/conversation-traces/":           accessTokenScopeRule("ops:read"),
 	"GET /api/conversation-traces/:id":        accessTokenScopeRule("ops:read"),
 	"GET /api/conversation-traces/:id/export": accessTokenScopeRule("ops:read"),
+	"POST /api/conversation-traces/export":    accessTokenScopeRule("ops:read"),
+	"POST /api/conversation-traces/delete":    accessTokenScopeRule("ops:write"),
+	"POST /api/conversation-traces/reconcile": accessTokenScopeRule("ops:write"),
 
 	// router/api-router.go: /api/custom-oauth-provider, /api/ratio_sync
 	"POST /api/custom-oauth-provider/discovery": accessTokenAnyRule,
