@@ -11503,6 +11503,9 @@
     "{{requests}} requests · {{calls}} tool calls": "リクエスト {{requests}} 件 · ツール呼び出し {{calls}} 回",
     "{{turns}} turns · {{messages}} messages": "{{turns}} ターン · {{messages}} 件のメッセージ",
     "The conversation stream is invalid.": "会話ストリームが無効です。",
-    "The conversation stream did not finish.": "会話ストリームが途中で途切れました。"
+    "The conversation stream did not finish.": "会話ストリームが途中で途切れました。",
+    "Primary group": "メイングループ",
+    "Fallback group": "フォールバックグループ",
+    "Pick another group from the same vendor as a fallback": "同じベンダーのグループをもう 1 つ選ぶとフォールバックとして使用できます"
   }
 }

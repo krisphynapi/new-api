@@ -11503,6 +11503,9 @@
     "{{requests}} requests · {{calls}} tool calls": "{{requests}} yêu cầu · {{calls}} lần gọi công cụ",
     "{{turns}} turns · {{messages}} messages": "{{turns}} lượt · {{messages}} tin nhắn",
     "The conversation stream is invalid.": "Luồng dữ liệu hội thoại không hợp lệ.",
-    "The conversation stream did not finish.": "Luồng dữ liệu hội thoại bị ngắt trước khi hoàn tất."
+    "The conversation stream did not finish.": "Luồng dữ liệu hội thoại bị ngắt trước khi hoàn tất.",
+    "Primary group": "Nhóm chính",
+    "Fallback group": "Nhóm dự phòng",
+    "Pick another group from the same vendor as a fallback": "Chọn thêm một nhóm cùng nhà cung cấp làm nhóm dự phòng"
   }
 }

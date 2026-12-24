@@ -11503,6 +11503,9 @@
     "{{requests}} requests · {{calls}} tool calls": "Запросов: {{requests}} · Вызовов инструментов: {{calls}}",
     "{{turns}} turns · {{messages}} messages": "Ходов: {{turns}} · Сообщений: {{messages}}",
     "The conversation stream is invalid.": "Недопустимый формат потока данных диалога.",
-    "The conversation stream did not finish.": "Поток данных диалога прервался до завершения."
+    "The conversation stream did not finish.": "Поток данных диалога прервался до завершения.",
+    "Primary group": "Основная группа",
+    "Fallback group": "Резервная группа",
+    "Pick another group from the same vendor as a fallback": "Выберите ещё одну группу того же поставщика в качестве резервной"
   }
 }

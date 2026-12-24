@@ -11503,6 +11503,9 @@
     "{{requests}} requests · {{calls}} tool calls": "{{requests}} requests · {{calls}} tool calls",
     "{{turns}} turns · {{messages}} messages": "{{turns}} turns · {{messages}} messages",
     "The conversation stream is invalid.": "The conversation stream is invalid.",
-    "The conversation stream did not finish.": "The conversation stream did not finish."
+    "The conversation stream did not finish.": "The conversation stream did not finish.",
+    "Primary group": "Primary group",
+    "Fallback group": "Fallback group",
+    "Pick another group from the same vendor as a fallback": "Pick another group from the same vendor as a fallback"
   }
 }

@@ -11503,6 +11503,9 @@
     "{{requests}} requests · {{calls}} tool calls": "Requêtes : {{requests}} · Appels d’outils : {{calls}}",
     "{{turns}} turns · {{messages}} messages": "Tours : {{turns}} · Messages : {{messages}}",
     "The conversation stream is invalid.": "Le flux de conversation est invalide.",
-    "The conversation stream did not finish.": "Le flux de conversation s’est interrompu avant la fin."
+    "The conversation stream did not finish.": "Le flux de conversation s’est interrompu avant la fin.",
+    "Primary group": "Groupe principal",
+    "Fallback group": "Groupe de secours",
+    "Pick another group from the same vendor as a fallback": "Sélectionnez un autre groupe du même fournisseur comme groupe de secours"
   }
 }

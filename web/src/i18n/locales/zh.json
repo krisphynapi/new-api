@@ -11503,6 +11503,9 @@
     "{{requests}} requests · {{calls}} tool calls": "{{requests}} 个请求 · {{calls}} 次工具调用",
     "{{turns}} turns · {{messages}} messages": "{{turns}} 轮 · {{messages}} 条消息",
     "The conversation stream is invalid.": "对话流格式无效。",
-    "The conversation stream did not finish.": "对话流在完成前中断。"
+    "The conversation stream did not finish.": "对话流在完成前中断。",
+    "Primary group": "主分组",
+    "Fallback group": "兜底分组",
+    "Pick another group from the same vendor as a fallback": "再点选一个同厂商分组，即可作为兜底分组"
   }
 }
