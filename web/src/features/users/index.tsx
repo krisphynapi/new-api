@@ -18,19 +18,14 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useTranslation } from 'react-i18next'
 
-import {
-  Card,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
+import { Card, CardHeader } from '@/components/ui/card'
 
 import { UsersMutateDrawer } from './components/users-mutate-drawer'
 import { UsersPrimaryButtons } from './components/users-primary-buttons'
 import { UsersProvider, useUsers } from './components/users-provider'
 import { UsersTable } from './components/users-table'
 
-/** 账号列表：单页里的第 3 张卡片，标题/操作在卡头，表格包横滚容器。 */
+/** 账号列表：标题/操作在卡头，表格包横滚容器。 */
 function UsersContent() {
   const { t } = useTranslation()
   const { open, setOpen, currentRow } = useUsers()
@@ -38,16 +33,11 @@ function UsersContent() {
   return (
     <>
       <Card className='gap-0 overflow-hidden py-0'>
-        <CardHeader className='flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between'>
-          <div className='min-w-0'>
-            <CardTitle className='text-base'>{t('Users')}</CardTitle>
-            <CardDescription className='mt-1 text-xs'>
-              {t('Manage accounts, roles and status.')}
-            </CardDescription>
-          </div>
-          <div className='shrink-0'>
-            <UsersPrimaryButtons />
-          </div>
+        <CardHeader className='flex flex-row items-center justify-between gap-2 px-3 py-2 sm:px-4'>
+          <span className='text-muted-foreground text-xs'>
+            {t('Manage accounts, roles and status.')}
+          </span>
+          <UsersPrimaryButtons />
         </CardHeader>
         {/* 手机端表格在卡片内横向滚动，不再把整页撑宽/挤成一坨 */}
         <div className='border-t p-3 sm:p-4'>

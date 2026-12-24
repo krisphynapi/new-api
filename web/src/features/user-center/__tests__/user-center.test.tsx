@@ -18,96 +18,134 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { api } from '@/lib/api'
 
 import { UserCenter, type UserCenterTab } from '../index'
 
-const mockHasPermission = vi.fn()
-
-vi.mock('@/features/qq-bind/api', () => ({
-  adminListQQBind: async () => ({ items: [], total: 0 }),
-}))
-
+vi.mock('@/features/users/stats', () => ({ UserStatsAreaChart: () => null }))
+const permissions = new Set<string>()
 vi.mock('@/lib/admin-permissions', () => ({
-  hasPermission: (...args: unknown[]) => mockHasPermission(...args),
+  hasPermission: (_user: unknown, resource: string) =>
+    permissions.has(resource),
 }))
-
 vi.mock('@/stores/auth-store', () => ({
   useAuthStore: (selector: (state: unknown) => unknown) =>
     selector({ auth: { user: { id: 1, role: 100 } } }),
 }))
-
 vi.mock('@/features/users', () => ({
   Users: () => <div data-testid='pane-users' />,
 }))
-vi.mock('../insights', () => ({
-  UserInsightsRisk: () => <div data-testid='pane-insights' />,
+vi.mock('@/features/access-v2/components/access-v2-panel', () => ({
+  AccessV2Panel: () => <div data-testid='risk-panel' />,
 }))
 
-function renderCenter(tab?: UserCenterTab) {
+function renderCenter(resources: string[], tab?: UserCenterTab) {
+  resources.forEach((r) => permissions.add(r))
   const client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
+    defaultOptions: { queries: { retry: false, gcTime: 0 } },
   })
-  return render(
+  const get = vi.spyOn(api, 'get').mockResolvedValue({
+    data: {
+      success: true,
+      data: {
+        overview: {
+          total_users: 8,
+          new_users: 3,
+          active_users: 4,
+          active_rate: 0.5,
+        },
+        series: [],
+        stats: {
+          bound_total: 7,
+          today_checked_in: 2,
+          today_checkin_rate: 28.6,
+        },
+      },
+    },
+  })
+  render(
     <QueryClientProvider client={client}>
       <UserCenter tab={tab} />
     </QueryClientProvider>
   )
+  return get
 }
 
 describe('UserCenter', () => {
-  beforeEach(() => {
-    mockHasPermission.mockReset()
-  })
-
-  it('renders insights and accounts on one page without top tabs', () => {
-    mockHasPermission.mockReturnValue(true)
-    renderCenter()
-
-    expect(screen.getByTestId('pane-insights')).toBeInTheDocument()
-    expect(screen.getByTestId('pane-users')).toBeInTheDocument()
-    // 旧的两个切换已移除
+  beforeEach(() => permissions.clear())
+  afterEach(() => vi.restoreAllMocks())
+  it('shows accounts first and only loads the selected section on keyboard activation', async () => {
+    const user = userEvent.setup()
+    const get = renderCenter(['user', 'user_stats', 'risk', 'qq_binding'])
+    const stats = screen.getByRole('button', {
+      name: 'User Statistics',
+      expanded: false,
+    })
     expect(
-      screen.queryByRole('tab', { name: 'Accounts' })
-    ).not.toBeInTheDocument()
-    expect(
-      screen.queryByRole('tab', { name: 'Insights & Risk' })
-    ).not.toBeInTheDocument()
-  })
-
-  it('keeps both sections regardless of legacy ?tab= links', () => {
-    mockHasPermission.mockReturnValue(true)
-    const { unmount } = renderCenter('insights')
-    expect(screen.getByTestId('pane-insights')).toBeInTheDocument()
-    expect(screen.getByTestId('pane-users')).toBeInTheDocument()
-    unmount()
-
-    renderCenter('users')
-    expect(screen.getByTestId('pane-insights')).toBeInTheDocument()
-    expect(screen.getByTestId('pane-users')).toBeInTheDocument()
-  })
-
-  it('hides accounts without user.read but keeps insights for risk readers', () => {
-    mockHasPermission.mockImplementation(
-      (_user: unknown, resource: string) => resource === 'risk'
+      screen.getByTestId('pane-users').compareDocumentPosition(stats) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+    expect(get).not.toHaveBeenCalled()
+    stats.focus()
+    await user.keyboard('{Enter}')
+    expect(stats).toHaveAttribute('aria-expanded', 'true')
+    expect(await screen.findByText(/4 · 50%/)).toBeInTheDocument()
+    expect(get).toHaveBeenCalledWith('/api/user/stats', {
+      params: { summary: 1, range: '1w', granularity: 'day' },
+    })
+    expect(get).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTestId('risk-panel')).not.toBeInTheDocument()
+    await user.click(
+      screen.getByRole('button', { name: 'QQ Bindings', expanded: false })
     )
-    renderCenter()
+    expect(await screen.findByText('28.6%')).toBeInTheDocument()
+    await user.click(
+      screen.getByRole('button', {
+        name: 'Access control console',
+        expanded: false,
+      })
+    )
+    expect(await screen.findByTestId('risk-panel')).toBeInTheDocument()
+  })
+  it.each(['stats', 'insights'] as const)(
+    'opens statistics for legacy %s links without opening risk',
+    async (tab) => {
+      renderCenter(['user', 'risk', 'user_stats'], tab)
+      expect(await screen.findByText('Total users')).toBeInTheDocument()
+      expect(screen.queryByTestId('risk-panel')).not.toBeInTheDocument()
+      expect(screen.getByTestId('pane-users')).toBeInTheDocument()
+    }
+  )
+  it('opens risk directly for risk-only readers without requesting statistics', async () => {
+    const get = renderCenter(['risk'])
+    expect(await screen.findByTestId('risk-panel')).toBeInTheDocument()
     expect(screen.queryByTestId('pane-users')).not.toBeInTheDocument()
-    expect(screen.getByTestId('pane-insights')).toBeInTheDocument()
+    expect(get).not.toHaveBeenCalled()
   })
-
-  it('hides insights without risk.read or user_stats.read but keeps accounts', () => {
-    mockHasPermission.mockImplementation(
-      (_user: unknown, resource: string) => resource === 'user'
+  it('does not expose risk to a statistics-only reader even when the request fails', async () => {
+    const get = renderCenter(['user', 'user_stats'])
+    get.mockResolvedValue({ data: { success: false } })
+    await userEvent.click(
+      screen.getByRole('button', { name: 'User Statistics' })
     )
-    renderCenter('insights')
+    expect(
+      await screen.findByText('Failed to load user statistics')
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Access control console' })
+    ).not.toBeInTheDocument()
     expect(screen.getByTestId('pane-users')).toBeInTheDocument()
-    expect(screen.queryByTestId('pane-insights')).not.toBeInTheDocument()
   })
-
+  it('keeps restricted sections hidden on legacy links', () => {
+    renderCenter(['user'], 'insights')
+    expect(screen.getByTestId('pane-users')).toBeInTheDocument()
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
   it('shows a permission notice when no section is readable', () => {
-    mockHasPermission.mockReturnValue(false)
-    renderCenter()
+    renderCenter([])
     expect(
       screen.getByText('You do not have permission to perform this action.')
     ).toBeInTheDocument()

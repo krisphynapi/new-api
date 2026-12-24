@@ -6,13 +6,14 @@
 package controller
 
 import (
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
+	"github.com/stretchr/testify/assert"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
@@ -58,7 +59,7 @@ func TestSpec072CheckinStatsCounts(t *testing.T) {
 			} `json:"checkin"`
 		} `json:"data"`
 	}
-	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &payload))
+	require.NoError(t, common.Unmarshal(w.Body.Bytes(), &payload))
 	require.True(t, payload.Success, "body=%s", w.Body.String())
 
 	got := payload.Data.Checkin
@@ -87,4 +88,64 @@ func TestSpec072CheckinStatsCounts(t *testing.T) {
 	if got.TotalCount != 4 {
 		t.Fatalf("累计次数 期望 4，实际 %d", got.TotalCount)
 	}
+}
+
+func TestUserStatsSummary(t *testing.T) {
+	db := setupManageUserTestDB(t)
+	t.Setenv("TZ", "Asia/Shanghai")
+	now := time.Now().In(userStatsLocation())
+	start := time.Date(now.Year(), now.Month(), now.Day()-6, 0, 0, 0, 0, now.Location()).Unix()
+	require.NoError(t, db.Create(&[]model.User{
+		{Id: 1, Username: "older", AffCode: "older", CreatedAt: start - 1},
+		{Id: 2, Username: "new", AffCode: "new", CreatedAt: start},
+	}).Error)
+	require.NoError(t, model.LOG_DB.Create(&[]model.Log{
+		{UserId: 1, Type: model.LogTypeConsume, CreatedAt: start - 1},
+		{UserId: 1, Type: model.LogTypeConsume, CreatedAt: start},
+		{UserId: 1, Type: model.LogTypeConsume, CreatedAt: start + 86399},
+		{UserId: 1, Type: model.LogTypeConsume, CreatedAt: start + 86400},
+		{UserId: 2, Type: model.LogTypeSystem, CreatedAt: start},
+	}).Error)
+	userStatsCache.mu.Lock()
+	clear(userStatsCache.entries)
+	userStatsCache.mu.Unlock()
+	t.Cleanup(func() { userStatsCache.mu.Lock(); clear(userStatsCache.entries); userStatsCache.mu.Unlock() })
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/user/stats?range=1w&granularity=day&summary=1", nil)
+	GetUserStats(c)
+	var result struct {
+		Success bool              `json:"success"`
+		Data    userStatsResponse `json:"data"`
+	}
+	require.NoError(t, common.Unmarshal(w.Body.Bytes(), &result))
+	require.True(t, result.Success, w.Body.String())
+	o := result.Data.Overview
+	assert.EqualValues(t, 2, o.TotalUsers)
+	assert.EqualValues(t, 1, o.NewUsers)
+	assert.EqualValues(t, 1, o.ActiveUsers)
+	assert.Equal(t, 0.5, o.ActiveRate)
+	require.Len(t, result.Data.Series, 7)
+	assert.EqualValues(t, 1, result.Data.Series[0].ActiveUsers)
+	assert.EqualValues(t, 1, result.Data.Series[0].NewUsers)
+	assert.EqualValues(t, 1, result.Data.Series[1].ActiveUsers)
+	assert.Zero(t, result.Data.Series[2].ActiveUsers)
+
+	// Unequal calendar months must use local boundaries, not fixed 30-day buckets.
+	month := time.Date(now.Year(), now.Month()-2, 1, 0, 0, 0, 0, now.Location())
+	require.NoError(t, model.LOG_DB.Create(&[]model.Log{
+		{UserId: 2, Type: model.LogTypeConsume, CreatedAt: month.Unix() - 1},
+		{UserId: 2, Type: model.LogTypeConsume, CreatedAt: month.Unix()},
+	}).Error)
+	w = httptest.NewRecorder()
+	c, _ = gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/user/stats?range=1y&granularity=month&summary=1", nil)
+	GetUserStats(c)
+	require.NoError(t, common.Unmarshal(w.Body.Bytes(), &result))
+	require.True(t, result.Success, w.Body.String())
+	series := result.Data.Series
+	require.GreaterOrEqual(t, len(series), 12)
+	assert.EqualValues(t, 1, series[len(series)-4].ActiveUsers)
+	assert.EqualValues(t, 1, series[len(series)-3].ActiveUsers)
+	assert.EqualValues(t, 2, result.Data.Overview.ActiveUsers)
 }

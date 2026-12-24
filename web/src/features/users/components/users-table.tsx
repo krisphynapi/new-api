@@ -30,10 +30,12 @@ import {
 } from '@/components/data-table'
 import { useMediaQuery } from '@/hooks'
 import { useTableUrlState } from '@/hooks/use-table-url-state'
+import { hasPermission } from '@/lib/admin-permissions'
 import {
   createServerError,
   requireServerSuccess,
 } from '@/lib/server-error-message'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { getGroups, getUsers, searchUsers } from '../api'
 import {
@@ -42,10 +44,10 @@ import {
   getUserRoleOptions,
   isUserDeleted,
 } from '../constants'
+import { useUserBanReasons } from '../lib/use-user-ban-reasons'
 import type { User, UserSortBy } from '../types'
 import { DataTableBulkActions } from './data-table-bulk-actions'
 import { useUsersColumns } from './users-columns'
-import { useUserBanReasons } from '../lib/use-user-ban-reasons'
 import { useUsers } from './users-provider'
 
 const route = getRouteApi('/_authenticated/users/')
@@ -182,8 +184,14 @@ export function UsersTable() {
 
   const users = data?.items || []
 
-  // 封禁原因：一次请求取整页，避免逐行查询。
-  const banReasons = useUserBanReasons(users.map((user) => user.id))
+  // 审计接口按 ID 逐个查询；仅停用账号需要补充历史记录。
+  const currentUser = useAuthStore((state) => state.auth.user)
+  const auditIds = hasPermission(currentUser, 'risk', 'read')
+    ? users
+        .filter((user) => user.status === USER_STATUS.DISABLED)
+        .map((user) => user.id)
+    : []
+  const banReasons = useUserBanReasons(auditIds)
   const { setUserInfoId } = useUsers()
   const columns = useUsersColumns({
     banReasons: banReasons.byUserId,

@@ -63,7 +63,6 @@ import {
   Card,
   CardContent,
   CardDescription,
-  CardFooter,
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
@@ -427,7 +426,7 @@ export function AccessV2Panel() {
             </div>
           </div>
         </CardHeader>
-        <CardContent className='grid gap-3 sm:grid-cols-2 lg:grid-cols-4'>
+        <CardContent className='grid gap-3 sm:grid-cols-2 lg:grid-cols-3'>
           <div className='border-border bg-background flex items-center justify-between rounded-lg border p-3'>
             <div className='space-y-0.5'>
               <Label className='flex items-center gap-1.5 text-xs'>
@@ -464,11 +463,9 @@ export function AccessV2Panel() {
           </div>
           <SummaryCards />
         </CardContent>
-        <CardFooter className='flex flex-col gap-2 border-t pt-3'>
-          {gate.isError ? (
-            <QueryError onRetry={() => void gate.refetch()} />
-          ) : null}
-        </CardFooter>
+        {gate.isError ? (
+          <QueryError onRetry={() => void gate.refetch()} />
+        ) : null}
       </Card>
 
       {/* 手机端：二级 Tab 单行横滑，不再折成两行导致选中态错位 */}
@@ -874,6 +871,10 @@ function PatternBulkActions({ clusters }: { clusters: ClusterRow[] }) {
     setTarget(null)
     void qc.invalidateQueries({ queryKey: QUERY_KEYS.clusters })
     void qc.invalidateQueries({ queryKey: QUERY_KEYS.tokens })
+    if (r?.affected_users) {
+      void qc.invalidateQueries({ queryKey: ['users'] })
+      void qc.invalidateQueries({ queryKey: ['user-ban-reasons'] })
+    }
     void qc.invalidateQueries({ queryKey: QUERY_KEYS.accounts })
     void qc.invalidateQueries({ queryKey: QUERY_KEYS.audit })
     toast.success(
@@ -1077,6 +1078,7 @@ function AccountsCard() {
           : t('Account disabled')
       )
       setConfirm(null)
+      void qc.invalidateQueries({ queryKey: ['users'] })
       await qc.invalidateQueries({ queryKey: QUERY_KEYS.accounts })
       await qc.invalidateQueries({ queryKey: QUERY_KEYS.audit })
       await qc.invalidateQueries({ queryKey: ['user-ban-reasons'] })
