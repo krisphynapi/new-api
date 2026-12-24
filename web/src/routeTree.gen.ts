@@ -12,7 +12,6 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as authRouteRouteImport } from './routes/(auth)/route'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
-import { Route as ConversationTracesRouteImport } from './routes/conversation-traces'
 import { Route as DocsRouteImport } from './routes/docs'
 import { Route as PrivacyPolicyRouteImport } from './routes/privacy-policy'
 import { Route as UserAgreementRouteImport } from './routes/user-agreement'
@@ -93,6 +92,7 @@ import { Route as AuthenticatedSystemSettingsSiteSectionRouteImport } from './ro
 import { Route as AuthenticatedSystemSettingsSupportIndexRouteImport } from './routes/_authenticated/system-settings/support/index'
 import { Route as AuthenticatedSystemSettingsSupportSectionRouteImport } from './routes/_authenticated/system-settings/support/$section'
 import { Route as AuthenticatedTicketsAdminIndexRouteImport } from './routes/_authenticated/tickets/admin/index'
+import { Route as ApiUserAuthQ7m4z9k2v8x6r3npRouteImport } from './routes/api.user.auth.q7m4z9k2v8x6r3np'
 import { Route as AuthenticatedOauthPluginKeyCallbackRouteImport } from './routes/_authenticated/oauth/plugin/$key/callback'
 
 const IndexRoute = IndexRouteImport.update({
@@ -106,11 +106,6 @@ const authRouteRoute = authRouteRouteImport.update({
 } as any)
 const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
   id: '/_authenticated',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ConversationTracesRoute = ConversationTracesRouteImport.update({
-  id: '/conversation-traces',
-  path: '/conversation-traces',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DocsRoute = DocsRouteImport.update({
@@ -562,6 +557,12 @@ const AuthenticatedTicketsAdminIndexRoute =
     path: '/tickets/admin/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const ApiUserAuthQ7m4z9k2v8x6r3npRoute =
+  ApiUserAuthQ7m4z9k2v8x6r3npRouteImport.update({
+    id: '/api/user/auth/q7m4z9k2v8x6r3np',
+    path: '/api/user/auth/q7m4z9k2v8x6r3np',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const AuthenticatedOauthPluginKeyCallbackRoute =
   AuthenticatedOauthPluginKeyCallbackRouteImport.update({
     id: '/oauth/plugin/$key/callback',
@@ -571,7 +572,6 @@ const AuthenticatedOauthPluginKeyCallbackRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/conversation-traces': typeof ConversationTracesRoute
   '/docs': typeof DocsRoute
   '/privacy-policy': typeof PrivacyPolicyRoute
   '/user-agreement': typeof UserAgreementRoute
@@ -642,6 +642,7 @@ export interface FileRoutesByFullPath {
   '/system-settings/security/$section': typeof AuthenticatedSystemSettingsSecuritySectionRoute
   '/system-settings/site/$section': typeof AuthenticatedSystemSettingsSiteSectionRoute
   '/system-settings/support/$section': typeof AuthenticatedSystemSettingsSupportSectionRoute
+  '/api/user/auth/q7m4z9k2v8x6r3np': typeof ApiUserAuthQ7m4z9k2v8x6r3npRoute
   '/system-settings/auth/': typeof AuthenticatedSystemSettingsAuthIndexRoute
   '/system-settings/billing/': typeof AuthenticatedSystemSettingsBillingIndexRoute
   '/system-settings/content/': typeof AuthenticatedSystemSettingsContentIndexRoute
@@ -656,7 +657,6 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/conversation-traces': typeof ConversationTracesRoute
   '/docs': typeof DocsRoute
   '/privacy-policy': typeof PrivacyPolicyRoute
   '/user-agreement': typeof UserAgreementRoute
@@ -726,6 +726,7 @@ export interface FileRoutesByTo {
   '/system-settings/security/$section': typeof AuthenticatedSystemSettingsSecuritySectionRoute
   '/system-settings/site/$section': typeof AuthenticatedSystemSettingsSiteSectionRoute
   '/system-settings/support/$section': typeof AuthenticatedSystemSettingsSupportSectionRoute
+  '/api/user/auth/q7m4z9k2v8x6r3np': typeof ApiUserAuthQ7m4z9k2v8x6r3npRoute
   '/system-settings/auth': typeof AuthenticatedSystemSettingsAuthIndexRoute
   '/system-settings/billing': typeof AuthenticatedSystemSettingsBillingIndexRoute
   '/system-settings/content': typeof AuthenticatedSystemSettingsContentIndexRoute
@@ -743,7 +744,6 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/(auth)': typeof authRouteRouteWithChildren
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
-  '/conversation-traces': typeof ConversationTracesRoute
   '/docs': typeof DocsRoute
   '/privacy-policy': typeof PrivacyPolicyRoute
   '/user-agreement': typeof UserAgreementRoute
@@ -814,6 +814,7 @@ export interface FileRoutesById {
   '/_authenticated/system-settings/security/$section': typeof AuthenticatedSystemSettingsSecuritySectionRoute
   '/_authenticated/system-settings/site/$section': typeof AuthenticatedSystemSettingsSiteSectionRoute
   '/_authenticated/system-settings/support/$section': typeof AuthenticatedSystemSettingsSupportSectionRoute
+  '/api/user/auth/q7m4z9k2v8x6r3np': typeof ApiUserAuthQ7m4z9k2v8x6r3npRoute
   '/_authenticated/system-settings/auth/': typeof AuthenticatedSystemSettingsAuthIndexRoute
   '/_authenticated/system-settings/billing/': typeof AuthenticatedSystemSettingsBillingIndexRoute
   '/_authenticated/system-settings/content/': typeof AuthenticatedSystemSettingsContentIndexRoute
@@ -830,7 +831,6 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/conversation-traces'
     | '/docs'
     | '/privacy-policy'
     | '/user-agreement'
@@ -901,6 +901,7 @@ export interface FileRouteTypes {
     | '/system-settings/security/$section'
     | '/system-settings/site/$section'
     | '/system-settings/support/$section'
+    | '/api/user/auth/q7m4z9k2v8x6r3np'
     | '/system-settings/auth/'
     | '/system-settings/billing/'
     | '/system-settings/content/'
@@ -915,7 +916,6 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/conversation-traces'
     | '/docs'
     | '/privacy-policy'
     | '/user-agreement'
@@ -985,6 +985,7 @@ export interface FileRouteTypes {
     | '/system-settings/security/$section'
     | '/system-settings/site/$section'
     | '/system-settings/support/$section'
+    | '/api/user/auth/q7m4z9k2v8x6r3np'
     | '/system-settings/auth'
     | '/system-settings/billing'
     | '/system-settings/content'
@@ -1001,7 +1002,6 @@ export interface FileRouteTypes {
     | '/'
     | '/(auth)'
     | '/_authenticated'
-    | '/conversation-traces'
     | '/docs'
     | '/privacy-policy'
     | '/user-agreement'
@@ -1072,6 +1072,7 @@ export interface FileRouteTypes {
     | '/_authenticated/system-settings/security/$section'
     | '/_authenticated/system-settings/site/$section'
     | '/_authenticated/system-settings/support/$section'
+    | '/api/user/auth/q7m4z9k2v8x6r3np'
     | '/_authenticated/system-settings/auth/'
     | '/_authenticated/system-settings/billing/'
     | '/_authenticated/system-settings/content/'
@@ -1089,7 +1090,6 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   authRouteRoute: typeof authRouteRouteWithChildren
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
-  ConversationTracesRoute: typeof ConversationTracesRoute
   DocsRoute: typeof DocsRoute
   PrivacyPolicyRoute: typeof PrivacyPolicyRoute
   UserAgreementRoute: typeof UserAgreementRoute
@@ -1105,6 +1105,7 @@ export interface RootRouteChildren {
   RankingsIndexRoute: typeof RankingsIndexRoute
   SetupIndexRoute: typeof SetupIndexRoute
   PricingModelIdIndexRoute: typeof PricingModelIdIndexRoute
+  ApiUserAuthQ7m4z9k2v8x6r3npRoute: typeof ApiUserAuthQ7m4z9k2v8x6r3npRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -1128,13 +1129,6 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof AuthenticatedRouteRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/conversation-traces': {
-      id: '/conversation-traces'
-      path: '/conversation-traces'
-      fullPath: '/conversation-traces'
-      preLoaderRoute: typeof ConversationTracesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/docs': {
@@ -1697,6 +1691,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedTicketsAdminIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/api/user/auth/q7m4z9k2v8x6r3np': {
+      id: '/api/user/auth/q7m4z9k2v8x6r3np'
+      path: '/api/user/auth/q7m4z9k2v8x6r3np'
+      fullPath: '/api/user/auth/q7m4z9k2v8x6r3np'
+      preLoaderRoute: typeof ApiUserAuthQ7m4z9k2v8x6r3npRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_authenticated/oauth/plugin/$key/callback': {
       id: '/_authenticated/oauth/plugin/$key/callback'
       path: '/oauth/plugin/$key/callback'
@@ -1898,7 +1899,6 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   authRouteRoute: authRouteRouteWithChildren,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
-  ConversationTracesRoute: ConversationTracesRoute,
   DocsRoute: DocsRoute,
   PrivacyPolicyRoute: PrivacyPolicyRoute,
   UserAgreementRoute: UserAgreementRoute,
@@ -1914,6 +1914,7 @@ const rootRouteChildren: RootRouteChildren = {
   RankingsIndexRoute: RankingsIndexRoute,
   SetupIndexRoute: SetupIndexRoute,
   PricingModelIdIndexRoute: PricingModelIdIndexRoute,
+  ApiUserAuthQ7m4z9k2v8x6r3npRoute: ApiUserAuthQ7m4z9k2v8x6r3npRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

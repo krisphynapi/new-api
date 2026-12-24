@@ -1,7 +1,13 @@
 package conversationtrace
 
 import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/gin-gonic/gin"
@@ -78,12 +84,233 @@ func TestCaptureOnlyRecordsAllowedGroupAndHandlesMissingIndex(t *testing.T) {
 	}
 	common.OptionMap[SettingsOptionKey] = string(raw)
 	common.OptionMapRWMutex.Unlock()
-	assert.False(t, ShouldCapture(1, "other"))
-	assert.True(t, ShouldCapture(1, "allowed"))
-	assert.NoError(t, appendCapture(&Capture{userID: 1, group: "allowed", protocol: "chat", body: []byte(`{"messages":[{"role":"user","content":"x"}]}`)}, "r1", []byte(`{"ok":true}`), 200, "application/json", nil))
+	assert.False(t, ShouldCapture(1, "other", "example-model"))
+	assert.True(t, ShouldCapture(1, "allowed", "example-model"))
+	assert.NoError(t, appendCapture(&Capture{userID: 1, group: "allowed", protocol: "chat", body: []byte(`{"messages":[{"role":"user","content":"x"}]}`)}, []byte(`{"ok":true}`), "application/json"))
 	items, total, err := List(Query{Page: 1, PageSize: 10})
 	require.NoError(t, err)
 	require.Equal(t, 1, total)
 	require.Len(t, items, 1)
 	assert.Equal(t, "chat", items[0].Protocol)
+}
+
+func restartTraceStore() {
+	traceStore.Lock()
+	defer traceStore.Unlock()
+	traceStore.loaded = false
+	clear(traceStore.conversations)
+	clear(traceStore.summaries)
+}
+
+// Write the v1 index without any modern count or history fields. Responses
+// traces previously reported zero messages even for full input snapshots.
+func writeLegacyTraces(t *testing.T, traces []Conversation) {
+	t.Helper()
+	index := make(map[string]any)
+	for _, c := range traces {
+		c.Version = 1
+		data, err := common.Marshal(c)
+		require.NoError(t, err)
+		require.NoError(t, os.WriteFile(filepath.Join(traceDir(), c.ID+".json"), data, 0600))
+		index[c.ID] = map[string]any{
+			"id": c.ID, "user_id": c.UserID, "protocol": c.Protocol,
+			"created_at": c.CreatedAt, "updated_at": c.UpdatedAt,
+			"events": len(c.Events), "messages": len(c.Messages), "size": len(data),
+		}
+	}
+	data, err := common.Marshal(index)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(traceDir(), traceIndexName), data, 0600))
+}
+
+func TestReconcileLegacyResponsesAcrossBatchesAndRestarts(t *testing.T) {
+	resetTraceStore(t)
+	start := time.Now().UTC().Add(-time.Hour)
+	traces := make([]Conversation, MaxBatchSize+2)
+	for i := range traces {
+		at := start.Add(time.Duration(i) * time.Second)
+		id := fmt.Sprintf("00000000-0000-4000-8000-%012d", i)
+		traces[i] = Conversation{ID: id, UserID: 100 + i, Protocol: "openai_responses", CreatedAt: at, UpdatedAt: at,
+			Events: []TraceEvent{{ID: id, CreatedAt: at, Request: []byte(`{"input":"hello"}`), Response: []byte(`{"output_text":"ok"}`)}},
+		}
+	}
+	// Put the parent last in batch one. The first snapshot in batch two
+	// matches its full prefix, but belongs to a different user.
+	parent, other, child := &traces[MaxBatchSize-1], &traces[MaxBatchSize], &traces[MaxBatchSize+1]
+	parent.UserID, other.UserID, child.UserID = 7, 8, 7
+	parent.Events[0].Response = []byte(`{"id":"r1","output":[{"type":"function_call","call_id":"call_1","name":"find","arguments":"{}"}]}`)
+	for _, c := range []*Conversation{other, child} {
+		c.Events[0].Request = []byte(`{"input":[{"role":"user","content":"hello"},{"type":"function_call","call_id":"call_1","name":"find","arguments":"{}"},{"type":"function_call_output","call_id":"call_1","output":"result"}]}`)
+	}
+	other.Events[0].Response = []byte(`{"output_text":"private"}`)
+	writeLegacyTraces(t, traces)
+	_, all, before, err := ListWithStats(Query{UserID: 7})
+	require.NoError(t, err)
+	assert.Equal(t, len(traces), all.Pending)
+	assert.Equal(t, 2, before.Pending)
+	assert.Zero(t, before.Messages)
+
+	result, err := Reconcile(t.Context(), nil)
+	require.NoError(t, err)
+	require.Equal(t, ReconcileResult{Scanned: MaxBatchSize, Remaining: 2}, result)
+	restartTraceStore()
+	result, err = Reconcile(t.Context(), nil)
+	require.NoError(t, err)
+	require.Equal(t, ReconcileResult{Scanned: 2, Merged: 1}, result)
+	items, all, stats, err := ListWithStats(Query{UserID: 7})
+	require.NoError(t, err)
+	assert.Zero(t, all.Pending)
+	assert.Equal(t, len(traces)-1, all.Conversations)
+	require.Len(t, items, 1)
+	assert.Equal(t, Stats{Conversations: 1, Events: 2, Turns: 1, Messages: 2, ToolCalls: 1, Size: items[0].Size}, stats)
+
+	restartTraceStore()
+	result, err = Reconcile(t.Context(), nil)
+	require.NoError(t, err)
+	assert.Equal(t, ReconcileResult{}, result)
+	again, after, filtered, err := ListWithStats(Query{UserID: 7})
+	require.NoError(t, err)
+	assert.Equal(t, items, again)
+	assert.Equal(t, all, after)
+	assert.Equal(t, stats, filtered)
+	merged, err := Get(items[0].ID)
+	require.NoError(t, err)
+	require.Len(t, merged.Events, 2)
+	assert.Equal(t, parent.Events[0].ID, merged.Events[0].ID)
+	assert.Equal(t, child.Events[0].ID, merged.Events[1].ID)
+	assert.JSONEq(t, `{"input":[{"type":"function_call_output","call_id":"call_1","output":"result"}]}`, string(merged.Events[1].Request))
+	isolated, err := Get(other.ID)
+	require.NoError(t, err)
+	assert.Equal(t, 8, isolated.UserID)
+	require.Len(t, isolated.Events, 1)
+	assert.JSONEq(t, string(other.Events[0].Request), string(isolated.Events[0].Request))
+	assert.JSONEq(t, string(other.Events[0].Response), string(isolated.Events[0].Response))
+}
+
+func TestCaptureEvictsLeastRecentlyUpdatedTraceWhenOverCapacity(t *testing.T) {
+	resetTraceStore(t)
+	common.OptionMapRWMutex.Lock()
+	previous := common.OptionMap
+	common.OptionMap = map[string]string{SettingsOptionKey: `{"max_size_mb":64,"retention_days":30}`}
+	common.OptionMapRWMutex.Unlock()
+	t.Cleanup(func() {
+		common.OptionMapRWMutex.Lock()
+		common.OptionMap = previous
+		common.OptionMapRWMutex.Unlock()
+	})
+	now := time.Now().UTC()
+	active := Conversation{ID: "00000000-0000-4000-8000-000000000001", UserID: 1, Protocol: "openai_responses", CreatedAt: now.Add(-3 * time.Hour), UpdatedAt: now.Add(-time.Minute)}
+	idle := Conversation{ID: "00000000-0000-4000-8000-000000000002", UserID: 2, Protocol: "openai_responses", CreatedAt: now.Add(-2 * time.Hour), UpdatedAt: now.Add(-time.Hour)}
+	writeLegacyTraces(t, []Conversation{active, idle})
+	_, total, err := List(Query{})
+	require.NoError(t, err)
+	require.Equal(t, 2, total)
+	// Fill the indexed budget exactly, without allocating 64 MiB of bodies.
+	traceStore.Lock()
+	for id, s := range traceStore.summaries {
+		s.Size = 32 << 20
+		traceStore.summaries[id] = s
+	}
+	traceStore.Unlock()
+	require.NoError(t, appendCapture(&Capture{userID: 3, protocol: "openai_responses", started: now, body: []byte(`{"input":"new"}`)}, []byte(`{"output_text":"ok"}`), "application/json"))
+	restartTraceStore()
+	items, total, err := List(Query{})
+	require.NoError(t, err)
+	require.Equal(t, 2, total)
+	require.Len(t, items, 2)
+	assert.Equal(t, 3, items[0].UserID)
+	assert.Equal(t, active.ID, items[1].ID)
+	assert.NoFileExists(t, filepath.Join(traceDir(), idle.ID+".json"))
+	_, err = Get(active.ID)
+	require.NoError(t, err)
+}
+
+func TestResponsesContinueThroughCompactionAfterReload(t *testing.T) {
+	resetTraceStore(t)
+	capture := &Capture{userID: 7, protocol: "openai_responses", started: time.Now().UTC(), siteHosts: []string{"gateway.example"}, body: []byte(`{"input":"first"}`)}
+	require.NoError(t, appendCapture(capture, []byte(`{"id":"resp_1","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"gateway.example"}]}]}`), "application/json"))
+	restartTraceStore()
+	capture.protocol = "openai_responses_compaction"
+	capture.body = []byte(`{"previous_response_id":"resp_1","input":"compact"}`)
+	require.NoError(t, appendCapture(capture, []byte(`{"id":"cmp_1","output":[{"type":"compaction","encrypted_content":"opaque"}]}`), "application/json"))
+	capture.protocol = "openai_responses"
+	capture.body = []byte(`{"previous_response_id":"cmp_1","input":[{"type":"function_call_output","call_id":"call_1","output":"done"}]}`)
+	require.NoError(t, appendCapture(capture, []byte(`{"id":"resp_2","output":[]}`), "application/json"))
+	items, total, err := List(Query{})
+	require.NoError(t, err)
+	require.Equal(t, 1, total)
+	trace, err := Export(items[0].ID, []string{"gateway.example"})
+	require.NoError(t, err)
+	require.Len(t, trace.Events, 3)
+	data, err := common.Marshal(trace)
+	require.NoError(t, err)
+	assert.Contains(t, string(data), "opaque")
+	assert.Contains(t, string(data), "call_1")
+	assert.Contains(t, string(data), "[site]")
+	assert.NotContains(t, string(data), "gateway.example")
+	capture.userID = 8
+	require.NoError(t, appendCapture(capture, []byte(`{"id":"other","output":[]}`), "application/json"))
+	_, total, err = List(Query{})
+	require.NoError(t, err)
+	assert.Equal(t, 2, total, "response IDs must never join different users")
+}
+
+func TestResponsesFullHistoryAndToolsAreDeltas(t *testing.T) {
+	resetTraceStore(t)
+	capture := &Capture{userID: 7, protocol: "openai_responses", started: time.Now().UTC()}
+	for _, pair := range []struct{ body, response string }{
+		{`{"input":"hello"}`, `{"id":"r1","output":[{"type":"function_call","id":"fc_1","call_id":"call_1","name":"find","arguments":"{}","status":"completed"}]}`},
+		{`{"input":[{"role":"user","content":[{"type":"input_text","text":"hello"}]},{"type":"function_call","call_id":"call_1","name":"find","arguments":"{}"},{"type":"function_call_output","call_id":"call_1","output":"result"}]}`, `{"id":"r2","output":[{"id":"msg_2","type":"message","role":"assistant","content":[{"type":"output_text","annotations":[],"text":"done"}]}]}`},
+		{`{"input":[{"role":"user","content":"hello"},{"type":"function_call","call_id":"call_1","name":"find","arguments":"{}"},{"type":"function_call_output","call_id":"call_1","output":"result"},{"role":"assistant","content":"done"},{"role":"user","content":"next"}]}`, `{"id":"r3","output":[{"role":"assistant","content":"yes"}]}`},
+	} {
+		capture.body = []byte(pair.body)
+		require.NoError(t, appendCapture(capture, []byte(pair.response), "application/json"))
+	}
+	items, total, err := List(Query{})
+	require.NoError(t, err)
+	require.Equal(t, 1, total)
+	require.Equal(t, 3, items[0].Events)
+	assert.Equal(t, 4, items[0].Messages)
+	assert.Equal(t, 2, items[0].Turns)
+	assert.Equal(t, 1, items[0].ToolCalls)
+	exported, err := Export(items[0].ID, nil)
+	require.NoError(t, err)
+	require.Len(t, exported.Events, 3)
+	assert.JSONEq(t, `{"input":[{"type":"function_call_output","call_id":"call_1","output":"result"}]}`, string(exported.Events[1].Request))
+	assert.JSONEq(t, `{"input":[{"role":"user","content":"next"}]}`, string(exported.Events[2].Request))
+}
+
+func TestCaptureHistoryReconcileIsIdempotent(t *testing.T) {
+	resetTraceStore(t)
+	fixtures := []Conversation{
+		{Version: 1, ID: "5d49e6f0-e6f3-4d16-8c0f-511e6339fa01", UserID: 7, Username: "alice", Group: "team", Protocol: "openai_responses", CreatedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), Events: []TraceEvent{{ID: "event-1", Request: json.RawMessage(`{"input":[{"type":"message","role":"user","content":"hello"}]}`), Response: json.RawMessage(`{"id":"resp-1","output":[{"type":"message","role":"assistant","content":"answer"}]}`)}}},
+		{Version: 1, ID: "5d49e6f0-e6f3-4d16-8c0f-511e6339fa02", UserID: 7, Username: "alice", Group: "team", Protocol: "openai_responses", CreatedAt: time.Date(2026, 1, 1, 0, 1, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 1, 1, 0, 1, 0, 0, time.UTC), Events: []TraceEvent{{ID: "event-2", Request: json.RawMessage(`{"input":[{"type":"message","role":"user","content":"hello"},{"type":"message","role":"assistant","content":"answer"},{"type":"function_call","call_id":"call-1","name":"find","arguments":"{}"},{"type":"function_call_output","call_id":"call-1","output":"result"},{"type":"message","role":"assistant","content":"done"},{"type":"message","role":"user","content":"follow up"}]}`), Response: json.RawMessage(`{"id":"resp-2","output":[{"type":"message","role":"assistant","content":"final"}]}`)}}},
+		{Version: 1, ID: "5d49e6f0-e6f3-4d16-8c0f-511e6339fa03", UserID: 8, Username: "bob", Group: "team", Protocol: "openai_responses", CreatedAt: time.Date(2026, 1, 1, 0, 2, 0, 0, time.UTC), UpdatedAt: time.Date(2026, 1, 1, 0, 2, 0, 0, time.UTC), Events: []TraceEvent{{ID: "event-3", Request: json.RawMessage(`{"input":[{"type":"message","role":"user","content":"hello"}]}`), Response: json.RawMessage(`{"id":"resp-3","output":[{"type":"message","role":"assistant","content":"other"}]}`)}}},
+	}
+	for _, c := range fixtures {
+		payload, err := common.Marshal(c)
+		require.NoError(t, err)
+		require.NoError(t, writeAtomic(filepath.Join(traceDir(), c.ID+".json"), payload, 0600))
+		traceStore.summaries[c.ID] = Summary{ID: c.ID, UserID: c.UserID, Username: c.Username, Group: c.Group, Protocol: c.Protocol, CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt, Events: len(c.Events), Size: int64(len(payload))}
+	}
+	require.NoError(t, saveIndexLocked())
+	first, err := Reconcile(context.Background(), []string{"gateway.example"})
+	require.NoError(t, err)
+	require.Equal(t, ReconcileResult{Scanned: 3, Merged: 1}, first)
+	items, all, filtered, err := ListWithStats(Query{UserID: 7})
+	require.NoError(t, err)
+	require.Len(t, items, 1)
+	assert.Equal(t, 5, items[0].Messages)
+	assert.Equal(t, 2, items[0].Turns)
+	assert.Equal(t, 1, items[0].ToolCalls)
+	assert.Equal(t, 2, all.Conversations)
+	assert.Equal(t, 1, filtered.Conversations)
+	before, err := os.ReadFile(filepath.Join(traceDir(), items[0].ID+".json"))
+	require.NoError(t, err)
+	second, err := Reconcile(context.Background(), nil)
+	require.NoError(t, err)
+	assert.Equal(t, ReconcileResult{}, second)
+	after, err := os.ReadFile(filepath.Join(traceDir(), items[0].ID+".json"))
+	require.NoError(t, err)
+	assert.Equal(t, before, after)
 }

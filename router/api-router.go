@@ -17,7 +17,15 @@ import (
 func SetApiRouter(router *gin.Engine) {
 	apiRouter := router.Group("/api")
 	apiRouter.Use(middleware.RouteTag("api"))
-	apiRouter.Use(gzip.Gzip(gzip.DefaultCompression))
+	compress := gzip.Gzip(gzip.DefaultCompression, gzip.WithExcludedPaths([]string{"/api/conversation-traces/export"}))
+	apiRouter.Use(func(c *gin.Context) {
+		// The streaming handler flushes its own gzip writer at each chunk boundary.
+		if c.FullPath() == "/api/conversation-traces/:id" && c.Query("view") == "stream" {
+			c.Next()
+			return
+		}
+		compress(c)
+	})
 	apiRouter.Use(middleware.AccessTokenAudit())
 	apiRouter.Use(middleware.BodyStorageCleanup()) // 清理请求体存储
 	apiRouter.Use(middleware.GlobalAPIRateLimit())
@@ -820,13 +828,16 @@ func SetApiRouter(router *gin.Engine) {
 		handlePermissionRoute(apiRouter.Group("", middleware.DisableCache(), middleware.AdminAuth()), http.MethodGet, "/audit", authz.AuditRead, controller.GetAuditLogs)
 		apiRouter.GET("/audit/self", middleware.DisableCache(), middleware.UserAuth(), controller.GetAuditLogs)
 		conversationTraceRoute := apiRouter.Group("/conversation-traces")
-		conversationTraceRoute.Use(middleware.DisableCache(), middleware.RootAuth())
+		conversationTraceRoute.Use(middleware.DisableCache(), middleware.RootAuthOrNotFound())
 		{
 			conversationTraceRoute.GET("/settings", controller.GetConversationTraceSettings)
 			conversationTraceRoute.PUT("/settings", controller.UpdateConversationTraceSettings)
 			conversationTraceRoute.GET("/", controller.ListConversationTraces)
 			conversationTraceRoute.GET("/:id", controller.GetConversationTrace)
 			conversationTraceRoute.GET("/:id/export", controller.DownloadConversationTrace)
+			conversationTraceRoute.POST("/export", controller.DownloadConversationTraces)
+			conversationTraceRoute.POST("/delete", controller.DeleteConversationTraces)
+			conversationTraceRoute.POST("/reconcile", controller.ReconcileConversationTraces)
 		}
 		logRoute := apiRouter.Group("/log")
 		logRoute.GET("/", middleware.AdminAuth(), middleware.RequirePermission(authz.LogRead), controller.GetAllLogs)

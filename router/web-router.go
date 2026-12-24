@@ -8,6 +8,7 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/controller"
 	"github.com/QuantumNous/new-api/middleware"
+	"github.com/QuantumNous/new-api/service"
 	"github.com/gin-contrib/gzip"
 	"github.com/gin-gonic/gin"
 )
@@ -18,7 +19,32 @@ type WebAssets struct {
 	IndexPage []byte
 }
 
+// Keep this document underneath the existing refresh-cookie path. A pasted
+// browser URL can then get a real 404 without widening the cookie's scope.
+const conversationTracePagePath = "/api/user/auth/q7m4z9k2v8x6r3np"
+
 func SetWebRouter(router *gin.Engine, assets WebAssets, pluginDispatcher gin.HandlerFunc) {
+	page := router.Group("", middleware.RouteTag("web"), middleware.DisableCache(), middleware.GlobalAPIRateLimit())
+	page.Match([]string{http.MethodGet, http.MethodHead}, conversationTracePagePath, func(c *gin.Context) {
+		raw, err := c.Cookie(service.RefreshCookieName)
+		if err != nil {
+			c.Status(http.StatusNotFound)
+			return
+		}
+		user, err := service.ValidateLoginPageSession(raw)
+		if err != nil || user.Role != common.RoleRootUser {
+			c.Status(http.StatusNotFound)
+			return
+		}
+		c.Header("X-Robots-Tag", "noindex, nofollow")
+		if c.Request.Method == http.MethodHead {
+			c.Header("Content-Type", "text/html; charset=utf-8")
+			c.Status(http.StatusOK)
+			return
+		}
+		c.Data(http.StatusOK, "text/html; charset=utf-8", assets.IndexPage)
+	})
+
 	frontendFS := common.EmbedFolder(assets.BuildFS, "web/dist")
 	compress := gzip.Gzip(gzip.DefaultCompression)
 
@@ -53,6 +79,11 @@ func SetWebRouter(router *gin.Engine, assets WebAssets, pluginDispatcher gin.Han
 				uri == "/bind" ||
 				strings.HasPrefix(uri, "/bind/") {
 				controller.RelayNotFound(c)
+				return
+			}
+			if c.Request.URL.Path == "/conversation-traces" || c.Request.URL.Path == "/conversation-traces/" {
+				c.Header("Cache-Control", "no-store")
+				c.Status(http.StatusNotFound)
 				return
 			}
 			c.Header("Cache-Control", "no-cache")

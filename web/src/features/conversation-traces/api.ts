@@ -1,14 +1,21 @@
-import type { AxiosResponse } from 'axios'
+import { isAxiosError, type AxiosResponse } from 'axios'
 
 import { api } from '@/lib/api'
+import { getFreshAuthHeaders } from '@/lib/auth-session'
 import { requireServerSuccess } from '@/lib/server-error-message'
 
-type ApiEnvelope<T> = { success: boolean; data: T; message?: string }
+const TRACE_API = '/api/conversation-traces'
+const TRACE_REQUEST = { skipAuthRefresh: true }
+export const TRACE_BATCH_LIMIT = 50
+
+export const traceSettingsQueryKey = ['conversation-trace-settings'] as const
+export const traceListQueryKey = ['conversation-traces'] as const
 
 export type ConversationTraceSettings = {
   enabled: boolean
   all_groups: boolean
   groups: string[]
+  models: string[]
   allowed_users: number[]
   excluded_users: number[]
   retention_days: number
@@ -25,35 +32,47 @@ export type ConversationTraceSummary = {
   created_at: string
   updated_at: string
   events: number
+  counted?: boolean
+  turns?: number
+  tool_calls?: number
   messages: number
   size: number
 }
 
-export type ConversationTrace = {
-  id: string
-  user_id: number
-  username?: string
-  group?: string
-  protocol: string
+export type TraceFilters = {
   model?: string
-  created_at: string
-  updated_at: string
-  messages?: unknown[]
-  events: Array<{
-    id: string
-    created_at: string
-    request_id?: string
-    request?: unknown
-    added_messages?: unknown[]
-    response?: unknown
-    response_events?: Array<{ event?: string; data?: unknown; raw?: string }>
-    status_code?: number
-    content_type?: string
-    error?: string
-  }>
+  group?: string
+  user_id?: string
+  protocol?: string
 }
 
-type TraceListData = { items: ConversationTraceSummary[]; total: number }
+export type TraceStats = {
+  conversations: number
+  events: number
+  turns: number
+  messages: number
+  tool_calls: number
+  size: number
+  pending: number
+}
+
+type ReconcileResult = {
+  scanned: number
+  merged: number
+  failed: number
+  remaining: number
+}
+
+type TraceListData = {
+  stats?: TraceStats
+  filtered_stats?: TraceStats
+  items: ConversationTraceSummary[] | null
+  total: number
+  page: number
+  page_size: number
+}
+type TraceDeleteResult = { deleted: string[] | null; failed: string[] | null }
+type ApiEnvelope<T> = { success: boolean; data: T; message?: string }
 
 function value<T>(response: AxiosResponse<ApiEnvelope<T>>): T {
   return requireServerSuccess(response.data).data
@@ -61,9 +80,10 @@ function value<T>(response: AxiosResponse<ApiEnvelope<T>>): T {
 
 type TraceSettingsResponse = Omit<
   ConversationTraceSettings,
-  'groups' | 'allowed_users' | 'excluded_users'
+  'groups' | 'models' | 'allowed_users' | 'excluded_users'
 > & {
   groups?: string[] | null
+  models?: string[] | null
   allowed_users?: number[] | null
   excluded_users?: number[] | null
 }
@@ -74,14 +94,18 @@ function normalizeTraceSettings(
   return {
     ...settings,
     groups: settings.groups ?? [],
+    models: settings.models ?? [],
     allowed_users: settings.allowed_users ?? [],
     excluded_users: settings.excluded_users ?? [],
   }
 }
 
 export async function getTraceSettings(): Promise<ConversationTraceSettings> {
+  // Access denials are concealed as 404s, so renew before sending the request.
+  await getFreshAuthHeaders()
   const response = await api.get<ApiEnvelope<TraceSettingsResponse>>(
-    '/api/conversation-traces/settings'
+    `${TRACE_API}/settings`,
+    TRACE_REQUEST
   )
   return normalizeTraceSettings(value(response))
 }
@@ -89,34 +113,100 @@ export async function getTraceSettings(): Promise<ConversationTraceSettings> {
 export async function saveTraceSettings(
   settings: ConversationTraceSettings
 ): Promise<ConversationTraceSettings> {
+  await getFreshAuthHeaders()
   const response = await api.put<ApiEnvelope<TraceSettingsResponse>>(
-    '/api/conversation-traces/settings',
-    settings
+    `${TRACE_API}/settings`,
+    settings,
+    TRACE_REQUEST
   )
   return normalizeTraceSettings(value(response))
 }
 
 export async function getConversationTraces(
-  page: number
-): Promise<TraceListData & { page: number; page_size: number }> {
+  page: number,
+  filters: TraceFilters = {},
+  pageSize = 20
+): Promise<TraceListData> {
+  await getFreshAuthHeaders()
   return value(
-    await api.get('/api/conversation-traces/', {
-      params: { page, page_size: 20 },
+    await api.get(`${TRACE_API}/`, {
+      ...TRACE_REQUEST,
+      params: { page, page_size: pageSize, ...filters },
     })
   )
 }
 
-export async function getConversationTrace(
-  id: string
-): Promise<ConversationTrace> {
-  return value(await api.get(`/api/conversation-traces/${id}`))
+export async function reconcileConversationTraces(): Promise<ReconcileResult> {
+  await getFreshAuthHeaders()
+  return value(await api.post(`${TRACE_API}/reconcile`, {}, TRACE_REQUEST))
 }
 
-export async function downloadConversationTrace(id: string): Promise<Blob> {
-  const response = await api.get(`/api/conversation-traces/${id}/export`, {
-    responseType: 'blob',
-  })
-  return response.data as Blob
+async function traceDownload(
+  request: () => Promise<AxiosResponse<Blob>>
+): Promise<Blob> {
+  await getFreshAuthHeaders()
+  try {
+    const response = await request()
+    if (
+      !response.headers?.['content-disposition'] &&
+      response.data.type.includes('json')
+    ) {
+      requireServerSuccess(await response.data.text().then(JSON.parse))
+    }
+    return response.data
+  } catch (error) {
+    if (isAxiosError(error)) {
+      const body = error.response?.data
+      if (body instanceof Blob && body.type.includes('json')) {
+        const message: unknown = await body
+          .text()
+          .then(JSON.parse)
+          .catch(() => null)
+        requireServerSuccess(message)
+      }
+    }
+    throw error
+  }
+}
+
+export function downloadConversationTrace(id: string): Promise<Blob> {
+  return traceDownload(() =>
+    api.get(`${TRACE_API}/${encodeURIComponent(id)}/export`, {
+      ...TRACE_REQUEST,
+      responseType: 'blob',
+    })
+  )
+}
+
+function validateBatch(ids: string[]): void {
+  if (ids.length === 0 || ids.length > TRACE_BATCH_LIMIT) {
+    requireServerSuccess({
+      success: false,
+      message_key: 'Select between 1 and 50 conversations',
+    })
+  }
+}
+
+export async function exportConversationTraces(ids: string[]): Promise<Blob> {
+  validateBatch(ids)
+  return traceDownload(() =>
+    api.post(
+      `${TRACE_API}/export`,
+      { ids },
+      {
+        ...TRACE_REQUEST,
+        responseType: 'blob',
+      }
+    )
+  )
+}
+
+export async function deleteConversationTraces(
+  ids: string[]
+): Promise<TraceDeleteResult> {
+  validateBatch(ids)
+  await getFreshAuthHeaders()
+  return value(await api.post(`${TRACE_API}/delete`, { ids }, TRACE_REQUEST))
 }
 
 export async function getTraceGroups(): Promise<string[]> {
