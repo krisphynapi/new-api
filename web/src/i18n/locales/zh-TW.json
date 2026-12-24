@@ -11445,6 +11445,9 @@
     "Waiting for the first reliable cache sample.": "等待首個可靠快取樣本。",
     "Green: 85% and above": "綠色：85% 及以上",
     "Yellow: 75% to below 85%": "黃色：75% 及以上、85% 以下",
-    "Red: below 75%": "紅色：75% 以下"
+    "Red: below 75%": "紅色：75% 以下",
+    "Primary group": "主分組",
+    "Fallback group": "兜底分組",
+    "Pick another group from the same vendor as a fallback": "再點選一個同廠商分組，即可作為兜底分組"
   }
 }

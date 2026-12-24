@@ -11445,6 +11445,9 @@
     "Waiting for the first reliable cache sample.": "Waiting for the first reliable cache sample.",
     "Green: 85% and above": "Green: 85% and above",
     "Yellow: 75% to below 85%": "Yellow: 75% to below 85%",
-    "Red: below 75%": "Red: below 75%"
+    "Red: below 75%": "Red: below 75%",
+    "Primary group": "Primary group",
+    "Fallback group": "Fallback group",
+    "Pick another group from the same vendor as a fallback": "Pick another group from the same vendor as a fallback"
   }
 }

@@ -11445,6 +11445,9 @@
     "Waiting for the first reliable cache sample.": "En attente du premier échantillon de cache fiable.",
     "Green: 85% and above": "Vert : 85 % et plus",
     "Yellow: 75% to below 85%": "Jaune : 75 % à moins de 85 %",
-    "Red: below 75%": "Rouge : moins de 75 %"
+    "Red: below 75%": "Rouge : moins de 75 %",
+    "Primary group": "Groupe principal",
+    "Fallback group": "Groupe de secours",
+    "Pick another group from the same vendor as a fallback": "Sélectionnez un autre groupe du même fournisseur comme groupe de secours"
   }
 }

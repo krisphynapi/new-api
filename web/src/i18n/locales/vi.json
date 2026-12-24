@@ -11445,6 +11445,9 @@
     "Waiting for the first reliable cache sample.": "Đang chờ mẫu cache đáng tin cậy đầu tiên.",
     "Green: 85% and above": "Xanh lá: từ 85% trở lên",
     "Yellow: 75% to below 85%": "Vàng: từ 75% đến dưới 85%",
-    "Red: below 75%": "Đỏ: dưới 75%"
+    "Red: below 75%": "Đỏ: dưới 75%",
+    "Primary group": "Nhóm chính",
+    "Fallback group": "Nhóm dự phòng",
+    "Pick another group from the same vendor as a fallback": "Chọn thêm một nhóm cùng nhà cung cấp làm nhóm dự phòng"
   }
 }

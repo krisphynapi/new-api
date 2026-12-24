@@ -343,8 +343,8 @@ export function ApiKeyGroupsSelector(props: ApiKeyGroupsSelectorProps) {
         </p>
       )}
 
-      {props.value.length > 1 ? (
-        <div className='border-border/60 bg-muted/30 space-y-1 rounded-md border p-2'>
+      {props.value.length > 0 ? (
+        <div className='border-border/60 bg-muted/30 space-y-1.5 rounded-md border p-2'>
           <p className='text-muted-foreground text-[11px] font-medium'>
             {t('Fallback order ({{count}} / {{max}})', {
               count: props.value.length,
@@ -360,6 +360,12 @@ export function ApiKeyGroupsSelector(props: ApiKeyGroupsSelectorProps) {
                 >
                   {index + 1}
                 </Badge>
+                <Badge
+                  variant='outline'
+                  className='h-5 shrink-0 px-1 text-[10px] font-normal'
+                >
+                  {index === 0 ? t('Primary group') : t('Fallback group')}
+                </Badge>
                 <span className='min-w-0 flex-1 truncate text-xs'>
                   {labelOf(group)}
                   {descOf(group) ? (
@@ -368,31 +374,40 @@ export function ApiKeyGroupsSelector(props: ApiKeyGroupsSelectorProps) {
                     </span>
                   ) : null}
                 </span>
-                <Button
-                  type='button'
-                  variant='ghost'
-                  size='icon'
-                  className='size-6'
-                  disabled={index === 0}
-                  aria-label={t('Move up')}
-                  onClick={() => move(index, -1)}
-                >
-                  <ArrowUp className='size-3.5' />
-                </Button>
-                <Button
-                  type='button'
-                  variant='ghost'
-                  size='icon'
-                  className='size-6'
-                  disabled={index === props.value.length - 1}
-                  aria-label={t('Move down')}
-                  onClick={() => move(index, 1)}
-                >
-                  <ArrowDown className='size-3.5' />
-                </Button>
+                {props.value.length > 1 ? (
+                  <>
+                    <Button
+                      type='button'
+                      variant='ghost'
+                      size='icon'
+                      className='size-6'
+                      disabled={index === 0}
+                      aria-label={t('Move up')}
+                      onClick={() => move(index, -1)}
+                    >
+                      <ArrowUp className='size-3.5' />
+                    </Button>
+                    <Button
+                      type='button'
+                      variant='ghost'
+                      size='icon'
+                      className='size-6'
+                      disabled={index === props.value.length - 1}
+                      aria-label={t('Move down')}
+                      onClick={() => move(index, 1)}
+                    >
+                      <ArrowDown className='size-3.5' />
+                    </Button>
+                  </>
+                ) : null}
               </li>
             ))}
           </ol>
+          {props.value.length === 1 ? (
+            <p className='text-muted-foreground text-[11px]'>
+              {t('Pick another group from the same vendor as a fallback')}
+            </p>
+          ) : null}
         </div>
       ) : null}
     </div>

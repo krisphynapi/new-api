@@ -11445,6 +11445,9 @@
     "Waiting for the first reliable cache sample.": "最初の信頼できるキャッシュサンプルを待っています。",
     "Green: 85% and above": "緑：85% 以上",
     "Yellow: 75% to below 85%": "黄：75% 以上 85% 未満",
-    "Red: below 75%": "赤：75% 未満"
+    "Red: below 75%": "赤：75% 未満",
+    "Primary group": "メイングループ",
+    "Fallback group": "フォールバックグループ",
+    "Pick another group from the same vendor as a fallback": "同じベンダーのグループをもう 1 つ選ぶとフォールバックとして使用できます"
   }
 }

@@ -11445,6 +11445,9 @@
     "Waiting for the first reliable cache sample.": "Ожидание первого надёжного замера кэша.",
     "Green: 85% and above": "Зелёный: 85% и выше",
     "Yellow: 75% to below 85%": "Жёлтый: от 75% до 85%",
-    "Red: below 75%": "Красный: ниже 75%"
+    "Red: below 75%": "Красный: ниже 75%",
+    "Primary group": "Основная группа",
+    "Fallback group": "Резервная группа",
+    "Pick another group from the same vendor as a fallback": "Выберите ещё одну группу того же поставщика в качестве резервной"
   }
 }
