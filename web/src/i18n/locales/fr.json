@@ -1,5 +1,9 @@
 {
   "translation": {
+    "Create a complete HTML document with an animated SVG pelican riding a bicycle": "Créez un document HTML autonome contenant un pélican à vélo en SVG, avec une animation 2D vivante réalisée en SVG et CSS. Renvoyez uniquement le document HTML complet avec CSS et SVG intégrés, sans bloc Markdown ni explication.",
+    "Pelican HTML animation (Chinese)": "Animation HTML du pélican (chinois)",
+    "Pelican HTML animation (English)": "Animation HTML du pélican (anglais)",
+    "Preview HTML": "Aperçu HTML",
     "No group available for this mode": "No group available for this mode",
     "No group can generate this media type for your account. Ask the administrator to enable one.": "No group can generate this media type for your account. Ask the administrator to enable one.",
     "Change type": "Change type",

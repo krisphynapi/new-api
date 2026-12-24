@@ -129,7 +129,7 @@ export function PlaygroundInput({
     <div className='grid shrink-0 gap-4 px-1 md:pb-4'>
       <PromptInput
         className='relative'
-        groupClassName='bg-card border-border shadow-[0_18px_60px_-32px_rgba(0,0,0,0.28)] ring-1 ring-foreground/10 rounded-xl overflow-hidden transition-all duration-200 focus-within:border-primary/60 focus-within:ring-primary/25 focus-within:shadow-[0_22px_70px_-34px_rgba(0,0,0,0.35)]'
+        groupClassName='bg-card dark:bg-card border-foreground/40 shadow-[0_18px_60px_-32px_rgba(0,0,0,0.28)] ring-1 ring-foreground/10 rounded-xl overflow-hidden transition-all duration-200 focus-within:border-primary/60 focus-within:ring-primary/25 focus-within:shadow-[0_22px_70px_-34px_rgba(0,0,0,0.35)]'
         onSubmit={handleSubmit}
         multiple
       >
@@ -143,7 +143,7 @@ export function PlaygroundInput({
           autoCorrect='off'
           autoCapitalize='off'
           spellCheck={false}
-          className='min-h-20 px-5 pt-4 pb-3 leading-7 text-foreground placeholder:text-muted-foreground md:min-h-24 md:text-base'
+          className='text-foreground placeholder:text-muted-foreground min-h-20 px-5 pt-4 pb-3 leading-7 placeholder:opacity-100 md:min-h-24 md:text-base'
           disabled={disabled}
           placeholder={getModePlaceholder(config.mode, t)}
         />

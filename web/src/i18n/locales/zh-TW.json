@@ -1,5 +1,9 @@
 {
   "translation": {
+    "Create a complete HTML document with an animated SVG pelican riding a bicycle": "建立完整的 HTML 文件，內含一隻騎自行車的鵜鶘 SVG，並用 SVG 和 CSS 製作生動的 2D 動畫。只回傳包含內嵌 CSS 和 SVG 的完整 HTML 文件，不要使用 Markdown 程式碼圍欄，也不要解釋。",
+    "Pelican HTML animation (Chinese)": "鵜鶘騎自行車動畫（中文）",
+    "Pelican HTML animation (English)": "鵜鶘騎自行車動畫（英文）",
+    "Preview HTML": "預覽 HTML",
     "No group available for this mode": "目前模式下沒有可用分組",
     "No group can generate this media type for your account. Ask the administrator to enable one.": "你的帳號沒有可生成該媒體類型的分組，請聯絡管理員開通。",
     "Change type": "切換類型",
