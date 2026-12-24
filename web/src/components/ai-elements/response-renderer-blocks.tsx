@@ -31,6 +31,7 @@ import {
   CodeBlock,
   CodeBlockCopyButton,
 } from '@/components/ai-elements/code-block'
+import { HtmlCodePreview } from '@/components/ai-elements/html-code-preview'
 import { cn } from '@/lib/utils'
 
 import { getNodeKey } from './response-content'
@@ -140,9 +141,14 @@ export function renderList(
   )
 }
 
-export function renderCodeBlock(node: CodeBlockNode, key: string): ReactNode {
+export function renderCodeBlock(
+  node: Pick<CodeBlockNode, 'language' | 'code'>,
+  key: string
+): ReactNode {
   const language = node.language || 'plaintext'
   const lineCount = node.code.split('\n').length
+  const normalizedLanguage = language.toLowerCase()
+  const canPreviewHtml = ['html', 'htm', 'svg'].includes(normalizedLanguage)
 
   return (
     <CodeBlock
@@ -156,6 +162,7 @@ export function renderCodeBlock(node: CodeBlockNode, key: string): ReactNode {
       showToolbar
       title={language}
     >
+      {canPreviewHtml ? <HtmlCodePreview code={node.code} /> : null}
       <CodeBlockCopyButton />
     </CodeBlock>
   )

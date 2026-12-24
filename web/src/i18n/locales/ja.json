@@ -1,5 +1,9 @@
 {
   "translation": {
+    "Create a complete HTML document with an animated SVG pelican riding a bicycle": "自転車に乗るペリカンのSVGを含む完全なHTML文書を作成し、SVGとCSSで生き生きとした2Dアニメーションを付けてください。インラインCSSとSVGを含む完全なHTML文書だけを返し、Markdownのコードフェンスや説明は付けないでください。",
+    "Pelican HTML animation (Chinese)": "自転車に乗るペリカンのHTMLアニメーション（中国語）",
+    "Pelican HTML animation (English)": "自転車に乗るペリカンのHTMLアニメーション（英語）",
+    "Preview HTML": "HTMLをプレビュー",
     "No group available for this mode": "No group available for this mode",
     "No group can generate this media type for your account. Ask the administrator to enable one.": "No group can generate this media type for your account. Ask the administrator to enable one.",
     "Change type": "Change type",
