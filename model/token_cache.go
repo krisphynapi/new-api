@@ -22,7 +22,8 @@ func (token Token) cacheMAC() (string, error) {
 		Token          Token
 		AutoGroups     string
 		CacheExpiresAt int64
-	}{token, token.AutoGroups, token.CacheExpiresAt})
+		MonitorConfig  string `json:",omitempty"`
+	}{token, token.AutoGroups, token.CacheExpiresAt, token.MonitorConfig})
 }
 
 func getTokenCacheKey(key string) string {

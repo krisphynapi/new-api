@@ -416,6 +416,59 @@ func TestTokenAuthRejectsKeysOfDeletedUser(t *testing.T) {
 	}
 }
 
+func TestTokenAuthRejectsRequestsAfterCacheMonitorDisablesKey(t *testing.T) {
+	require.NoError(t, i18n.Init())
+	gin.SetMode(gin.TestMode)
+	setupDashboardAuthMiddlewareTest(t)
+	useRateLimitMiniRedis(t)
+	model.InitColumnNamesForTest()
+	require.NoError(t, model.DB.AutoMigrate(&model.Token{}, &model.TokenMonitorState{}))
+	previousLogConsumeEnabled := common.LogConsumeEnabled
+	common.LogConsumeEnabled = false
+	t.Cleanup(func() { common.LogConsumeEnabled = previousLogConsumeEnabled })
+
+	user := createMiddlewarePATUser(t, "cache-monitor-owner", "cache-monitor-owner-pat")
+	allowedIP := "192.0.2.1"
+	token := model.Token{UserId: user.Id, Name: "monitored", Key: "cachemonitor0123456789abcdefghij", UnlimitedQuota: true, AllowIps: &allowedIP}
+	config := model.DefaultTokenMonitorConfig()
+	config.Enabled = true
+	config.CacheEnabled = true
+	config.CacheConsecutiveLow = 1
+	require.NoError(t, model.SetTokenMonitorConfig(&token, config))
+	require.NoError(t, model.DB.Create(&token).Error)
+
+	router := gin.New()
+	router.POST("/v1/chat/completions", TokenAuth(), func(c *gin.Context) {
+		model.RecordConsumeLog(c, user.Id, model.RecordConsumeLogParams{
+			TokenId: token.Id, CacheTelemetryAvailable: true, CacheInputTokens: 100, CacheHitTokens: 0,
+		})
+		c.Status(http.StatusOK)
+	})
+	request := func(key, ip string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+		req.Header.Set("Authorization", "Bearer sk-"+key)
+		req.Header.Set("Accept-Language", "zh-CN")
+		req.RemoteAddr = ip + ":12345"
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, req)
+		return response
+	}
+
+	// The request reaching the limit already has upstream usage; the next
+	// request must be rejected even when the first one primed Redis.
+	require.Equal(t, http.StatusOK, request(token.Key, allowedIP).Code)
+	response := request(token.Key, allowedIP)
+	assert.Equal(t, http.StatusForbidden, response.Code)
+	assert.Contains(t, response.Body.String(), `"code":"token_monitor_disabled"`)
+	assert.Contains(t, response.Body.String(), "缓存命中率过低")
+	for _, response := range []*httptest.ResponseRecorder{
+		request("unknownkey", allowedIP), request(token.Key, "192.0.2.2"),
+	} {
+		assert.Equal(t, http.StatusUnauthorized, response.Code)
+		assert.NotContains(t, response.Body.String(), "token_monitor_disabled")
+	}
+}
+
 func createMiddlewareScopedToken(t *testing.T, userID int, expiresAt int64, scopes ...string) (string, *model.UserAccessToken) {
 	t.Helper()
 	suffix, err := common.GenerateRandomCharsKey(43)

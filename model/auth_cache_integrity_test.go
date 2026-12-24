@@ -106,6 +106,10 @@ func TestAuthCacheIntegrityDatabaseMatrix(t *testing.T) {
 			token := Token{UserId: user.Id, Key: "cache-integrity-token", Status: common.TokenStatusEnabled,
 				ExpiredTime: -1, RemainQuota: 100, ModelLimitsEnabled: true, ModelLimits: "allowed-model",
 				AllowIps: &allowIPs, Group: "auto", AutoGroups: `["default"]`}
+			monitor := NewTokenMonitorConfig()
+			monitor.Enabled = true
+			monitor.CacheEnabled = true
+			require.NoError(t, SetTokenMonitorConfig(&token, monitor))
 			require.NoError(t, DB.Create(&token).Error)
 			t.Cleanup(func() { assert.NoError(t, db.Unscoped().Delete(&token).Error) })
 			_, err = GetTokenByKey(token.Key, false)
@@ -121,6 +125,7 @@ func TestAuthCacheIntegrityDatabaseMatrix(t *testing.T) {
 					{"ModelLimitsEnabled": "false", "ModelLimits": "", "AllowIps": ""},
 					{"Group": "privileged", "AutoGroups": `["privileged"]`, "CrossGroupRetry": "true"},
 					{"Status": common.TokenStatusDisabled, "ExpiredTime": 1},
+					{"MonitorConfig": ""},
 					{"UnlimitedQuota": "garbage"},
 					{"DeletedAt": time.Now().Format(time.RFC3339)},
 				} {
@@ -136,6 +141,7 @@ func TestAuthCacheIntegrityDatabaseMatrix(t *testing.T) {
 					assert.False(t, cached.AllowUserQuotaQuery)
 					assert.True(t, cached.ModelLimitsEnabled)
 					assert.Equal(t, token.ModelLimits, cached.ModelLimits)
+					assert.Equal(t, monitor, cached.GetMonitorConfig())
 					assert.Equal(t, token.AllowIps, cached.AllowIps)
 					assert.Equal(t, token.Group, cached.Group)
 					assert.Equal(t, token.AutoGroups, cached.AutoGroups)

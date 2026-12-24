@@ -275,6 +275,7 @@ export function ApiKeysMutateDrawer({
   const { status, loading: statusLoading } = useStatus()
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [advancedOpen, setAdvancedOpen] = useState(false)
+  const [monitorOpen, setMonitorOpen] = useState(false)
   const [initializedTarget, setInitializedTarget] = useState<string | null>(
     null
   )
@@ -374,6 +375,7 @@ export function ApiKeysMutateDrawer({
   // Load existing data when updating
   useEffect(() => {
     if (!open) {
+      setMonitorOpen(false)
       form.reset(
         getApiKeyFormDefaultValues(defaultUseAutoGroup && backendHasAuto)
       )
@@ -554,7 +556,8 @@ export function ApiKeysMutateDrawer({
     }
   }
 
-  const onInvalid: SubmitErrorHandler<ApiKeyFormValues> = () => {
+  const onInvalid: SubmitErrorHandler<ApiKeyFormValues> = (errors) => {
+    if (errors.monitor_config) setMonitorOpen(true)
     toast.error(t('Please fix the highlighted fields before saving'))
   }
 
@@ -856,6 +859,8 @@ export function ApiKeysMutateDrawer({
             </SideDrawerSection>
 
             <ApiKeyMonitorSection
+              open={monitorOpen}
+              onOpenChange={setMonitorOpen}
               triggeredRule={
                 isUpdate
                   ? (apiKeyData?.data?.monitor_triggered_rule ??

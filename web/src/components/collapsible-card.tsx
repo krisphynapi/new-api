@@ -1,3 +1,5 @@
+import { ChevronDown } from 'lucide-react'
+import { AnimatePresence, motion } from 'motion/react'
 /*
 Copyright (C) 2023-2026 QuantumNous
 
@@ -14,17 +16,18 @@ GNU Affero General Public License for more details.
 You should have received a copy of the GNU Affero General Public License
 along with this program. If not, see <https://www.gnu.org/licenses/>.
 */
-import { useState, type ReactNode } from 'react'
-import { ChevronDown } from 'lucide-react'
-import { AnimatePresence, motion } from 'motion/react'
+import type { ReactNode } from 'react'
 
 import { Card } from '@/components/ui/card'
 import { MOTION_TRANSITION } from '@/lib/motion'
+import { useControllableState } from '@/lib/use-controllable-state'
 import { cn } from '@/lib/utils'
 
 type CollapsibleCardProps = {
   title: string
   description?: string
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
   defaultOpen?: boolean
   className?: string
   children: ReactNode
@@ -32,14 +35,19 @@ type CollapsibleCardProps = {
 
 /** 卡片式折叠面板：圆角与列表卡片一致，默认收起，点击标题展开。 */
 export function CollapsibleCard(props: CollapsibleCardProps) {
-  const [open, setOpen] = useState(props.defaultOpen ?? false)
+  const [open, setOpen] = useControllableState({
+    prop: props.open,
+    defaultProp: props.defaultOpen ?? false,
+    onChange: props.onOpenChange,
+  })
   return (
     <Card
       className={cn('gap-0 overflow-hidden rounded-lg py-0', props.className)}
     >
       <button
         type='button'
-        onClick={() => setOpen((v) => !v)}
+        aria-label={props.title}
+        onClick={() => setOpen(!open)}
         aria-expanded={open}
         className='hover:bg-muted/40 flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition'
       >

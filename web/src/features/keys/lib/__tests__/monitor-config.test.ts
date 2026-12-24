@@ -27,6 +27,15 @@ describe('API key monitor config compatibility', () => {
     expect(effective.cache_enabled).toBe(false)
   })
 
+  test('saved keys without a consecutive count continue using their rolling window', () => {
+    expect(
+      readTokenMonitorConfig({ enabled: true, cache_enabled: true })
+    ).toMatchObject({
+      cache_enabled: true,
+      cache_consecutive_low: 0,
+    })
+  })
+
   test('payload derives the backend master gate from independent rule switches', () => {
     expect(
       toTokenMonitorPayload({
