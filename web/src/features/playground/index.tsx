@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 
 import {
   PromptInputProvider,
@@ -130,12 +131,27 @@ function PlaygroundSession() {
   // 音频处理面板（异步任务）以弹窗形式嵌进游乐场，保留独立页的全部能力。
   const [audioPanelOpen, setAudioPanelOpen] = useState(false)
 
-  const { data: mediaGroupsData } = useQuery({
+  const {
+    data: mediaGroupsData,
+    isError: isMediaGroupsError,
+    error: mediaGroupsError,
+  } = useQuery({
     enabled: mediaType !== null,
     queryFn: async () => await getMediaGroups(mediaType ?? 'image'),
     queryKey: ['playground-media-groups', mediaType],
     staleTime: 60_000,
+    retry: false,
   })
+
+  // 媒体分组/模型加载失败或为空时给出明确提示，避免下拉空白让人无从下手。
+  useEffect(() => {
+    if (mediaType === null || !isMediaGroupsError) return
+    toast.error(
+      mediaGroupsError instanceof Error
+        ? mediaGroupsError.message
+        : t('Failed to load playground groups')
+    )
+  }, [isMediaGroupsError, mediaGroupsError, mediaType, t])
 
   useEffect(() => {
     if (mediaType === null) return

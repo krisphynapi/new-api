@@ -1,5 +1,8 @@
 {
   "translation": {
+    "No group available for this mode": "No group available for this mode",
+    "No group can generate this media type for your account. Ask the administrator to enable one.": "No group can generate this media type for your account. Ask the administrator to enable one.",
+    "Change type": "Change type",
     "Controls how much reasoning effort is sent to the model.": "Điều khiển mức độ suy luận được gửi đến mô hình.",
     "360": "360",
     "1000": "1000",

@@ -401,6 +401,43 @@ func TestGetUserModelsFiltersByRequestedGroup(t *testing.T) {
 	require.Empty(t, decodeUserModelsResponse(t, vipRecorder))
 }
 
+// A video model whose name carries no media word (MiniMax-H3) must not reach
+// the chat picker, and image/video picks must follow channel capability rather
+// than the model-name classifier.
+func TestGetUserModelsKeepsVideoModelsOutOfChatPicker(t *testing.T) {
+	db := setupModelListControllerTestDB(t)
+	require.NoError(t, db.Create(&model.User{
+		Id: 1003, Username: "chat-picker-user", Password: "password",
+		Group: "default", Status: common.UserStatusEnabled,
+	}).Error)
+	previousUsable := setting.UserUsableGroups2JSONString()
+	previousRatios := ratio_setting.GroupRatio2JSONString()
+	require.NoError(t, setting.UpdateUserUsableGroupsByJSONString(`{"default":"默认"}`))
+	require.NoError(t, ratio_setting.UpdateGroupRatioByJSONString(`{"default":1}`))
+	t.Cleanup(func() {
+		require.NoError(t, setting.UpdateUserUsableGroupsByJSONString(previousUsable))
+		require.NoError(t, ratio_setting.UpdateGroupRatioByJSONString(previousRatios))
+	})
+	taskSetting := `{"task_plugin_key":"hailuo"}`
+	require.NoError(t, db.Create(&model.Channel{Id: 11, Type: 61, Status: common.ChannelStatusEnabled, Group: "default", Models: "MiniMax-H3,gpt-4o", Setting: &taskSetting}).Error)
+	require.NoError(t, db.Create(&[]model.Ability{
+		{Group: "default", Model: "MiniMax-H3", ChannelId: 11, Enabled: true},
+		{Group: "default", Model: "gpt-4o", ChannelId: 11, Enabled: true},
+	}).Error)
+	request := func(query string) []string {
+		recorder := httptest.NewRecorder()
+		context, _ := gin.CreateTestContext(recorder)
+		context.Request = httptest.NewRequest(http.MethodGet, "/api/user/models?group=default"+query, nil)
+		context.Set("id", 1003)
+		GetUserModels(context)
+		require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
+		return decodeUserModelsResponse(t, recorder)
+	}
+	require.Equal(t, []string{"gpt-4o"}, request("&type=chat"))
+	require.Equal(t, []string{"MiniMax-H3"}, request("&type=video"))
+	require.Empty(t, request("&type=image"))
+}
+
 func TestGetUserModelsExpandsAutoGroupsInConfiguredOrder(t *testing.T) {
 	originalAutoGroups := setting.AutoGroups2JsonString()
 	originalUsableGroups := setting.UserUsableGroups2JSONString()

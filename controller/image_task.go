@@ -65,11 +65,15 @@ type imageTaskCreateRequest struct {
 	Seed string `json:"seed"`
 }
 
-// GetGroupMediaModels lists every enabled model in the selected group.
-// Task compatibility and key permissions are checked when submitting a task.
+// GetGroupMediaModels lists the models of the selected group that some enabled
+// channel can actually serve for the requested media kind. A chat model never
+// appears in the image picker, and a video model whose name carries no media
+// word (MiniMax-H3, doubao-seedance-*) still does. Task compatibility and key
+// permissions are checked again when submitting a task.
 func GetGroupMediaModels(c *gin.Context) {
 	group := strings.TrimSpace(c.Query("group"))
-	if c.GetInt("id") <= 0 {
+	userId := c.GetInt("id")
+	if userId <= 0 {
 		c.JSON(http.StatusUnauthorized, gin.H{"success": false, "message": "未登录"})
 		return
 	}
@@ -82,22 +86,19 @@ func GetGroupMediaModels(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "未知的媒体类型"})
 		return
 	}
-	var tokenCount int64
-	if err := model.DB.Model(&model.Token{}).Where("user_id = ?", c.GetInt("id")).Count(&tokenCount).Error; err != nil {
-		common.ApiError(c, err)
+	if !playgroundGroupAllowedForUser(c, userId, group) {
+		c.JSON(http.StatusForbidden, gin.H{"success": false, "message": "无权访问该分组"})
 		return
 	}
-	if tokenCount == 0 {
-		c.JSON(http.StatusOK, gin.H{"success": true, "data": []string{}})
-		return
-	}
-	names := model.GetGroupEnabledModels(group)
-	models := append([]string{}, names...)
+	models := mediaModelsForKind(group, mediaType)
 	sort.Strings(models)
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": models, "tagged": true})
 }
 
-// GetMediaGroups lists all configured groups when the user owns any key.
+// GetMediaGroups lists the user-visible groups that have at least one enabled
+// channel serving the requested media kind. Groups outside the user's usable
+// set are never offered, and a group with no image/video capability is hidden
+// instead of failing only after submission.
 func GetMediaGroups(c *gin.Context) {
 	mediaType := strings.TrimSpace(c.DefaultQuery("type", "image"))
 	if !ratio_setting.IsMediaTag(mediaType) {
@@ -105,23 +106,56 @@ func GetMediaGroups(c *gin.Context) {
 		return
 	}
 	userId := c.GetInt("id")
-	if userId == 0 {
+	if userId <= 0 {
 		c.JSON(http.StatusOK, gin.H{"success": true, "data": []string{}})
 		return
 	}
-	var tokenCount int64
-	if err := model.DB.Model(&model.Token{}).Where("user_id = ?", userId).Count(&tokenCount).Error; err != nil {
+	userGroup, err := model.GetUserGroup(userId, false)
+	if err != nil {
 		common.ApiError(c, err)
 		return
 	}
-	groups := []string{}
-	if tokenCount > 0 {
-		for name := range ratio_setting.GetGroupRatioCopy() {
+	usable := service.GetUsableGroupsForRole(userGroup, c.GetInt("role"))
+	groups := make([]string, 0, len(usable))
+	for name := range usable {
+		if name == "auto" {
+			continue
+		}
+		if len(mediaModelsForKind(name, mediaType)) > 0 {
 			groups = append(groups, name)
 		}
-		sort.Strings(groups)
 	}
+	sort.Strings(groups)
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": groups})
+}
+
+// mediaModelsForKind filters a group's models by the media kind. Image and
+// video are decided structurally (channel capability); audio has no endpoint
+// type or host protocol in this host, so it keeps the classifier that the TTS
+// pages already use.
+func mediaModelsForKind(group, mediaType string) []string {
+	if mediaType == string(model.MediaKindAudio) {
+		models := make([]string, 0)
+		for _, name := range model.GetGroupEnabledModels(group) {
+			if perfmetrics.ClassifyModelType(name) == "audio" {
+				models = append(models, name)
+			}
+		}
+		return models
+	}
+	return model.GroupMediaModels(group, model.MediaKind(mediaType))
+}
+
+// playgroundGroupAllowedForUser reports whether the group is inside the user's
+// usable set. Administrators may use every real group, matching the playground
+// distributor and the user-model endpoint.
+func playgroundGroupAllowedForUser(c *gin.Context, userId int, group string) bool {
+	userGroup, err := model.GetUserGroup(userId, false)
+	if err != nil {
+		return false
+	}
+	_, ok := service.GetUsableGroupsForRole(userGroup, c.GetInt("role"))[group]
+	return ok
 }
 
 // GetGroupMediaVoices 代理上游音色列表，供媒体页音频处理选择音色。
