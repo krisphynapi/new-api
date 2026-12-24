@@ -43,7 +43,7 @@ func TestLogFallbackMidjourneysUsesMillisecondQueryAndProjectsLogs(t *testing.T)
 		Id: 1, UserId: 7, CreatedAt: createdAt, Type: model.LogTypeConsume,
 		ModelName: "gpt-image-2", RequestId: "req-image-1", ChannelId: 3, Quota: 120,
 		UseTime: 4, Group: "default",
-		Other: `{"request_path":"/v1/images/generations","image_count":1}`,
+		Other: `{"request_path":"/v1/images/generations","image_count":1,"image_prompt":"a watercolor cat"}`,
 	}).Error)
 	require.NoError(t, logDB.Create(&model.Log{
 		Id: 2, UserId: 7, CreatedAt: createdAt, Type: model.LogTypeConsume,
@@ -64,7 +64,32 @@ func TestLogFallbackMidjourneysUsesMillisecondQueryAndProjectsLogs(t *testing.T)
 	require.Equal(t, createdAt*1000, item.SubmitTime)
 	require.Equal(t, (createdAt+4)*1000, item.FinishTime)
 	require.Equal(t, "SUCCESS", item.Status)
+	require.Equal(t, "a watercolor cat", item.Prompt)
+	require.Empty(t, item.FailReason)
 	require.Equal(t, int64(1), logFallbackMidjourneyCount(7, params))
+}
+
+func TestLogFallbackMidjourneysProjectsFailureReason(t *testing.T) {
+	_, logDB := setupLogFallbackTestDB(t)
+	createdAt := int64(1_765_000_050)
+	require.NoError(t, logDB.Create(&model.Log{
+		Id: 3, UserId: 7, CreatedAt: createdAt, Type: model.LogTypeError,
+		ModelName: "gpt-image-2.6-sunburst", RequestId: "req-image-failed", ChannelId: 3,
+		UseTime: 301, Group: "GPT-图片",
+		Content: "status_code=504, 生图（直连） didn't answer in 5m0s",
+		Other:   `{"request_path":"/v1/images/edits","image_prompt":"a red fox in snow"}`,
+	}).Error)
+
+	params := model.TaskQueryParams{
+		StartTimestamp: fmt.Sprintf("%d", (createdAt-60)*1000),
+		EndTimestamp:   fmt.Sprintf("%d", (createdAt+60)*1000),
+	}
+	items := logFallbackMidjourneys(7, params, 0, 10)
+	require.Len(t, items, 1)
+	item := items[0]
+	require.Equal(t, "FAILURE", item.Status)
+	require.Equal(t, "a red fox in snow", item.Prompt)
+	require.Equal(t, "status_code=504, 生图（直连） didn't answer in 5m0s", item.FailReason)
 }
 
 func TestMergedMidjourneyLogsIncludesNativeTasksAndImageLogsAcrossPages(t *testing.T) {

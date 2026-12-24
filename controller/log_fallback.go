@@ -105,6 +105,19 @@ func logRequestPath(other string) string {
 	return ""
 }
 
+func logStoredImagePrompt(other string) string {
+	if other == "" {
+		return ""
+	}
+	var parsed struct {
+		ImagePrompt string `json:"image_prompt"`
+	}
+	if err := json.Unmarshal([]byte(other), &parsed); err != nil {
+		return ""
+	}
+	return strings.TrimSpace(parsed.ImagePrompt)
+}
+
 // logStoredImagePreview returns the first self-hosted preview produced by the
 // relay response. Only server-generated /api/image-logs/file/<hash>.jpg paths
 // are accepted so legacy/raw log rows cannot inject arbitrary image URLs.
@@ -162,6 +175,10 @@ func logFallbackMidjourneys(userId int, params model.TaskQueryParams, startIdx, 
 			"request_id":   l.RequestId,
 			"request_path": requestPath,
 		}
+		failReason := ""
+		if status == "FAILURE" {
+			failReason = strings.TrimSpace(l.Content)
+		}
 		propsJSON, _ := json.Marshal(props)
 		out = append(out, &model.Midjourney{
 			Id:          l.Id,
@@ -169,6 +186,7 @@ func logFallbackMidjourneys(userId int, params model.TaskQueryParams, startIdx, 
 			UserId:      l.UserId,
 			Action:      "relay-image",
 			MjId:        l.RequestId,
+			Prompt:      logStoredImagePrompt(l.Other),
 			Description: l.ModelName,
 			ModelName:   l.ModelName,
 			RequestId:   l.RequestId,
@@ -179,6 +197,7 @@ func logFallbackMidjourneys(userId int, params model.TaskQueryParams, startIdx, 
 			FinishTime:  finishTime,
 			Status:      status,
 			Progress:    "100%",
+			FailReason:  failReason,
 			ChannelId:   l.ChannelId,
 			Quota:       l.Quota,
 			ImageUrl:    logStoredImagePreview(l.Other),

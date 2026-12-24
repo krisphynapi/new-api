@@ -69,6 +69,9 @@ func ImageHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *type
 	if !ok {
 		return types.NewErrorWithStatusCode(fmt.Errorf("invalid request type, expected dto.ImageRequest, got %T", info.Request), types.ErrorCodeInvalidRequest, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
 	}
+	if prompt := strings.TrimSpace(imageReq.Prompt); prompt != "" {
+		common.SetContextKey(c, constant.ContextKeyImageLogPrompt, prompt)
+	}
 
 	request, err := common.DeepCopy(imageReq)
 	if err != nil {

@@ -55,6 +55,33 @@ func appendImageLogPreviews(ctx *gin.Context, other *model.LogOther) {
 	}
 }
 
+const imageLogPromptMaxRunes = 4000
+
+func truncateImageLogPrompt(prompt string) string {
+	prompt = strings.TrimSpace(prompt)
+	if prompt == "" {
+		return ""
+	}
+	runes := []rune(prompt)
+	if len(runes) <= imageLogPromptMaxRunes {
+		return prompt
+	}
+	return string(runes[:imageLogPromptMaxRunes]) + "…"
+}
+
+// appendImageLogPrompt keeps the drawing prompt on the request's log metadata
+// so the drawing-log projection can show it without storing the full request.
+func appendImageLogPrompt(ctx *gin.Context, other *model.LogOther) {
+	if ctx == nil || other == nil {
+		return
+	}
+	if prompt, ok := common.GetContextKeyType[string](ctx, constant.ContextKeyImageLogPrompt); ok {
+		if trimmed := truncateImageLogPrompt(prompt); trimmed != "" {
+			other.SetPublic("image_prompt", trimmed)
+		}
+	}
+}
+
 func appendRequestPath(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, other *model.LogOther) {
 	if other == nil {
 		return
@@ -141,6 +168,7 @@ func GenerateTextOtherInfo(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, m
 	AppendRelayLogAdminInfo(ctx, relayInfo, other)
 	AppendResponseModelLogInfo(relayInfo, other)
 	appendRequestPath(ctx, relayInfo, other)
+	appendImageLogPrompt(ctx, other)
 	appendImageLogPreviews(ctx, other)
 	appendRequestConversionChain(relayInfo, other)
 	appendFinalRequestFormat(relayInfo, other)

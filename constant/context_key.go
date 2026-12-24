@@ -100,4 +100,7 @@ const (
 	// ContextKeyImageLogURLs stores the self-hosted preview URLs of images
 	// produced by the current relay request, so the consume log can link them.
 	ContextKeyImageLogURLs ContextKey = "image_log_urls"
+	// ContextKeyImageLogPrompt stores the drawing prompt of the current image
+	// relay request so both consume and error logs can project it to drawing logs.
+	ContextKeyImageLogPrompt ContextKey = "image_log_prompt"
 )
