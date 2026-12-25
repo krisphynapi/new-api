@@ -35,3 +35,21 @@ export function formatTestCost(
   }
   return cost.text
 }
+
+/** 确认弹窗中的一行短费用说明；完整口径仍在 formatTestCost。 */
+export function formatTestCostBrief(
+  t: Translate,
+  testType: ComprehensiveTestType,
+  cost: ProbeTestCost | undefined
+): string {
+  if (!cost) return t('Loading cost estimate...')
+  if (testType === 'fingerprint') return t('Billed by actual usage')
+  if (cost.kind === 'negligible') return t('Negligible cost')
+  if (cost.kind === 'tokens') return t('About 5,000–20,000 tokens')
+  if (typeof cost.cost_clover === 'number') {
+    return t('Estimated {{cost}} 🍀', {
+      cost: cost.cost_clover.toFixed(4),
+    })
+  }
+  return cost.text
+}

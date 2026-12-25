@@ -7,22 +7,27 @@ import (
 	"math"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
 )
 
+// DefaultRecentSampleProbe 返回默认的最近样本/探针条数。
+func DefaultRecentSampleProbe() int { return defaultSampleProbe }
+
 const (
 	// maxRecentSamples 是每个分组最多保留的逐请求样本数。
-	// 前端统计档位 = 分组探针根数 × 1 / 3 / 10；探针根数上限 240，对应最大 2400。
+	// 前端档位 = 基础探针根数 × 1 / 3 / 10；基础根数上限 240，对应最大 2400。
 	maxRecentSamples     = 3000
 	defaultSampleProbe   = 120
-	maxSampleProbe       = 240
+	maxSampleProbe       = 2400
 	recentSampleRedisTTL = 7 * 24 * time.Hour
 )
 
 // recentSample 是存入最近样本环的逐请求快照。字段名压缩以控制 Redis 内存。
 type recentSample struct {
+	ID           int64  `json:"i,omitempty"`
 	Model        string `json:"m"`
 	Success      bool   `json:"s"`
 	LatencyMs    int64  `json:"l,omitempty"`
@@ -40,8 +45,26 @@ type recentMemoryStore struct {
 
 var recentMemory = recentMemoryStore{groups: map[string][]recentSample{}}
 
+var recentSampleID atomic.Int64
+
+// nextRecentID 生成进程内严格递增、且以纳秒时间为基准的样本 ID；
+// 重启后仍大于旧 ID，便于前端用游标做增量拉取。
+func nextRecentID() int64 {
+	for {
+		now := time.Now().UnixNano()
+		prev := recentSampleID.Load()
+		if now <= prev {
+			now = prev + 1
+		}
+		if recentSampleID.CompareAndSwap(prev, now) {
+			return now
+		}
+	}
+}
+
 func makeRecentSample(sample Sample, ts int64) recentSample {
 	return recentSample{
+		ID:           nextRecentID(),
 		Model:        sample.Model,
 		Success:      sample.Success,
 		LatencyMs:    sample.LatencyMs,
@@ -207,11 +230,18 @@ func sampleProbeSeries(samples []recentSample, probeCount int) []SuccessRatePoin
 	if n <= probeCount {
 		points := make([]SuccessRatePoint, 0, n)
 		for _, sample := range samples {
-			rate := 0.0
+			rate, successes := 0.0, int64(0)
 			if sample.Success {
-				rate = 100
+				rate, successes = 100, 1
 			}
-			points = append(points, SuccessRatePoint{Ts: sample.Ts, SuccessRate: rate})
+			points = append(points, SuccessRatePoint{
+				Ts:           sample.Ts,
+				ID:           sample.ID,
+				SuccessRate:  rate,
+				RequestCount: 1,
+				SuccessCount: successes,
+				AvgLatencyMs: sample.LatencyMs,
+			})
 		}
 		return points
 	}
@@ -229,14 +259,24 @@ func sampleProbeSeries(samples []recentSample, probeCount int) []SuccessRatePoin
 			size = n - index
 		}
 		successes := 0
+		latencySum := int64(0)
 		for _, sample := range samples[index : index+size] {
 			if sample.Success {
 				successes++
 			}
+			latencySum += sample.LatencyMs
 		}
-		lastTs := samples[index+size-1].Ts
+		last := samples[index+size-1]
+		lastTs := last.Ts
 		rate := math.Round(float64(successes)/float64(size)*10000) / 100
-		points = append(points, SuccessRatePoint{Ts: lastTs, SuccessRate: rate})
+		points = append(points, SuccessRatePoint{
+			Ts:           lastTs,
+			ID:           last.ID,
+			SuccessRate:  rate,
+			RequestCount: int64(size),
+			SuccessCount: int64(successes),
+			AvgLatencyMs: latencySum / int64(size),
+		})
 		index += size
 	}
 	return points
@@ -262,20 +302,28 @@ func QueryRecentSummary(samples int, probeCount int, groups []string) (SummaryAl
 	}
 
 	perGroup := loadRecentSamples(groups, samples)
+	groupNames := make([]string, 0, len(perGroup))
+	var recentCursor int64
+	for group, groupSamples := range perGroup {
+		groupNames = append(groupNames, group)
+		for _, sample := range groupSamples {
+			if sample.ID > recentCursor {
+				recentCursor = sample.ID
+			}
+		}
+	}
+	sort.Strings(groupNames)
+
 	result := SummaryAllResult{
-		SampleLimit: samples,
-		ProbeCount:  probeCount,
-		Models:      make([]ModelSummary, 0),
-		Groups:      make([]SummaryGroup, 0, len(perGroup)),
+		SampleLimit:  samples,
+		ProbeCount:   probeCount,
+		RecentCursor: recentCursor,
+		Models:       make([]ModelSummary, 0),
+		Groups:       make([]SummaryGroup, 0, len(perGroup)),
 	}
 
 	all := counters{}
 	modelTotals := map[string]counters{}
-	groupNames := make([]string, 0, len(perGroup))
-	for group := range perGroup {
-		groupNames = append(groupNames, group)
-	}
-	sort.Strings(groupNames)
 
 	for _, group := range groupNames {
 		groupSamples := perGroup[group]
@@ -352,6 +400,73 @@ func QueryRecentSummary(samples int, probeCount int, groups []string) (SummaryAl
 	})
 	result.Models = models
 	result.Summary = summarize(all)
+	return result, nil
+}
+
+// RecentUpdatesResult 是模型状态页增量轮询的返回体：只包含指定游标之后的新样本。
+type RecentUpdatesResult struct {
+	// Cursor 是所有已加载样本中的最大 ID，下一次请求原样带回。
+	Cursor int64 `json:"cursor"`
+	// Groups 分组名 → 新样本（按时间从旧到新，一条请求一个点）。
+	Groups map[string][]SuccessRatePoint `json:"groups,omitempty"`
+}
+
+// QueryRecentUpdates 返回游标之后新写入的最近样本，供页面让探针实时左移。
+// since <= 0 时只返回当前最新游标作为基线，不返回历史点（初始全量由 summary 拉取）。
+func QueryRecentUpdates(since int64, samples int, groups []string) (RecentUpdatesResult, error) {
+	if samples <= 0 {
+		samples = defaultSampleProbe
+	}
+	if samples > maxRecentSamples {
+		samples = maxRecentSamples
+	}
+	perGroup := loadRecentSamples(groups, samples)
+	cursor := since
+	groupNames := make([]string, 0, len(perGroup))
+	for group, groupSamples := range perGroup {
+		groupNames = append(groupNames, group)
+		for _, sample := range groupSamples {
+			if sample.ID > cursor {
+				cursor = sample.ID
+			}
+		}
+	}
+	sort.Strings(groupNames)
+
+	result := RecentUpdatesResult{
+		Cursor: cursor,
+		Groups: make(map[string][]SuccessRatePoint),
+	}
+	if since <= 0 {
+		return result, nil
+	}
+	for _, group := range groupNames {
+		groupSamples := perGroup[group]
+		updates := make([]SuccessRatePoint, 0, len(groupSamples))
+		for _, sample := range groupSamples {
+			if sample.ID <= since {
+				continue
+			}
+			rate, successes := 0.0, int64(0)
+			if sample.Success {
+				rate, successes = 100, 1
+			}
+			updates = append(updates, SuccessRatePoint{
+				Ts:           sample.Ts,
+				ID:           sample.ID,
+				SuccessRate:  rate,
+				RequestCount: 1,
+				SuccessCount: successes,
+				AvgLatencyMs: sample.LatencyMs,
+			})
+		}
+		if len(updates) > samples {
+			updates = updates[len(updates)-samples:]
+		}
+		if len(updates) > 0 {
+			result.Groups[group] = updates
+		}
+	}
 	return result, nil
 }
 

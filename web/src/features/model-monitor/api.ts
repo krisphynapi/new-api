@@ -16,6 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 */
 import {
   getPerfMetrics,
+  getPerfMetricsRecentUpdates,
   getPerfMetricsSampleSummary,
 } from '@/features/performance-metrics/api'
 import { api } from '@/lib/http-client'
@@ -27,6 +28,7 @@ import {
   type MonitorData,
   type MonitorMetricKey,
   type MonitorRankRow,
+  type MonitorRecentUpdates,
   type MonitorTimeWindow,
 } from './types'
 
@@ -132,6 +134,7 @@ export async function getModelMonitor(
   return {
     sample_limit: payload.data.sample_limit ?? samples,
     probe_count: payload.data.probe_count ?? probeCount,
+    recent_cursor: payload.data.recent_cursor ?? 0,
     fetched_at: Date.now(),
     summary: {
       total_models: n,
@@ -150,6 +153,20 @@ export async function getModelMonitor(
     group_summaries: Array.isArray(payload.data.groups)
       ? payload.data.groups
       : [],
+  }
+}
+
+/** 拉取最近样本增量：游标之后的新请求，用于探针实时向左推进。 */
+export async function getRecentUpdates(
+  samples: number,
+  since: number
+): Promise<MonitorRecentUpdates> {
+  const payload = await requireServerSuccess(
+    await getPerfMetricsRecentUpdates(samples, since)
+  )
+  return {
+    cursor: payload.data.cursor ?? since,
+    groups: payload.data.groups ?? {},
   }
 }
 

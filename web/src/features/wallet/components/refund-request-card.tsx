@@ -135,7 +135,7 @@ export function RefundRequestCard() {
   }
 
   return (
-    <Card className='gap-0 py-0'>
+    <Card className='gap-0 rounded-lg py-0'>
       <div className='border-b p-4 sm:p-5'>
         <div className='flex items-start justify-between gap-3'>
           <div>
@@ -145,7 +145,7 @@ export function RefundRequestCard() {
                 t('Only real recharge orders can request a refund. Approved requests are paid manually.')}
             </p>
           </div>
-          <Badge variant='outline'>
+          <Badge variant='outline' className='rounded-md font-normal'>
             {t('Refundable')}: {settings.ratio_basis_points / 100}% ·{' '}
             {settings.deadline_days} {t('days')}
           </Badge>

@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import {
   PROBE_MIN_SAMPLES,
   type MonitorGroupSummary,
+  type MonitorSparkPoint,
   type MonitorMetricKey,
   type MonitorRankRow,
   type ProbeStatus,
@@ -39,7 +40,7 @@ export type GroupSummary = {
   /** 分组探针：按成员模型的成功率加权，与单个模型同一套判定。 */
   probe: ProbeStatus
   /** 分组级成功率探针条（spec 180）：与模型卡片同款。 */
-  spark: Array<{ ts: number; success_rate: number }>
+  spark: MonitorSparkPoint[]
   /** 分组综合分 0-100（与排行榜同口径）。 */
   overallScore: number
 }

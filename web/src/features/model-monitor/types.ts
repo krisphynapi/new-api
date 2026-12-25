@@ -81,6 +81,15 @@ export type MonitorGroupModel = {
   recent_success_series?: Array<{ ts: number; success_rate: number }>
 }
 
+export type MonitorSparkPoint = {
+  ts: number
+  success_rate: number
+  id?: number
+  request_count?: number
+  success_count?: number
+  avg_latency_ms?: number
+}
+
 /** 后端 groups：分组口径汇总，只含该分组真实发生的调用。 */
 export type MonitorGroupSummary = {
   group: string
@@ -90,8 +99,13 @@ export type MonitorGroupSummary = {
   avg_latency_ms: number
   avg_ttft_ms: number
   avg_tps: number
-  spark?: Array<{ ts: number; success_rate: number }>
+  spark?: MonitorSparkPoint[]
   models: MonitorGroupModel[]
+}
+
+export type MonitorRecentUpdates = {
+  cursor: number
+  groups?: Record<string, MonitorSparkPoint[]>
 }
 
 export type ProbeStatus = 'ok' | 'degraded' | 'down' | 'unknown'
@@ -113,6 +127,8 @@ export type MonitorData = {
   sample_limit: number
   /** 分组探针根数。 */
   probe_count: number
+  /** 本次已加载样本中的最大样本 ID，用于增量轮询。 */
+  recent_cursor?: number
   fetched_at: number
   summary: MonitorSummary
   rows: MonitorRankRow[]

@@ -17,7 +17,13 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useQuery } from '@tanstack/react-query'
-import { Copy, Eye, MessageSquare, PackageOpen, ShieldQuestion } from 'lucide-react'
+import {
+  Copy,
+  Eye,
+  MessageSquare,
+  PackageOpen,
+  ShieldQuestion,
+} from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -33,11 +39,8 @@ import {
 } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { grass } from '../format'
-import { DeliveryContentView } from './delivery-content'
 import { cn } from '@/lib/utils'
 
-import { AfterSaleThreadDialog } from './after-sale-thread'
 import {
   createMarketAfterSale,
   listMyMarketAfterSales,
@@ -46,6 +49,9 @@ import {
   type MarketAfterSale,
   type MarketOrder,
 } from '../api'
+import { grass } from '../format'
+import { AfterSaleThreadDialog } from './after-sale-thread'
+import { DeliveryContentView } from './delivery-content'
 
 function orderStatusBadge(status: number, t: (key: string) => string) {
   if (status === 1) return <Badge className='text-[10px]'>{t('Paid')}</Badge>
@@ -79,7 +85,9 @@ function AfterSaleBlock(props: { orderId: number; orderStatus: number }) {
     queryKey: ['market', 'after-sales', 'mine'],
     queryFn: listMyMarketAfterSales,
   })
-  const mine = (query.data ?? []).filter((item) => item.order_id === props.orderId)
+  const mine = (query.data ?? []).filter(
+    (item) => item.order_id === props.orderId
+  )
   const latest: MarketAfterSale | undefined = mine[0]
   const canCreate = props.orderStatus === 1
 
@@ -96,7 +104,9 @@ function AfterSaleBlock(props: { orderId: number; orderStatus: number }) {
       setReason('')
       await query.refetch()
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : t('Operation failed'))
+      toast.error(
+        error instanceof Error ? error.message : t('Operation failed')
+      )
     } finally {
       setSaving(false)
     }
@@ -113,16 +123,22 @@ function AfterSaleBlock(props: { orderId: number; orderStatus: number }) {
           {latest ? (
             <div className='mt-1 flex flex-col gap-0.5'>
               <div className='flex items-center gap-2'>
-                <span className='font-medium'>{afterSaleStatusLabel(latest.status, t)}</span>
+                <span className='font-medium'>
+                  {afterSaleStatusLabel(latest.status, t)}
+                </span>
                 {latest.user_unread > 0 ? (
                   <Badge variant='destructive' className='text-[9px]'>
                     {t('Unread')} {latest.user_unread}
                   </Badge>
                 ) : null}
               </div>
-              <span className='text-muted-foreground break-all'>{latest.reason}</span>
+              <span className='text-muted-foreground break-all'>
+                {latest.reason}
+              </span>
               {latest.reply ? (
-                <span className='break-all text-emerald-600'>{t('Latest reply')}: {latest.reply}</span>
+                <span className='break-all text-emerald-600'>
+                  {t('Latest reply')}: {latest.reply}
+                </span>
               ) : null}
               <Button
                 variant='link'
@@ -136,7 +152,9 @@ function AfterSaleBlock(props: { orderId: number; orderStatus: number }) {
             </div>
           ) : (
             <div className='text-muted-foreground mt-1'>
-              {t('Code not working or product mismatch? Start an after-sales request.')}
+              {t(
+                'Code not working or product mismatch? Start an after-sales request.'
+              )}
             </div>
           )}
         </div>
@@ -158,9 +176,13 @@ function AfterSaleBlock(props: { orderId: number; orderStatus: number }) {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className='sm:max-w-md'>
           <DialogHeader>
-            <DialogTitle className='text-base'>{t('Start after-sales')}</DialogTitle>
+            <DialogTitle className='text-base'>
+              {t('Start after-sales')}
+            </DialogTitle>
             <DialogDescription className='text-xs'>
-              {t('Describe the problem; the site admin will reply on this order')}
+              {t(
+                'Describe the problem; the site admin will reply on this order'
+              )}
             </DialogDescription>
           </DialogHeader>
           <div className='flex flex-col gap-1.5'>
@@ -170,15 +192,24 @@ function AfterSaleBlock(props: { orderId: number; orderStatus: number }) {
               onChange={(e) => setReason(e.target.value)}
               className='min-h-[90px] text-xs'
               maxLength={500}
-              placeholder={t('For example: the code was already used / does not match the description')}
+              placeholder={t(
+                'For example: the code was already used / does not match the description'
+              )}
             />
-            <span className='text-muted-foreground text-right text-[10px]'>{reason.length}/500</span>
+            <span className='text-muted-foreground text-right text-[10px]'>
+              {reason.length}/500
+            </span>
           </div>
           <div className='flex justify-end gap-2'>
             <Button variant='outline' size='sm' onClick={() => setOpen(false)}>
               {t('Cancel')}
             </Button>
-            <Button size='sm' disabled={saving} onClick={() => void submit()} className='gap-1.5'>
+            <Button
+              size='sm'
+              disabled={saving}
+              onClick={() => void submit()}
+              className='gap-1.5'
+            >
               {saving ? t('Submitting...') : t('Submit')}
             </Button>
           </div>
@@ -188,7 +219,10 @@ function AfterSaleBlock(props: { orderId: number; orderStatus: number }) {
   )
 }
 
-function OrderDetailDialog(props: { orderId: number | null; onClose: () => void }) {
+function OrderDetailDialog(props: {
+  orderId: number | null
+  onClose: () => void
+}) {
   const { t } = useTranslation()
   const query = useMyMarketOrderDetail(props.orderId)
   const detail = query.data
@@ -196,7 +230,9 @@ function OrderDetailDialog(props: { orderId: number | null; onClose: () => void 
   const copyAll = async () => {
     if (!detail) return
     try {
-      await navigator.clipboard.writeText(detail.items.map((i) => i.content).join('\n'))
+      await navigator.clipboard.writeText(
+        detail.items.map((i) => i.content).join('\n')
+      )
       toast.success(t('Copied'))
     } catch {
       toast.error(t('Copy failed'))
@@ -204,7 +240,10 @@ function OrderDetailDialog(props: { orderId: number | null; onClose: () => void 
   }
 
   return (
-    <Dialog open={(props.orderId ?? 0) > 0} onOpenChange={(v) => !v && props.onClose()}>
+    <Dialog
+      open={(props.orderId ?? 0) > 0}
+      onOpenChange={(v) => !v && props.onClose()}
+    >
       <DialogContent className='sm:max-w-xl'>
         <DialogHeader>
           <DialogTitle className='text-base'>{t('Order detail')}</DialogTitle>
@@ -213,26 +252,46 @@ function OrderDetailDialog(props: { orderId: number | null; onClose: () => void 
           </DialogDescription>
         </DialogHeader>
         {query.isLoading ? (
-          <div className='text-muted-foreground py-6 text-center text-xs'>{t('Loading...')}</div>
+          <div className='text-muted-foreground py-6 text-center text-xs'>
+            {t('Loading...')}
+          </div>
         ) : detail ? (
           <div className='flex flex-col gap-3'>
             <div className='grid grid-cols-2 gap-2 text-xs'>
               <span className='text-muted-foreground'>{t('Product')}</span>
               <span className='text-right'>{detail.order.product_name}</span>
               <span className='text-muted-foreground'>{t('Quantity')}</span>
-              <span className='text-right font-mono'>{detail.order.quantity}</span>
+              <span className='text-right font-mono'>
+                {detail.order.quantity}
+              </span>
               <span className='text-muted-foreground'>{t('Total')}</span>
-              <span className='text-right font-mono'>{grass(detail.order.total_price)}</span>
+              <span className='text-right font-mono'>
+                {grass(detail.order.total_price)}
+              </span>
               <span className='text-muted-foreground'>{t('Status')}</span>
-              <span className='text-right'>{orderStatusBadge(detail.order.status, t)}</span>
+              <span className='text-right'>
+                {orderStatusBadge(detail.order.status, t)}
+              </span>
             </div>
             <div className='flex max-h-[45vh] flex-col gap-2 overflow-y-auto'>
               {detail.items.map((item) => (
                 <div
                   key={item.id}
-                  className={cn('rounded-md border p-2', item.revoked && 'opacity-50')}
+                  className={cn(
+                    'rounded-md border p-2',
+                    item.revoked && 'opacity-50'
+                  )}
                 >
-                  <DeliveryContentView item={item} />
+                  <DeliveryContentView
+                    item={item}
+                    resolveDownloadUrl={async (_file, index) => {
+                      const fresh = await query.refetch()
+                      const freshItem = fresh.data?.items.find(
+                        (entry) => entry.id === item.id
+                      )
+                      return freshItem?.files?.[index]?.download_url
+                    }}
+                  />
                 </div>
               ))}
             </div>
@@ -242,10 +301,15 @@ function OrderDetailDialog(props: { orderId: number | null; onClose: () => void 
                 {t('Copy all')}
               </Button>
             ) : null}
-            <AfterSaleBlock orderId={detail.order.id} orderStatus={detail.order.status} />
+            <AfterSaleBlock
+              orderId={detail.order.id}
+              orderStatus={detail.order.status}
+            />
           </div>
         ) : (
-          <div className='text-muted-foreground py-6 text-center text-xs'>{t('Order not found')}</div>
+          <div className='text-muted-foreground py-6 text-center text-xs'>
+            {t('Order not found')}
+          </div>
         )}
       </DialogContent>
     </Dialog>
@@ -289,20 +353,25 @@ export function OrdersPanel() {
             tabIndex={0}
             onClick={() => setOpenId(order.id)}
             onKeyDown={(event) => {
-              if (event.key === 'Enter' || event.key === ' ') setOpenId(order.id)
+              if (event.key === 'Enter' || event.key === ' ')
+                setOpenId(order.id)
             }}
             className='hover:bg-muted/40 flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors'
           >
             <div className='min-w-0 flex-1'>
               <div className='flex items-center gap-2'>
-                <span className='truncate text-sm font-medium'>{order.product_name}</span>
+                <span className='truncate text-sm font-medium'>
+                  {order.product_name}
+                </span>
                 {orderStatusBadge(order.status, t)}
               </div>
               <div className='text-muted-foreground mt-0.5 flex flex-wrap gap-x-3 font-mono text-[11px]'>
                 <span>{order.trade_no}</span>
                 <span>×{order.quantity}</span>
                 <span>{grass(order.total_price)}</span>
-                <span>{new Date(order.created_at * 1000).toLocaleString()}</span>
+                <span>
+                  {new Date(order.created_at * 1000).toLocaleString()}
+                </span>
               </div>
             </div>
             <Button

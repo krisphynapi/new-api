@@ -25,14 +25,12 @@ import {
   Fingerprint,
   Globe,
   FlaskConical,
-  Gauge,
   HeartPulse,
   Key,
   LayoutDashboard,
   ListChecks,
   ListTodo,
   MessageSquare,
-  MonitorCog,
   PlugZap,
   Radio,
   ServerCog,
@@ -182,24 +180,16 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
         },
         {
           id: 'dashboard',
-          title: t('Dashboard'),
+          title: t('Model Call Analytics'),
           url: '/dashboard/models',
           icon: LayoutDashboard,
         },
         {
-          // spec 192：「模型能力」从管理员栏移到「模型监控」下。
-          // 页面仍只对 root 开放，因此条目保留 requiredRole，普通用户看不到。
-          id: 'model-monitoring',
-          title: t('Model Monitoring'),
-          icon: MonitorCog,
-          items: [
-            {
-              id: 'model-status',
-              title: t('Model Status'),
-              url: '/model-monitor',
-              icon: HeartPulse,
-            },
-          ],
+          // 单页入口直接平铺，不再套一层只有单个子项的父菜单。
+          id: 'model-status',
+          title: t('Model Status'),
+          url: '/model-monitor',
+          icon: HeartPulse,
         },
         {
           id: 'keys',
@@ -248,19 +238,11 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
           icon: ShieldCheck,
         },
         {
-          // spec 096：系统活动母按钮（个人分组底部，可展开收起）。
-          id: 'system-activity',
-          title: t('System Activity'),
-          icon: Activity,
-          items: [
-            {
-              // spec 251：问卷调查（用户填写，管理员可管理）。
-              id: 'questionnaires',
-              title: t('Questionnaires'),
-              url: '/questionnaires',
-              icon: ListChecks,
-            },
-          ],
+          // spec 251：问卷调查（用户填写，管理员可管理）。
+          id: 'questionnaires',
+          title: t('Questionnaires'),
+          url: '/questionnaires',
+          icon: ListChecks,
         },
       ],
     },
@@ -290,30 +272,6 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
           url: '/users',
           icon: Users,
           requiredPermission: { resource: 'user', action: 'read' },
-        },
-        {
-          // spec 176：原「监控管理」改名「模型管理」并升为母项，
-          // 与「日志」「媒体处理」同级，子项为性能管理 / 能力管理。
-          id: 'model-management',
-          title: t('Model Management'),
-          icon: HeartPulse,
-          requiredAnyPermission: [
-            { resource: 'model', action: 'read' },
-            { resource: 'priority_queue', action: 'read' },
-          ],
-          items: [
-            {
-              // spec 190：「性能管理」改名「状态管理」（对应模型状态页的调整项）
-              id: 'status-management',
-              title: t('Status Management'),
-              url: '/monitor-admin',
-              icon: Gauge,
-              requiredAnyPermission: [
-                { resource: 'model', action: 'read' },
-                { resource: 'priority_queue', action: 'read' },
-              ],
-            },
-          ],
         },
         {
           // spec 289：兑换码 / 订阅套餐 / 订单流水合并为「商品与支付」单页。

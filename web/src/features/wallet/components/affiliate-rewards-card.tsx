@@ -171,11 +171,11 @@ export function ReferralProgramCard({
 
   if (loading) {
     return (
-      <Card data-card-hover='false' className='bg-muted/20 py-0'>
-        <CardContent className='grid gap-4 p-3 sm:p-4'>
+      <Card data-card-hover='false' className='rounded-lg bg-card py-0'>
+        <CardContent className='grid gap-4 p-4 sm:p-5'>
           <Skeleton className='h-5 w-40' />
-          <Skeleton className='h-14 rounded-lg' />
-          <Skeleton className='h-24 rounded-lg' />
+          <Skeleton className='h-14 rounded-md' />
+          <Skeleton className='h-24 rounded-md' />
         </CardContent>
       </Card>
     )
@@ -196,9 +196,9 @@ export function ReferralProgramCard({
     stats?.rebate_enabled === true || rebatePending > 0 || rebateHistory > 0
 
   return (
-    <Card data-card-hover='false' className='bg-muted/20 py-0'>
-      <CardContent className='space-y-3 p-3 sm:space-y-4 sm:p-4'>
-        <div className='flex min-w-0 items-center gap-2.5'>
+    <Card data-card-hover='false' className='rounded-lg bg-card py-0'>
+      <CardContent className='space-y-4 p-4 sm:p-5'>
+        <div className='flex min-w-0 items-center gap-3 border-b pb-3'>
           <IconBadge tone='chart-3'>
             <Share2 />
           </IconBadge>
@@ -215,7 +215,7 @@ export function ReferralProgramCard({
         </div>
 
         {/* 共享统计：邀请人数 / 充值人数 / 充值总金额 */}
-        <div className='grid grid-cols-3 gap-2 rounded-lg border bg-background/50 p-2.5 text-center'>
+        <div className='grid grid-cols-3 gap-2 rounded-md border bg-muted/30 p-3 text-center'>
           {[
             [t('Total invited'), String(affCount)],
             [t('Invited users who topped up'), String(paidInvitees)],
@@ -256,7 +256,7 @@ export function ReferralProgramCard({
         {showInvite || showRebate ? (
           <div className='grid gap-2 sm:grid-cols-2'>
             {showInvite ? (
-              <div className='rounded-lg border bg-background/60 p-3'>
+              <div className='rounded-md border bg-background/60 p-3'>
                 <div className='flex items-center gap-1.5'>
                   <Share2 className='text-muted-foreground size-3.5' />
                   <span className='text-xs font-semibold'>
@@ -297,7 +297,7 @@ export function ReferralProgramCard({
             ) : null}
 
             {showRebate ? (
-              <div className='rounded-lg border bg-background/60 p-3'>
+              <div className='rounded-md border bg-background/60 p-3'>
                 <div className='flex items-center gap-1.5'>
                   <Coins className='text-muted-foreground size-3.5' />
                   <span className='text-xs font-semibold'>
