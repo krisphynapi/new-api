@@ -108,14 +108,6 @@ func SetRelayRouter(router *gin.Engine) {
 		playgroundRouter.POST("/audio/speech", controller.PlaygroundAudio)
 	}
 
-	playgroundUtilityRouter := router.Group("/pg")
-	playgroundUtilityRouter.Use(middleware.RouteTag("relay"))
-	playgroundUtilityRouter.Use(middleware.SystemPerformanceCheck())
-	playgroundUtilityRouter.Use(middleware.UserAuth())
-	{
-		playgroundUtilityRouter.POST("/web-search", controller.PlaygroundWebSearch)
-	}
-
 	// 游乐场视频：与会话鉴权共用 openai_video 协议链（提交 + 进度查询）。
 	playgroundVideoRouter := router.Group("/pg/videos")
 	playgroundVideoRouter.Use(middleware.RouteTag("relay"))

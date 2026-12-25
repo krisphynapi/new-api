@@ -69,7 +69,6 @@ export interface Message {
   startedAt?: number
   completedAt?: number
   durationMs?: number
-  sources?: { href: string; title: string }[]
   attachments?: PlaygroundAttachment[]
   media?: MessageMedia
   reasoning?: {
@@ -116,9 +115,6 @@ export interface ChatCompletionRequest {
   presence_penalty?: number
   seed?: number
   reasoning_effort?: string
-  web_search_options?: {
-    search_context_size: 'medium'
-  }
 }
 
 export interface ChatCompletionChunk {
@@ -171,8 +167,6 @@ export interface PlaygroundConfig {
   presence_penalty: number
   seed: number | null
   stream: boolean
-  /** Enable native hosted web search when the selected channel/model supports it. */
-  webSearch: boolean
   /** OpenAI reasoning effort for chat requests; null keeps it unset. */
   reasoning_effort: string | null
   /** Current playground mode: chat or direct media generation. */
