@@ -308,6 +308,7 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		// 只有判定要重试的失败才算渠道级失败（客户端 4xx/业务拒绝不计入健康分）
 		if decision.Action == "retry" {
 			recordChannelAttemptHealth(channel.Id, attemptStart, relayInfo, false)
+			perfmetrics.RecordAttemptFailure(relayInfo, time.Since(attemptStart))
 		}
 		service.RecordPolicyFailure(c, channel.Id, newAPIError, decision)
 		processChannelError(c, *types.NewChannelError(channel.Id, channel.Type, channel.Name, channel.ChannelInfo.IsMultiKey, common.GetContextKeyString(c, constant.ContextKeyChannelKey), channel.GetAutoBan()), newAPIError, relayInfo)
@@ -771,6 +772,7 @@ func executeTaskSubmissionWith(
 		c.Request.Body = io.NopCloser(bodyStorage)
 
 		stage = "submit"
+		submitStart := time.Now()
 		// 异步任务（midjourney/suno/视频等）提交期间占用渠道资源，同样计入并发。
 		func(channelId int) {
 			model.IncrChannelActive(channelId)
@@ -792,6 +794,7 @@ func executeTaskSubmissionWith(
 		decision := decideTaskRetry(c, taskErr, common.RetryTimes-retryParam.GetRetry())
 		service.RecordPolicyFailure(c, channel.Id, taskAPIError, decision)
 		if !taskErr.LocalError {
+			perfmetrics.RecordAttemptFailure(relayInfo, time.Since(submitStart))
 			processChannelError(c,
 				*types.NewChannelError(channel.Id, channel.Type, channel.Name, channel.ChannelInfo.IsMultiKey,
 					common.GetContextKeyString(c, constant.ContextKeyChannelKey), channel.GetAutoBan()),

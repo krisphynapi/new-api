@@ -76,6 +76,21 @@ func RecordRelayResult(ctx context.Context, info *relaycommon.RelayInfo, apiErr 
 	})
 }
 
+// RecordAttemptFailure samples one failed upstream attempt, including an
+// attempt that will be retried. It makes partial failures visible even when a
+// later attempt or channel succeeds.
+func RecordAttemptFailure(info *relaycommon.RelayInfo, latency time.Duration) {
+	if info == nil || info.IsChannelTest {
+		return
+	}
+	Record(Sample{
+		Model:     info.OriginModelName,
+		Group:     info.UsingGroup,
+		LatencyMs: latency.Milliseconds(),
+		Success:   false,
+	})
+}
+
 // RecordTaskResult samples one async task exactly once, at its terminal
 // transition, after the polling status CAS is won. Latency is the end-to-end
 // task duration (second resolution, unlike the ms-resolution relay samples);
@@ -184,20 +199,23 @@ func classifyModelType(model string) string {
 	return "chat"
 }
 
-// Immediate failures are submit failures, which are not health samples.
+// RecordImmediateTaskResult samples an immediate terminal task outcome.
 func RecordImmediateTaskResult(info *relaycommon.RelayInfo, result *relaycommon.TaskInfo) {
-	if result == nil || result.Status != model.TaskStatusSuccess {
+	if result == nil || (result.Status != model.TaskStatusSuccess && result.Status != model.TaskStatusFailure) {
 		return
 	}
+	success := result.Status == model.TaskStatusSuccess
 	sample := Sample{
 		Model:     info.OriginModelName,
 		Group:     info.UsingGroup,
 		LatencyMs: time.Since(info.StartTime).Milliseconds(),
-		Success:   true,
+		Success:   success,
 	}
-	if tokens := int64(cmp.Or(result.TotalTokens, result.CompletionTokens)); tokens > 0 {
-		sample.OutputTokens = tokens
-		sample.GenerationMs = sample.LatencyMs
+	if success {
+		if tokens := int64(cmp.Or(result.TotalTokens, result.CompletionTokens)); tokens > 0 {
+			sample.OutputTokens = tokens
+			sample.GenerationMs = sample.LatencyMs
+		}
 	}
 	Record(sample)
 }

@@ -42,12 +42,12 @@ func ClassifyRelayOutcome(ctx context.Context, info *relaycommon.RelayInfo, apiE
 		return OutcomeIgnored
 	}
 	if stream.Response == relaycommon.ResponseOutcomeFailed {
-		return classifyFailure(false, stream.ErrorCode, stream.ErrorType, stream.ErrorStatus)
+		return OutcomeFailure
 	}
 	if apiErr != nil {
 		root := rootAPIError(apiErr)
 		local := root.GetErrorType() == types.ErrorTypeNewAPIError
-		return classifyFailure(local, string(root.GetErrorCode()), root.ToOpenAIError().Type, root.StatusCode)
+		return classifyFailure(local, string(root.GetErrorCode()))
 	}
 	deadlineExceeded := info.StreamStatus != nil && errors.Is(info.StreamStatus.EndError, context.DeadlineExceeded)
 	if stream.Response == relaycommon.ResponseOutcomeCancelled || stream.EndReason == relaycommon.StreamEndReasonPingFail {
@@ -92,40 +92,21 @@ func rootAPIError(apiErr *types.NewAPIError) *types.NewAPIError {
 	}
 }
 
-func classifyFailure(local bool, code, errorType string, status int) Outcome {
-	code, errorType = strings.ToLower(code), strings.ToLower(errorType)
-	if local {
-		if strings.HasPrefix(code, "violation_fee.") {
-			return OutcomeIgnored
-		}
-		switch types.ErrorCode(code) {
-		case types.ErrorCodeInvalidRequest, types.ErrorCodeSensitiveWordsDetected, types.ErrorCodeReadRequestBodyFailed,
-			types.ErrorCodeConvertRequestFailed, types.ErrorCodeAccessDenied, types.ErrorCodeBadRequestBody,
-			types.ErrorCodeInsufficientUserQuota, types.ErrorCodePreConsumeTokenQuotaFailed, types.ErrorCodePromptBlocked:
-			return OutcomeIgnored
-		}
+func classifyFailure(local bool, code string) Outcome {
+	if !local {
+		// Every upstream error, including 400 invalid-request responses, makes
+		// the attempt a failed health sample. Only local pre-flight business
+		// rejections stay out of the success-rate denominator.
 		return OutcomeFailure
 	}
-	// Specific codes take precedence over broad protocol types, because
-	// providers also report invalid credentials as invalid_request_error.
-	for _, value := range []string{code, errorType} {
-		switch value {
-		case "invalid_api_key", "api_key_invalid", "api_key_expired", "api_key_service_blocked", "invalid_authentication",
-			"authentication_error", "unauthenticated", "permission_denied", "permission_error", "access_denied",
-			"insufficient_quota", "quota_exceeded", "resource_exhausted", "rate_limit_exceeded", "rate_limit_error",
-			"overloaded_error", "server_error", "internal_error", "service_unavailable", "model_not_found",
-			"insufficient_user_quota", "pre_consume_token_quota_failed":
-			return OutcomeFailure
-		case "context_length_exceeded", "invalid_request", "invalid_request_error", "invalid_argument",
-			"sensitive_words_detected", "prompt_blocked", "content_filter", "content_policy_violation", "safety":
-			return OutcomeIgnored
-		}
-		if strings.HasPrefix(value, "violation_fee.") {
-			return OutcomeIgnored
-		}
+	code = strings.ToLower(code)
+	if strings.HasPrefix(code, "violation_fee.") {
+		return OutcomeIgnored
 	}
-	switch status {
-	case 400, 405, 409, 413, 415, 422:
+	switch types.ErrorCode(code) {
+	case types.ErrorCodeInvalidRequest, types.ErrorCodeSensitiveWordsDetected, types.ErrorCodeReadRequestBodyFailed,
+		types.ErrorCodeConvertRequestFailed, types.ErrorCodeAccessDenied, types.ErrorCodeBadRequestBody,
+		types.ErrorCodeInsufficientUserQuota, types.ErrorCodePreConsumeTokenQuotaFailed, types.ErrorCodePromptBlocked:
 		return OutcomeIgnored
 	}
 	return OutcomeFailure
