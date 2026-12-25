@@ -19,6 +19,7 @@ type historyIndex struct {
 	Length    int      `json:"length,omitempty"`
 	Digest    string   `json:"digest,omitempty"`
 	HasOutput bool     `json:"has_output,omitempty"`
+	Recent    []string `json:"recent,omitempty"`
 }
 
 type historyItem struct {
@@ -276,10 +277,36 @@ func outputHistory(event TraceEvent, chat bool) ([]historyItem, string) {
 }
 
 func (in traceInput) overlap(h *historyIndex) int {
-	if h == nil || h.Length == 0 || h.Length > len(in.prefixes) || h.Digest != in.prefixes[h.Length-1] {
+	if h == nil || h.Length == 0 {
 		return 0
 	}
-	return in.ends[h.Length-1]
+	if h.Length <= len(in.prefixes) && h.Digest == in.prefixes[h.Length-1] {
+		return in.ends[h.Length-1]
+	}
+	// Clients often rewrite a middle item (such as an old assistant tool
+	// call or a developer instruction) while preserving surrounding
+	// history. Match a bounded suffix of item fingerprints instead of
+	// treating the whole request as a new conversation.
+	if len(h.Recent) == 0 || len(in.parts) == 0 {
+		return 0
+	}
+	limit := min(len(h.Recent), len(in.parts), h.Length)
+	for n := limit; n > 0; n-- {
+		if h.Recent[len(h.Recent)-1] != in.parts[len(in.parts)-1].key {
+			continue
+		}
+		matched := true
+		for i := 0; i < n; i++ {
+			if in.parts[len(in.parts)-n+i].key != h.Recent[len(h.Recent)-n+i] {
+				matched = false
+				break
+			}
+		}
+		if matched {
+			return len(in.parts) - n
+		}
+	}
+	return 0
 }
 
 // A shared cache key, model, first prompt or nearby timestamp is not a
@@ -298,19 +325,33 @@ func (in traceInput) match(userID int, protocol string, at time.Time, exclude st
 			continue
 		}
 		rank := 0
+		overlap := in.overlap(h)
 		switch {
 		case in.previous != "":
 			if h.Response != in.previous {
 				continue
 			}
-			rank = 4
+			rank = 5
 		case in.thread != "" && in.thread == h.Thread:
+			rank = 4
+		case len(in.parts) > 0 && in.parts[0].result != "" && slices.Contains(h.Calls, in.parts[0].result):
 			rank = 3
+		case overlap > 0:
+			rank = 2
 		case at.After(s.UpdatedAt.Add(24 * time.Hour)):
 			continue
-		case len(in.parts) > 0 && in.parts[0].result != "" && slices.Contains(h.Calls, in.parts[0].result):
-			rank = 2
-		case h.HasOutput && len(in.prefixes) > h.Length && in.overlap(h) > 0:
+		case isResponses(protocol) && len(in.parts) > 0 && len(h.Calls) > 0 && h.HasOutput:
+			// Responses clients sometimes omit the first item or replay a
+			// compacted/rewritten history. A matching tool-call ID is strong
+			// evidence for the same user and protocol; a result call ID is the
+			// result of a prior call, not a call fingerprint itself.
+			matched := slices.Contains(h.Calls, in.parts[0].key)
+			if !matched && in.parts[0].result != "" {
+				matched = slices.Contains(h.Calls, in.parts[0].result)
+			}
+			if !matched {
+				continue
+			}
 			rank = 1
 		default:
 			continue
@@ -383,6 +424,10 @@ func (h *historyIndex) extend(parts []historyItem) {
 		}
 		h.Digest = matchKey([]byte(h.Digest + part.key))
 		h.Length++
+		h.Recent = append(h.Recent, part.key)
+		if len(h.Recent) > 16 {
+			h.Recent = append([]string(nil), h.Recent[len(h.Recent)-16:]...)
+		}
 	}
 }
 

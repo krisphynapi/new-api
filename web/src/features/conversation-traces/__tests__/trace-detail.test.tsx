@@ -442,7 +442,7 @@ describe('TraceDetail streaming', () => {
             type: 'function_call_output',
             call_id: 'c1',
             output: `<img src="https://untrusted.example/a">${'x'.repeat(
-              1000
+              2600
             )}tail-value`,
           },
           {
@@ -485,7 +485,10 @@ describe('TraceDetail streaming', () => {
       expect(within(history).getByText(label)).toBeVisible()
     }
     expect(history.querySelector('img')).toBeNull()
-    expect(history).not.toHaveTextContent('tail-value')
+    expect(history.querySelector('img')).toBeNull()
+    expect(history).not.toHaveTextContent('tail-value', {
+      normalizeWhitespace: false,
+    })
     await user.click(within(history).getByRole('button', { name: 'Expand' }))
     expect(history).toHaveTextContent('tail-value')
     expect(

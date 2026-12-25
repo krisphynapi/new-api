@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -492,4 +493,60 @@ func TestListFiltersByMinimumTurnsAndToolCalls(t *testing.T) {
 	assert.Equal(t, 2, total)
 	require.Len(t, items, 1)
 	assert.Equal(t, traces[1].ID, items[0].ID)
+}
+
+func TestListFiltersByTurnAndToolCallRanges(t *testing.T) {
+	resetTraceStore(t)
+	now := time.Now().UTC()
+	traces := []Summary{
+		{ID: "00000000-0000-4000-8000-000000000011", UserID: 1, Turns: 1, ToolCalls: 0, Counted: true, UpdatedAt: now},
+		{ID: "00000000-0000-4000-8000-000000000012", UserID: 1, Turns: 2, ToolCalls: 3, Counted: true, UpdatedAt: now.Add(time.Second)},
+		{ID: "00000000-0000-4000-8000-000000000013", UserID: 1, Turns: 4, ToolCalls: 5, Counted: true, UpdatedAt: now.Add(2 * time.Second)},
+	}
+	traceStore.Lock()
+	for _, summary := range traces {
+		traceStore.summaries[summary.ID] = summary
+	}
+	err := saveIndexLocked()
+	traceStore.Unlock()
+	require.NoError(t, err)
+	items, total, err := List(Query{MinTurns: 2, MaxTurns: 4, MinToolCalls: 3, MaxToolCalls: 5})
+	require.NoError(t, err)
+	assert.Equal(t, 2, total)
+	require.Len(t, items, 2)
+	items, total, err = List(Query{MaxTurns: 2, MaxToolCalls: 3})
+	require.NoError(t, err)
+	assert.Equal(t, 2, total)
+	require.Len(t, items, 2)
+	items, total, err = List(Query{MaxTurns: 2, MaxToolCalls: 3, Page: 2, PageSize: 1})
+	require.NoError(t, err)
+	assert.Equal(t, 2, total)
+	require.Len(t, items, 1)
+	assert.Equal(t, traces[0].ID, items[0].ID)
+}
+
+func TestLongRunningConversationSplitsBeforeUnboundedRewrite(t *testing.T) {
+	resetTraceStore(t)
+	previous := traceFileBytesLimit
+	traceFileBytesLimit = 1024
+	t.Cleanup(func() { traceFileBytesLimit = previous })
+	capture := &Capture{userID: 7, username: "alice", group: "team", protocol: "openai_responses", model: "gpt-test", started: time.Now().UTC()}
+	capture.body = []byte(`{"input":[{"role":"user","content":"hello"}]}`)
+	require.NoError(t, appendCapture(capture, []byte(`{"id":"resp-1","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"`+strings.Repeat("x", 1024)+`"}]}]}`), "application/json"))
+	items, total, err := List(Query{})
+	require.NoError(t, err)
+	require.Equal(t, 1, total)
+	firstID := items[0].ID
+	capture.body = []byte(`{"input":[{"role":"user","content":"hello"},{"role":"assistant","content":"done"},{"role":"user","content":"next"}]}`)
+	require.NoError(t, appendCapture(capture, []byte(`{"id":"resp-2","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"`+strings.Repeat("y", 512)+`"}]}]}`), "application/json"))
+	items, total, err = List(Query{})
+	require.NoError(t, err)
+	require.Equal(t, 2, total)
+	assert.NotEqual(t, firstID, items[0].ID)
+	first, err := Get(firstID)
+	require.NoError(t, err)
+	require.Len(t, first.Events, 1)
+	second, err := Get(items[0].ID)
+	require.NoError(t, err)
+	require.Len(t, second.Events, 1)
 }
