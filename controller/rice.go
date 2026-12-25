@@ -79,6 +79,17 @@ func GetRiceGlobalStats(c *gin.Context) {
 	})
 }
 
+// GetRiceLeaderboard 返回今日 Rice 消耗排行榜（蹬神榜）。
+func GetRiceLeaderboard(c *gin.Context) {
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
+	res, err := model.GetRiceDailyLeaderboard(int64(c.GetInt("id")), limit)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, res)
+}
+
 // GetRiceModelUsage 返回 Rice 可用模型的今日用量，以及全站/本人额度与剩余。
 func GetRiceModelUsage(c *gin.Context) {
 	rows, err := model.GetRiceModelUsageForUser(int64(c.GetInt("id")), 20)

@@ -125,6 +125,7 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	"GET /api/user/rice/stats":                   accessTokenScopeRule("profile:read"),
 	"GET /api/user/rice/global":                  accessTokenScopeRule("profile:read"),
 	"GET /api/user/rice/models":                  accessTokenScopeRule("profile:read"),
+	"GET /api/user/rice/leaderboard":             accessTokenScopeRule("profile:read"),
 	"GET /api/user/self/pass-time-saving":        accessTokenScopeRule("profile:read"),
 	"GET /api/user/self/pass-time-saving/stream": accessTokenScopeRule("profile:read"),
 	"GET /api/user/models":                       accessTokenScopeRule("profile:read"),

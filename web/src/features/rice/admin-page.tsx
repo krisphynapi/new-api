@@ -21,14 +21,15 @@ import { useNavigate } from '@tanstack/react-router'
 import {
   ArrowLeft,
   Gauge,
+  Globe,
   Loader2,
   Pencil,
   Plus,
   RefreshCw,
   Search,
   SlidersHorizontal,
-  Trophy,
   Users,
+  Wheat,
   X,
 } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
@@ -38,7 +39,6 @@ import { toast } from 'sonner'
 import { SectionPageLayout } from '@/components/layout'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
 import { Combobox } from '@/components/ui/combobox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -77,70 +77,67 @@ function fmtE(n: number): string {
   return n >= 1e8 ? (n / 1e8).toFixed(2) + '亿' : fmtTokens(n)
 }
 
-function Field({
-  label,
-  hint,
-  children,
-}: {
-  label: string
-  hint?: string
-  children: ReactNode
-}) {
-  return (
-    <div className='grid grid-cols-1 gap-2 border-b py-4 last:border-b-0 md:grid-cols-[260px_1fr] md:items-center'>
-      <div className='text-sm'>
-        {label}
-        {hint && (
-          <div className='text-muted-foreground mt-1 text-xs'>{hint}</div>
-        )}
-      </div>
-      <div>{children}</div>
-    </div>
-  )
-}
-
-function StatCard({
+function MetricCell({
   label,
   value,
   hint,
-  icon,
-  tone = 'default',
 }: {
   label: string
   value: string
   hint?: string
-  icon?: ReactNode
-  tone?: 'default' | 'emerald' | 'amber' | 'indigo'
 }) {
-  const toneClass = {
-    default: 'bg-muted text-foreground',
-    emerald: 'bg-emerald-500/10 text-emerald-600',
-    amber: 'bg-amber-500/10 text-amber-600',
-    indigo: 'bg-indigo-500/10 text-indigo-600',
-  }[tone]
   return (
-    <Card className='gap-1 overflow-hidden py-4'>
-      <CardContent className='px-4'>
-        <div className='flex items-center justify-between gap-2'>
-          <div className='text-muted-foreground text-xs'>{label}</div>
-          {icon && (
-            <span
-              className={`flex size-7 items-center justify-center rounded-lg ${toneClass}`}
-            >
-              {icon}
-            </span>
-          )}
+    <div className='min-w-0 px-3 py-3 sm:px-4'>
+      <div className='text-muted-foreground text-[11px]'>{label}</div>
+      <div className='mt-1 truncate text-lg font-semibold tabular-nums'>
+        {value}
+      </div>
+      {hint ? (
+        <div className='text-muted-foreground mt-0.5 truncate text-[11px] tabular-nums'>
+          {hint}
         </div>
-        <div className='mt-1 truncate text-xl font-semibold tabular-nums'>
-          {value}
-        </div>
-        {hint && (
-          <div className='text-muted-foreground mt-0.5 truncate text-[11px]'>
-            {hint}
-          </div>
-        )}
-      </CardContent>
-    </Card>
+      ) : null}
+    </div>
+  )
+}
+
+function PoolBar({ pct, remainingPct }: { pct: number; remainingPct: number }) {
+  const safe = Math.max(0, Math.min(100, pct))
+  const tone =
+    remainingPct > 50
+      ? 'bg-emerald-500'
+      : remainingPct > 20
+        ? 'bg-amber-500'
+        : 'bg-red-500'
+  return (
+    <div className='bg-muted flex h-2 w-full overflow-hidden rounded-[2px]'>
+      <div
+        className={`h-full rounded-[2px] transition-[width] duration-500 ${tone}`}
+        style={{ width: `${safe}%` }}
+      />
+    </div>
+  )
+}
+
+function SettingSection({
+  title,
+  description,
+  children,
+}: {
+  title: string
+  description?: string
+  children: ReactNode
+}) {
+  return (
+    <section className='overflow-hidden rounded-md border bg-card'>
+      <div className='border-b px-4 py-3 sm:px-5'>
+        <div className='text-sm font-semibold'>{title}</div>
+        {description ? (
+          <p className='text-muted-foreground mt-0.5 text-xs'>{description}</p>
+        ) : null}
+      </div>
+      {children}
+    </section>
   )
 }
 
@@ -295,20 +292,18 @@ export function RiceAdminPage() {
         <SectionPageLayout.Content>
           <div className='mx-auto max-w-3xl p-8'>
             {adminQuery.isError ? (
-              <Card>
-                <CardContent className='space-y-3 pt-6 text-sm'>
-                  <p className='text-destructive'>{t('Load failed')}</p>
-                  <p className='text-muted-foreground'>
-                    {t('Please check admin permission and retry')}
-                  </p>
-                  <Button
-                    variant='outline'
-                    onClick={() => adminQuery.refetch()}
-                  >
-                    {t('Retry')}
-                  </Button>
-                </CardContent>
-              </Card>
+              <div className='space-y-3 rounded-md border bg-card p-5 text-sm'>
+                <p className='text-destructive'>{t('Load failed')}</p>
+                <p className='text-muted-foreground'>
+                  {t('Please check admin permission and retry')}
+                </p>
+                <Button
+                  variant='outline'
+                  onClick={() => adminQuery.refetch()}
+                >
+                  {t('Retry')}
+                </Button>
+              </div>
             ) : (
               <div className='text-muted-foreground'>{t('Loading')}…</div>
             )}
@@ -332,6 +327,13 @@ export function RiceAdminPage() {
     )
 
   const overview = overviewQuery.data
+  const siteCapTokens = overview?.site_cap_tokens ?? 0
+  const siteUsedTokens = overview?.daily_total_used_tokens ?? 0
+  const siteCapPct =
+    siteCapTokens > 0
+      ? Math.max(0, Math.min(100, (siteUsedTokens / siteCapTokens) * 100))
+      : 0
+  const siteCapRemaining = Math.max(0, siteCapTokens - siteUsedTokens)
   const users = usersQuery.data?.items ?? []
   const total = usersQuery.data?.total ?? 0
   const totalPages = Math.max(1, Math.ceil(total / 20))
@@ -416,52 +418,125 @@ export function RiceAdminPage() {
       </SectionPageLayout.Actions>
       <SectionPageLayout.Content>
         <div className='mx-auto max-w-6xl space-y-4 p-4'>
-          {/* Hero */}
-          <Card className='border-primary/20 from-primary/10 via-background relative overflow-hidden bg-gradient-to-br to-emerald-500/10'>
-            <CardContent className='flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between'>
-              <div>
-                <div className='flex items-center gap-2'>
-                  <Trophy className='size-5 text-amber-500' />
-                  <span className='text-lg font-semibold'>
-                    {t('Rice console')}
-                  </span>
-                  <Badge variant={cfg.enabled ? 'default' : 'secondary'}>
-                    {cfg.enabled ? t('Enabled') : t('Disabled')}
-                  </Badge>
+          {/* 总览：平面化头部 + 全站池进度 + 今日指标，无渐变/大圆角 */}
+          <section className='overflow-hidden rounded-md border bg-card'>
+            <div className='flex flex-wrap items-start justify-between gap-3 px-4 py-4 sm:px-5'>
+              <div className='flex min-w-0 items-start gap-2.5'>
+                <span className='flex size-9 shrink-0 items-center justify-center rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'>
+                  <Wheat className='size-4' />
+                </span>
+                <div className='min-w-0'>
+                  <div className='flex flex-wrap items-center gap-2'>
+                    <span className='text-base font-semibold'>
+                      {t('Rice console')}
+                    </span>
+                    <Badge
+                      variant={cfg.enabled ? 'default' : 'secondary'}
+                      className='rounded'
+                    >
+                      {cfg.enabled ? t('Enabled') : t('Disabled')}
+                    </Badge>
+                    {cfg.require_checkin && (
+                      <Badge variant='outline' className='rounded font-normal'>
+                        {t('Check-in required')}
+                      </Badge>
+                    )}
+                  </div>
+                  <p className='text-muted-foreground mt-1 text-xs'>
+                    {t(
+                      'Manage user quotas, per-model limits and Rice rules in one place.'
+                    )}
+                  </p>
                 </div>
-                <p className='text-muted-foreground mt-1 text-xs'>
-                  {t(
-                    'Manage user quotas, per-model limits and Rice rules in one place.'
-                  )}
-                </p>
               </div>
-              <div className='text-muted-foreground flex flex-wrap gap-2 text-xs'>
-                <Badge variant='secondary' className='font-normal'>
+              <div className='text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 text-xs tabular-nums sm:text-right'>
+                <span>
                   {t('Daily base')}: {fmtE(cfg.daily_base_e * 1e8)}
-                </Badge>
-                <Badge variant='secondary' className='font-normal'>
+                </span>
+                <span>
                   {t('Site daily cap')}: {fmtE(cfg.site_total_cap_e * 1e8)}
-                </Badge>
-                {cfg.require_checkin && (
-                  <Badge variant='outline' className='font-normal'>
-                    {t('Check-in required')}
-                  </Badge>
-                )}
+                </span>
               </div>
-            </CardContent>
-          </Card>
+            </div>
 
-          {/* Tabs */}
-          <div className='bg-muted/60 flex w-full max-w-full gap-1 overflow-x-auto rounded-xl border p-1 sm:w-fit'>
+            {/* 全站米池进度：管理员一进来就看到今天总池用掉多少 */}
+            <div className='border-t px-4 py-4 sm:px-5'>
+              <div className='flex flex-wrap items-end justify-between gap-x-6 gap-y-2'>
+                <div className='min-w-0'>
+                  <div className='text-muted-foreground flex items-center gap-1.5 text-xs font-medium'>
+                    <Globe className='size-3.5' />
+                    {t('Site rice pool')}
+                  </div>
+                  <div className='mt-1 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5'>
+                    <span className='text-2xl font-bold tracking-tight tabular-nums'>
+                      {siteCapTokens > 0
+                        ? fmtTokens(siteCapRemaining)
+                        : t('Unlimited')}
+                    </span>
+                    <span className='text-muted-foreground text-xs'>
+                      {t('Remaining')} · {t('Used')} {fmtTokens(siteUsedTokens)}{' '}
+                      /{' '}
+                      {siteCapTokens > 0
+                        ? fmtTokens(siteCapTokens)
+                        : t('Unlimited')}
+                    </span>
+                  </div>
+                </div>
+                <div className='text-sm font-semibold tabular-nums'>
+                  {siteCapTokens > 0 ? `${siteCapPct.toFixed(1)}%` : '—'}
+                </div>
+              </div>
+              <div className='mt-2.5'>
+                <PoolBar
+                  pct={siteCapPct}
+                  remainingPct={100 - siteCapPct}
+                />
+              </div>
+            </div>
+
+            <div className='grid grid-cols-2 divide-x divide-y border-t sm:grid-cols-3 lg:grid-cols-6 lg:divide-y-0'>
+              <MetricCell
+                label={t('Rice users')}
+                value={String(overview?.users ?? 0)}
+                hint={`${t('Active today')}: ${overview?.active_today ?? 0}`}
+              />
+              <MetricCell
+                label={t('Today total used')}
+                value={fmtTokens(overview?.daily_total_used_tokens ?? 0)}
+                hint={`${t('Site daily cap')}: ${fmtTokens(overview?.site_cap_tokens ?? 0)}`}
+              />
+              <MetricCell
+                label={t('Today quota used')}
+                value={fmtTokens(overview?.daily_used_tokens ?? 0)}
+                hint={`${t('Daily granted')}: ${fmtTokens(overview?.daily_limit_tokens ?? 0)}`}
+              />
+              <MetricCell
+                label={t('Permanent remaining')}
+                value={fmtTokens(overview?.permanent_tokens ?? 0)}
+              />
+              <MetricCell
+                label={t('Invite rewards granted')}
+                value={fmtTokens(overview?.invite_reward_tokens ?? 0)}
+              />
+              <MetricCell
+                label={t('Site daily cap')}
+                value={fmtTokens(overview?.site_cap_tokens ?? 0)}
+                hint={`${t('Daily granted')}: ${fmtTokens(overview?.daily_limit_tokens ?? 0)}`}
+              />
+            </div>
+          </section>
+
+          {/* 扁平下划线页签 */}
+          <div className='flex w-full max-w-full gap-5 overflow-x-auto border-b'>
             {tabs.map((item) => (
               <button
                 key={item.key}
                 type='button'
                 onClick={() => setTab(item.key)}
-                className={`flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm whitespace-nowrap transition-colors ${
+                className={`-mb-px flex shrink-0 items-center gap-1.5 border-b-2 px-1 py-2.5 text-sm whitespace-nowrap transition-colors ${
                   tab === item.key
-                    ? 'bg-background text-foreground shadow-sm'
-                    : 'text-muted-foreground hover:text-foreground'
+                    ? 'border-foreground text-foreground font-semibold'
+                    : 'text-muted-foreground hover:text-foreground border-transparent'
                 }`}
               >
                 {item.icon}
@@ -472,44 +547,8 @@ export function RiceAdminPage() {
 
           {tab === 'users' && (
             <>
-              <div className='grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5'>
-                <StatCard
-                  label={t('Rice users')}
-                  value={String(overview?.users ?? 0)}
-                  hint={`${t('Active today')}: ${overview?.active_today ?? 0}`}
-                  icon={<Users className='size-4' />}
-                  tone='indigo'
-                />
-                <StatCard
-                  label={t('Today total used')}
-                  value={fmtTokens(overview?.daily_total_used_tokens ?? 0)}
-                  hint={`${t('Site daily cap')}: ${fmtTokens(overview?.site_cap_tokens ?? 0)}`}
-                  icon={<Gauge className='size-4' />}
-                  tone='emerald'
-                />
-                <StatCard
-                  label={t('Today quota used')}
-                  value={fmtTokens(overview?.daily_used_tokens ?? 0)}
-                  hint={`${t('Daily granted')}: ${fmtTokens(overview?.daily_limit_tokens ?? 0)}`}
-                  icon={<SlidersHorizontal className='size-4' />}
-                  tone='amber'
-                />
-                <StatCard
-                  label={t('Permanent remaining')}
-                  value={fmtTokens(overview?.permanent_tokens ?? 0)}
-                  icon={<Trophy className='size-4' />}
-                  tone='emerald'
-                />
-                <StatCard
-                  label={t('Invite rewards granted')}
-                  value={fmtTokens(overview?.invite_reward_tokens ?? 0)}
-                  icon={<Trophy className='size-4' />}
-                  tone='indigo'
-                />
-              </div>
-
               {editing ? (
-                <Card id='rice-adjust-card' className='border-primary/30 gap-0 overflow-hidden py-0 scroll-mt-24'>
+                <section id='rice-adjust-card' className='overflow-hidden rounded-md border bg-card scroll-mt-24'>
                   <div className='bg-primary/5 flex flex-wrap items-center gap-2 border-b px-3 py-2.5'>
                     <Pencil className='text-primary size-4' />
                     <div className='text-sm font-semibold'>
@@ -612,10 +651,10 @@ export function RiceAdminPage() {
                       </Button>
                     </div>
                   </div>
-                </Card>
+                </section>
               ) : null}
 
-              <Card className='gap-0 overflow-hidden py-0'>
+              <section className='overflow-hidden rounded-md border bg-card'>
                 <div className='flex flex-col gap-2 border-b p-3 sm:flex-row sm:items-center'>
                   <div className='text-sm font-semibold'>
                     {t('Users quota')}
@@ -805,12 +844,12 @@ export function RiceAdminPage() {
                     </Button>
                   </div>
                 </div>
-              </Card>
+              </section>
             </>
           )}
 
           {tab === 'models' && (
-            <Card className='gap-0 overflow-hidden py-0'>
+            <section className='overflow-hidden rounded-md border bg-card'>
               <div className='flex items-center justify-between border-b p-3'>
                 <div>
                   <div className='text-sm font-semibold'>
@@ -1089,93 +1128,159 @@ export function RiceAdminPage() {
                   </tbody>
                 </table>
               </div>
-            </Card>
+            </section>
           )}
 
           {tab === 'config' && (
-            <Card>
-              <CardContent className='pt-2'>
-                <Field
-                  label={t('Enable Rice free quota')}
-                  hint={t('All users lose access when disabled')}
-                >
-                  <label className='inline-flex items-center gap-3 text-sm'>
-                    <Switch
-                      checked={cfg.enabled}
-                      onCheckedChange={(v) => set('enabled', v === true)}
-                    />
-                    {cfg.enabled ? t('Enabled') : t('Disabled')}
+            <div className='grid gap-4 lg:grid-cols-2'>
+              <SettingSection
+                title={t('Basic switches')}
+                description={t('Core Rice availability switches.')}
+              >
+                <div className='divide-y'>
+                  <div className='flex items-start justify-between gap-4 px-4 py-4 sm:px-5'>
+                    <div className='min-w-0'>
+                      <div className='text-sm font-medium'>
+                        {t('Enable Rice free quota')}
+                      </div>
+                      <p className='text-muted-foreground mt-1 text-xs'>
+                        {t('All users lose access when disabled')}
+                      </p>
+                    </div>
+                    <label className='inline-flex shrink-0 items-center gap-2 text-sm'>
+                      <Switch
+                        checked={cfg.enabled}
+                        disabled={!canConfigure}
+                        onCheckedChange={(v) => set('enabled', v === true)}
+                      />
+                      <span className='w-14 text-xs'>
+                        {cfg.enabled ? t('Enabled') : t('Disabled')}
+                      </span>
+                    </label>
+                  </div>
+                  <div className='flex items-start justify-between gap-4 px-4 py-4 sm:px-5'>
+                    <div className='min-w-0'>
+                      <div className='text-sm font-medium'>
+                        {t('Require check-in to use Rice')}
+                      </div>
+                      <p className='text-muted-foreground mt-1 text-xs'>
+                        {t(
+                          'Users must complete today’s check-in before using Rice.'
+                        )}
+                      </p>
+                    </div>
+                    <label className='inline-flex shrink-0 items-center gap-2 text-sm'>
+                      <Switch
+                        checked={cfg.require_checkin}
+                        disabled={!canConfigure}
+                        onCheckedChange={(v) =>
+                          set('require_checkin', v === true)
+                        }
+                      />
+                      <span className='w-14 text-xs'>
+                        {cfg.require_checkin ? t('Enabled') : t('Disabled')}
+                      </span>
+                    </label>
+                  </div>
+                </div>
+              </SettingSection>
+
+              <SettingSection
+                title={t('Quota rules')}
+                description={t('Unit: 100M tokens (亿)')}
+              >
+                <div className='grid gap-px bg-border sm:grid-cols-2'>
+                  <label className='bg-card space-y-1.5 p-4'>
+                    <span className='text-sm font-medium'>
+                      {t('Daily base quota')}
+                    </span>
+                    <div className='flex items-center gap-2'>
+                      <Input
+                        type='number'
+                        className='text-end tabular-nums'
+                        value={cfg.daily_base_e}
+                        disabled={!canConfigure}
+                        onChange={(e) =>
+                          set('daily_base_e', Number(e.target.value))
+                        }
+                      />
+                      <span className='text-muted-foreground text-xs'>亿</span>
+                    </div>
+                    <span className='text-muted-foreground block text-[11px]'>
+                      {t('Unit: 100M tokens (e), resets daily')}
+                    </span>
                   </label>
-                </Field>
-                <Field
-                  label={t('Require check-in to use Rice')}
-                  hint={t(
-                    'Users must complete today’s check-in before using Rice.'
-                  )}
-                >
-                  <label className='inline-flex items-center gap-3 text-sm'>
-                    <Switch
-                      checked={cfg.require_checkin}
-                      onCheckedChange={(v) =>
-                        set('require_checkin', v === true)
-                      }
-                    />
-                    {cfg.require_checkin ? t('Enabled') : t('Disabled')}
+                  <label className='bg-card space-y-1.5 p-4'>
+                    <span className='text-sm font-medium'>
+                      {t('Daily max quota')}
+                    </span>
+                    <div className='flex items-center gap-2'>
+                      <Input
+                        type='number'
+                        className='text-end tabular-nums'
+                        value={cfg.daily_max_e}
+                        disabled={!canConfigure}
+                        onChange={(e) =>
+                          set('daily_max_e', Number(e.target.value))
+                        }
+                      />
+                      <span className='text-muted-foreground text-xs'>亿</span>
+                    </div>
+                    <span className='text-muted-foreground block text-[11px]'>
+                      {t('Max usable per user per day (e)')}
+                    </span>
                   </label>
-                </Field>
-                <Field
-                  label={t('Daily base quota')}
-                  hint={t('Unit: 100M tokens (e), resets daily')}
+                  <label className='bg-card space-y-1.5 p-4'>
+                    <span className='text-sm font-medium'>
+                      {t('Invite reward per user')}
+                    </span>
+                    <div className='flex items-center gap-2'>
+                      <Input
+                        type='number'
+                        className='text-end tabular-nums'
+                        value={cfg.invite_reward_e}
+                        disabled={!canConfigure}
+                        onChange={(e) =>
+                          set('invite_reward_e', Number(e.target.value))
+                        }
+                      />
+                      <span className='text-muted-foreground text-xs'>亿</span>
+                    </div>
+                    <span className='text-muted-foreground block text-[11px]'>
+                      {t('Unit: 100M tokens (e), permanent, never reset')}
+                    </span>
+                  </label>
+                  <label className='bg-card space-y-1.5 p-4'>
+                    <span className='text-sm font-medium'>
+                      {t('Site total grant cap')}
+                    </span>
+                    <div className='flex items-center gap-2'>
+                      <Input
+                        type='number'
+                        className='text-end tabular-nums'
+                        value={cfg.site_total_cap_e}
+                        disabled={!canConfigure}
+                        onChange={(e) =>
+                          set('site_total_cap_e', Number(e.target.value))
+                        }
+                      />
+                      <span className='text-muted-foreground text-xs'>亿</span>
+                    </div>
+                    <span className='text-muted-foreground block text-[11px]'>
+                      {t('Total quota grantable across all users (e)')}
+                    </span>
+                  </label>
+                </div>
+              </SettingSection>
+
+              <div className='lg:col-span-2'>
+                <SettingSection
+                  title={t('Rice usable groups')}
+                  description={t('These groups are free for Rice quota')}
                 >
-                  <Input
-                    type='number'
-                    value={cfg.daily_base_e}
-                    onChange={(e) =>
-                      set('daily_base_e', Number(e.target.value))
-                    }
-                  />
-                </Field>
-                <Field
-                  label={t('Daily max quota')}
-                  hint={t('Max usable per user per day (e)')}
-                >
-                  <Input
-                    type='number'
-                    value={cfg.daily_max_e}
-                    onChange={(e) => set('daily_max_e', Number(e.target.value))}
-                  />
-                </Field>
-                <Field
-                  label={t('Invite reward per user')}
-                  hint={t('Unit: 100M tokens (e), permanent, never reset')}
-                >
-                  <Input
-                    type='number'
-                    value={cfg.invite_reward_e}
-                    onChange={(e) =>
-                      set('invite_reward_e', Number(e.target.value))
-                    }
-                  />
-                </Field>
-                <Field
-                  label={t('Site total grant cap')}
-                  hint={t('Total quota grantable across all users (e)')}
-                >
-                  <Input
-                    type='number'
-                    value={cfg.site_total_cap_e}
-                    onChange={(e) =>
-                      set('site_total_cap_e', Number(e.target.value))
-                    }
-                  />
-                </Field>
-                <Field
-                  label={t('Rice usable groups')}
-                  hint={t('These groups are free for Rice quota')}
-                >
-                  <div className='space-y-2'>
-                    <div className='flex gap-2'>
-                      <div className='flex-1'>
+                  <div className='space-y-3 p-4 sm:p-5'>
+                    <div className='flex max-w-xl flex-col gap-2 sm:flex-row'>
+                      <div className='min-w-0 flex-1'>
                         <Combobox
                           options={groupOptions}
                           allowCustomValue
@@ -1191,38 +1296,53 @@ export function RiceAdminPage() {
                         <Plus className='size-4' /> {t('Add')}
                       </Button>
                     </div>
-                    <div className='flex flex-wrap gap-2'>
+                    <div className='flex flex-wrap gap-1.5'>
                       {cfg.groups.map((g) => (
-                        <Badge key={g} variant='secondary' className='gap-1'>
+                        <Badge
+                          key={g}
+                          variant='secondary'
+                          className='gap-1 rounded px-2 py-1 font-normal'
+                        >
                           {g}
                           <button
+                            type='button'
                             onClick={() => removeGroup(g)}
                             aria-label='remove'
+                            className='hover:text-destructive'
                           >
                             <X className='size-3' />
                           </button>
                         </Badge>
                       ))}
+                      {cfg.groups.length === 0 && (
+                        <span className='text-muted-foreground text-xs'>
+                          {t('No groups selected')}
+                        </span>
+                      )}
                     </div>
                   </div>
-                </Field>
-                <div className='flex gap-3 pt-4'>
-                  <Button
-                    onClick={() => save.mutate(cfg)}
-                    disabled={save.isPending || !canConfigure}
-                  >
-                    {t('Save')}
-                  </Button>
-                  {!canConfigure && (
-                    <span className='text-muted-foreground self-center text-xs'>
-                      {t(
-                        'Read-only: rice.configure is required to save changes.'
-                      )}
-                    </span>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
+                </SettingSection>
+              </div>
+
+              <div className='flex flex-wrap items-center gap-3 lg:col-span-2'>
+                <Button
+                  onClick={() => save.mutate(cfg)}
+                  disabled={save.isPending || !canConfigure}
+                >
+                  {save.isPending ? (
+                    <Loader2 className='me-1.5 size-4 animate-spin' />
+                  ) : null}
+                  {t('Save')}
+                </Button>
+                {!canConfigure && (
+                  <span className='text-muted-foreground text-xs'>
+                    {t(
+                      'Read-only: rice.configure is required to save changes.'
+                    )}
+                  </span>
+                )}
+              </div>
+            </div>
           )}
         </div>
       </SectionPageLayout.Content>

@@ -65,6 +65,29 @@ export async function getRiceGlobalStats(): Promise<RiceGlobalStats> {
   return requireServerSuccess(res.data).data
 }
 
+export type RiceLeaderboardItem = {
+  rank: number
+  name: string
+  used_tokens: number
+  is_me: boolean
+}
+
+export type RiceLeaderboard = {
+  items: RiceLeaderboardItem[]
+  me: RiceLeaderboardItem | null
+}
+
+export async function getRiceLeaderboard(
+  limit = 12
+): Promise<RiceLeaderboard> {
+  const res = await api.get(`/api/user/rice/leaderboard?limit=${limit}`)
+  const data = requireServerSuccess(res.data).data
+  return {
+    items: data?.items ?? [],
+    me: data?.me ?? null,
+  }
+}
+
 export async function getRiceModelUsage(): Promise<RiceModelQuotaRow[]> {
   const res = await api.get('/api/user/rice/models')
   return requireServerSuccess(res.data).data.items ?? []

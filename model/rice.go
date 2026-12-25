@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
@@ -326,6 +327,99 @@ func GetRiceGlobalStats() (RiceGlobalStats, error) {
 	res.UsedTokens = used
 	res.RemainingTokens = total - used
 	res.TotalTokens = total
+	return res, nil
+}
+
+// RiceLeaderboardItem 蹬神榜条目（不含邮箱等隐私字段）。
+type RiceLeaderboardItem struct {
+	Rank       int    `json:"rank"`
+	Name       string `json:"name"`
+	UsedTokens int64  `json:"used_tokens"`
+	IsMe       bool   `json:"is_me"`
+}
+
+// RiceLeaderboard 今日大米饭消耗榜：Top N + 当前用户自己的排名。
+type RiceLeaderboard struct {
+	Items []RiceLeaderboardItem `json:"items"`
+	Me    *RiceLeaderboardItem  `json:"me"`
+}
+
+// GetRiceDailyLeaderboard 返回当天 Rice 总消耗（每日 + 永久）最高的用户。
+func GetRiceDailyLeaderboard(currentUserId int64, limit int) (*RiceLeaderboard, error) {
+	date, _ := riceToday()
+	if limit <= 0 || limit > 50 {
+		limit = 20
+	}
+	type row struct {
+		UserId      int64
+		Username    string
+		DisplayName string
+		UsedTokens  int64
+	}
+	var rows []row
+	err := DB.Table("rice_balances AS rb").
+		Joins("JOIN users u ON u.id = rb.user_id").
+		Where("rb.daily_date = ? AND rb.daily_total_used_tokens > 0", date).
+		Select("rb.user_id, u.username, u.display_name, rb.daily_total_used_tokens AS used_tokens").
+		Order("rb.daily_total_used_tokens DESC, rb.user_id ASC").
+		Limit(limit).
+		Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	itemName := func(r row) string {
+		if name := strings.TrimSpace(r.DisplayName); name != "" {
+			return name
+		}
+		if name := strings.TrimSpace(r.Username); name != "" {
+			return name
+		}
+		return fmt.Sprintf("User #%d", r.UserId)
+	}
+	res := &RiceLeaderboard{Items: make([]RiceLeaderboardItem, 0, len(rows))}
+	meListed := false
+	for index, r := range rows {
+		item := RiceLeaderboardItem{
+			Rank:       index + 1,
+			Name:       itemName(r),
+			UsedTokens: r.UsedTokens,
+			IsMe:       r.UserId == currentUserId,
+		}
+		if item.IsMe {
+			meListed = true
+			me := item
+			res.Me = &me
+		}
+		res.Items = append(res.Items, item)
+	}
+	if currentUserId > 0 && !meListed {
+		var mine struct {
+			Username    string
+			DisplayName string
+			UsedTokens  int64
+		}
+		err = DB.Table("rice_balances AS rb").
+			Joins("JOIN users u ON u.id = rb.user_id").
+			Where("rb.user_id = ? AND rb.daily_date = ? AND rb.daily_total_used_tokens > 0", currentUserId, date).
+			Select("u.username, u.display_name, rb.daily_total_used_tokens AS used_tokens").
+			Take(&mine).Error
+		if err == nil {
+			var higher int64
+			if err = DB.Model(&RiceBalance{}).
+				Where("daily_date = ? AND daily_total_used_tokens > ?", date, mine.UsedTokens).
+				Count(&higher).Error; err != nil {
+				return nil, err
+			}
+			res.Me = &RiceLeaderboardItem{
+				Rank:       int(higher) + 1,
+				Name:       itemName(row{UserId: currentUserId, Username: mine.Username, DisplayName: mine.DisplayName}),
+				UsedTokens: mine.UsedTokens,
+				IsMe:       true,
+			}
+		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, err
+		}
+	}
 	return res, nil
 }
 

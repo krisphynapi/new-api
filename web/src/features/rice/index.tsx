@@ -54,9 +54,11 @@ import { cn } from '@/lib/utils'
 import {
   claimRiceTask,
   getRiceGlobalStats,
+  getRiceLeaderboard,
   getRiceModelUsage,
   getRiceMyStats,
   getRiceTasks,
+  type RiceLeaderboardItem,
   type RiceTask,
 } from './api'
 
@@ -67,7 +69,6 @@ export function fmt(n: number): string {
   if (n >= 1e12) return (n / 1e12).toFixed(2) + 'T'
   if (n >= 1e9) return (n / 1e9).toFixed(2) + 'B'
   if (n >= 1e6) return (n / 1e6).toFixed(2) + 'M'
-  // M 是最小展示单位：小额也不退回 K 或裸 token 数，避免单位跳变。
   const decimals = n >= 100_000 ? 2 : n >= 1_000 ? 3 : 6
   return (n / 1e6).toFixed(decimals) + 'M'
 }
@@ -84,6 +85,11 @@ export function remainingColor(pctRemaining: number): string {
   if (pctRemaining > 50) return 'bg-emerald-500'
   if (pctRemaining > 20) return 'bg-amber-500'
   return 'bg-red-500'
+}
+
+function toPct(part: number, total: number): number {
+  if (!Number.isFinite(part) || !Number.isFinite(total) || total <= 0) return 0
+  return Math.max(0, Math.min(100, (part / total) * 100))
 }
 
 export function Rice() {
@@ -123,6 +129,12 @@ export function Rice() {
     refetchInterval: 5000,
     refetchOnWindowFocus: true,
   })
+  const leaderboardQuery = useQuery({
+    queryKey: ['rice', 'leaderboard'],
+    queryFn: () => getRiceLeaderboard(12),
+    refetchInterval: 10000,
+    refetchOnWindowFocus: true,
+  })
 
   const qc = useQueryClient()
   const tasksQuery = useQuery({
@@ -150,6 +162,12 @@ export function Rice() {
   const global = globalQuery.data
   const settings = my?.settings
   const models = modelQuery.data ?? []
+  const leaderboard = leaderboardQuery.data?.items ?? []
+  const leaderboardMe = leaderboardQuery.data?.me ?? null
+  const leaderboardMax = Math.max(
+    1,
+    ...leaderboard.map((item) => item.used_tokens)
+  )
   const maxModelRankingValue = Math.max(
     1,
     ...models.map((model) =>
@@ -164,6 +182,7 @@ export function Rice() {
         myQuery.refetch(),
         globalQuery.refetch(),
         modelQuery.refetch(),
+        leaderboardQuery.refetch(),
         tasksQuery.refetch(),
       ])
     } finally {
@@ -172,15 +191,16 @@ export function Rice() {
   }
 
   // 进度条按“已用/总量”展示长度，颜色按“剩余比例”决定。
-  const todayUsedPct =
-    my && my.today.limit_tokens > 0
-      ? Math.min(100, (my.today.used_tokens / my.today.limit_tokens) * 100)
-      : 0
+  const todayUsedPct = toPct(my?.today.used_tokens ?? 0, my?.today.limit_tokens ?? 0)
   const todayRemainPct = 100 - todayUsedPct
-  const globalUsedPct =
-    global && global.total_tokens > 0
-      ? Math.min(100, (global.used_tokens / global.total_tokens) * 100)
-      : 0
+  const globalUsedPct = toPct(global?.used_tokens ?? 0, global?.total_tokens ?? 0)
+  const globalRemainPct = 100 - globalUsedPct
+  const permanentRemaining = my?.permanent.remaining_tokens ?? 0
+  const permanentUsed = my?.permanent.used_tokens ?? 0
+  const permanentTotal = permanentRemaining + permanentUsed
+  const permanentUsedPct = toPct(permanentUsed, permanentTotal)
+  const permanentRemainPct = 100 - permanentUsedPct
+  const siteCapConfigured = (settings?.site_total_cap_tokens ?? 0) > 0
 
   const sortedModels = [...models].sort((a, b) =>
     rankingMetric === 'tokens' ? b.tokens - a.tokens : b.requests - a.requests
@@ -217,47 +237,110 @@ export function Rice() {
 
       <SectionPageLayout.Content>
         <div className='mx-auto flex w-full max-w-5xl flex-col gap-4 pb-4'>
-          {/* 今日额度：主余额 + 两个长期余额，整块单层排版 */}
-          <section className='overflow-hidden rounded-lg border bg-card'>
-            <div className='grid lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]'>
-              <div className='min-w-0 p-4 sm:p-5'>
-                <div className='flex flex-wrap items-start justify-between gap-3'>
-                  <div className='flex min-w-0 items-center gap-2.5'>
-                    <span className='flex size-9 shrink-0 items-center justify-center rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'>
-                      <Wheat className='size-4' />
+          {/* 额度总览：全站总池在上，个人每日 + 永久额度在下，同属一块平面面板 */}
+          <section className='overflow-hidden rounded-md border bg-card'>
+            <div className='flex flex-wrap items-center justify-between gap-2 border-b bg-muted/20 px-4 py-3 sm:px-5'>
+              <div className='flex min-w-0 items-center gap-2.5'>
+                <span className='flex size-8 shrink-0 items-center justify-center rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'>
+                  <Wheat className='size-4' />
+                </span>
+                <div className='min-w-0'>
+                  <div className='text-sm font-semibold'>
+                    {t('Free quota for the Rice group')}
+                  </div>
+                  <div className='text-muted-foreground mt-0.5 text-[11px]'>
+                    {t('Your daily rice')} · {t('Daily reset')}
+                  </div>
+                </div>
+              </div>
+              <Badge variant='outline' className='gap-1 rounded font-normal'>
+                <CalendarClock className='size-3' />
+                {t('Resets daily at 0:00 Shanghai time')}
+              </Badge>
+            </div>
+
+            {/* 全站总池：限制与进度条放最上面，一眼看到池子还剩多少 */}
+            <div className='border-b px-4 py-4 sm:px-5 sm:py-5'>
+              <div className='flex flex-wrap items-end justify-between gap-x-6 gap-y-2'>
+                <div className='min-w-0'>
+                  <div className='text-muted-foreground flex items-center gap-1.5 text-xs font-medium'>
+                    <Globe className='size-3.5' />
+                    {t('Site rice pool')}
+                  </div>
+                  <div className='mt-1 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5'>
+                    <AnimatedNumber
+                      value={global?.remaining_tokens ?? 0}
+                      className='text-2xl font-bold tracking-tight tabular-nums sm:text-3xl'
+                    />
+                    <span className='text-muted-foreground text-xs'>
+                      {t('Remaining')}
                     </span>
-                    <div className='min-w-0'>
-                      <div className='text-sm font-semibold'>
-                        {t('Free quota for the Rice group')}
-                      </div>
-                      <div className='text-muted-foreground mt-0.5 text-[11px] font-medium tracking-wider uppercase'>
-                        {t('Your daily rice')}
-                      </div>
+                    <span className='text-muted-foreground ms-1 text-xs tabular-nums'>
+                      / {fmt(global?.total_tokens ?? 0)}
+                    </span>
+                  </div>
+                </div>
+                <div className='flex shrink-0 items-center gap-4 text-xs sm:gap-6'>
+                  <div>
+                    <div className='text-muted-foreground'>{t('Used')}</div>
+                    <div className='mt-0.5 font-semibold tabular-nums'>
+                      {fmt(global?.used_tokens ?? 0)}
                     </div>
                   </div>
-                  <Badge
-                    variant='outline'
-                    className='gap-1 rounded-md font-normal'
-                  >
-                    <CalendarClock className='size-3' />
-                    {t('Daily reset')}
-                  </Badge>
+                  <div>
+                    <div className='text-muted-foreground'>
+                      {t('Pool limit')}
+                    </div>
+                    <div className='mt-0.5 font-semibold tabular-nums'>
+                      {fmt(global?.total_tokens ?? 0)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className='text-muted-foreground'>
+                      {t('Used rate')}
+                    </div>
+                    <div className='mt-0.5 font-semibold tabular-nums'>
+                      {globalUsedPct.toFixed(1)}%
+                    </div>
+                  </div>
                 </div>
+              </div>
+              <RiceBar
+                className='mt-3 h-2'
+                value={globalUsedPct}
+                remainingPct={globalRemainPct}
+              />
+              <div className='text-muted-foreground mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px]'>
+                <span>
+                  {siteCapConfigured
+                    ? `${t('Site total grant cap')} ${fmt(global?.total_tokens ?? 0)}`
+                    : `${t('Sum of today’s daily quotas')} ${fmt(global?.total_tokens ?? 0)}`}
+                </span>
+                <span>{t('Shared by all Rice users today')}</span>
+              </div>
+            </div>
 
-                <div className='mt-5 flex flex-wrap items-end gap-x-2 gap-y-1'>
+            {/* 个人额度：每日额度 + 永久额度 */}
+            <div className='grid md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]'>
+              <div className='min-w-0 px-4 py-4 sm:px-5 sm:py-5'>
+                <div className='flex flex-wrap items-center justify-between gap-2'>
+                  <div className='text-sm font-semibold'>
+                    {t('Your daily rice')}
+                  </div>
+                  <span className='text-muted-foreground text-[11px] tabular-nums'>
+                    {t('Of daily limit')} {fmt(my?.today.limit_tokens ?? 0)}
+                  </span>
+                </div>
+                <div className='mt-3 flex flex-wrap items-end gap-x-2 gap-y-1'>
                   <AnimatedNumber
                     value={my?.today.remaining_tokens ?? 0}
-                    className='text-4xl font-bold tracking-tight break-all text-emerald-600 sm:text-5xl dark:text-emerald-400'
+                    className='text-3xl font-bold tracking-tight break-all text-emerald-600 tabular-nums sm:text-4xl dark:text-emerald-400'
                   />
-                  <span className='text-muted-foreground pb-1 text-sm'>
-                    tokens
-                  </span>
-                  <span className='text-muted-foreground pb-1.5 text-xs'>
-                    {t('Today Remaining')}
+                  <span className='text-muted-foreground pb-1 text-xs'>
+                    tokens · {t('Today Remaining')}
                   </span>
                 </div>
-
-                <div className='mt-4 space-y-2'>
+                <div className='mt-3 space-y-1.5'>
                   <div className='flex flex-wrap items-center justify-between gap-2 text-xs'>
                     <span className='text-muted-foreground tabular-nums'>
                       {t('Used')} {fmt(my?.today.used_tokens ?? 0)} /{' '}
@@ -268,14 +351,10 @@ export function Rice() {
                     </span>
                   </div>
                   <RiceBar value={todayUsedPct} remainingPct={todayRemainPct} />
-                  <div className='text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px]'>
+                  <div className='text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1 pt-1 text-[11px]'>
                     <span className='inline-flex items-center gap-1'>
                       <Clock className='size-3' />
                       {t('Resets daily at 0:00 Shanghai time')}
-                    </span>
-                    <span className='inline-flex items-center gap-1'>
-                      <ShieldCheck className='size-3' />
-                      {t('Of daily limit')} {fmt(my?.today.limit_tokens ?? 0)}
                     </span>
                   </div>
                 </div>
@@ -283,7 +362,7 @@ export function Rice() {
                 {settings?.require_checkin && (
                   <div
                     className={cn(
-                      'mt-4 flex flex-col gap-1.5 rounded-md border px-3 py-2.5 text-xs',
+                      'mt-3 flex flex-col gap-1.5 rounded border px-3 py-2.5 text-xs',
                       my?.checked_in_today
                         ? 'border-emerald-500/30 bg-emerald-500/5 text-emerald-700 dark:text-emerald-400'
                         : 'border-amber-500/30 bg-amber-500/5 text-amber-700 dark:text-amber-400'
@@ -330,7 +409,7 @@ export function Rice() {
                                 {t('Go to QQ group')}
                               </a>
                             ) : null}
-                            <code className='bg-background/70 rounded px-1.5 py-0.5 font-mono'>
+                            <code className='bg-background/70 rounded-sm px-1.5 py-0.5 font-mono'>
                               /签到
                             </code>
                           </>
@@ -348,25 +427,42 @@ export function Rice() {
                 )}
               </div>
 
-              <div className='grid grid-cols-2 divide-x border-t lg:border-t-0 lg:border-s'>
-                <HeroStat
-                  icon={<Coins className='size-3.5' />}
-                  label={t('Permanent Quota')}
-                  value={
-                    <AnimatedNumber value={my?.permanent.remaining_tokens ?? 0} />
-                  }
-                  hint={t('Never resets')}
-                  tone='bg-amber-500/10 text-amber-600 dark:text-amber-400'
-                />
-                <HeroStat
-                  icon={<Globe className='size-3.5' />}
-                  label={t('Global rice')}
-                  value={
-                    <AnimatedNumber value={global?.remaining_tokens ?? 0} />
-                  }
-                  hint={`${t('Used')} ${globalUsedPct.toFixed(1)}% · ${fmt(global?.total_tokens ?? 0)}`}
-                  tone='bg-sky-500/10 text-sky-600 dark:text-sky-400'
-                />
+              <div className='min-w-0 border-t px-4 py-4 sm:px-5 sm:py-5 md:border-s md:border-t-0'>
+                <div className='flex flex-wrap items-center justify-between gap-2'>
+                  <div className='flex items-center gap-1.5 text-sm font-semibold'>
+                    <Coins className='size-4 text-amber-600 dark:text-amber-400' />
+                    {t('Permanent Quota')}
+                  </div>
+                  <span className='text-muted-foreground text-[11px]'>
+                    {t('Never resets')}
+                  </span>
+                </div>
+                <div className='mt-3 flex flex-wrap items-end gap-x-2 gap-y-1'>
+                  <AnimatedNumber
+                    value={permanentRemaining}
+                    className='text-2xl font-bold tracking-tight break-all tabular-nums sm:text-3xl'
+                  />
+                  <span className='text-muted-foreground pb-1 text-xs'>
+                    tokens
+                  </span>
+                </div>
+                <div className='mt-3 space-y-1.5'>
+                  <div className='flex flex-wrap items-center justify-between gap-2 text-xs'>
+                    <span className='text-muted-foreground tabular-nums'>
+                      {t('Used')} {fmt(permanentUsed)} / {fmt(permanentTotal)}
+                    </span>
+                    <span className='text-muted-foreground tabular-nums'>
+                      {permanentUsedPct.toFixed(1)}%
+                    </span>
+                  </div>
+                  <RiceBar
+                    value={permanentUsedPct}
+                    remainingPct={permanentRemainPct}
+                  />
+                  <div className='text-muted-foreground pt-1 text-[11px]'>
+                    {t('Invite and task rewards never expire')}
+                  </div>
+                </div>
               </div>
             </div>
           </section>
@@ -376,24 +472,71 @@ export function Rice() {
             onValueChange={(value) => setActiveTab(value as RiceTab)}
             className='gap-4'
           >
-            <TabsList className='w-full justify-start rounded-md sm:w-fit'>
+            <TabsList className='w-full justify-start rounded-md border bg-muted/30 p-1 sm:w-fit'>
               <TabsTrigger value='overview'>{t('Overview')}</TabsTrigger>
               <TabsTrigger value='invite'>{t('Invite Info')}</TabsTrigger>
               <TabsTrigger value='rules'>{t('How Rice works')}</TabsTrigger>
             </TabsList>
 
             <TabsContent value='overview' className='space-y-4'>
+              {/* 蹬神榜：每日 Rice 消耗最多的用户 */}
+              <section className='overflow-hidden rounded-md border bg-card'>
+                <PanelHeader
+                  icon={<Trophy className='size-4 text-amber-500' />}
+                  title={t('Rice leaderboard')}
+                  description={t(
+                    'Top users by today’s Rice usage · resets daily at 0:00'
+                  )}
+                  action={
+                    <Badge
+                      variant='secondary'
+                      className='rounded font-normal'
+                    >
+                      {t('Today')}
+                    </Badge>
+                  }
+                />
+                {leaderboardQuery.isLoading ? (
+                  <div className='text-muted-foreground flex items-center gap-2 px-4 py-6 text-xs sm:px-5'>
+                    <Loader2 className='size-3.5 animate-spin' />
+                    {t('Loading...')}
+                  </div>
+                ) : leaderboard.length === 0 ? (
+                  <div className='text-muted-foreground flex flex-col items-center justify-center gap-2 py-8 text-sm'>
+                    <Trophy className='size-5 opacity-40' />
+                    {t('No one has eaten rice today yet')}
+                  </div>
+                ) : (
+                  <div className='divide-y px-4 sm:px-5'>
+                    {leaderboard.map((item) => (
+                      <LeaderboardRow
+                        key={`${item.rank}-${item.name}`}
+                        item={item}
+                        maxTokens={leaderboardMax}
+                      />
+                    ))}
+                  </div>
+                )}
+                {leaderboardMe && !leaderboard.some((item) => item.is_me) && (
+                  <div className='text-muted-foreground flex flex-wrap items-center justify-between gap-2 border-t bg-muted/20 px-4 py-2.5 text-xs sm:px-5'>
+                    <span>
+                      {t('Your rank')} · #{leaderboardMe.rank}
+                    </span>
+                    <span className='font-semibold text-foreground tabular-nums'>
+                      {fmt(leaderboardMe.used_tokens)}
+                    </span>
+                  </div>
+                )}
+              </section>
+
               {/* 任务中心 */}
-              <section className='overflow-hidden rounded-lg border bg-card'>
+              <section className='overflow-hidden rounded-md border bg-card'>
                 <PanelHeader
                   icon={<Gift className='size-4' />}
                   title={t('Rice tasks')}
                   description={t('Complete tasks to earn permanent rice quota')}
                   action={
-                    <Badge
-                      variant='outline'
-                      className='rounded-md font-normal'
-                    >
+                    <Badge variant='outline' className='rounded font-normal'>
                       {t('Rewards are one-time per account')}
                     </Badge>
                   }
@@ -422,16 +565,13 @@ export function Rice() {
               </section>
 
               {/* 模型用量排行 */}
-              <section className='overflow-hidden rounded-lg border bg-card'>
+              <section className='overflow-hidden rounded-md border bg-card'>
                 <PanelHeader
-                  icon={<Trophy className='size-4 text-amber-500' />}
+                  icon={<Sparkles className='size-4 text-sky-500' />}
                   title={t('Model usage ranking')}
                   action={
                     <div className='flex flex-wrap items-center gap-1.5'>
-                      <Badge
-                        variant='secondary'
-                        className='rounded-md font-normal'
-                      >
+                      <Badge variant='secondary' className='rounded font-normal'>
                         {t('Today')}
                       </Badge>
                       <div
@@ -449,7 +589,7 @@ export function Rice() {
                             }
                             aria-pressed={rankingMetric === metric}
                             onClick={() => setRankingMetric(metric)}
-                            className='h-7 px-2 text-xs'
+                            className='h-7 rounded px-2 text-xs'
                           >
                             {t(
                               metric === 'tokens'
@@ -463,7 +603,7 @@ export function Rice() {
                   }
                 />
                 {sortedModels.length === 0 ? (
-                  <div className='text-muted-foreground flex flex-col items-center justify-center gap-2 py-10 text-sm'>
+                  <div className='text-muted-foreground flex flex-col items-center justify-center gap-2 py-8 text-sm'>
                     <Sparkles className='size-5 opacity-40' />
                     {t('No usage yet')}
                   </div>
@@ -483,7 +623,7 @@ export function Rice() {
                             model.global_limit_tokens > 0 ? (
                               <Badge
                                 variant='outline'
-                                className='h-5 shrink-0 rounded-md px-1.5 text-[10px] font-normal'
+                                className='h-5 shrink-0 rounded-sm px-1.5 text-[10px] font-normal'
                               >
                                 {t('Limited')}
                               </Badge>
@@ -497,9 +637,9 @@ export function Rice() {
                                 })}
                           </span>
                         </div>
-                        <div className='bg-muted h-1.5 overflow-hidden rounded-sm'>
+                        <div className='bg-muted h-1.5 overflow-hidden rounded-[2px]'>
                           <div
-                            className='bg-foreground/60 h-full rounded-sm transition-[width] duration-500 ease-out'
+                            className='bg-foreground/60 h-full rounded-[2px] transition-[width] duration-500 ease-out'
                             style={{
                               width: `${Math.max(
                                 2,
@@ -565,16 +705,13 @@ export function Rice() {
             </TabsContent>
 
             <TabsContent value='invite'>
-              <section className='overflow-hidden rounded-lg border bg-card'>
+              <section className='overflow-hidden rounded-md border bg-card'>
                 <PanelHeader
                   icon={<Users className='size-4' />}
                   title={t('My Invites')}
                   description={t('From invites, never expires')}
                   action={
-                    <Badge
-                      variant='outline'
-                      className='rounded-md font-normal'
-                    >
+                    <Badge variant='outline' className='rounded font-normal'>
                       {t('Per invite')}{' '}
                       <span className='font-semibold text-emerald-600 dark:text-emerald-400'>
                         +{fmtRule(my?.invite.reward_per_user_tokens ?? 0)}
@@ -626,7 +763,7 @@ export function Rice() {
             </TabsContent>
 
             <TabsContent value='rules'>
-              <section className='overflow-hidden rounded-lg border bg-card'>
+              <section className='overflow-hidden rounded-md border bg-card'>
                 <PanelHeader
                   icon={<Info className='size-4' />}
                   title={t('How Rice works')}
@@ -657,7 +794,7 @@ export function Rice() {
                     {t('rice_intro')}
                   </p>
 
-                  <div className='grid grid-cols-2 divide-x divide-y overflow-hidden rounded-md border sm:grid-cols-4 sm:divide-y-0'>
+                  <div className='grid grid-cols-2 divide-x divide-y overflow-hidden rounded border sm:grid-cols-4 sm:divide-y-0'>
                     <RuleItem
                       label={t('Daily base quota')}
                       value={`${fmtRule(settings?.daily_base_tokens ?? 0)} tokens`}
@@ -687,10 +824,7 @@ export function Rice() {
                       {settings?.groups?.join(', ') || '-'}
                     </span>
                     {settings?.require_checkin && (
-                      <Badge
-                        variant='outline'
-                        className='rounded-md font-normal'
-                      >
+                      <Badge variant='outline' className='rounded font-normal'>
                         {t('Check-in required')}
                       </Badge>
                     )}
@@ -702,6 +836,67 @@ export function Rice() {
         </div>
       </SectionPageLayout.Content>
     </SectionPageLayout>
+  )
+}
+
+function LeaderboardRow({
+  item,
+  maxTokens,
+}: {
+  item: RiceLeaderboardItem
+  maxTokens: number
+}) {
+  const { t } = useTranslation()
+  const rankTone =
+    item.rank === 1
+      ? 'bg-amber-500/15 text-amber-700 dark:text-amber-400'
+      : item.rank === 2
+        ? 'bg-slate-400/20 text-slate-700 dark:text-slate-300'
+        : item.rank === 3
+          ? 'bg-orange-600/15 text-orange-700 dark:text-orange-400'
+          : 'bg-muted text-muted-foreground'
+  const width = Math.max(3, Math.min(100, (item.used_tokens / maxTokens) * 100))
+
+  return (
+    <div
+      className={cn(
+        'flex items-center gap-3 py-2.5',
+        item.is_me && '-mx-4 bg-emerald-500/[0.06] px-4 sm:-mx-5 sm:px-5'
+      )}
+    >
+      <span
+        className={cn(
+          'flex size-6 shrink-0 items-center justify-center rounded text-xs font-semibold tabular-nums',
+          rankTone
+        )}
+      >
+        {item.rank}
+      </span>
+      <div className='min-w-0 flex-1'>
+        <div className='flex items-center justify-between gap-3 text-sm'>
+          <span className='flex min-w-0 items-center gap-2'>
+            <span className='truncate font-medium'>{item.name}</span>
+            {item.is_me && (
+              <Badge variant='outline' className='h-5 shrink-0 rounded-sm px-1.5 text-[10px] font-normal'>
+                {t('Me')}
+              </Badge>
+            )}
+          </span>
+          <span className='text-muted-foreground shrink-0 text-xs tabular-nums'>
+            {fmt(item.used_tokens)}
+          </span>
+        </div>
+        <div className='bg-muted mt-1.5 h-1 overflow-hidden rounded-[2px]'>
+          <div
+            className={cn(
+              'h-full rounded-[2px] transition-[width] duration-500 ease-out',
+              item.rank === 1 ? 'bg-amber-500' : 'bg-emerald-500/70'
+            )}
+            style={{ width: `${width}%` }}
+          />
+        </div>
+      </div>
+    </div>
   )
 }
 
@@ -718,7 +913,7 @@ function PanelHeader({
 }) {
   return (
     <div className='flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-3 sm:px-5'>
-      <span className='text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-md bg-muted'>
+      <span className='text-muted-foreground flex size-7 shrink-0 items-center justify-center rounded bg-muted'>
         {icon}
       </span>
       <div className='min-w-0 flex-1'>
@@ -765,7 +960,7 @@ function TaskRow({
     >
       <span
         className={cn(
-          'flex size-9 shrink-0 items-center justify-center rounded-md',
+          'flex size-8 shrink-0 items-center justify-center rounded',
           isSell
             ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
             : 'bg-sky-500/10 text-sky-600 dark:text-sky-400'
@@ -782,7 +977,7 @@ function TaskRow({
           <span className='text-sm font-semibold'>{title}</span>
           <Badge
             variant='outline'
-            className='h-5 rounded-md border-emerald-500/30 px-1.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-400'
+            className='h-5 rounded-sm border-emerald-500/30 px-1.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-400'
           >
             +{rewardLabel} token
           </Badge>
@@ -826,44 +1021,6 @@ function TaskRow({
           </Button>
         ) : null}
       </div>
-    </div>
-  )
-}
-
-function HeroStat({
-  icon,
-  label,
-  value,
-  hint,
-  tone,
-}: {
-  icon: ReactNode
-  label: string
-  value: ReactNode
-  hint?: string
-  tone: string
-}) {
-  return (
-    <div className='min-w-0 p-4 sm:p-5'>
-      <div className='text-muted-foreground flex items-center gap-1.5 text-[11px] font-medium tracking-wider uppercase'>
-        <span
-          className={cn(
-            'flex size-5 shrink-0 items-center justify-center rounded',
-            tone
-          )}
-        >
-          {icon}
-        </span>
-        <span className='truncate'>{label}</span>
-      </div>
-      <div className='mt-2 text-xl font-bold tracking-tight break-all tabular-nums sm:text-2xl'>
-        {value}
-      </div>
-      {hint ? (
-        <div className='text-muted-foreground mt-1 truncate text-[11px]'>
-          {hint}
-        </div>
-      ) : null}
     </div>
   )
 }
@@ -936,18 +1093,25 @@ function AnimatedNumber({
 function RiceBar({
   value,
   remainingPct,
+  className,
 }: {
   value: number
   remainingPct: number
+  className?: string
 }) {
   return (
-    <div className='bg-muted relative flex h-1.5 w-full items-center overflow-hidden rounded-full'>
+    <div
+      className={cn(
+        'bg-muted relative flex h-1.5 w-full items-center overflow-hidden rounded-[2px]',
+        className
+      )}
+    >
       <div
         className={cn(
-          'h-full rounded-full transition-[width] duration-700 ease-out',
+          'h-full rounded-[2px] transition-[width] duration-700 ease-out',
           remainingColor(remainingPct)
         )}
-        style={{ width: `${value}%` }}
+        style={{ width: `${Math.max(0, Math.min(100, value))}%` }}
       />
     </div>
   )

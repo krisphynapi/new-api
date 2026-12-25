@@ -393,6 +393,7 @@ func SetApiRouter(router *gin.Engine) {
 				selfRoute.GET("/rice/stats", middleware.DisableCache(), controller.GetRiceMyStats)
 				selfRoute.GET("/rice/models", middleware.DisableCache(), controller.GetRiceModelUsage)
 				selfRoute.GET("/rice/global", middleware.DisableCache(), controller.GetRiceGlobalStats)
+				selfRoute.GET("/rice/leaderboard", middleware.DisableCache(), controller.GetRiceLeaderboard)
 				// Rice 任务中心：发布并售出 / 购买商品后可领取永久额度。
 				selfRoute.GET("/rice/tasks", middleware.DisableCache(), controller.GetRiceTasks)
 				selfRoute.POST("/rice/tasks/:key/claim", middleware.CriticalRateLimit(), controller.ClaimRiceTask)
