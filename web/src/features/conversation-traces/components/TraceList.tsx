@@ -283,7 +283,9 @@ export function TraceList() {
               next.user_id !== filters.user_id ||
               next.protocol !== filters.protocol ||
               next.min_turns !== filters.min_turns ||
-              next.min_tool_calls !== filters.min_tool_calls
+              next.max_turns !== filters.max_turns ||
+              next.min_tool_calls !== filters.min_tool_calls ||
+              next.max_tool_calls !== filters.max_tool_calls
             ) {
               setRowSelection({})
             }

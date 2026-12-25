@@ -45,7 +45,9 @@ export type TraceFilters = {
   user_id?: string
   protocol?: string
   min_turns?: string
+  max_turns?: string
   min_tool_calls?: string
+  max_tool_calls?: string
 }
 
 export type TraceFilterOptions = {

@@ -67,8 +67,22 @@ func ListConversationTraces(c *gin.Context) {
 	if !ok {
 		return
 	}
+	maxTurns, ok := conversationTraceQueryCount(c, "max_turns", "Invalid turn count")
+	if !ok {
+		return
+	}
 	minToolCalls, ok := conversationTraceQueryCount(c, "min_tool_calls", "Invalid tool call count")
 	if !ok {
+		return
+	}
+	maxToolCalls, ok := conversationTraceQueryCount(c, "max_tool_calls", "Invalid tool call count")
+	if !ok {
+		return
+	}
+	if hasQueryValue(c, "max_turns") && maxTurns == 0 || hasQueryValue(c, "max_tool_calls") && maxToolCalls == 0 ||
+		(minTurns > 0 || maxTurns > 0) && minTurns > maxTurns ||
+		(minToolCalls > 0 || maxToolCalls > 0) && minToolCalls > maxToolCalls {
+		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid range"))
 		return
 	}
 	items, stats, filtered, err := conversationtrace.ListWithStats(conversationtrace.Query{
@@ -77,13 +91,19 @@ func ListConversationTraces(c *gin.Context) {
 		Protocol:     strings.TrimSpace(c.Query("protocol")),
 		Model:        strings.TrimSpace(c.Query("model")),
 		MinTurns:     minTurns,
+		MaxTurns:     maxTurns,
 		MinToolCalls: minToolCalls,
+		MaxToolCalls: maxToolCalls,
 	})
 	if err != nil {
 		common.ApiError(c, err)
 		return
 	}
 	common.ApiSuccess(c, gin.H{"items": items, "total": filtered.Conversations, "stats": stats, "filtered_stats": filtered, "page": page, "page_size": pageSize})
+}
+
+func hasQueryValue(c *gin.Context, name string) bool {
+	return strings.TrimSpace(c.Query(name)) != ""
 }
 
 func conversationTraceQueryCount(c *gin.Context, name, message string) (int, bool) {

@@ -57,9 +57,12 @@ func TestConversationTraceManagement(t *testing.T) {
 	const missing = "683c3f2d-2834-4bd0-8699-76ee3742f381"
 	index := map[string]conversationtrace.Summary{
 		first: {ID: first, Model: "partner", Group: "team", UserID: 7}, second: {ID: second, Model: "partner", Group: "team", UserID: 7},
-		otherModel: {ID: otherModel, Username: "new-name", UpdatedAt: time.Unix(200, 0).UTC(), Protocol: "openai_responses", Model: "partner-mini", Group: "team", UserID: 7},
-		otherGroup: {ID: otherGroup, Username: "old-name", UpdatedAt: time.Unix(100, 0).UTC(), Protocol: "openai", Model: "partner", Group: "other", UserID: 7},
-		otherUser:  {ID: otherUser, Model: "partner", Group: "team", UserID: 8},
+		otherModel:                             {ID: otherModel, Username: "new-name", UpdatedAt: time.Unix(200, 0).UTC(), Protocol: "openai_responses", Model: "partner-mini", Group: "team", UserID: 7},
+		otherGroup:                             {ID: otherGroup, Username: "old-name", UpdatedAt: time.Unix(100, 0).UTC(), Protocol: "openai", Model: "partner", Group: "other", UserID: 7},
+		otherUser:                              {ID: otherUser, Model: "partner", Group: "team", UserID: 8},
+		"00000000-0000-4000-8000-000000000011": {ID: "00000000-0000-4000-8000-000000000011", UserID: 9, Turns: 1, ToolCalls: 0, Counted: true, UpdatedAt: time.Unix(10, 0).UTC()},
+		"00000000-0000-4000-8000-000000000012": {ID: "00000000-0000-4000-8000-000000000012", UserID: 9, Turns: 2, ToolCalls: 3, Counted: true, UpdatedAt: time.Unix(20, 0).UTC()},
+		"00000000-0000-4000-8000-000000000013": {ID: "00000000-0000-4000-8000-000000000013", UserID: 9, Turns: 4, ToolCalls: 5, Counted: true, UpdatedAt: time.Unix(30, 0).UTC()},
 	}
 	encodedIndex, err := common.Marshal(index)
 	require.NoError(t, err)
@@ -127,7 +130,7 @@ func TestConversationTraceManagement(t *testing.T) {
 			Data common.RawMessage `json:"data"`
 		}
 		require.NoError(t, common.Unmarshal(response.Body.Bytes(), &result))
-		assert.JSONEq(t, `{"models":["partner","partner-mini"],"groups":["other","team"],"protocols":["openai","openai_responses"],"users":[{"id":7,"username":"new-name"},{"id":8,"username":""}]}`, string(result.Data))
+		assert.JSONEq(t, `{"models":["partner","partner-mini"],"groups":["other","team"],"protocols":["openai","openai_responses"],"users":[{"id":7,"username":"new-name"},{"id":8,"username":""},{"id":9,"username":""}]}`, string(result.Data))
 	})
 	t.Run("filter the full index before paginating", func(t *testing.T) {
 		result := call("GET", base+"/?page=2&page_size=1&model=partner&group=team&user_id=7", readToken, "", "")
@@ -144,8 +147,35 @@ func TestConversationTraceManagement(t *testing.T) {
 		require.Len(t, listed.Data.Items, 1)
 		assert.Equal(t, second, listed.Data.Items[0].ID)
 		assert.Equal(t, 2, listed.Data.Total)
-		assert.Equal(t, 5, listed.Data.Stats.Conversations)
+		assert.Equal(t, 8, listed.Data.Stats.Conversations)
 		assert.Equal(t, 2, listed.Data.Filtered.Pending)
+	})
+	t.Run("filter turn and tool call ranges with server-side pagination", func(t *testing.T) {
+		result := call("GET", base+"/?page=1&page_size=1&user_id=9&min_turns=2&max_turns=4&min_tool_calls=3&max_tool_calls=5", readToken, "", "")
+		require.Equal(t, http.StatusOK, result.Code, result.Body.String())
+		var listed struct {
+			Data struct {
+				Items []conversationtrace.Summary `json:"items"`
+				Total int                         `json:"total"`
+			} `json:"data"`
+		}
+		require.NoError(t, common.Unmarshal(result.Body.Bytes(), &listed))
+		assert.Equal(t, 2, listed.Data.Total)
+		require.Len(t, listed.Data.Items, 1)
+		assert.Equal(t, "00000000-0000-4000-8000-000000000013", listed.Data.Items[0].ID)
+		secondPage := call("GET", base+"/?page=2&page_size=1&user_id=9&min_turns=2&max_turns=4&min_tool_calls=3&max_tool_calls=5", readToken, "", "")
+		require.Equal(t, http.StatusOK, secondPage.Code, secondPage.Body.String())
+		listed.Data.Items = nil
+		require.NoError(t, common.Unmarshal(secondPage.Body.Bytes(), &listed))
+		require.Len(t, listed.Data.Items, 1)
+		assert.Equal(t, "00000000-0000-4000-8000-000000000012", listed.Data.Items[0].ID)
+		for _, query := range []string{
+			"min_turns=-1", "max_turns=bad", "min_tool_calls=-2", "max_tool_calls=bad",
+			"min_turns=3&max_turns=2", "max_turns=0", "min_tool_calls=2&max_tool_calls=1", "max_tool_calls=0",
+		} {
+			bad := call("GET", base+"/?"+query, readToken, "", "")
+			assert.Equal(t, http.StatusBadRequest, bad.Code, query)
+		}
 	})
 	t.Run("preview single JSON and ZIP share the clean legacy projection", func(t *testing.T) {
 		preview := call("GET", base+"/"+first, readToken, "", "")

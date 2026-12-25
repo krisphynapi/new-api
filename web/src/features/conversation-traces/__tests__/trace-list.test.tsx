@@ -493,8 +493,16 @@ it('applies exact filters on the server from page one and clears the old selecti
     '2'
   )
   await user.type(
+    screen.getByRole('spinbutton', { name: 'Maximum turns' }),
+    '4'
+  )
+  await user.type(
     screen.getByRole('spinbutton', { name: 'Minimum tool calls' }),
     '1'
+  )
+  await user.type(
+    screen.getByRole('spinbutton', { name: 'Maximum tool calls' }),
+    '3'
   )
   expect(checkbox).toBeChecked()
   await user.click(screen.getByRole('button', { name: 'Apply filters' }))
@@ -511,7 +519,9 @@ it('applies exact filters on the server from page one and clears the old selecti
         user_id: '23',
         protocol: 'openai-chat',
         min_turns: '2',
+        max_turns: '4',
         min_tool_calls: '1',
+        max_tool_calls: '3',
       },
     })
   )
@@ -596,7 +606,7 @@ it('falls back to validated manual filters if loading the history options fails'
   )
 })
 
-it('sends minimum turn and tool call filters to the server', async () => {
+it('sends minimum and maximum turn and tool call ranges to the server', async () => {
   const user = userEvent.setup()
   const get = vi.spyOn(api, 'get').mockResolvedValue({
     data: { success: true, data: { items: [first], total: 1 } },
@@ -608,8 +618,16 @@ it('sends minimum turn and tool call filters to the server', async () => {
     '3'
   )
   await user.type(
+    screen.getByRole('spinbutton', { name: 'Maximum turns' }),
+    '6'
+  )
+  await user.type(
     screen.getByRole('spinbutton', { name: 'Minimum tool calls' }),
     '2'
+  )
+  await user.type(
+    screen.getByRole('spinbutton', { name: 'Maximum tool calls' }),
+    '8'
   )
   await user.click(screen.getByRole('button', { name: 'Apply filters' }))
   await waitFor(() =>
@@ -620,7 +638,9 @@ it('sends minimum turn and tool call filters to the server', async () => {
           page: 1,
           page_size: 50,
           min_turns: '3',
+          max_turns: '6',
           min_tool_calls: '2',
+          max_tool_calls: '8',
         },
       })
     )
@@ -631,6 +651,26 @@ it('sends minimum turn and tool call filters to the server', async () => {
       params: { page: 1, page_size: 50 },
     })
   )
+})
+
+it('rejects reversed turn and tool call ranges before querying', async () => {
+  const user = userEvent.setup()
+  const get = vi.spyOn(api, 'get').mockResolvedValue({
+    data: { success: true, data: { items: [first], total: 1 } },
+  })
+  renderList()
+  await screen.findByText('first-user')
+  await user.type(
+    screen.getByRole('spinbutton', { name: 'Minimum turns' }),
+    '5'
+  )
+  await user.type(
+    screen.getByRole('spinbutton', { name: 'Maximum turns' }),
+    '2'
+  )
+  await user.click(screen.getByRole('button', { name: 'Apply filters' }))
+  expect(await screen.findByText('Minimum cannot exceed maximum')).toBeVisible()
+  expect(get).toHaveBeenCalledTimes(1)
 })
 
 it('downloads the server ZIP for only the selected conversations', async () => {

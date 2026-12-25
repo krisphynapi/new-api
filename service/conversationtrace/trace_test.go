@@ -339,3 +339,49 @@ func TestStreamStopsWhenEmitterReturnsError(t *testing.T) {
 	assert.ErrorIs(t, err, wantErr)
 	assert.Equal(t, 2, calls)
 }
+
+func TestCaptureRejoinsResponsesAfterIntermediateHistoryRewrite(t *testing.T) {
+	resetTraceStore(t)
+	capture := &Capture{userID: 7, protocol: "openai_responses", started: time.Now().UTC()}
+	firstBody := []byte(`{"input":[{"role":"user","content":"hello"}]}`)
+	capture.body = firstBody
+	require.NoError(t, appendCapture(capture, []byte(`{"id":"resp-1","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"answer"}]}]}`), "application/json"))
+	// The next request drops the original system item and replays the prior
+	// output plus a tool call. A strict whole-prefix match would create a
+	// second trace; the bounded suffix must keep the same conversation.
+	capture.started = capture.started.Add(time.Minute)
+	capture.body = []byte(`{"input":[{"role":"user","content":"hello"},{"role":"assistant","content":"answer"},{"type":"function_call","call_id":"call-1","name":"lookup","arguments":"{}"},{"type":"function_call_output","call_id":"call-1","output":"ok"},{"role":"user","content":"next"}]}`)
+	require.NoError(t, appendCapture(capture, []byte(`{"id":"resp-2","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"done"}]}]}`), "application/json"))
+	items, total, err := List(Query{})
+	require.NoError(t, err)
+	require.Equal(t, 1, total)
+	require.Len(t, items, 1)
+	assert.Equal(t, 2, items[0].Events)
+	assert.Equal(t, 2, items[0].Turns)
+	assert.Equal(t, 1, items[0].ToolCalls)
+}
+
+func TestCaptureDoesNotMergeUnrelatedRepeatedPrompt(t *testing.T) {
+	resetTraceStore(t)
+	first := &Capture{userID: 7, protocol: "openai_responses", started: time.Now().UTC(), body: []byte(`{"input":"hello"}`)}
+	require.NoError(t, appendCapture(first, []byte(`{"id":"resp-a","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"one"}]}]}`), "application/json"))
+	second := &Capture{userID: 7, protocol: "openai_responses", started: first.started.Add(time.Minute), body: []byte(`{"input":"hello"}`)}
+	require.NoError(t, appendCapture(second, []byte(`{"id":"resp-b","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"two"}]}]}`), "application/json"))
+	_, total, err := List(Query{})
+	require.NoError(t, err)
+	assert.Equal(t, 2, total)
+}
+
+func TestCaptureAppendsChatAfterRewrittenToolArguments(t *testing.T) {
+	resetTraceStore(t)
+	capture := &Capture{userID: 7, protocol: "chat", started: time.Now().UTC()}
+	capture.body = []byte(`{"messages":[{"role":"user","content":"hello"}]}`)
+	require.NoError(t, appendCapture(capture, []byte(`{"choices":[{"message":{"role":"assistant","content":"answer"}}]}`), "application/json"))
+	capture.started = capture.started.Add(time.Minute)
+	capture.body = []byte(`{"messages":[{"role":"user","content":"hello"},{"role":"assistant","content":"answer"},{"role":"user","content":"use tool"},{"role":"assistant","content":"","tool_calls":[{"id":"call-1","type":"function","function":{"name":"lookup","arguments":"{}"}}]},{"role":"tool","tool_call_id":"call-1","content":"ok"}]}`)
+	require.NoError(t, appendCapture(capture, []byte(`{"choices":[{"message":{"role":"assistant","content":"done"}}]}`), "application/json"))
+	items, total, err := List(Query{})
+	require.NoError(t, err)
+	require.Equal(t, 1, total)
+	require.Equal(t, 2, items[0].Events)
+}
