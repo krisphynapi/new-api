@@ -831,12 +831,15 @@ func SetApiRouter(router *gin.Engine) {
 		conversationTraceRoute.Use(middleware.DisableCache(), middleware.RootAuthOrNotFound())
 		{
 			conversationTraceRoute.GET("/settings", controller.GetConversationTraceSettings)
+			conversationTraceRoute.GET("/filters", controller.GetConversationTraceFilters)
 			conversationTraceRoute.PUT("/settings", controller.UpdateConversationTraceSettings)
 			conversationTraceRoute.GET("/", controller.ListConversationTraces)
 			conversationTraceRoute.GET("/:id", controller.GetConversationTrace)
 			conversationTraceRoute.GET("/:id/export", controller.DownloadConversationTrace)
 			conversationTraceRoute.POST("/export", controller.DownloadConversationTraces)
 			conversationTraceRoute.POST("/delete", controller.DeleteConversationTraces)
+			conversationTraceRoute.POST("/cleanup/preview", controller.PreviewConversationTraceCleanup)
+			conversationTraceRoute.POST("/cleanup", controller.CleanupConversationTraces)
 			conversationTraceRoute.POST("/reconcile", controller.ReconcileConversationTraces)
 		}
 		logRoute := apiRouter.Group("/log")

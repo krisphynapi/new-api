@@ -39,6 +39,15 @@ func UpdateConversationTraceSettings(c *gin.Context) {
 	common.ApiSuccess(c, settings)
 }
 
+func GetConversationTraceFilters(c *gin.Context) {
+	options, err := conversationtrace.FilterOptions()
+	if err != nil {
+		common.ApiErrorStatus(c, http.StatusInternalServerError, common.NewMessage("Failed to load conversation traces"))
+		return
+	}
+	common.ApiSuccess(c, options)
+}
+
 func ListConversationTraces(c *gin.Context) {
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	page = max(page, 1)
@@ -54,17 +63,40 @@ func ListConversationTraces(c *gin.Context) {
 			return
 		}
 	}
+	minTurns, ok := conversationTraceQueryCount(c, "min_turns", "Invalid turn count")
+	if !ok {
+		return
+	}
+	minToolCalls, ok := conversationTraceQueryCount(c, "min_tool_calls", "Invalid tool call count")
+	if !ok {
+		return
+	}
 	items, stats, filtered, err := conversationtrace.ListWithStats(conversationtrace.Query{
 		Page: page, PageSize: pageSize, UserID: userID,
-		Group:    strings.TrimSpace(c.Query("group")),
-		Protocol: strings.TrimSpace(c.Query("protocol")),
-		Model:    strings.TrimSpace(c.Query("model")),
+		Group:        strings.TrimSpace(c.Query("group")),
+		Protocol:     strings.TrimSpace(c.Query("protocol")),
+		Model:        strings.TrimSpace(c.Query("model")),
+		MinTurns:     minTurns,
+		MinToolCalls: minToolCalls,
 	})
 	if err != nil {
 		common.ApiError(c, err)
 		return
 	}
 	common.ApiSuccess(c, gin.H{"items": items, "total": filtered.Conversations, "stats": stats, "filtered_stats": filtered, "page": page, "page_size": pageSize})
+}
+
+func conversationTraceQueryCount(c *gin.Context, name, message string) (int, bool) {
+	value := strings.TrimSpace(c.Query(name))
+	if value == "" {
+		return 0, true
+	}
+	count, err := strconv.Atoi(value)
+	if err != nil || count < 0 {
+		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage(message))
+		return 0, false
+	}
+	return count, true
 }
 
 func ReconcileConversationTraces(c *gin.Context) {

@@ -114,12 +114,19 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+async function viewJson() {
+  await userEvent
+    .setup()
+    .click(await screen.findByRole('tab', { name: 'JSON' }))
+}
+
 describe('TraceDetail streaming', () => {
   it('preserves server formatting and Unicode split across NDJSON buffers without waiting for a full JSON parse', async () => {
     const fetchMock = vi.fn().mockResolvedValue(ndjsonResponse(records, true))
     vi.stubGlobal('fetch', fetchMock)
     const detail = renderDetail('trace/a?credential=secret')
 
+    await viewJson()
     const region = await screen.findByRole('region', {
       name: 'Conversation JSON fragment',
     })
@@ -154,6 +161,7 @@ describe('TraceDetail streaming', () => {
       stream.send({ type: 'chunk', index: 1, text: request })
     })
 
+    await viewJson()
     await waitFor(() =>
       expect(screen.getByRole('region').textContent).toBe(cover + request)
     )
@@ -190,6 +198,7 @@ describe('TraceDetail streaming', () => {
       .setup()
       .click(await screen.findByRole('button', { name: 'Retry' }))
     await screen.findByText('Conversation loaded')
+    await viewJson()
     expect(screen.getByRole('region').textContent).toBe('{"events":[]}')
     expect(screen.getByRole('button', { name: 'Download JSON' })).toBeEnabled()
     expect(fetchMock).toHaveBeenCalledTimes(2)
@@ -309,12 +318,14 @@ describe('TraceDetail streaming', () => {
       old.send(start)
       old.send({ type: 'chunk', index: 0, text: 'old conversation' })
     })
+    await viewJson()
     await waitFor(() =>
       expect(screen.getByRole('region').textContent).toBe('old conversation')
     )
 
     detail.rerender(detailElement('trace-b', detail.onClose, detail.onDownload))
     await screen.findByText('Conversation loaded')
+    await viewJson()
     expect(screen.getByRole('region').textContent).toBe(
       cover + request + trailer
     )
@@ -346,6 +357,7 @@ describe('TraceDetail streaming', () => {
     )
     renderDetail()
     await screen.findByText('Conversation loaded')
+    await viewJson()
     const region = screen.getByRole('region', {
       name: 'Conversation JSON fragment',
     })
@@ -406,11 +418,79 @@ describe('TraceDetail streaming', () => {
     )
     renderDetail()
     await screen.findByText('Conversation loaded')
+    await viewJson()
     expect(screen.getByRole('region').textContent).toBe('a'.repeat(16_383))
     await userEvent
       .setup()
       .click(screen.getByRole('button', { name: 'Next fragment' }))
     expect(screen.getByRole('region').textContent).toBe('🌍tail repeated end')
+  })
+
+  it('shows the system prompt and tool results as safe collapsible text by default', async () => {
+    const user = userEvent.setup()
+    const event = {
+      request: { instructions: 'Do not invent answers', input: 'Ask' },
+      response: {
+        output: [
+          {
+            type: 'function_call',
+            name: 'find',
+            call_id: 'c1',
+            arguments: '{}',
+          },
+          {
+            type: 'function_call_output',
+            call_id: 'c1',
+            output: `<img src="https://untrusted.example/a">${'x'.repeat(
+              1000
+            )}tail-value`,
+          },
+          {
+            type: 'message',
+            role: 'assistant',
+            content: [{ type: 'output_text', text: 'Answer' }],
+          },
+        ],
+      },
+    }
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(
+          ndjsonResponse([
+            start,
+            { type: 'chunk', index: 1, text: JSON.stringify(event) },
+            { type: 'end' },
+          ])
+        )
+    )
+    renderDetail()
+    const history = await screen.findByRole('region', {
+      name: 'Conversation history',
+    })
+    expect(
+      await within(history).findByText('Do not invent answers')
+    ).toBeVisible()
+    for (const label of [
+      'System prompt',
+      'User',
+      'Ask',
+      'Tool call',
+      'find',
+      'Tool result',
+      'Assistant',
+      'Answer',
+    ]) {
+      expect(within(history).getByText(label)).toBeVisible()
+    }
+    expect(history.querySelector('img')).toBeNull()
+    expect(history).not.toHaveTextContent('tail-value')
+    await user.click(within(history).getByRole('button', { name: 'Expand' }))
+    expect(history).toHaveTextContent('tail-value')
+    expect(
+      within(history).getByRole('button', { name: 'Collapse' })
+    ).toHaveAttribute('aria-expanded', 'true')
   })
 
   it('opens projected conversation content from the list and closes on Escape', async () => {
@@ -445,9 +525,19 @@ describe('TraceDetail streaming', () => {
     const user = userEvent.setup()
     await user.click(await screen.findByRole('button', { name: 'View' }))
     const dialog = await screen.findByRole('dialog', {
-      name: 'Conversation JSON',
+      name: 'Conversation history',
     })
-    expect(await within(dialog).findByText(/Projected prompt/)).toBeVisible()
+    expect(
+      await within(dialog).findByText('Projected prompt 中文 🌍')
+    ).toBeVisible()
+    expect(within(dialog).getByRole('tab', { name: 'Chat' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
+    await user.click(within(dialog).getByRole('tab', { name: 'JSON' }))
+    expect(
+      within(dialog).getByRole('region', { name: 'Conversation JSON fragment' })
+    ).toHaveTextContent('Projected prompt')
     expect(dialog).not.toHaveTextContent('first-user')
     expect(
       within(dialog).getByRole('button', { name: 'Download JSON' })

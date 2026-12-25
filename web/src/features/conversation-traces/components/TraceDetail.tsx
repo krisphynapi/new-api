@@ -6,6 +6,7 @@ import { Dialog } from '@/components/dialog'
 import { ErrorState } from '@/components/error-state'
 import { LoadingState } from '@/components/loading-state'
 import { Button } from '@/components/ui/button'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { toIntlLocale } from '@/i18n/languages'
 import { formatNumber } from '@/lib/format'
 import { getServerErrorMessage } from '@/lib/server-error-message'
@@ -15,7 +16,9 @@ import {
   TraceTextFragments,
   type TraceStreamStart,
 } from './streaming'
+import { TraceConversation } from './TraceConversation'
 import { TraceFragmentViewer } from './TraceFragmentViewer'
+import { Transcript, type TranscriptEntry } from './transcript'
 
 type TraceDetailProps = {
   id: string
@@ -26,6 +29,8 @@ type TraceDetailProps = {
 
 type StreamSnapshot = {
   start: TraceStreamStart | null
+  entries: TranscriptEntry[]
+  invalid: boolean
   fragments: string[]
   requests: Map<number, number>
   characters: number
@@ -50,6 +55,8 @@ function TraceDetailSession(props: TraceDetailProps & { onRetry: () => void }) {
   const [open, setOpen] = useState(true)
   const [snapshot, setSnapshot] = useState<StreamSnapshot>(() => ({
     start: null,
+    entries: [],
+    invalid: false,
     fragments: [],
     requests: new Map(),
     characters: 0,
@@ -62,6 +69,7 @@ function TraceDetailSession(props: TraceDetailProps & { onRetry: () => void }) {
     const controller = new AbortController()
     controllerRef.current = controller
     const document = new TraceTextFragments()
+    const transcript = new Transcript()
     let start: TraceStreamStart | null = null
     let timer: number | undefined
     const publish = (complete = false, error: unknown = null): void => {
@@ -70,6 +78,8 @@ function TraceDetailSession(props: TraceDetailProps & { onRetry: () => void }) {
       if (controller.signal.aborted) return
       setSnapshot({
         start,
+        entries: [...transcript.entries],
+        invalid: transcript.invalid,
         fragments: [...document.fragments],
         requests: new Map(document.requests),
         characters: document.characters,
@@ -85,11 +95,15 @@ function TraceDetailSession(props: TraceDetailProps & { onRetry: () => void }) {
       },
       onChunk: (chunk) => {
         document.append(chunk.text, chunk.index)
+        transcript.append(chunk.index, chunk.text)
         // Bound React updates independently of network chunk frequency.
         timer ??= window.setTimeout(() => publish(), 50)
       },
     }).then(
-      () => publish(true),
+      () => {
+        transcript.finish()
+        publish(true)
+      },
       (error: unknown) => publish(false, error)
     )
     return () => {
@@ -111,11 +125,26 @@ function TraceDetailSession(props: TraceDetailProps & { onRetry: () => void }) {
     )
   } else if (snapshot.start) {
     content = (
-      <TraceFragmentViewer
-        fragments={snapshot.fragments}
-        requests={snapshot.requests}
-        complete={snapshot.complete}
-      />
+      <Tabs defaultValue='chat' className='h-full min-h-0'>
+        <TabsList>
+          <TabsTrigger value='chat'>{t('Chat')}</TabsTrigger>
+          <TabsTrigger value='json'>{t('JSON')}</TabsTrigger>
+        </TabsList>
+        <TabsContent value='chat' className='min-h-0'>
+          <TraceConversation
+            entries={snapshot.entries}
+            invalid={snapshot.invalid}
+            complete={snapshot.complete}
+          />
+        </TabsContent>
+        <TabsContent value='json' className='min-h-0 overflow-auto'>
+          <TraceFragmentViewer
+            fragments={snapshot.fragments}
+            requests={snapshot.requests}
+            complete={snapshot.complete}
+          />
+        </TabsContent>
+      </Tabs>
     )
   }
 
@@ -128,7 +157,7 @@ function TraceDetailSession(props: TraceDetailProps & { onRetry: () => void }) {
         setOpen(false)
         props.onClose()
       }}
-      title={t('Conversation JSON')}
+      title={t('Conversation history')}
       description={t(
         'Conversation content only. It may still contain sensitive information.'
       )}
