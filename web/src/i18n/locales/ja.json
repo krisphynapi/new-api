@@ -11544,7 +11544,11 @@
     "{{count}} tests submitted to the server queue": "{{count}} 件のテストをサーバーキューに送信しました",
     "Follow their progress in Test status; a notice will appear when each finishes.": "テスト状況で進捗を確認できます。各テストの完了時に通知が表示されます。",
     "The tests will be queued on the server; no need to stay on this page. Check the showcase or wait for the email report.": "テストはサーバーのキューに追加されます。このページに留まる必要はありません。ショーケースで確認するか、メールレポートをお待ちください。",
-    "No tests queued yet.": "キュー内のテストはまだありません。"
+    "No tests queued yet.": "キュー内のテストはまだありません。",
+    "Aspect Ratio": "アスペクト比",
+    "Custom size": "カスタムサイズ",
+    "Width x height, e.g. 2048x2048": "幅 x 高さ（例：2048x2048）",
+    "Success rate above the green threshold is healthy; below the yellow threshold is down.": "成功率が緑のしきい値以上なら正常、黄色のしきい値未満ならダウンと表示されます。"
   },
   "Clean up conversations": "すべての会話を整理",
   "Delete all conversations?": "すべての会話を削除しますか？",

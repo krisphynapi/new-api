@@ -11544,7 +11544,11 @@
     "{{count}} tests submitted to the server queue": "Đã gửi {{count}} bài kiểm tra vào hàng đợi máy chủ",
     "Follow their progress in Test status; a notice will appear when each finishes.": "Theo dõi tiến độ trong Trạng thái kiểm tra; thông báo sẽ hiện khi từng bài hoàn tất.",
     "The tests will be queued on the server; no need to stay on this page. Check the showcase or wait for the email report.": "Các bài kiểm tra sẽ vào hàng đợi máy chủ; không cần ở lại trang này. Hãy xem phần trưng bày hoặc chờ báo cáo qua email.",
-    "No tests queued yet.": "Chưa có bài kiểm tra nào trong hàng đợi."
+    "No tests queued yet.": "Chưa có bài kiểm tra nào trong hàng đợi.",
+    "Aspect Ratio": "Tỉ lệ khung hình",
+    "Custom size": "Kích thước tùy chỉnh",
+    "Width x height, e.g. 2048x2048": "Rộng x cao, ví dụ 2048x2048",
+    "Success rate above the green threshold is healthy; below the yellow threshold is down.": "Tỷ lệ thành công trên ngưỡng xanh là bình thường; dưới ngưỡng vàng là ngoại tuyến."
   },
   "Clean up conversations": "Dọn tất cả hội thoại",
   "Delete all conversations?": "Xóa tất cả hội thoại?",

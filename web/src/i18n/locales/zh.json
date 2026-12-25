@@ -11544,7 +11544,11 @@
     "{{count}} tests submitted to the server queue": "已提交 {{count}} 项测试到服务端队列",
     "Follow their progress in Test status; a notice will appear when each finishes.": "在测试状态中查看进度；每项测试完成后会收到提醒。",
     "The tests will be queued on the server; no need to stay on this page. Check the showcase or wait for the email report.": "测试将加入服务端队列，无需停留本页；可在案例展示查看结果或等待邮件报告。",
-    "No tests queued yet.": "暂无检测任务。"
+    "No tests queued yet.": "暂无检测任务。",
+    "Aspect Ratio": "画面比例",
+    "Custom size": "自定义尺寸",
+    "Width x height, e.g. 2048x2048": "宽 x 高，例如 2048x2048",
+    "Success rate above the green threshold is healthy; below the yellow threshold is down.": "成功率高于绿色阈值显示正常，低于黄色阈值显示离线。"
   },
   "Clean up conversations": "清理全部对话",
   "Delete all conversations?": "删除全部对话？",

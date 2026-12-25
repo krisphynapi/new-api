@@ -64,6 +64,7 @@ import {
   getCacheReadTokens,
   getCacheWriteTokens,
   hasAnyCacheTokens,
+  isRequestBilledWithoutTokenUsage,
   parseLogOther,
   isViolationFeeLog,
   logTokenName,
@@ -755,6 +756,13 @@ export function useCommonLogsColumns(
 
           const promptTokens = log.prompt_tokens || 0
           const completionTokens = log.completion_tokens || 0
+          if (isRequestBilledWithoutTokenUsage(log, other)) {
+            return (
+              <span className='text-muted-foreground text-xs'>
+                {t('Billed per request')}
+              </span>
+            )
+          }
           if (promptTokens === 0 && completionTokens === 0) {
             return <span className='text-muted-foreground text-xs'>-</span>
           }

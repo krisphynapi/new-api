@@ -11544,7 +11544,11 @@
     "{{count}} tests submitted to the server queue": "已提交 {{count}} 項測試到服務端佇列",
     "Follow their progress in Test status; a notice will appear when each finishes.": "在測試狀態中查看進度；每項測試完成後會收到提醒。",
     "The tests will be queued on the server; no need to stay on this page. Check the showcase or wait for the email report.": "測試將加入服務端佇列，無需停留本頁；可在案例展示查看結果或等待郵件報告。",
-    "No tests queued yet.": "暫無檢測任務。"
+    "No tests queued yet.": "暫無檢測任務。",
+    "Aspect Ratio": "畫面比例",
+    "Custom size": "自訂尺寸",
+    "Width x height, e.g. 2048x2048": "寬 x 高，例如 2048x2048",
+    "Success rate above the green threshold is healthy; below the yellow threshold is down.": "成功率高于綠色閾值顯示正常，低於黃色閾值顯示離線。"
   },
   "Clean up conversations": "清理全部對話",
   "Delete all conversations?": "刪除全部對話？",

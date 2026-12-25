@@ -29,6 +29,12 @@ var (
 		"prefix:imagen-",
 		"flux-",
 		"flux.1-",
+		"seedream",
+		"seededit",
+		"agnes-image",
+		"grok-imagine-image",
+		"grok-2-image",
+		"gemini-nano-banana",
 	}
 )
 
@@ -43,6 +49,11 @@ func IsOpenAIResponseOnlyModel(modelName string) bool {
 
 func IsImageGenerationModel(modelName string) bool {
 	modelName = strings.ToLower(modelName)
+	// Gemini's native image families (e.g. gemini-3-pro-image,
+	// gemini-3.1-flash-image) expose image output through chat completions.
+	if strings.Contains(modelName, "gemini") && strings.Contains(modelName, "image") {
+		return true
+	}
 	for _, m := range ImageGenerationModels {
 		if prefix, ok := strings.CutPrefix(m, "prefix:"); ok {
 			if strings.HasPrefix(modelName, prefix) {

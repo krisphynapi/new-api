@@ -11544,7 +11544,11 @@
     "{{count}} tests submitted to the server queue": "{{count}} tests submitted to the server queue",
     "Follow their progress in Test status; a notice will appear when each finishes.": "Follow their progress in Test status; a notice will appear when each finishes.",
     "The tests will be queued on the server; no need to stay on this page. Check the showcase or wait for the email report.": "The tests will be queued on the server; no need to stay on this page. Check the showcase or wait for the email report.",
-    "No tests queued yet.": "No tests queued yet."
+    "No tests queued yet.": "No tests queued yet.",
+    "Aspect Ratio": "Aspect Ratio",
+    "Custom size": "Custom size",
+    "Width x height, e.g. 2048x2048": "Width x height, e.g. 2048x2048",
+    "Success rate above the green threshold is healthy; below the yellow threshold is down.": "Success rate above the green threshold is healthy; below the yellow threshold is down."
   },
   "Clean up conversations": "Clean up conversations",
   "Delete all conversations?": "Delete all conversations?",

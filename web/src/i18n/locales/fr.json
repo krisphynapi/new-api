@@ -11544,7 +11544,11 @@
     "{{count}} tests submitted to the server queue": "{{count}} tests envoyés dans la file du serveur",
     "Follow their progress in Test status; a notice will appear when each finishes.": "Suivez leur progression dans Test status ; une notification apparaît à la fin de chaque test.",
     "The tests will be queued on the server; no need to stay on this page. Check the showcase or wait for the email report.": "Les tests seront mis en file sur le serveur ; inutile de rester sur cette page. Consultez la vitrine ou attendez le rapport par e-mail.",
-    "No tests queued yet.": "Aucun test en file."
+    "No tests queued yet.": "Aucun test en file.",
+    "Aspect Ratio": "Format d'image",
+    "Custom size": "Taille personnalisée",
+    "Width x height, e.g. 2048x2048": "Largeur x hauteur, ex. 2048x2048",
+    "Success rate above the green threshold is healthy; below the yellow threshold is down.": "Un taux de réussite au-dessus du seuil vert est sain ; en dessous du seuil jaune, il est hors ligne."
   },
   "Clean up conversations": "Nettoyer toutes les conversations",
   "Delete all conversations?": "Supprimer toutes les conversations ?",

@@ -41,3 +41,22 @@ func TestDeepSeekToolRoutingNamesReportTheirEndpoint(t *testing.T) {
 		constant.EndpointTypeAnthropic,
 	}, common.GetEndpointTypesByChannelType(constant.ChannelTypeDeepSeek, "deepseek-flash"))
 }
+
+func TestGeminiAndThirdPartyImageModelsReportImageGeneration(t *testing.T) {
+	for _, name := range []string{
+		"gemini-nano-banana-3", "gemini-nano-banana-2.1",
+		"gemini-3-pro-image", "gemini-3.1-flash-image",
+		"seedream-5.5", "agnes-image-2.1-flash", "grok-imagine-image-1.5",
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.Contains(t, common.GetEndpointTypesByChannelType(constant.ChannelTypeNewAPI, name), constant.EndpointTypeImageGeneration)
+		})
+	}
+	for _, name := range []string{
+		"gemini-2.5-pro", "gemini-3-pro", "grok-4", "qwen-max",
+	} {
+		t.Run("chat/"+name, func(t *testing.T) {
+			assert.NotContains(t, common.GetEndpointTypesByChannelType(constant.ChannelTypeNewAPI, name), constant.EndpointTypeImageGeneration)
+		})
+	}
+}

@@ -67,13 +67,6 @@ export const PLAYGROUND_MODES: PlaygroundMode[] = [
   'video',
 ]
 
-export const IMAGE_SIZE_OPTIONS = [
-  '1024x1024',
-  '1024x1536',
-  '1536x1024',
-  'auto',
-] as const
-
 // 单次请求生成张数（n）。主流图像模型上限 4 张。
 export const IMAGE_COUNT_OPTIONS = [1, 2, 3, 4] as const
 

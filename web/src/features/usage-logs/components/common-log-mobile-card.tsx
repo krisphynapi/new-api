@@ -38,6 +38,7 @@ import {
   getCacheRatePercent,
   getCacheReadTokens,
   getCacheWriteTokens,
+  isRequestBilledWithoutTokenUsage,
   logTokenName,
   parseLogOther,
 } from '../lib/format'
@@ -139,10 +140,15 @@ export function CommonLogMobileCard<TData>(props: {
   const cacheWrite = getCacheWriteTokens(other)
   // 缓存率 = 缓存命中 Token / 总输入 Token
   const cacheRate = getCacheRatePercent(log.prompt_tokens, other)
+  const requestBilledWithoutTokens = isRequestBilledWithoutTokenUsage(
+    log,
+    other
+  )
   const showTokens =
     displayable &&
     props.cells.has('prompt_tokens') &&
-    (log.prompt_tokens > 0 ||
+    (requestBilledWithoutTokens ||
+      log.prompt_tokens > 0 ||
       log.completion_tokens > 0 ||
       cacheRead > 0 ||
       cacheWrite > 0)
@@ -297,32 +303,38 @@ export function CommonLogMobileCard<TData>(props: {
       )}
       {showTokens && (
         <div className='text-muted-foreground flex flex-wrap gap-x-3 gap-y-1 text-xs [overflow-wrap:anywhere]'>
-          <span>
-            {t('Input')}{' '}
-            <span className='text-foreground tabular-nums'>
-              {log.prompt_tokens.toLocaleString()}
-            </span>
-          </span>
-          <span>
-            {t('Output')}{' '}
-            <span className='text-foreground tabular-nums'>
-              {log.completion_tokens.toLocaleString()}
-            </span>
-          </span>
-          {cacheRead > 0 && (
-            <span>
-              {t('Cache')} ↓ {cacheRead.toLocaleString()}
-            </span>
-          )}
-          {cacheRead > 0 && (
-            <span className='text-muted-foreground/60'>
-              {t('Cache rate')} {cacheRate.toFixed(3)}%
-            </span>
-          )}
-          {cacheWrite > 0 && (
-            <span>
-              {t('Cache')} ↑ {cacheWrite.toLocaleString()}
-            </span>
+          {requestBilledWithoutTokens ? (
+            <span>{t('Billed per request')}</span>
+          ) : (
+            <>
+              <span>
+                {t('Input')}{' '}
+                <span className='text-foreground tabular-nums'>
+                  {log.prompt_tokens.toLocaleString()}
+                </span>
+              </span>
+              <span>
+                {t('Output')}{' '}
+                <span className='text-foreground tabular-nums'>
+                  {log.completion_tokens.toLocaleString()}
+                </span>
+              </span>
+              {cacheRead > 0 && (
+                <span>
+                  {t('Cache')} ↓ {cacheRead.toLocaleString()}
+                </span>
+              )}
+              {cacheRead > 0 && (
+                <span className='text-muted-foreground/60'>
+                  {t('Cache rate')} {cacheRate.toFixed(3)}%
+                </span>
+              )}
+              {cacheWrite > 0 && (
+                <span>
+                  {t('Cache')} ↑ {cacheWrite.toLocaleString()}
+                </span>
+              )}
+            </>
           )}
         </div>
       )}

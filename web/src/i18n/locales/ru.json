@@ -11544,7 +11544,11 @@
     "{{count}} tests submitted to the server queue": "{{count}} тестов отправлено в серверную очередь",
     "Follow their progress in Test status; a notice will appear when each finishes.": "Следите за прогрессом в разделе «Состояние тестов»; по завершении каждого теста появится уведомление.",
     "The tests will be queued on the server; no need to stay on this page. Check the showcase or wait for the email report.": "Тесты будут поставлены в очередь на сервере; оставаться на странице не нужно. Проверьте витрину или дождитесь отчёта по почте.",
-    "No tests queued yet.": "В очереди пока нет тестов."
+    "No tests queued yet.": "В очереди пока нет тестов.",
+    "Aspect Ratio": "Соотношение сторон",
+    "Custom size": "Свой размер",
+    "Width x height, e.g. 2048x2048": "Ширина x высота, напр. 2048x2048",
+    "Success rate above the green threshold is healthy; below the yellow threshold is down.": "Успешность выше зелёного порога — норма, ниже жёлтого порога — недоступно."
   },
   "Clean up conversations": "Очистить все диалоги",
   "Delete all conversations?": "Удалить все диалоги?",
