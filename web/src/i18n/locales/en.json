@@ -11575,5 +11575,6 @@
   "{{count}} user": "{{count}} user",
   "{{count}} assistant": "{{count}} assistant",
   "{{count}} tool calls": "{{count}} tool calls",
-  "{{count}} tool results": "{{count}} tool results"
+  "{{count}} tool results": "{{count}} tool results",
+  "This checks all conversations, regardless of filters. It recalculates turns and merges records from the same user only when IDs or conversation history provide enough evidence.": "This checks all conversations, regardless of filters. It recalculates turns and merges records from the same user only when IDs or conversation history provide enough evidence."
 }

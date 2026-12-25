@@ -3,6 +3,7 @@ package controller
 import (
 	"errors"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"strconv"
@@ -63,25 +64,25 @@ func ListConversationTraces(c *gin.Context) {
 			return
 		}
 	}
-	minTurns, ok := conversationTraceQueryCount(c, "min_turns", "Invalid turn count")
+	minTurns, minTurnsSet, ok := conversationTraceQueryCount(c, "min_turns", "Invalid turn count")
 	if !ok {
 		return
 	}
-	maxTurns, ok := conversationTraceQueryCount(c, "max_turns", "Invalid turn count")
+	maxTurns, maxTurnsSet, ok := conversationTraceQueryCount(c, "max_turns", "Invalid turn count")
 	if !ok {
 		return
 	}
-	minToolCalls, ok := conversationTraceQueryCount(c, "min_tool_calls", "Invalid tool call count")
+	minToolCalls, minToolCallsSet, ok := conversationTraceQueryCount(c, "min_tool_calls", "Invalid tool call count")
 	if !ok {
 		return
 	}
-	maxToolCalls, ok := conversationTraceQueryCount(c, "max_tool_calls", "Invalid tool call count")
+	maxToolCalls, maxToolCallsSet, ok := conversationTraceQueryCount(c, "max_tool_calls", "Invalid tool call count")
 	if !ok {
 		return
 	}
-	if hasQueryValue(c, "max_turns") && maxTurns == 0 || hasQueryValue(c, "max_tool_calls") && maxToolCalls == 0 ||
-		(minTurns > 0 || maxTurns > 0) && minTurns > maxTurns ||
-		(minToolCalls > 0 || maxToolCalls > 0) && minToolCalls > maxToolCalls {
+	if maxTurnsSet && maxTurns == 0 || maxToolCallsSet && maxToolCalls == 0 ||
+		minTurnsSet && maxTurnsSet && minTurns > maxTurns ||
+		minToolCallsSet && maxToolCallsSet && minToolCalls > maxToolCalls {
 		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid range"))
 		return
 	}
@@ -102,21 +103,17 @@ func ListConversationTraces(c *gin.Context) {
 	common.ApiSuccess(c, gin.H{"items": items, "total": filtered.Conversations, "stats": stats, "filtered_stats": filtered, "page": page, "page_size": pageSize})
 }
 
-func hasQueryValue(c *gin.Context, name string) bool {
-	return strings.TrimSpace(c.Query(name)) != ""
-}
-
-func conversationTraceQueryCount(c *gin.Context, name, message string) (int, bool) {
+func conversationTraceQueryCount(c *gin.Context, name, message string) (int, bool, bool) {
 	value := strings.TrimSpace(c.Query(name))
 	if value == "" {
-		return 0, true
+		return 0, false, true
 	}
 	count, err := strconv.Atoi(value)
-	if err != nil || count < 0 {
+	if err != nil || count < 0 || count > math.MaxInt32 {
 		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage(message))
-		return 0, false
+		return 0, false, false
 	}
-	return count, true
+	return count, true, true
 }
 
 func ReconcileConversationTraces(c *gin.Context) {

@@ -11573,5 +11573,6 @@
   "{{count}} user": "{{count}} người dùng",
   "{{count}} assistant": "{{count}} trợ lý",
   "{{count}} tool calls": "{{count}} lần gọi công cụ",
-  "{{count}} tool results": "{{count}} kết quả công cụ"
+  "{{count}} tool results": "{{count}} kết quả công cụ",
+  "This checks all conversations, regardless of filters. It recalculates turns and merges records from the same user only when IDs or conversation history provide enough evidence.": "This checks all conversations, regardless of filters. It recalculates turns and merges records from the same user only when IDs or conversation history provide enough evidence."
 }

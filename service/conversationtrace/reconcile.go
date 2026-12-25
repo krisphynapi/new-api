@@ -36,7 +36,7 @@ func Reconcile(ctx context.Context, hosts []string) (ReconcileResult, error) {
 	}
 	var pending []Summary
 	for _, s := range traceStore.summaries {
-		if !s.Counted {
+		if !s.Reconciled {
 			pending = append(pending, s)
 		}
 	}
@@ -52,7 +52,7 @@ func Reconcile(ctx context.Context, hosts []string) (ReconcileResult, error) {
 		return a.CreatedAt.Before(b.CreatedAt)
 	})
 	r := newSiteRedactor(hosts)
-	for _, s := range pending[:min(len(pending), MaxBatchSize)] {
+	for _, s := range pending {
 		if err := ctx.Err(); err != nil {
 			return result, err
 		}
@@ -60,7 +60,7 @@ func Reconcile(ctx context.Context, hosts []string) (ReconcileResult, error) {
 		c, err := Get(s.ID)
 		traceStore.Lock()
 		current, exists := traceStore.summaries[s.ID]
-		if !exists || current.Counted {
+		if !exists || current.Reconciled {
 			traceStore.Unlock()
 			continue
 		}
@@ -83,7 +83,7 @@ func Reconcile(ctx context.Context, hosts []string) (ReconcileResult, error) {
 	traceStore.Lock()
 	defer traceStore.Unlock()
 	for _, s := range traceStore.summaries {
-		if !s.Counted {
+		if !s.Reconciled {
 			result.Remaining++
 		}
 	}
@@ -120,7 +120,7 @@ func reconcileLocked(source *Conversation, orig Summary, r siteRedactor) (bool, 
 		}
 		in := inputHistory(body, source.Protocol, "")
 		if i == 0 && !source.CreatedAt.IsZero() {
-			parentID = in.match(source.UserID, source.Protocol, source.CreatedAt, source.ID)
+			parentID = in.match(source.UserID, source.Protocol, source.Model, source.Group, source.CreatedAt, source.ID)
 			if parentID != "" {
 				parent := traceStore.summaries[parentID]
 				if parent.UpdatedAt.After(source.CreatedAt) || parent.Group != orig.Group {
@@ -145,7 +145,7 @@ func reconcileLocked(source *Conversation, orig Summary, r siteRedactor) (bool, 
 		if i > 0 && in.chat {
 			in.prefixes = nil
 		}
-		offset := in.overlap(s.History)
+		offset, _ := in.overlap(s.History)
 		if !in.chat && offset > 0 {
 			body["input"], _ = common.Marshal(in.items[offset:])
 			e.Request, _ = common.Marshal(body)
@@ -161,6 +161,7 @@ func reconcileLocked(source *Conversation, orig Summary, r siteRedactor) (bool, 
 	if parentID == "" {
 		// Only the index changes for an unmerged file. Its original content and ID survive.
 		s.Counted = true
+		s.Reconciled = true
 		s.RepairFailed = false
 		s.Events = len(source.Events)
 		traceStore.summaries[source.ID] = s
@@ -182,6 +183,8 @@ func reconcileLocked(source *Conversation, orig Summary, r siteRedactor) (bool, 
 	dest.ResponseIDs = nil
 	dest.Version = traceVersion
 	parent := traceStore.summaries[parentID]
+	s.Reconciled = true
+	s.RepairFailed = false
 	if err := storeConversationLocked(&dest, s); err != nil {
 		return false, err
 	}

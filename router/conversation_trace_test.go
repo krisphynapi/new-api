@@ -176,6 +176,13 @@ func TestConversationTraceManagement(t *testing.T) {
 			bad := call("GET", base+"/?"+query, readToken, "", "")
 			assert.Equal(t, http.StatusBadRequest, bad.Code, query)
 		}
+		for _, query := range []string{
+			"user_id=9&min_turns=2", "user_id=9&min_turns=2&max_turns=", "user_id=9&min_tool_calls=3", "user_id=9&min_tool_calls=3&max_tool_calls=",
+		} {
+			openRange := call("GET", base+"/?"+query, readToken, "", "")
+			assert.Equal(t, http.StatusOK, openRange.Code, query)
+			assert.Contains(t, openRange.Body.String(), `"total":2`, query)
+		}
 	})
 	t.Run("preview single JSON and ZIP share the clean legacy projection", func(t *testing.T) {
 		preview := call("GET", base+"/"+first, readToken, "", "")
