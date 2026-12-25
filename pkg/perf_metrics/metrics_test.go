@@ -27,10 +27,12 @@ func TestClassifyRelayOutcome(t *testing.T) {
 		want Outcome
 	}{
 		{"success", context.Background(), nil, OutcomeSuccess},
-		{"upstream bad request", context.Background(), types.InitOpenAIError("unknown", 400), OutcomeIgnored},
+		{"upstream bad request", context.Background(), types.InitOpenAIError("unknown", 400), OutcomeFailure},
+		{"upstream invalid request", context.Background(), types.InitOpenAIError("invalid_request_error", 400), OutcomeFailure},
+		{"upstream service unavailable", context.Background(), types.InitOpenAIError("service_unavailable", 503), OutcomeFailure},
 		{"upstream credentials returned as 400", context.Background(), types.InitOpenAIError("invalid_api_key", 400), OutcomeFailure},
 		{"wrapped credentials keep their cause", context.Background(), types.NewErrorWithStatusCode(types.InitOpenAIError("invalid_api_key", 400), types.ErrorCodeInvalidRequest, 400), OutcomeFailure},
-		{"upstream context limit returned as 500", context.Background(), types.InitOpenAIError("context_length_exceeded", 500), OutcomeIgnored},
+		{"upstream context limit returned as 500", context.Background(), types.InitOpenAIError("context_length_exceeded", 500), OutcomeFailure},
 		{"local rate limit", context.Background(), types.NewErrorWithStatusCode(errors.New("limited"), types.ErrorCodeInvalidRequest, 429), OutcomeIgnored},
 		{"upstream rate limit", context.Background(), types.InitOpenAIError("rate_limit_exceeded", 429), OutcomeFailure},
 		{"local quota", context.Background(), types.NewError(errors.New("quota"), types.ErrorCodeInsufficientUserQuota), OutcomeIgnored},
@@ -59,7 +61,7 @@ func TestStreamOutcomeClassification(t *testing.T) {
 		want Outcome
 	}{
 		{"completed", (*relaycommon.StreamStatus).MarkCompleted, relaycommon.StreamEndReasonEOF, OutcomeSuccess},
-		{"business rejection", func(s *relaycommon.StreamStatus) { s.MarkFailed("context_length_exceeded", "", 0) }, relaycommon.StreamEndReasonEOF, OutcomeIgnored},
+		{"upstream context limit error", func(s *relaycommon.StreamStatus) { s.MarkFailed("context_length_exceeded", "", 0) }, relaycommon.StreamEndReasonEOF, OutcomeFailure},
 		{"service error", func(s *relaycommon.StreamStatus) { s.MarkFailed("server_error", "", 0) }, relaycommon.StreamEndReasonEOF, OutcomeFailure},
 		{"error after completion", func(s *relaycommon.StreamStatus) { s.MarkCompleted(); s.MarkFailed("", "server_error", 0) }, relaycommon.StreamEndReasonEOF, OutcomeFailure},
 		{"output limit", func(s *relaycommon.StreamStatus) { s.MarkIncomplete("max_output_tokens") }, relaycommon.StreamEndReasonEOF, OutcomeSuccess},
@@ -150,8 +152,8 @@ func TestRecordTaskResultSamplesTerminalTasks(t *testing.T) {
 	}, mergedHotBuckets())
 }
 
-// Immediate submit results: only successes are sampled, timed from relay start.
-func TestRecordImmediateTaskResultSamplesSuccessOnly(t *testing.T) {
+// Immediate terminal results sample both successes and failures, timed from relay start.
+func TestRecordImmediateTaskResultSamplesTerminalOutcomes(t *testing.T) {
 	hotBuckets.Clear()
 	t.Cleanup(func() { hotBuckets.Clear() })
 	info := &relaycommon.RelayInfo{OriginModelName: "video-model", UsingGroup: "a", StartTime: time.Now().Add(-2 * time.Second)}
@@ -163,14 +165,24 @@ func TestRecordImmediateTaskResultSamplesSuccessOnly(t *testing.T) {
 	merged := mergedHotBuckets()
 	require.Len(t, merged, 1)
 	got := merged[bucketKey{model: "video-model", group: "a"}]
-	assert.GreaterOrEqual(t, got.totalLatencyMs, int64(2000))
-	assert.Equal(t, counters{
-		requestCount:   1,
-		successCount:   1,
-		totalLatencyMs: got.totalLatencyMs,
-		outputTokens:   4096,
-		generationMs:   got.totalLatencyMs,
-	}, got)
+	assert.Equal(t, int64(2), got.requestCount)
+	assert.Equal(t, int64(1), got.successCount)
+	assert.GreaterOrEqual(t, got.totalLatencyMs, int64(4000))
+	assert.GreaterOrEqual(t, got.generationMs, int64(2000))
+	assert.Equal(t, int64(4096), got.outputTokens)
+}
+
+func TestRecordAttemptFailureCountsRetriedAttempts(t *testing.T) {
+	hotBuckets.Clear()
+	t.Cleanup(func() { hotBuckets.Clear() })
+	info := &relaycommon.RelayInfo{OriginModelName: "video-model", UsingGroup: "a"}
+	RecordAttemptFailure(info, 1500*time.Millisecond)
+	Record(Sample{Model: "video-model", Group: "a", Success: true, LatencyMs: 100})
+
+	merged := mergedHotBuckets()
+	require.Len(t, merged, 1)
+	got := merged[bucketKey{model: "video-model", group: "a"}]
+	assert.Equal(t, counters{requestCount: 2, successCount: 1, totalLatencyMs: 1600}, got)
 }
 
 func mergedHotBuckets() map[bucketKey]counters {
@@ -236,7 +248,7 @@ func TestPerformanceAggregationAndFlush(t *testing.T) {
 			}
 			groups := []string{"a", "b"}
 
-			RecordRelayResult(context.Background(), &relaycommon.RelayInfo{OriginModelName: "test-model", UsingGroup: "b", StartTime: now}, types.InitOpenAIError("unknown", 400))
+			RecordRelayResult(context.Background(), &relaycommon.RelayInfo{OriginModelName: "test-model", UsingGroup: "b", StartTime: now}, types.NewErrorWithStatusCode(errors.New("invalid request"), types.ErrorCodeInvalidRequest, 400))
 			businessRejected, err := QuerySummaryAll(24, groups)
 			require.NoError(t, err)
 			require.NotNil(t, businessRejected.Summary)
@@ -277,10 +289,11 @@ func TestPerformanceAggregationAndFlush(t *testing.T) {
 			RecordRelayResult(context.Background(), &relaycommon.RelayInfo{OriginModelName: "test-model", UsingGroup: "a", StartTime: now}, types.InitOpenAIError("context_length_exceeded", 400))
 			after, err = Query(QueryParams{Model: "test-model", Hours: 24, AllowedGroups: groups})
 			require.NoError(t, err)
-			assert.Equal(t, before.Summary, after.Summary)
+			assert.Equal(t, 98.04, after.Summary.SuccessRate)
+			assert.Len(t, after.Series, 2)
 			onlyA, err := Query(QueryParams{Model: "test-model", Group: "a", Hours: 24, AllowedGroups: groups})
 			require.NoError(t, err)
-			assert.Equal(t, 100.0, onlyA.Summary.SuccessRate)
+			assert.Equal(t, 99.01, onlyA.Summary.SuccessRate)
 			empty, err := Query(QueryParams{Model: "missing", Hours: 24, AllowedGroups: groups})
 			require.NoError(t, err)
 			assert.Nil(t, empty.Summary)
@@ -289,8 +302,8 @@ func TestPerformanceAggregationAndFlush(t *testing.T) {
 			require.NoError(t, model.UpsertPerfMetric(&model.PerfMetric{ModelName: "second-model", Group: "a", BucketTs: hour, RequestCount: 1}))
 			combined, err := QuerySummaryAll(24, groups)
 			require.NoError(t, err)
-			assert.Equal(t, 98.04, combined.Summary.SuccessRate)
-			assert.Equal(t, 99.01, combined.Models[0].SuccessRate)
+			assert.Equal(t, 97.09, combined.Summary.SuccessRate)
+			assert.Equal(t, 98.04, combined.Models[0].SuccessRate)
 
 			t.Run("recent models are summarized over their status sample hours", func(t *testing.T) {
 				for i := range 26 {

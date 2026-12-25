@@ -367,7 +367,6 @@ export function ModelMonitor() {
                     summary={group}
                     config={config}
                     probeCount={sampleLimit}
-                    animationKey={sampleLimit}
                   />
                 ))}
               </div>
@@ -413,7 +412,6 @@ function GroupProbeRow(props: {
   summary: GroupSummary
   config: MonitorConfig
   probeCount: number
-  animationKey: string | number
 }) {
   const { t } = useTranslation()
   const summary = props.summary
@@ -470,7 +468,6 @@ function GroupProbeRow(props: {
           config={config}
           height={Math.max(16, Math.min(72, config.groupProbe?.height || 42))}
           width={Math.max(2, Math.min(8, config.groupProbe?.width || 3))}
-          animationKey={`${props.probeCount}:${props.animationKey}`}
         />
       </div>
     </div>

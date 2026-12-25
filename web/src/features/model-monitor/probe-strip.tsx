@@ -35,11 +35,7 @@ import {
 import { cn } from '@/lib/utils'
 
 import type { MonitorConfig, MonitorToneKey } from './config'
-import {
-  buildSampleProbeBars,
-  countAppendedProbes,
-  type ProbeBar,
-} from './probe'
+import { buildSampleProbeBars, probeBarHeight, type ProbeBar } from './probe'
 import type { MonitorSparkPoint } from './types'
 
 const TONE_RGB: Record<string, string> = {
@@ -68,7 +64,7 @@ function clampPct(pct: number): number {
 }
 
 /**
- * 分组探针条：Canvas 渲染 + 从左到右的波浪入场动画 + 点击探针查看明细。
+ * 分组探针条：Canvas 渲染 + 点击探针查看明细。
  *
  * 档位切到 360 / 1200 时探针会真实变多，Canvas 在 1200 根时仍能保持流畅；
  * 每根柱子都用同一宽度，由容器宽度自动收缩，移动端也不会横向溢出。
@@ -79,14 +75,12 @@ export function ProbeStrip({
   config,
   height,
   width,
-  animationKey,
 }: {
   spark: MonitorSparkPoint[]
   count: number
   config: MonitorConfig
   height: number
   width: number
-  animationKey: string | number
 }) {
   const { t } = useTranslation()
   const bars = useMemo(
@@ -99,26 +93,32 @@ export function ProbeStrip({
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const selectedRef = useRef<number | null>(null)
   const paintFinalRef = useRef<(() => void) | null>(null)
-  const previousFrameRef = useRef<{
-    count: number
-    animationKey: string | number
-    ids: Array<number | undefined>
-    bars: ProbeBar[]
-  } | null>(null)
 
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
     const update = () => {
-      setCanvasWidth(
-        Math.max(1, Math.round(canvas.getBoundingClientRect().width))
+      const measured = Math.round(
+        canvas.getBoundingClientRect().width || canvas.clientWidth
+      )
+      if (measured <= 0) return
+      setCanvasWidth((previous) =>
+        previous === measured ? previous : measured
       )
     }
     update()
-    if (typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(update)
-    observer.observe(canvas)
-    return () => observer.disconnect()
+    const observer =
+      typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update)
+    observer?.observe(canvas)
+    window.addEventListener('resize', update)
+    window.addEventListener('pageshow', update)
+    document.addEventListener('visibilitychange', update)
+    return () => {
+      observer?.disconnect()
+      window.removeEventListener('resize', update)
+      window.removeEventListener('pageshow', update)
+      document.removeEventListener('visibilitychange', update)
+    }
   }, [])
 
   useEffect(() => {
@@ -157,169 +157,61 @@ export function ProbeStrip({
     const n = bars.length
     const step = canvasWidth / n
     const barWidth = Math.max(0.45, Math.min(width, step * 0.68))
-    const reduceMotion =
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const foreground = getComputedStyle(canvas).color || '#000'
 
-    const previousFrame = previousFrameRef.current
-    const ids = spark.map((point) => point.id)
-    let motion: 'wave' | 'slide' | 'static' = 'wave'
-    let delta = 0
-    let previousBars: ProbeBar[] = []
-    if (
-      previousFrame &&
-      previousFrame.count === count &&
-      previousFrame.animationKey === animationKey
-    ) {
-      delta = Math.min(
-        n,
-        countAppendedProbes(
-          previousFrame.ids.map((id) => ({ id })),
-          spark
-        )
-      )
-      if (delta > 0 && previousFrame.bars.length === n) {
-        motion = 'slide'
-        previousBars = previousFrame.bars
-      } else {
-        motion = 'static'
-      }
-    }
-    previousFrameRef.current = { count, animationKey, ids, bars }
-
-    const drawBar = (
-      bar: ProbeBar,
-      index: number,
-      x: number,
-      rise: number,
-      alphaScale: number,
-      selectedIndex: number | null
-    ) => {
-      const drawHeight = height * (0.32 + 0.68 * rise)
-      const y = (height - drawHeight) / 2
-      const isGray = bar.tone === 'gray'
-      context.globalAlpha = (isGray ? 0.42 : 0.78) * rise * alphaScale
-      context.fillStyle = `rgb(${barRgb(bar.tone, config)})`
-      context.fillRect(x, y, barWidth, drawHeight)
-
-      if (index === selectedIndex && rise > 0) {
-        context.globalAlpha = 0.95 * alphaScale
-        context.strokeStyle = foreground
-        context.lineWidth = 1
-        context.strokeRect(
-          x - 0.5,
-          0.5,
-          Math.max(barWidth + 1, 1.5),
-          height - 1
-        )
-      }
-    }
-
-    const barX = (index: number) => index * step + (step - barWidth) / 2
-
-    const paint = (
-      elapsed: number,
-      selectedIndex: number | null,
-      slideProgress?: number
-    ) => {
+    const paint = (selectedIndex: number | null) => {
       context.clearRect(0, 0, canvasWidth, height)
-
-      // 实时新增探针：旧的最左 delta 根向左滑出淡出，其余与新探针一起整体左移。
-      if (slideProgress !== undefined) {
-        const shift = slideProgress * delta * step
-        for (let i = 0; i < delta && i < previousBars.length; i += 1) {
-          drawBar(
-            previousBars[i],
-            -1,
-            barX(i) - shift,
-            1,
-            1 - slideProgress,
-            null
+      for (let i = 0; i < n; i += 1) {
+        const bar = bars[i]
+        if (!bar) continue
+        const x = i * step + (step - barWidth) / 2
+        const drawHeight = probeBarHeight(bar.pct, height)
+        const y = height - drawHeight
+        const isGray = bar.tone === 'gray'
+        context.globalAlpha = isGray ? 0.42 : 0.78
+        context.fillStyle = `rgb(${barRgb(bar.tone, config)})`
+        context.fillRect(x, y, barWidth, drawHeight)
+        if (i === selectedIndex) {
+          context.globalAlpha = 0.95
+          context.strokeStyle = foreground
+          context.lineWidth = 1
+          context.strokeRect(
+            x - 0.5,
+            y - 0.5,
+            Math.max(barWidth + 1, 1.5),
+            Math.max(drawHeight + 1, 1.5)
           )
         }
-        const enterOffset = delta * step - shift
-        for (let i = 0; i < n; i += 1) {
-          drawBar(bars[i], i, barX(i) + enterOffset, 1, 1, selectedIndex)
-        }
-        context.globalAlpha = 1
-        return
-      }
-
-      const duration = reduceMotion ? 0 : 640
-      for (let i = 0; i < n; i += 1) {
-        const delay =
-          duration > 0 ? (i / Math.max(1, n - 1)) * duration * 0.55 : 0
-        const local =
-          duration > 0
-            ? Math.max(
-                0,
-                Math.min(1, (elapsed - delay) / Math.max(1, duration * 0.45))
-              )
-            : 1
-        const ease = 1 - Math.pow(1 - local, 3)
-        drawBar(bars[i], i, barX(i), ease, 1, selectedIndex)
       }
       context.globalAlpha = 1
     }
 
-    let raf = 0
-    if (motion === 'static' || (motion === 'slide' && reduceMotion)) {
-      const slide = motion === 'slide' ? 1 : undefined
-      paint(0, selectedRef.current, slide)
-      paintFinalRef.current = () => paint(0, selectedRef.current, slide)
-      return () => {
-        paintFinalRef.current = null
-      }
-    }
+    const repaint = () => paint(selectedRef.current)
+    paintFinalRef.current = repaint
+    paint(selectedRef.current)
 
-    if (reduceMotion) {
-      paint(0, selectedRef.current)
-      paintFinalRef.current = () => paint(0, selectedRef.current)
-      return () => {
-        paintFinalRef.current = null
-      }
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') repaint()
     }
+    window.addEventListener('pageshow', repaint)
+    window.addEventListener('focus', repaint)
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    const intersectionObserver =
+      typeof IntersectionObserver === 'undefined'
+        ? null
+        : new IntersectionObserver((entries) => {
+            if (entries.some((entry) => entry.isIntersecting)) repaint()
+          })
+    intersectionObserver?.observe(canvas)
 
-    const start = performance.now()
-    if (motion === 'slide') {
-      const slideDuration = Math.min(560, 340 + delta * 36)
-      const tickSlide = (now: number) => {
-        const progress = Math.min(1, (now - start) / slideDuration)
-        const eased = 1 - Math.pow(1 - progress, 3)
-        paint(0, selectedRef.current, eased)
-        if (progress < 1) {
-          raf = requestAnimationFrame(tickSlide)
-        } else {
-          paintFinalRef.current = () => paint(0, selectedRef.current, 1)
-        }
-      }
-      paintFinalRef.current = () => paint(0, selectedRef.current, 1)
-      raf = requestAnimationFrame(tickSlide)
-      return () => {
-        cancelAnimationFrame(raf)
-        paintFinalRef.current = null
-      }
-    }
-
-    const duration = 640
-    const tick = (now: number) => {
-      const elapsed = now - start
-      paint(elapsed, selectedRef.current)
-      if (elapsed < duration) {
-        raf = requestAnimationFrame(tick)
-      } else {
-        paintFinalRef.current = () => paint(duration, selectedRef.current)
-      }
-    }
-    paintFinalRef.current = () => paint(duration, selectedRef.current)
-    raf = requestAnimationFrame(tick)
     return () => {
-      cancelAnimationFrame(raf)
+      window.removeEventListener('pageshow', repaint)
+      window.removeEventListener('focus', repaint)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      intersectionObserver?.disconnect()
       paintFinalRef.current = null
     }
-  }, [animationKey, bars, canvasWidth, config, height, spark, width])
-
+  }, [bars, canvasWidth, config, height, width])
   useEffect(() => {
     selectedRef.current = selected
     paintFinalRef.current?.()
