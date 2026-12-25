@@ -59,7 +59,7 @@ export function buildProbeBars(
   row: Pick<MonitorRankRow, 'success_rate' | 'spark'>,
   config: MonitorConfig
 ): ProbeBar[] {
-  const segments = Math.max(2, Math.min(24, config.probe?.count || 12))
+  const segments = Math.max(2, Math.min(240, config.probe?.count || 12))
   const series = (row.spark ?? []).slice(-segments)
 
   // 无流量模型（后端 no_traffic，成功率故意置 NaN）：这是「没人用」而不是

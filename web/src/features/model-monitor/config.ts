@@ -130,7 +130,8 @@ export const DEFAULT_CONFIG: MonitorConfig = {
   rankConfigs: DEFAULT_RANK_CONFIGS,
   // spec 184：探针默认更矮（28px），后台可调
   probe: { height: 28, width: 5, count: 12 },
-  groupProbe: { height: 22, width: 4, count: 12 },
+  // 分组可用率条：与原型一致的 120 根细柱（3px 宽、42px 高），后台可调
+  groupProbe: { height: 42, width: 3, count: 120 },
   pingRequest: { stream: true, randomLength: 20, toolCall: false },
   pingEnabled: true,
   pingLimit: { count: 1, window: 60 },
@@ -273,6 +274,20 @@ function normalizeConfig(raw: unknown): MonitorConfig {
       height: finiteNumber(r.probe?.height, DEFAULT_CONFIG.probe.height),
       width: finiteNumber(r.probe?.width, DEFAULT_CONFIG.probe.width),
       count: finiteNumber(r.probe?.count, DEFAULT_CONFIG.probe.count),
+    },
+    groupProbe: {
+      height: finiteNumber(
+        r.groupProbe?.height,
+        DEFAULT_CONFIG.groupProbe?.height ?? DEFAULT_CONFIG.probe.height
+      ),
+      width: finiteNumber(
+        r.groupProbe?.width,
+        DEFAULT_CONFIG.groupProbe?.width ?? DEFAULT_CONFIG.probe.width
+      ),
+      count: finiteNumber(
+        r.groupProbe?.count,
+        DEFAULT_CONFIG.groupProbe?.count ?? DEFAULT_CONFIG.probe.count
+      ),
     },
     pingRequest: {
       stream: r.pingRequest?.stream !== false,

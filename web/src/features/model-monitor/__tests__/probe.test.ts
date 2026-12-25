@@ -127,6 +127,27 @@ describe('buildProbeBars', () => {
     expect(bars.slice(0, 11).every((b) => b.pct === 62)).toBe(true)
   })
 
+  test('supports the dense 120-bar group probe strip', () => {
+    const denseConfig = {
+      ...config,
+      probe: { height: 42, width: 3, count: 120 },
+    } as MonitorConfig
+    const bars = buildProbeBars(
+      {
+        success_rate: 88,
+        spark: [
+          { ts: 1, success_rate: 100 },
+          { ts: 2, success_rate: 50 },
+        ],
+      },
+      denseConfig
+    )
+    expect(bars).toHaveLength(120)
+    // 真实采样点仍在最右侧，缺口用整组成功率补齐，不编造趋势。
+    expect(bars.slice(-2).map((b) => b.pct)).toEqual([100, 50])
+    expect(bars.slice(0, 118).every((b) => b.pct === 88)).toBe(true)
+  })
+
   test('renders neutral gray bars for models without traffic', () => {
     // 无流量模型（no_traffic → 成功率 NaN）：柱子归零且是灰色，不能当成红色故障
     const bars = buildProbeBars({ success_rate: Number.NaN, spark: [] }, config)
