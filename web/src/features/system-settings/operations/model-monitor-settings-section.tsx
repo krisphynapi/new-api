@@ -60,8 +60,8 @@ const TONE_TEXT_KEY: Record<'green' | 'yellow' | 'red', string> = {
   yellow: 'Degraded',
   red: 'Down',
 }
-/** 分组探针默认值（spec 182）：比模型探针更矮更窄，适配分组卡片的紧凑布局。 */
-const DEFAULT_GROUP_PROBE = { height: 28, width: 4, count: 12 }
+/** 分组可用率条默认值：120 根 3px 细柱、42px 高，与模型状态页一致。 */
+const DEFAULT_GROUP_PROBE = { height: 42, width: 3, count: 120 }
 
 const TYPE_LABEL: Record<MonitorModelType, string> = {
   chat: 'Chat',
@@ -147,6 +147,18 @@ export function ModelMonitorSettingsSection(props: { readOnly?: boolean }) {
     const n = Number(raw)
     if (!Number.isFinite(n) || n <= 0) return
     setConfig((d) => (d ? { ...d, probe: { ...d.probe, [key]: n } } : d))
+  }
+  const setGroupProbe = (key: 'height' | 'width' | 'count', raw: string) => {
+    const n = Number(raw)
+    if (!Number.isFinite(n) || n <= 0) return
+    setConfig((d) =>
+      d
+        ? {
+            ...d,
+            groupProbe: { ...(d.groupProbe ?? DEFAULT_GROUP_PROBE), [key]: n },
+          }
+        : d
+    )
   }
   const setPingRequest = (patch: Partial<MonitorConfig['pingRequest']>) => {
     setConfig((d) =>
@@ -411,7 +423,7 @@ export function ModelMonitorSettingsSection(props: { readOnly?: boolean }) {
                 className={inputCls}
                 disabled={readOnly}
                 value={value}
-                onChange={(e) => setProbe(key, e.target.value)}
+                onChange={(e) => setGroupProbe(key, e.target.value)}
               />
             </label>
           ))}
