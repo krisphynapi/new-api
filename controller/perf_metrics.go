@@ -41,6 +41,37 @@ func GetDashboardPerfMetricsSummary(c *gin.Context) {
 }
 
 func getPerfMetricsSummary(c *gin.Context, groups []string) {
+	if rawSamples := c.Query("samples"); rawSamples != "" {
+		sampleLimit, err := strconv.Atoi(rawSamples)
+		if err != nil || sampleLimit <= 0 {
+			common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid parameters"))
+			return
+		}
+		probeCount := 0
+		if rawProbe := c.Query("probe_count"); rawProbe != "" {
+			parsed, err := strconv.Atoi(rawProbe)
+			if err != nil || parsed <= 0 {
+				common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid parameters"))
+				return
+			}
+			probeCount = parsed
+		}
+		result, err := perfmetrics.QueryRecentSummary(sampleLimit, probeCount, groups)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"success": false,
+				"message": err.Error(),
+			})
+			return
+		}
+		filterSummaryEnabledModels(&result)
+		c.JSON(http.StatusOK, gin.H{
+			"success": true,
+			"data":    result,
+		})
+		return
+	}
+
 	hours := 24
 	if rawHours := c.Query("hours"); rawHours != "" {
 		if parsed, err := strconv.Atoi(rawHours); err == nil {
@@ -62,39 +93,7 @@ func getPerfMetricsSummary(c *gin.Context, groups []string) {
 		return
 	}
 
-	// 只展示「当前确有启用渠道在服务」的模型：历史 perf 数据里已下线/删除的模型
-	// 不再出现在模型监控榜单上。
-	enabled := model.GetEnabledModels()
-	if len(enabled) > 0 {
-		set := make(map[string]struct{}, len(enabled))
-		for _, name := range enabled {
-			set[name] = struct{}{}
-		}
-		filtered := make([]perfmetrics.ModelSummary, 0, len(result.Models))
-		for _, m := range result.Models {
-			if _, ok := set[m.ModelName]; ok {
-				filtered = append(filtered, m)
-			}
-		}
-		result.Models = filtered
-		// 分组口径同步过滤：已下线/删除的模型不能继续挂在分组卡片上。
-		groups := make([]perfmetrics.SummaryGroup, 0, len(result.Groups))
-		for _, group := range result.Groups {
-			members := make([]perfmetrics.GroupModelSummary, 0, len(group.Models))
-			for _, member := range group.Models {
-				if _, ok := set[member.ModelName]; ok {
-					members = append(members, member)
-				}
-			}
-			if len(members) == 0 {
-				continue
-			}
-			group.Models = members
-			group.ModelCount = len(members)
-			groups = append(groups, group)
-		}
-		result.Groups = groups
-	}
+	filterSummaryEnabledModels(&result)
 
 	// spec 178：补上每个模型真实所属的分组（依据 perf_metrics 里的实际调用量），
 	// 让模型监控可以按分组渲染，而不是靠渠道配置推测。
@@ -153,6 +152,43 @@ func getPerfMetricsSummary(c *gin.Context, groups []string) {
 		"success": true,
 		"data":    result,
 	})
+}
+
+// filterSummaryEnabledModels 只保留「当前确有启用渠道在服务」的模型：
+// 历史 perf 数据里已下线/删除的模型不再出现在模型监控上。分组口径同步过滤。
+func filterSummaryEnabledModels(result *perfmetrics.SummaryAllResult) {
+	enabled := model.GetEnabledModels()
+	if len(enabled) == 0 {
+		return
+	}
+	set := make(map[string]struct{}, len(enabled))
+	for _, name := range enabled {
+		set[name] = struct{}{}
+	}
+	filtered := make([]perfmetrics.ModelSummary, 0, len(result.Models))
+	for _, m := range result.Models {
+		if _, ok := set[m.ModelName]; ok {
+			filtered = append(filtered, m)
+		}
+	}
+	result.Models = filtered
+
+	groups := make([]perfmetrics.SummaryGroup, 0, len(result.Groups))
+	for _, group := range result.Groups {
+		members := make([]perfmetrics.GroupModelSummary, 0, len(group.Models))
+		for _, member := range group.Models {
+			if _, ok := set[member.ModelName]; ok {
+				members = append(members, member)
+			}
+		}
+		if len(members) == 0 {
+			continue
+		}
+		group.Models = members
+		group.ModelCount = len(members)
+		groups = append(groups, group)
+	}
+	result.Groups = groups
 }
 
 func GetCacheHitRates(c *gin.Context) {

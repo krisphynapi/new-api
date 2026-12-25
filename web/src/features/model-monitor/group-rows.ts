@@ -81,6 +81,44 @@ function overallScoreOf(
 }
 
 /**
+ * 直接使用后端分组口径的最终汇总（最近 N 条请求模式）。
+ *
+ * 页码已不做搜索/类型筛选，无需再按成员模型重新加权；直接保留后端算好的
+ * 分组成功率/延迟/吞吐（尤其是吞吐必须按 token/时间汇总，不能平均各模型 TPS）。
+ */
+export function groupRowsFromBackend(
+  groups: MonitorGroupSummary[],
+  excludedGroups: string[] = []
+): GroupSummary[] {
+  const excluded = new Set(
+    excludedGroups.map((group) => group.trim()).filter(Boolean)
+  )
+  const summaries: GroupSummary[] = []
+  for (const raw of groups) {
+    const group = (raw.group ?? '').trim()
+    if (!group || excluded.has(group)) continue
+    const requestCount = raw.request_count ?? 0
+    const avgSuccessRate = raw.success_rate
+    const avgLatencyMs = raw.avg_latency_ms ?? 0
+    const avgTps = raw.avg_tps ?? 0
+    summaries.push({
+      group,
+      rows: [],
+      modelCount: raw.model_count ?? raw.models?.length ?? 0,
+      avgSuccessRate,
+      avgTtftMs: raw.avg_ttft_ms ?? 0,
+      avgLatencyMs,
+      avgTps,
+      requestCount,
+      probe: probeOf(levelOf(avgSuccessRate, requestCount)),
+      spark: Array.isArray(raw.spark) ? raw.spark : [],
+      overallScore: overallScoreOf(avgSuccessRate, avgLatencyMs, avgTps),
+    })
+  }
+  return summaries.sort((a, b) => a.group.localeCompare(b.group))
+}
+
+/**
  * 按真实分组聚合模型（spec 178/180）。
  *
  * 数据真实性要求：

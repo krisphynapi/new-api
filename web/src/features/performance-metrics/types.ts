@@ -97,6 +97,10 @@ export type PerfSummaryAllData = {
     summary?: PerformanceSummary | null
     window_start?: number
     window_end?: number
+    /** 按最近 N 条请求统计时：每个分组取样的请求条数。 */
+    sample_limit?: number
+    /** 按最近 N 条请求统计时：每个分组输出的探针根数。 */
+    probe_count?: number
     models: PerfModelSummary[]
     recent_success_series?: Record<string, SuccessRatePoint[]>
     /** spec 181：后端按 (分组, 模型) 归纳的分组口径数据。 */

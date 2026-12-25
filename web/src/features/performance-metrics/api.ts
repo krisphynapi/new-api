@@ -43,6 +43,16 @@ export async function getPerfMetricsSummary(
   return res.data
 }
 
+export async function getPerfMetricsSampleSummary(
+  samples: number,
+  probeCount: number
+): Promise<PerfSummaryAllData> {
+  const res = await api.get<PerfSummaryAllData>('/api/perf-metrics/summary', {
+    params: { samples, probe_count: probeCount },
+  })
+  return res.data
+}
+
 export async function getPerfMetrics(
   modelName: string,
   hours = 24,

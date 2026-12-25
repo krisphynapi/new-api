@@ -110,6 +110,32 @@ export function buildProbeBars(
 }
 
 /**
+ * 按「最近 N 条请求」模式生成分组探针。
+ *
+ * 后端把最近 N 条请求切成最多 count 段，每段给出一个成功率点（最新在右）。
+ * 真实不足 count 段时，左侧补中性灰「无数据」柱，而不是用整组成功率伪造
+ * 趋势——有多少样本就显示多少样本。
+ */
+export function buildSampleProbeBars(
+  spark: Array<{ ts: number; success_rate: number }> | undefined,
+  count: number,
+  config: MonitorConfig
+): ProbeBar[] {
+  const segments = Math.max(2, Math.min(240, count || 120))
+  const series = (spark ?? []).slice(0, segments)
+  const bars: ProbeBar[] = []
+  const missing = segments - series.length
+  for (let i = 0; i < missing; i += 1) {
+    bars.push({ pct: 0, tone: 'gray' })
+  }
+  for (const point of series) {
+    const pct = toPercent(point.success_rate)
+    bars.push({ pct, tone: toneOf(pct, config), ts: point.ts })
+  }
+  return bars
+}
+
+/**
  * 探针柱高（px）。
  *
  * spec 187：旧下限固定 3px，在 22px 高的探针区里几乎看不见一根短棍。

@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 */
 import {
   getPerfMetrics,
-  getPerfMetricsSummary,
+  getPerfMetricsSampleSummary,
 } from '@/features/performance-metrics/api'
 import { api } from '@/lib/http-client'
 import { requireServerSuccess } from '@/lib/server-error-message'
@@ -95,10 +95,11 @@ export async function getMonitorExcludedGroups(): Promise<string[]> {
 }
 
 export async function getModelMonitor(
-  window: MonitorTimeWindow
+  samples: number,
+  probeCount: number
 ): Promise<MonitorData> {
   const payload = await requireServerSuccess(
-    await getPerfMetricsSummary(window)
+    await getPerfMetricsSampleSummary(samples, probeCount)
   )
 
   const models = payload.data.models ?? []
@@ -129,9 +130,8 @@ export async function getModelMonitor(
   const backendSummary = payload.data.summary
 
   return {
-    window_hours: window,
-    window_start: payload.data.window_start ?? 0,
-    window_end: payload.data.window_end ?? 0,
+    sample_limit: payload.data.sample_limit ?? samples,
+    probe_count: payload.data.probe_count ?? probeCount,
     fetched_at: Date.now(),
     summary: {
       total_models: n,

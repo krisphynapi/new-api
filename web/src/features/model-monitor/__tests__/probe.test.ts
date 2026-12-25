@@ -19,7 +19,11 @@ For commercial licensing, please contact support@quantumnous.com
 import { describe, expect, test } from 'vitest'
 
 import type { MonitorConfig } from '../config'
-import { buildProbeBars, probeBarHeight } from '../probe'
+import {
+  buildProbeBars,
+  buildSampleProbeBars,
+  probeBarHeight,
+} from '../probe'
 
 const config = {
   thresholds: { green: 90, yellow: 70 },
@@ -154,6 +158,42 @@ describe('buildProbeBars', () => {
     expect(bars).toHaveLength(12)
     expect(bars.every((b) => b.pct === 0)).toBe(true)
     expect(bars.every((b) => b.tone === 'gray')).toBe(true)
+  })
+})
+
+describe('buildSampleProbeBars', () => {
+  test('renders real sample chunks on the right and gray placeholders on the left', () => {
+    const bars = buildSampleProbeBars(
+      [
+        { ts: 10, success_rate: 100 },
+        { ts: 20, success_rate: 50 },
+        { ts: 30, success_rate: 0 },
+      ],
+      120,
+      config
+    )
+    expect(bars).toHaveLength(120)
+    expect(bars.slice(0, 117).every((b) => b.tone === 'gray')).toBe(true)
+    expect(bars.slice(117).map((b) => b.pct)).toEqual([100, 50, 0])
+    expect(bars.slice(117).map((b) => b.tone)).toEqual(['green', 'red', 'red'])
+  })
+
+  test('keeps one bar per aggregated chunk when the strip is full', () => {
+    const spark = Array.from({ length: 120 }, (_, i) => ({
+      ts: i,
+      success_rate: i % 2 === 0 ? 100 : 80,
+    }))
+    const bars = buildSampleProbeBars(spark, 120, config)
+    expect(bars).toHaveLength(120)
+    expect(bars[0]).toMatchObject({ pct: 100, ts: 0, tone: 'green' })
+    expect(bars[1]).toMatchObject({ pct: 80, ts: 1, tone: 'yellow' })
+    expect(bars.some((b) => b.tone === 'gray')).toBe(false)
+  })
+
+  test('all bars are gray when there are no samples yet', () => {
+    const bars = buildSampleProbeBars([], 120, config)
+    expect(bars).toHaveLength(120)
+    expect(bars.every((b) => b.tone === 'gray' && b.pct === 0)).toBe(true)
   })
 })
 
