@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
@@ -56,8 +57,8 @@ func TestConversationTraceManagement(t *testing.T) {
 	const missing = "683c3f2d-2834-4bd0-8699-76ee3742f381"
 	index := map[string]conversationtrace.Summary{
 		first: {ID: first, Model: "partner", Group: "team", UserID: 7}, second: {ID: second, Model: "partner", Group: "team", UserID: 7},
-		otherModel: {ID: otherModel, Model: "partner-mini", Group: "team", UserID: 7},
-		otherGroup: {ID: otherGroup, Model: "partner", Group: "other", UserID: 7},
+		otherModel: {ID: otherModel, Username: "new-name", UpdatedAt: time.Unix(200, 0).UTC(), Protocol: "openai_responses", Model: "partner-mini", Group: "team", UserID: 7},
+		otherGroup: {ID: otherGroup, Username: "old-name", UpdatedAt: time.Unix(100, 0).UTC(), Protocol: "openai", Model: "partner", Group: "other", UserID: 7},
 		otherUser:  {ID: otherUser, Model: "partner", Group: "team", UserID: 8},
 	}
 	encodedIndex, err := common.Marshal(index)
@@ -104,7 +105,8 @@ func TestConversationTraceManagement(t *testing.T) {
 	})
 	t.Run("API hides each operation from unauthorized callers", func(t *testing.T) {
 		for _, target := range []struct{ method, path string }{
-			{"GET", "/settings"}, {"PUT", "/settings"}, {"GET", "/"}, {"GET", "/" + first}, {"GET", "/" + first + "/export"}, {"POST", "/export"}, {"POST", "/delete"}, {"POST", "/reconcile"}, {"GET", "/" + first + "?view=stream"},
+			{"GET", "/filters"}, {"GET", "/settings"}, {"PUT", "/settings"}, {"GET", "/"}, {"GET", "/" + first}, {"GET", "/" + first + "/export"}, {"POST", "/export"}, {"POST", "/delete"}, {"POST", "/reconcile"}, {"GET", "/" + first + "?view=stream"},
+			{"POST", "/cleanup/preview"}, {"POST", "/cleanup"},
 		} {
 			for _, bearer := range []string{"", "invalid", memberSession.AccessToken, expiredToken} {
 				result := call(target.method, base+target.path, bearer, "", "")
@@ -117,6 +119,15 @@ func TestConversationTraceManagement(t *testing.T) {
 		assert.Equal(t, http.StatusNotFound, call("POST", base+"/delete", readToken, "", "").Code)
 		assert.Equal(t, http.StatusNotFound, call("POST", base+"/reconcile", readToken, "", "{}").Code)
 		assert.Equal(t, http.StatusOK, call("GET", base+"/settings", readToken, "", "").Code)
+	})
+	t.Run("filter options reflect all saved records, including older models", func(t *testing.T) {
+		response := call("GET", base+"/filters", readToken, "", "")
+		require.Equal(t, http.StatusOK, response.Code)
+		var result struct {
+			Data common.RawMessage `json:"data"`
+		}
+		require.NoError(t, common.Unmarshal(response.Body.Bytes(), &result))
+		assert.JSONEq(t, `{"models":["partner","partner-mini"],"groups":["other","team"],"protocols":["openai","openai_responses"],"users":[{"id":7,"username":"new-name"},{"id":8,"username":""}]}`, string(result.Data))
 	})
 	t.Run("filter the full index before paginating", func(t *testing.T) {
 		result := call("GET", base+"/?page=2&page_size=1&model=partner&group=team&user_id=7", readToken, "", "")
@@ -233,6 +244,55 @@ func TestConversationTraceManagement(t *testing.T) {
 		require.NoError(t, err)
 		assert.NotContains(t, string(data), first)
 		assert.Contains(t, string(data), second)
+	})
+	t.Run("cleanup requires a write grant and its original one-time preview", func(t *testing.T) {
+		const cleanup = base + "/cleanup"
+		const preview = cleanup + "/preview"
+		for _, path := range []string{preview, cleanup} {
+			assert.Equal(t, http.StatusNotFound, call("POST", path, readToken, "", "{}").Code)
+		}
+		writeToken := pat("ops:write", 0)
+		response := call("POST", preview, writeToken, "", "{}")
+		require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+		assert.Contains(t, response.Header().Get("Cache-Control"), "no-store")
+		var plan struct {
+			Data conversationtrace.CleanupPreview `json:"data"`
+		}
+		require.NoError(t, common.Unmarshal(response.Body.Bytes(), &plan))
+		require.NotEmpty(t, plan.Data.Token)
+		path := filepath.Join(dir, second+".json")
+		info, err := os.Stat(path)
+		require.NoError(t, err)
+		assert.Equal(t, 1, plan.Data.Count)
+		assert.Equal(t, info.Size(), plan.Data.Size)
+		body := fmt.Sprintf(`{"token":%q}`, plan.Data.Token)
+		for _, denied := range []*httptest.ResponseRecorder{
+			call("POST", cleanup, writeToken, "", "{}"),
+			call("POST", cleanup, rootSession.AccessToken, "", body),
+		} {
+			assert.Equal(t, http.StatusBadRequest, denied.Code)
+			assert.Contains(t, denied.Body.String(), "Cleanup preview expired. Please try again.")
+		}
+		assert.FileExists(t, path)
+		removed := call("POST", cleanup, writeToken, "", body)
+		require.Equal(t, http.StatusOK, removed.Code, removed.Body.String())
+		var result struct {
+			Data common.RawMessage `json:"data"`
+		}
+		require.NoError(t, common.Unmarshal(removed.Body.Bytes(), &result))
+		assert.JSONEq(t, fmt.Sprintf(`{"deleted":1,"failed":0,"skipped":0,"size":%d}`, info.Size()), string(result.Data))
+		assert.NoFileExists(t, path)
+		replay := call("POST", cleanup, writeToken, "", body)
+		assert.Equal(t, http.StatusBadRequest, replay.Code)
+		assert.Contains(t, replay.Body.String(), "Cleanup preview expired. Please try again.")
+
+		var audit []model.AuditLog
+		require.NoError(t, model.LOG_DB.Where("route IN ? AND category = ? AND success = ?", []string{preview, cleanup}, model.AuditCategoryOperation, true).Find(&audit).Error)
+		require.Len(t, audit, 2)
+		assert.ElementsMatch(t, []string{preview, cleanup}, []string{audit[0].Route, audit[1].Route})
+		data, err := common.Marshal(audit)
+		require.NoError(t, err)
+		assert.NotContains(t, string(data), plan.Data.Token)
 	})
 	t.Run("revoked root session cannot revisit the page or API", func(t *testing.T) {
 		_, err := model.RevokeUserSession(root.Id, rootSession.Session.SID, "test")

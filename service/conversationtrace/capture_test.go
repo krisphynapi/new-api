@@ -123,6 +123,146 @@ func writeLegacyTraces(t *testing.T, traces []Conversation) {
 	require.NoError(t, os.WriteFile(filepath.Join(traceDir(), traceIndexName), data, 0600))
 }
 
+func TestCleanupUsesActualFileSizesAcrossTheFullIndex(t *testing.T) {
+	resetTraceStore(t)
+	const total = 53
+	traces := make([]Conversation, total)
+	for i := range traces {
+		traces[i] = Conversation{ID: fmt.Sprintf("00000000-0000-4000-8000-%012d", i), UserID: i + 1}
+	}
+	writeLegacyTraces(t, traces)
+	var size int64
+	for i, trace := range traces {
+		// Include files both below and above 1 MiB: cleanup must not apply a size cutoff.
+		length := int64(i)
+		if i >= 50 {
+			length = int64(1048576 + i - 50)
+		}
+		require.NoError(t, os.Truncate(filepath.Join(traceDir(), trace.ID+".json"), length))
+		size += length
+	}
+	operator := CleanupOperator{UserID: 1, SessionID: "root"}
+	preview, err := PreviewCleanup(t.Context(), operator)
+	require.NoError(t, err)
+	assert.Equal(t, total, preview.Count)
+	assert.Equal(t, size, preview.Size)
+	result, err := Cleanup(operator, preview.Token)
+	require.NoError(t, err)
+	assert.Equal(t, CleanupResult{Deleted: total, Size: size}, result)
+	for _, trace := range traces {
+		assert.NoFileExists(t, filepath.Join(traceDir(), trace.ID+".json"))
+	}
+	restartTraceStore()
+	items, totalItems, err := List(Query{})
+	require.NoError(t, err)
+	assert.Equal(t, 0, totalItems)
+	assert.Empty(t, items)
+}
+
+func TestCleanupSkipsChangesAndNewCaptures(t *testing.T) {
+	resetTraceStore(t)
+	traces := make([]Conversation, 5)
+	paths := make([]string, len(traces))
+	for i := range traces {
+		traces[i] = Conversation{ID: fmt.Sprintf("00000000-0000-4000-8000-%012d", i), UserID: 1}
+		paths[i] = filepath.Join(traceDir(), traces[i].ID+".json")
+	}
+	writeLegacyTraces(t, traces)
+	operator := CleanupOperator{UserID: 1, SessionID: "root"}
+	preview, err := PreviewCleanup(t.Context(), operator)
+	require.NoError(t, err)
+	require.Equal(t, 5, preview.Count)
+	_, err = Cleanup(CleanupOperator{UserID: 2, SessionID: operator.SessionID}, preview.Token)
+	require.ErrorIs(t, err, ErrCleanupExpired)
+
+	info, err := os.Stat(paths[0])
+	require.NoError(t, err)
+	require.NoError(t, os.Truncate(paths[0], 1048576))
+	later := info.ModTime().Add(time.Hour)
+	require.NoError(t, os.Chtimes(paths[1], later, later))
+	// Same size and mtime, but a newly replaced file must also survive.
+	original, err := os.Stat(paths[2])
+	require.NoError(t, err)
+	require.NoError(t, writeAtomic(paths[2], make([]byte, original.Size()), 0600))
+	require.NoError(t, os.Chtimes(paths[2], original.ModTime(), original.ModTime()))
+	require.NoError(t, os.Remove(paths[3]))
+	require.NoError(t, os.Symlink(paths[1], paths[3]))
+	newTrace := Conversation{ID: "00000000-0000-4000-8000-000000000005", UserID: 2}
+	traceStore.Lock()
+	err = storeConversationLocked(&newTrace, Summary{})
+	traceStore.Unlock()
+	require.NoError(t, err)
+
+	result, err := Cleanup(operator, preview.Token)
+	require.NoError(t, err)
+	assert.Equal(t, CleanupResult{Deleted: 1, Size: info.Size(), Skipped: 4}, result)
+	assert.NoFileExists(t, paths[4])
+	for _, path := range paths[:4] {
+		assert.FileExists(t, path)
+	}
+	restartTraceStore()
+	_, total, err := List(Query{})
+	require.NoError(t, err)
+	assert.Equal(t, 5, total)
+	_, err = Get(newTrace.ID)
+	require.NoError(t, err)
+}
+
+func TestCleanupExpiredPreviewAndFailedRemovalPreserveTrace(t *testing.T) {
+	resetTraceStore(t)
+	capture := &Capture{userID: 1, protocol: "chat", body: []byte(`{"messages":[{"role":"user","content":"keep"}]}`), started: time.Now()}
+	require.NoError(t, appendCapture(capture, []byte(`{"ok":true}`), "application/json"))
+	items, _, err := List(Query{})
+	require.NoError(t, err)
+	require.Len(t, items, 1)
+	id := items[0].ID
+	operator := CleanupOperator{UserID: 1, SessionID: "root"}
+	preview, err := PreviewCleanup(t.Context(), operator)
+	require.NoError(t, err)
+	plan, ok, err := cleanupPlans.Get(preview.Token)
+	require.NoError(t, err)
+	require.True(t, ok)
+	cleanupPlans.SetWithTTL(preview.Token, plan, -time.Second)
+	_, err = Cleanup(operator, preview.Token)
+	require.ErrorIs(t, err, ErrCleanupExpired)
+	assert.FileExists(t, filepath.Join(traceDir(), id+".json"))
+
+	if os.Geteuid() > 0 {
+		preview, err = PreviewCleanup(t.Context(), operator)
+		require.NoError(t, err)
+		require.NoError(t, os.Chmod(traceDir(), 0500))
+		result, err := Cleanup(operator, preview.Token)
+		require.NoError(t, os.Chmod(traceDir(), 0700))
+		require.NoError(t, err)
+		assert.Equal(t, CleanupResult{Failed: 1}, result)
+		_, err = Get(id)
+		require.NoError(t, err)
+		_, err = Cleanup(operator, preview.Token)
+		require.ErrorIs(t, err, ErrCleanupExpired)
+	}
+	preview, err = PreviewCleanup(t.Context(), operator)
+	require.NoError(t, err)
+	// Racing confirmations must consume the same preview only once.
+	type attempt struct {
+		result CleanupResult
+		err    error
+	}
+	attempts := make(chan attempt, 2)
+	for range 2 {
+		go func() {
+			result, err := Cleanup(operator, preview.Token)
+			attempts <- attempt{result, err}
+		}()
+	}
+	assert.ElementsMatch(t, []attempt{
+		{result: CleanupResult{Deleted: 1, Size: items[0].Size}},
+		{err: ErrCleanupExpired},
+	}, []attempt{<-attempts, <-attempts})
+	assert.NotContains(t, traceStore.conversations, id)
+	_, err = Get(id)
+	assert.ErrorIs(t, err, os.ErrNotExist)
+}
+
 func TestReconcileLegacyResponsesAcrossBatchesAndRestarts(t *testing.T) {
 	resetTraceStore(t)
 	start := time.Now().UTC().Add(-time.Hour)
@@ -313,4 +453,43 @@ func TestCaptureHistoryReconcileIsIdempotent(t *testing.T) {
 	after, err := os.ReadFile(filepath.Join(traceDir(), items[0].ID+".json"))
 	require.NoError(t, err)
 	assert.Equal(t, before, after)
+}
+
+func TestFilterOptionsBeforeFirstCapture(t *testing.T) {
+	resetTraceStore(t)
+	options, err := FilterOptions()
+	require.NoError(t, err)
+	data, err := common.Marshal(options)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"models":[],"groups":[],"protocols":[],"users":[]}`, string(data))
+}
+
+func TestListFiltersByMinimumTurnsAndToolCalls(t *testing.T) {
+	resetTraceStore(t)
+	now := time.Now().UTC()
+	traces := []Summary{
+		{ID: "00000000-0000-4000-8000-000000000001", UserID: 1, Turns: 1, ToolCalls: 0, Counted: true, UpdatedAt: now},
+		{ID: "00000000-0000-4000-8000-000000000002", UserID: 1, Turns: 3, ToolCalls: 1, Counted: true, UpdatedAt: now.Add(time.Second)},
+		{ID: "00000000-0000-4000-8000-000000000003", UserID: 1, Turns: 2, ToolCalls: 2, Counted: true, UpdatedAt: now.Add(2 * time.Second)},
+	}
+	traceStore.Lock()
+	for _, summary := range traces {
+		traceStore.summaries[summary.ID] = summary
+	}
+	err := saveIndexLocked()
+	traceStore.Unlock()
+	require.NoError(t, err)
+
+	items, total, err := List(Query{MinTurns: 2, MinToolCalls: 1})
+	require.NoError(t, err)
+	require.Equal(t, 2, total)
+	require.Len(t, items, 2)
+	assert.Equal(t, traces[2].ID, items[0].ID)
+	assert.Equal(t, traces[1].ID, items[1].ID)
+
+	items, total, err = List(Query{MinTurns: 2, MinToolCalls: 0, Page: 2, PageSize: 1})
+	require.NoError(t, err)
+	assert.Equal(t, 2, total)
+	require.Len(t, items, 1)
+	assert.Equal(t, traces[1].ID, items[0].ID)
 }

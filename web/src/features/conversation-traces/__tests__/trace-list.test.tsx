@@ -53,6 +53,17 @@ function renderList() {
   )
 }
 
+const filterOptions = {
+  models: ['legacy-model', 'test-model'],
+  groups: ['research'],
+  protocols: ['openai-chat'],
+  users: [
+    { id: 7, username: '' },
+    { id: 23, username: 'second-user' },
+    { id: 42, username: 'second-user' },
+  ],
+}
+
 const stats = {
   conversations: 63,
   events: 160,
@@ -68,7 +79,11 @@ it('shows total storage, filtered totals and per-row turns independently of requ
     { ...first, events: 9, turns: 3, messages: 6, tool_calls: 0 },
     second,
   ]
-  const get = vi.spyOn(api, 'get').mockImplementation(async (_url, config) => {
+  const user = userEvent.setup()
+  const get = vi.spyOn(api, 'get').mockImplementation(async (url, config) => {
+    if (url === '/api/conversation-traces/filters') {
+      return { data: { success: true, data: filterOptions } }
+    }
     const filtered = (config?.params as { group?: string } | undefined)?.group
     const filtered_stats = filtered
       ? {
@@ -95,9 +110,8 @@ it('shows total storage, filtered totals and per-row turns independently of requ
   })
   renderList()
   await screen.findByText('first-user')
-  fireEvent.change(screen.getByRole('textbox', { name: 'Group' }), {
-    target: { value: 'research' },
-  })
+  await user.click(screen.getByRole('combobox', { name: 'Group' }))
+  await user.click(await screen.findByRole('option', { name: 'research' }))
   fireEvent.click(screen.getByRole('button', { name: 'Apply filters' }))
   const filtered = await screen.findByRole('region', {
     name: 'Filtered results',
@@ -115,7 +129,11 @@ it('shows total storage, filtered totals and per-row turns independently of requ
   expect(legacy).toHaveTextContent('— turns')
   expect(legacy).toHaveTextContent('— tool calls')
   fireEvent.click(screen.getByRole('button', { name: 'Refresh list' }))
-  await waitFor(() => expect(get).toHaveBeenCalledTimes(3))
+  await waitFor(() =>
+    expect(
+      get.mock.calls.filter(([url]) => url === '/api/conversation-traces/')
+    ).toHaveLength(3)
+  )
 })
 
 it('distinguishes legacy zero placeholders from measured counts when all records are pending', async () => {
@@ -387,12 +405,54 @@ it('prevents selecting more than 50 conversations across pages', async () => {
   ).not.toHaveAttribute('aria-disabled', 'true')
 })
 
+it('loads options when a dropdown opens and distinguishes an empty history from loading', async () => {
+  const user = userEvent.setup()
+  let finish!: () => void
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+  const get = vi.spyOn(api, 'get').mockImplementation(async (url) => {
+    if (url === '/api/conversation-traces/filters') {
+      await pending
+      return {
+        data: {
+          success: true,
+          data: { models: [], groups: [], protocols: [], users: [] },
+        },
+      }
+    }
+    return { data: { success: true, data: { items: [], total: 0 } } }
+  })
+  renderList()
+  await screen.findByText('No conversation traces found')
+  expect(get).toHaveBeenCalledOnce()
+  const filters = screen.getByRole('form', { name: 'Filter conversations' })
+  await user.click(within(filters).getByRole('button', { name: 'Protocol' }))
+  expect(await screen.findByText('Loading...')).toBeVisible()
+  finish()
+  expect(await screen.findByText('No results found')).toBeVisible()
+  expect(screen.queryByRole('option')).not.toBeInTheDocument()
+  await user.keyboard('{Escape}')
+  expect(screen.getByRole('combobox', { name: 'Protocol' })).toHaveAttribute(
+    'aria-expanded',
+    'false'
+  )
+})
+
 it('applies exact filters on the server from page one and clears the old selection', async () => {
   const user = userEvent.setup()
-  const get = vi.spyOn(api, 'get').mockImplementation(async (_url, config) => {
+  const get = vi.spyOn(api, 'get').mockImplementation(async (url, config) => {
+    if (url === '/api/conversation-traces/filters') {
+      return { data: { success: true, data: filterOptions } }
+    }
     const params = config?.params as { model?: string; page: number }
     if (params.model) {
-      return { data: { success: true, data: { items: [second], total: 1 } } }
+      return {
+        data: {
+          success: true,
+          data: { items: [{ ...second, model: 'legacy-model' }], total: 1 },
+        },
+      }
     }
     const items = params.page === 1 ? [first] : [another]
     return { data: { success: true, data: { items, total: 51 } } }
@@ -409,18 +469,34 @@ it('applies exact filters on the server from page one and clears the old selecti
   await user.keyboard(' ')
   expect(checkbox).toBeChecked()
   expect(checkbox).toHaveFocus()
-  fireEvent.change(screen.getByRole('textbox', { name: 'Model' }), {
-    target: { value: ' test-model ' },
-  })
-  fireEvent.change(screen.getByRole('textbox', { name: 'Group' }), {
-    target: { value: 'research' },
-  })
-  fireEvent.change(screen.getByRole('textbox', { name: 'User ID' }), {
-    target: { value: '23' },
-  })
-  fireEvent.change(screen.getByRole('textbox', { name: 'Protocol' }), {
-    target: { value: 'openai-chat' },
-  })
+  const model = screen.getByRole('combobox', { name: 'Model' })
+  await user.click(model)
+  expect(
+    await screen.findByRole('option', { name: 'legacy-model' })
+  ).toBeVisible()
+  expect(model).toHaveAttribute('aria-expanded', 'true')
+  await user.keyboard('lega{ArrowDown}{Enter}')
+  expect(model).toHaveValue('legacy-model')
+  await user.click(screen.getByRole('combobox', { name: 'Group' }))
+  await user.click(screen.getByRole('option', { name: 'research' }))
+  const account = screen.getByRole('combobox', { name: 'User' })
+  await user.click(account)
+  expect(screen.getByRole('option', { name: '#7' })).toBeVisible()
+  await user.keyboard('second')
+  expect(screen.queryByRole('option', { name: '#7' })).not.toBeInTheDocument()
+  expect(screen.getByRole('option', { name: /second-user.*42/ })).toBeVisible()
+  await user.click(screen.getByRole('option', { name: /second-user.*23/ }))
+  await user.click(screen.getByRole('combobox', { name: 'Protocol' }))
+  await user.click(screen.getByRole('option', { name: 'openai-chat' }))
+  await user.type(
+    screen.getByRole('spinbutton', { name: 'Minimum turns' }),
+    '2'
+  )
+  await user.type(
+    screen.getByRole('spinbutton', { name: 'Minimum tool calls' }),
+    '1'
+  )
+  expect(checkbox).toBeChecked()
   await user.click(screen.getByRole('button', { name: 'Apply filters' }))
 
   expect(await screen.findByText('second-user')).toBeVisible()
@@ -430,10 +506,12 @@ it('applies exact filters on the server from page one and clears the old selecti
       params: {
         page: 1,
         page_size: 50,
-        model: 'test-model',
+        model: 'legacy-model',
         group: 'research',
         user_id: '23',
         protocol: 'openai-chat',
+        min_turns: '2',
+        min_tool_calls: '1',
       },
     })
   )
@@ -445,18 +523,114 @@ it('applies exact filters on the server from page one and clears the old selecti
   ).not.toBeInTheDocument()
 })
 
-it('does not send an invalid user ID', async () => {
-  const get = vi.spyOn(api, 'get').mockResolvedValue({
-    data: { success: true, data: { items: [], total: 0 } },
+it('clears one history filter without removing the others and resets the full query on Clear filters', async () => {
+  const user = userEvent.setup()
+  const get = vi.spyOn(api, 'get').mockImplementation(async (url) => {
+    if (url === '/api/conversation-traces/filters') {
+      return { data: { success: true, data: filterOptions } }
+    }
+    return { data: { success: true, data: { items: [first], total: 1 } } }
+  })
+  renderList()
+  await screen.findByText('first-user')
+  const account = screen.getByRole('combobox', { name: 'User' })
+  const group = screen.getByRole('combobox', { name: 'Group' })
+  await user.click(account)
+  await user.keyboard('42')
+  await user.click(
+    await screen.findByRole('option', { name: /second-user.*42/ })
+  )
+  await user.click(group)
+  await user.click(screen.getByRole('option', { name: 'research' }))
+  await user.click(group)
+  await user.click(screen.getByRole('option', { name: 'All' }))
+  await user.click(screen.getByRole('button', { name: 'Apply filters' }))
+  await waitFor(() =>
+    expect(get).toHaveBeenLastCalledWith(
+      '/api/conversation-traces/',
+      expect.objectContaining({
+        params: { page: 1, page_size: 50, user_id: '42' },
+      })
+    )
+  )
+  await user.click(screen.getByRole('button', { name: 'Clear filters' }))
+  await waitFor(() =>
+    expect(get).toHaveBeenLastCalledWith(
+      '/api/conversation-traces/',
+      expect.objectContaining({ params: { page: 1, page_size: 50 } })
+    )
+  )
+  expect(account).toHaveValue('')
+  expect(group).toHaveValue('')
+})
+
+it('falls back to validated manual filters if loading the history options fails', async () => {
+  const user = userEvent.setup()
+  const get = vi.spyOn(api, 'get').mockImplementation(async (url) => {
+    if (url === '/api/conversation-traces/filters') {
+      return { data: { success: false, message: 'Filters unavailable' } }
+    }
+    return { data: { success: true, data: { items: [], total: 0 } } }
   })
   renderList()
   await screen.findByText('No conversation traces found')
-  const input = screen.getByRole('textbox', { name: 'User ID' })
+  await user.click(screen.getByRole('combobox', { name: 'User' }))
+  const input = await screen.findByRole('textbox', { name: 'User ID' })
   fireEvent.change(input, { target: { value: '-9' } })
   fireEvent.click(screen.getByRole('button', { name: 'Apply filters' }))
   expect(await screen.findByText('Enter a valid user ID')).toBeVisible()
   expect(input).toHaveAttribute('aria-invalid', 'true')
-  expect(get).toHaveBeenCalledTimes(1)
+  expect(get).toHaveBeenCalledTimes(2)
+  fireEvent.change(input, { target: { value: '23' } })
+  fireEvent.change(screen.getByRole('textbox', { name: 'Model' }), {
+    target: { value: ' test-model ' },
+  })
+  await user.click(screen.getByRole('button', { name: 'Apply filters' }))
+  await waitFor(() =>
+    expect(get).toHaveBeenLastCalledWith(
+      '/api/conversation-traces/',
+      expect.objectContaining({
+        params: { page: 1, page_size: 50, user_id: '23', model: 'test-model' },
+      })
+    )
+  )
+})
+
+it('sends minimum turn and tool call filters to the server', async () => {
+  const user = userEvent.setup()
+  const get = vi.spyOn(api, 'get').mockResolvedValue({
+    data: { success: true, data: { items: [first], total: 1 } },
+  })
+  renderList()
+  await screen.findByText('first-user')
+  await user.type(
+    screen.getByRole('spinbutton', { name: 'Minimum turns' }),
+    '3'
+  )
+  await user.type(
+    screen.getByRole('spinbutton', { name: 'Minimum tool calls' }),
+    '2'
+  )
+  await user.click(screen.getByRole('button', { name: 'Apply filters' }))
+  await waitFor(() =>
+    expect(get).toHaveBeenLastCalledWith(
+      '/api/conversation-traces/',
+      expect.objectContaining({
+        params: {
+          page: 1,
+          page_size: 50,
+          min_turns: '3',
+          min_tool_calls: '2',
+        },
+      })
+    )
+  )
+  expect(get).toHaveBeenCalledWith(
+    '/api/conversation-traces/',
+    expect.objectContaining({
+      params: { page: 1, page_size: 50 },
+    })
+  )
 })
 
 it('downloads the server ZIP for only the selected conversations', async () => {
@@ -541,4 +715,82 @@ it('requires confirmation and keeps the failed part of a bulk deletion selected'
     screen.getByRole('checkbox', { name: 'Select conversation trace-second' })
   ).toBeChecked()
   expect(onError).toHaveBeenCalledWith('Conversations not deleted: 1')
+})
+
+it('previews all conversations and only submits a fresh token after confirmation', async () => {
+  const user = userEvent.setup()
+  let items = [first]
+  vi.spyOn(api, 'get').mockImplementation(async () => ({
+    data: { success: true, data: { items, total: items.length } },
+  }))
+  const post = vi.spyOn(api, 'post').mockImplementation(async (url) => {
+    if (url.endsWith('/preview')) {
+      return {
+        data: {
+          success: true,
+          data: { token: 'one-preview', count: 51, size: 5000 },
+        },
+      }
+    }
+    items = []
+    return {
+      data: {
+        success: true,
+        data: { deleted: 49, skipped: 1, failed: 1, size: 4000 },
+      },
+    }
+  })
+  const warning = vi.spyOn(toast, 'warning')
+  renderList()
+  await screen.findByText('first-user')
+  const button = screen.getByRole('button', { name: 'Clean up conversations' })
+  await user.click(button)
+  const dialog = await screen.findByRole('alertdialog')
+  expect(dialog).toHaveTextContent('51 conversations across all pages')
+  expect(dialog).toHaveTextContent('ignoring filters')
+  expect(post).toHaveBeenCalledWith(
+    '/api/conversation-traces/cleanup/preview',
+    {},
+    expect.objectContaining({ skipAuthRefresh: true })
+  )
+  await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+  expect(post).toHaveBeenCalledTimes(1)
+  await user.click(button)
+  await user.click(
+    within(await screen.findByRole('alertdialog')).getByRole('button', {
+      name: 'Delete',
+    })
+  )
+  await screen.findByText('No conversation traces found')
+  expect(post).toHaveBeenCalledTimes(3)
+  expect(post).toHaveBeenLastCalledWith(
+    '/api/conversation-traces/cleanup',
+    { token: 'one-preview' },
+    expect.objectContaining({
+      skipAuthRefresh: true,
+      singleUseAuthorization: true,
+    })
+  )
+  expect(warning).toHaveBeenCalledWith(
+    expect.stringContaining('Skipped: 1 · Failed: 1')
+  )
+})
+
+it('does not present a delete action when no files qualify', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({
+    data: { success: true, data: { items: [], total: 0 } },
+  })
+  const post = vi.spyOn(api, 'post').mockResolvedValue({
+    data: { success: true, data: { count: 0, size: 0, token: '' } },
+  })
+  const info = vi.spyOn(toast, 'info')
+  renderList()
+  await userEvent
+    .setup()
+    .click(screen.getByRole('button', { name: 'Clean up conversations' }))
+  await waitFor(() =>
+    expect(info).toHaveBeenCalledWith('No conversations available to clean up.')
+  )
+  expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+  expect(post).toHaveBeenCalledOnce()
 })

@@ -4,7 +4,7 @@ import {
   useReactTable,
   type RowSelectionState,
 } from '@tanstack/react-table'
-import { Archive, RefreshCw, Trash2 } from 'lucide-react'
+import { Archive, BrushCleaning, RefreshCw, Trash2 } from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -25,11 +25,13 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { toIntlLocale } from '@/i18n/languages'
-import { formatNumber } from '@/lib/format'
+import { formatBytes, formatNumber } from '@/lib/format'
 import { handleServerError } from '@/lib/handle-server-error'
 import { getServerErrorMessage } from '@/lib/server-error-message'
 
 import {
+  cleanupConversationTraces,
+  previewTraceCleanup,
   deleteConversationTraces,
   downloadConversationTrace,
   exportConversationTraces,
@@ -143,7 +145,46 @@ export function TraceList() {
     onError: (error) =>
       handleServerError(error, t('Failed to reconcile conversation history')),
   })
+  const preview = useMutation({
+    mutationFn: previewTraceCleanup,
+    retry: false,
+    onSuccess: (result) => {
+      if (!result.count) {
+        toast.info(t('No conversations available to clean up.'))
+      }
+    },
+    onError: (error) =>
+      handleServerError(error, t('Failed to clean up conversations')),
+  })
+  const cleanup = useMutation({
+    mutationFn: cleanupConversationTraces,
+    retry: false,
+    onSuccess: (result) => {
+      const message = t(
+        'Deleted: {{deleted}} · Freed: {{size}} · Skipped: {{skipped}} · Failed: {{failed}}',
+        {
+          deleted: formatNumber(result.deleted, locale),
+          size: formatBytes(result.size, locale),
+          skipped: formatNumber(result.skipped, locale),
+          failed: formatNumber(result.failed, locale),
+        }
+      )
+      if (result.failed || result.skipped) toast.warning(message)
+      else toast.success(message)
+    },
+    onError: (error) =>
+      handleServerError(error, t('Failed to clean up conversations')),
+    onSettled: () => {
+      preview.reset()
+      reconcile.reset()
+      setRowSelection({})
+      setPagination((current) => ({ ...current, pageIndex: 0 }))
+      return queryClient.invalidateQueries({ queryKey: traceListQueryKey })
+    },
+  })
   const busy =
+    preview.isPending ||
+    cleanup.isPending ||
     download.isPending ||
     batchExport.isPending ||
     deletion.isPending ||
@@ -196,7 +237,11 @@ export function TraceList() {
               size='sm'
               variant='outline'
               disabled={traces.isFetching || busy}
-              onClick={() => void traces.refetch()}
+              onClick={() =>
+                void queryClient.invalidateQueries({
+                  queryKey: traceListQueryKey,
+                })
+              }
             >
               <RefreshCw aria-hidden='true' />
               {t('Refresh list')}
@@ -208,6 +253,18 @@ export function TraceList() {
               onClick={() => setConfirmReconcile(true)}
             >
               {t('Reconcile history')}
+            </Button>
+            <Button
+              size='sm'
+              variant='outline'
+              className='text-destructive'
+              disabled={busy}
+              onClick={() => preview.mutate()}
+            >
+              <BrushCleaning aria-hidden='true' />
+              {preview.isPending
+                ? t('Loading...')
+                : t('Clean up conversations')}
             </Button>
           </div>
         </div>
@@ -224,7 +281,9 @@ export function TraceList() {
               next.model !== filters.model ||
               next.group !== filters.group ||
               next.user_id !== filters.user_id ||
-              next.protocol !== filters.protocol
+              next.protocol !== filters.protocol ||
+              next.min_turns !== filters.min_turns ||
+              next.min_tool_calls !== filters.min_tool_calls
             ) {
               setRowSelection({})
             }
@@ -310,6 +369,31 @@ export function TraceList() {
           onClose={() => setDetailID(null)}
           onDownload={(id) => download.mutate(id)}
           downloadPending={busy}
+        />
+      )}
+      {preview.data && preview.data.count > 0 && (
+        <ConfirmDialog
+          destructive
+          open
+          onOpenChange={(open) => {
+            if (!open && !cleanup.isPending) preview.reset()
+          }}
+          title={t('Delete all conversations?')}
+          desc={t(
+            'Delete {{count}} conversations across all pages, ignoring filters? This will free about {{size}}. Updated conversations will be skipped. This cannot be undone.',
+            {
+              count: formatNumber(preview.data.count, locale),
+              size: formatBytes(preview.data.size, locale),
+            }
+          )}
+          confirmText={cleanup.isPending ? t('Deleting...') : t('Delete')}
+          isLoading={cleanup.isPending}
+          disabled={!preview.data.token}
+          handleConfirm={() => {
+            if (preview.data?.token && !cleanup.isPending) {
+              cleanup.mutate(preview.data.token)
+            }
+          }}
         />
       )}
       <ConfirmDialog

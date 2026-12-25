@@ -297,14 +297,17 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	"GET /api/option/referral_declaration": accessTokenAnyRule,
 
 	// router/api-router.go: /api/conversation-traces (root only; trace content is sensitive)
-	"GET /api/conversation-traces/settings":   accessTokenScopeRule("ops:read"),
-	"PUT /api/conversation-traces/settings":   accessTokenScopeRule("ops:write"),
-	"GET /api/conversation-traces/":           accessTokenScopeRule("ops:read"),
-	"GET /api/conversation-traces/:id":        accessTokenScopeRule("ops:read"),
-	"GET /api/conversation-traces/:id/export": accessTokenScopeRule("ops:read"),
-	"POST /api/conversation-traces/export":    accessTokenScopeRule("ops:read"),
-	"POST /api/conversation-traces/delete":    accessTokenScopeRule("ops:write"),
-	"POST /api/conversation-traces/reconcile": accessTokenScopeRule("ops:write"),
+	"GET /api/conversation-traces/settings":         accessTokenScopeRule("ops:read"),
+	"GET /api/conversation-traces/filters":          accessTokenScopeRule("ops:read"),
+	"PUT /api/conversation-traces/settings":         accessTokenScopeRule("ops:write"),
+	"GET /api/conversation-traces/":                 accessTokenScopeRule("ops:read"),
+	"GET /api/conversation-traces/:id":              accessTokenScopeRule("ops:read"),
+	"GET /api/conversation-traces/:id/export":       accessTokenScopeRule("ops:read"),
+	"POST /api/conversation-traces/export":          accessTokenScopeRule("ops:read"),
+	"POST /api/conversation-traces/delete":          accessTokenScopeRule("ops:write"),
+	"POST /api/conversation-traces/cleanup/preview": accessTokenScopeRule("ops:write"),
+	"POST /api/conversation-traces/cleanup":         accessTokenScopeRule("ops:write"),
+	"POST /api/conversation-traces/reconcile":       accessTokenScopeRule("ops:write"),
 
 	// router/api-router.go: /api/custom-oauth-provider, /api/ratio_sync
 	"POST /api/custom-oauth-provider/discovery": accessTokenAnyRule,

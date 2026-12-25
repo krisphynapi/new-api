@@ -44,6 +44,50 @@ export type TraceFilters = {
   group?: string
   user_id?: string
   protocol?: string
+  min_turns?: string
+  min_tool_calls?: string
+}
+
+export type TraceFilterOptions = {
+  models: string[]
+  groups: string[]
+  protocols: string[]
+  users: { id: number; username: string }[]
+}
+
+export const traceFilterOptionsKey = [...traceListQueryKey, 'filters'] as const
+
+export async function getTraceFilterOptions(): Promise<TraceFilterOptions> {
+  await getFreshAuthHeaders()
+  return value(await api.get(`${TRACE_API}/filters`, TRACE_REQUEST))
+}
+
+export type CleanupPreview = { count: number; size: number; token: string }
+type CleanupResult = {
+  deleted: number
+  failed: number
+  skipped: number
+  size: number
+}
+
+export async function previewTraceCleanup(): Promise<CleanupPreview> {
+  await getFreshAuthHeaders()
+  return value(
+    await api.post(`${TRACE_API}/cleanup/preview`, {}, TRACE_REQUEST)
+  )
+}
+
+export async function cleanupConversationTraces(
+  token: string
+): Promise<CleanupResult> {
+  await getFreshAuthHeaders()
+  return value(
+    await api.post(
+      `${TRACE_API}/cleanup`,
+      { token },
+      { ...TRACE_REQUEST, singleUseAuthorization: true }
+    )
+  )
 }
 
 export type TraceStats = {

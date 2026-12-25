@@ -103,12 +103,14 @@ type Summary struct {
 }
 
 type Query struct {
-	Page     int
-	PageSize int
-	UserID   int
-	Group    string
-	Protocol string
-	Model    string
+	Page         int
+	PageSize     int
+	UserID       int
+	Group        string
+	Protocol     string
+	Model        string
+	MinTurns     int
+	MinToolCalls int
 }
 
 type Capture struct {
@@ -442,7 +444,9 @@ func ListWithStats(q Query) ([]Summary, Stats, Stats, error) {
 		if q.UserID > 0 && item.UserID != q.UserID ||
 			q.Group != "" && item.Group != q.Group ||
 			q.Protocol != "" && item.Protocol != q.Protocol ||
-			q.Model != "" && item.Model != q.Model {
+			q.Model != "" && item.Model != q.Model ||
+			q.MinTurns > 0 && item.Turns < q.MinTurns ||
+			q.MinToolCalls > 0 && item.ToolCalls < q.MinToolCalls {
 			continue
 		}
 		filtered.add(item)
