@@ -1039,7 +1039,9 @@ func TestResponsesHTTPHealthCountsFinalResult(t *testing.T) {
 			} else {
 				assert.Equal(t, http.StatusOK, response.StatusCode)
 			}
-			wantRequests := int64(tc.attempts)
+			// Retried intermediate attempts are not health samples: only the
+			// request's final result reaches the probe counters.
+			wantRequests := int64(1)
 			requests, successes := waitPerfCounters(t, wantRequests)
 			assert.Equal(t, wantRequests, requests)
 			if tc.success {
