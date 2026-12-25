@@ -16,12 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import {
-  GlobeIcon,
-  SlidersHorizontalIcon,
-  Trash2Icon,
-  WrenchIcon,
-} from 'lucide-react'
+import { SlidersHorizontalIcon, Trash2Icon, WrenchIcon } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -143,20 +138,6 @@ export function PlaygroundMobileSettingsSheet(
                   <span className='truncate font-medium'>{t(label)}</span>
                 </PromptInputButton>
               ))}
-              <PromptInputButton
-                aria-label={t('Search')}
-                aria-pressed={props.config.webSearch}
-                className='h-auto w-full justify-start gap-2 px-2.5 py-2 text-left text-[13px]'
-                disabled={props.disabled}
-                onClick={() =>
-                  props.onConfigChange('webSearch', !props.config.webSearch)
-                }
-                type='button'
-                variant={props.config.webSearch ? 'secondary' : 'ghost'}
-              >
-                <GlobeIcon className='text-muted-foreground size-4 shrink-0' />
-                <span className='truncate font-medium'>{t('Search')}</span>
-              </PromptInputButton>
               <PromptInputButton
                 className='text-destructive hover:bg-destructive/10 h-auto w-full justify-start gap-2 px-2.5 py-2 text-left text-[13px]'
                 disabled={!canClear}

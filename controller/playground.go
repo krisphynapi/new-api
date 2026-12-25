@@ -3,8 +3,6 @@ package controller
 import (
 	"errors"
 	"fmt"
-	"net/http"
-	"strings"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/i18n"
@@ -12,7 +10,6 @@ import (
 	"github.com/QuantumNous/new-api/model"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relaykit/types"
-	"github.com/QuantumNous/new-api/service"
 
 	"github.com/gin-gonic/gin"
 )
@@ -73,44 +70,4 @@ func playgroundRelay(c *gin.Context, relayFormat types.RelayFormat) {
 	_ = middleware.SetupContextForToken(c, tempToken)
 
 	Relay(c, relayFormat)
-}
-
-type playgroundWebSearchRequest struct {
-	Query      string `json:"query"`
-	MaxResults int    `json:"max_results"`
-}
-
-// PlaygroundWebSearch runs a DuckDuckGo web search for the playground session.
-func PlaygroundWebSearch(c *gin.Context) {
-	if c.GetBool("use_access_token") {
-		common.ApiErrorStatus(c, http.StatusForbidden, common.NewMessage(i18n.T(c, i18n.MsgRelayAccessTokenUnsupported)))
-		return
-	}
-
-	var req playgroundWebSearchRequest
-	if err := common.DecodeJson(c.Request.Body, &req); err != nil {
-		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid request body"))
-		return
-	}
-
-	query := strings.TrimSpace(req.Query)
-	if query == "" {
-		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Search query is required"))
-		return
-	}
-
-	results, err := service.SearchDuckDuckGo(c.Request.Context(), query, req.MaxResults)
-	if err != nil {
-		common.SysError("playground web search failed: " + err.Error())
-		common.ApiErrorStatus(c, http.StatusBadGateway, common.NewMessage("Web search failed"))
-		return
-	}
-
-	c.JSON(http.StatusOK, gin.H{
-		"success": true,
-		"data": gin.H{
-			"query":   query,
-			"results": results,
-		},
-	})
 }

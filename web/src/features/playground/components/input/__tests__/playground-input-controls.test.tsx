@@ -104,7 +104,7 @@ describe('playground mobile toolbar (spec213)', () => {
     ).toBeInTheDocument()
   })
 
-  test('shows the vendor picker first and switches to a group under that vendor', async () => {
+  test('shows vendors and groups inside one menu and switches the group', async () => {
     const user = userEvent.setup()
     const onGroupChange = vi.fn()
     render(
@@ -131,11 +131,71 @@ describe('playground mobile toolbar (spec213)', () => {
       </PromptInputProvider>
     )
 
-    const vendorTrigger = screen.getAllByRole('combobox', { name: 'Vendor' })[0]
-    expect(vendorTrigger).toHaveTextContent('Anthropic / Claude')
-    await user.click(vendorTrigger)
+    const vendorGroupTrigger = screen.getAllByRole('combobox', {
+      name: /^Model Group/,
+    })[0]
+    expect(vendorGroupTrigger).toHaveTextContent('Anthropic / Claude')
+    expect(vendorGroupTrigger).toHaveTextContent('workbuddy')
+
+    await user.click(vendorGroupTrigger)
+
     const openaiCard = await screen.findByRole('button', { name: /OpenAI/ })
+    expect(await screen.findByPlaceholderText('Search groups...')).toBeVisible()
     await user.click(openaiCard)
     expect(onGroupChange).toHaveBeenCalledWith('default')
+  })
+
+  test('selects a group from the same vendor menu', async () => {
+    const user = userEvent.setup()
+    const onGroupChange = vi.fn()
+    render(
+      <PromptInputProvider>
+        <PlaygroundInputControls {...baseProps} onGroupChange={onGroupChange} />
+      </PromptInputProvider>
+    )
+
+    await user.click(
+      screen.getAllByRole('combobox', { name: /^Model Group/ })[0]
+    )
+    const groupItem = [
+      ...document.querySelectorAll<HTMLElement>('[data-slot="command-item"]'),
+    ].find((candidate) => candidate.textContent?.includes('workbuddy'))
+    expect(groupItem).toBeDefined()
+    await user.click(groupItem as HTMLElement)
+
+    expect(onGroupChange).toHaveBeenCalledWith('workbuddy')
+  })
+
+  test('shows models and thinking effort inside one menu', async () => {
+    const user = userEvent.setup()
+    const onConfigChange = vi.fn()
+    const onModelChange = vi.fn()
+    render(
+      <PromptInputProvider>
+        <PlaygroundInputControls
+          {...baseProps}
+          onConfigChange={onConfigChange}
+          onModelChange={onModelChange}
+        />
+      </PromptInputProvider>
+    )
+
+    await user.click(screen.getAllByRole('combobox', { name: /^Model:/ })[0])
+
+    expect(await screen.findByText('Thinking effort')).toBeVisible()
+    expect(
+      [
+        ...document.querySelectorAll<HTMLElement>('[data-slot="command-item"]'),
+      ].some((candidate) => candidate.textContent?.includes('glm-5.3-flash'))
+    ).toBe(true)
+    await user.click(screen.getByRole('button', { name: 'High' }))
+    expect(onConfigChange).toHaveBeenCalledWith('reasoning_effort', 'high')
+
+    const modelItem = [
+      ...document.querySelectorAll<HTMLElement>('[data-slot="command-item"]'),
+    ].find((candidate) => candidate.textContent?.includes('gpt-4o'))
+    expect(modelItem).toBeDefined()
+    await user.click(modelItem as HTMLElement)
+    expect(onModelChange).toHaveBeenCalledWith('gpt-4o')
   })
 })

@@ -34,7 +34,6 @@ export const playgroundConfigSchema = z.object({
   presence_penalty: z.number().optional(),
   seed: z.number().nullable().optional(),
   stream: z.boolean().optional(),
-  webSearch: z.boolean().optional(),
   reasoning_effort: z.string().nullable().optional(),
   mode: z.enum(['chat', 'image', 'audio', 'video']).optional(),
   imageSize: z.string().optional(),
@@ -65,11 +64,6 @@ const messageVersionSchema = z.object({
   content: z.string(),
 })
 
-const sourceSchema = z.object({
-  href: z.string(),
-  title: z.string(),
-})
-
 const reasoningSchema = z.object({
   content: z.string(),
   duration: z.number(),
@@ -98,7 +92,6 @@ const messageSchema = z.object({
   startedAt: z.number().optional(),
   completedAt: z.number().optional(),
   durationMs: z.number().optional(),
-  sources: z.array(sourceSchema).optional(),
   media: messageMediaSchema.optional(),
   reasoning: reasoningSchema.optional(),
   isReasoningStreaming: z.boolean().optional(),

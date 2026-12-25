@@ -558,7 +558,6 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 
 	// router/relay-router.go
 	"POST /pg/chat/completions": accessTokenSessionRule,
-	"POST /pg/web-search":       accessTokenSessionRule,
 
 	// Fork public & session-only & user & Casbin admin routes
 	"GET /api/ticket-attachment/:name": accessTokenAnyRule,

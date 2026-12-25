@@ -22,11 +22,9 @@ import { parseThinkTags } from './message-reasoning-utils'
 
 type MessageContentStateBase = {
   displayContent: string
-  hasSources: boolean
   isAssistant: boolean
   showLoader: boolean
   showMessageContent: boolean
-  sources: NonNullable<Message['sources']>
 }
 
 type MessageContentState = MessageContentStateBase &
@@ -81,7 +79,6 @@ export function getMessageContentState(
   versionContent: string
 ): MessageContentState {
   const isAssistant = message.from === MESSAGE_ROLES.ASSISTANT
-  const sources = message.sources ?? []
   const reasoningContent = isAssistant ? message.reasoning?.content : undefined
   const showLoader = shouldShowMessageLoader(
     message,
@@ -92,11 +89,9 @@ export function getMessageContentState(
 
   const baseState: MessageContentStateBase = {
     displayContent: getDisplayContent(message, versionContent),
-    hasSources: sources.length > 0,
     isAssistant,
     showLoader,
     showMessageContent,
-    sources,
   }
 
   if (reasoningContent) {

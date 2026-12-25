@@ -18,12 +18,9 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { describe, expect, test } from 'vitest'
 
-import {
-  buildChatCompletionPayload,
-  injectWebSearchResults,
-} from '../streaming/payload-builder'
 import { DEFAULT_CONFIG } from '../../constants'
 import type { Message } from '../../types'
+import { buildChatCompletionPayload } from '../streaming/payload-builder'
 
 function createUserMessage(content: string): Message {
   return {
@@ -64,7 +61,7 @@ describe('buildChatCompletionPayload reasoning effort', () => {
   })
 })
 
-test('converts non-image files to text, keeps image_url, and omits upstream web_search_options', () => {
+test('converts non-image files to text and keeps image_url', () => {
   const helloBase64 = btoa('console.log("hello")')
   const payload = buildChatCompletionPayload(
     [
@@ -84,11 +81,9 @@ test('converts non-image files to text, keeps image_url, and omits upstream web_
         ],
       },
     ],
-    { ...DEFAULT_CONFIG, webSearch: true },
+    DEFAULT_CONFIG,
     ALL_DISABLED
   )
-
-  expect(payload.web_search_options).toBeUndefined()
   expect(payload.messages[0].content).toEqual([
     {
       type: 'text',
@@ -122,24 +117,5 @@ test('converts text-only file attachments into plain string content', () => {
 
   expect(payload.messages[0].content).toBe(
     'Summarize\n\n[File: notes.txt]\nline 1\nline 2'
-  )
-})
-
-test('injectWebSearchResults appends DuckDuckGo results to the last user message', () => {
-  const original = [createUserMessage('What is Go 1.26?')]
-  const updated = injectWebSearchResults(original, [
-    {
-      title: 'Go 1.26 Release Notes',
-      url: 'https://go.dev/doc/go1.26',
-      snippet: 'Summary of Go 1.26 changes.',
-    },
-  ])
-
-  expect(original[0].versions[0].content).toBe('What is Go 1.26?')
-  expect(updated[0].versions[0].content).toContain(
-    '[Web Search Results (DuckDuckGo)]'
-  )
-  expect(updated[0].versions[0].content).toContain(
-    '[1] Go 1.26 Release Notes\nURL: https://go.dev/doc/go1.26\nSnippet: Summary of Go 1.26 changes.'
   )
 })

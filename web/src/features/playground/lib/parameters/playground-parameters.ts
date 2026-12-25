@@ -22,6 +22,15 @@ type ParameterValue = PlaygroundConfig[keyof PlaygroundConfig]
 
 export type PlaygroundParameterKey = keyof ParameterEnabled
 
+export function getReasoningEffortLabelKey(value: string | null): string {
+  if (!value) return 'Default (not sent)'
+  if (value === 'minimal') return 'Minimal'
+  if (value === 'low') return 'Low'
+  if (value === 'medium') return 'Medium'
+  if (value === 'xhigh') return 'Extra high'
+  return 'High'
+}
+
 export type PlaygroundParameterControl = {
   key: PlaygroundParameterKey
   labelKey: string

@@ -44,7 +44,6 @@ export const API_ENDPOINTS = {
   IMAGES_GENERATIONS: '/pg/images/generations',
   AUDIO_SPEECH: '/pg/audio/speech',
   VIDEOS: '/pg/videos',
-  WEB_SEARCH: '/pg/web-search',
 } as const
 
 // Default group — uses 'default' as the safe fallback; auto-group is
@@ -91,7 +90,6 @@ export const DEFAULT_CONFIG: PlaygroundConfig = {
   presence_penalty: 0,
   seed: null,
   stream: true,
-  webSearch: false,
   reasoning_effort: null,
   mode: 'chat',
   imageSize: '1024x1024',
@@ -125,7 +123,6 @@ export const ERROR_MESSAGES = {
   CONNECTION_CLOSED: 'Connection closed',
   INTERRUPTED: 'Generation was interrupted',
   MEDIA_FAILED: 'Media generation failed',
-  WEB_SEARCH_FAILED: 'Web search failed',
 } as const
 
 // Media generation polling
