@@ -249,6 +249,506 @@ for await (const chunk of stream) {
       ],
     },
     {
+      id: 'image-models',
+      icon: 'image',
+      title: '接入图片模型',
+      summary:
+        '选对图片分组与接口：文生图、上传参考图改图、Gemini 图片模型，以及返回值怎么保存。',
+      blocks: [
+        {
+          kind: 'callout',
+          tone: 'info',
+          title: '先确认密钥分组里有图片模型',
+          text: '图片模型不在默认对话分组里。请到「控制台 → API 密钥」创建或编辑密钥，勾选包含目标图片模型的分组（例如 GPT-图片、Image、Image-自部署、Gemini-Banana 等）；当前可用模型以「模型广场」或 GET /v1/models 返回为准。',
+        },
+        {
+          kind: 'table',
+          caption: '常用图片模型与调用入口',
+          columns: ['模型 / 系列', '站内示例', '调用入口'],
+          rows: [
+            [
+              'GPT Image 系列',
+              'gpt-image-2、gpt-image-2.5、gpt-image-1.5',
+              'POST /v1/images/generations；改图用 POST /v1/images/edits',
+            ],
+            [
+              'Seedream / Agnes',
+              'seedream-5.5、agnes-image-2.5-flash',
+              'POST /v1/images/generations；Seedream 等模型的改图入口为 POST /v1/images/edits',
+            ],
+            [
+              'Gemini 图片模型',
+              'gemini-nano-banana-3、gemini-3.1-flash-image-preview',
+              'Gemini 原生 POST /v1beta/models/{model}:generateContent；支持情况以模型广场为准',
+            ],
+          ],
+        },
+        {
+          kind: 'steps',
+          items: [
+            {
+              title: '准备密钥和分组',
+              text: '模型名必须与模型广场完全一致。如果返回 503「无可用渠道」，先检查密钥是否绑定了该模型所在的图片分组。',
+            },
+            {
+              title: '文生图：POST /v1/images/generations',
+              text: '把 model、prompt 传给接口；n、size、quality、response_format 按模型支持情况传。',
+              blocks: [
+                {
+                  kind: 'code',
+                  language: 'bash',
+                  filename: 'image-generate.sh',
+                  code: `curl https://api.krisphyn.cc/v1/images/generations \\
+  -H "Authorization: Bearer sk-xxxxxxxx" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "model": "gpt-image-2",
+    "prompt": "雨夜东京街头，霓虹倒映在湿滑路面，电影感构图",
+    "n": 1,
+    "size": "1024x1024"
+  }'`,
+                },
+                {
+                  kind: 'code',
+                  language: 'json',
+                  filename: 'image-response.json',
+                  code: `{
+  "created": 1798200000,
+  "data": [
+    {
+      "url": "https://.../generated.png"
+    }
+  ]
+}`,
+                },
+                {
+                  kind: 'text',
+                  text: '不同模型可能返回 data[].url，也可能返回 data[].b64_json。URL 通常会过期，拿到后请尽快下载到自己的存储；如果是 b64_json，按 Base64 解码保存。',
+                },
+              ],
+            },
+            {
+              title: '改图 / 参考图：POST /v1/images/edits',
+              text: 'GPT-image 等 OpenAI 兼容模型使用 multipart/form-data 上传参考图，字段名是 image；部分模型也支持在 JSON 里传图片 URL 或 data URL。',
+              blocks: [
+                {
+                  kind: 'code',
+                  language: 'bash',
+                  filename: 'image-edit.sh',
+                  code: `curl https://api.krisphyn.cc/v1/images/edits \\
+  -H "Authorization: Bearer sk-xxxxxxxx" \\
+  -F "model=gpt-image-2" \\
+  -F "image=@input.png" \\
+  -F "prompt=把背景换成纯白摄影棚，保留主体和原有光线" \\
+  -F "size=1024x1024"`,
+                },
+                {
+                  kind: 'text',
+                  text: 'Seedream 等模型也支持在 JSON 请求里用 image 传参考图 URL。如果模型不支持 mask 或 n > 1，会返回 400 并说明原因，按提示调整即可。',
+                },
+              ],
+            },
+            {
+              title: '用 Python 发起并保存图片',
+              text: '下面示例同时处理 url 和 b64_json 两种返回格式。',
+              blocks: [
+                {
+                  kind: 'code',
+                  language: 'python',
+                  filename: 'image_generate.py',
+                  code: `import base64
+import requests
+
+BASE = "https://api.krisphyn.cc"
+API_KEY = "sk-xxxxxxxx"
+resp = requests.post(
+    f"{BASE}/v1/images/generations",
+    headers={"Authorization": f"Bearer {API_KEY}"},
+    json={
+        "model": "gpt-image-2",
+        "prompt": "雨夜东京街头，电影感构图",
+        "n": 1,
+        "size": "1024x1024",
+    },
+    timeout=180,
+)
+resp.raise_for_status()
+item = resp.json()["data"][0]
+
+if item.get("b64_json"):
+    data = base64.b64decode(item["b64_json"])
+else:
+    data = requests.get(item["url"], timeout=120).content
+with open("output.png", "wb") as f:
+    f.write(data)`,
+                },
+              ],
+            },
+          ],
+        },
+        {
+          kind: 'params',
+          caption: '图片接口常用参数',
+          rows: [
+            {
+              name: 'model',
+              type: 'string',
+              required: true,
+              description:
+                '图片模型完整名称，以模型广场或 GET /v1/models 为准。',
+            },
+            {
+              name: 'prompt',
+              type: 'string',
+              required: true,
+              description:
+                '提示词；文生图描述主体、风格、构图与光线，改图描述要修改的部分。',
+            },
+            {
+              name: 'image',
+              type: 'file / string',
+              description:
+                '/v1/images/edits 的参考图；multipart 传文件，部分模型支持 URL 或 data URL。',
+            },
+            {
+              name: 'n',
+              type: 'integer',
+              description:
+                '生成张数，默认 1，按张计费；Seedream 等模型只支持 1。',
+            },
+            {
+              name: 'size',
+              type: 'string',
+              description:
+                '如 1024x1024、1536x1024、2K、auto，取值取决于模型。',
+            },
+            {
+              name: 'quality',
+              type: 'string',
+              description: '如 auto、standard、hd、high，按模型支持情况传。',
+            },
+            {
+              name: 'response_format',
+              type: 'string',
+              description: 'url 或 b64_json；部分模型只支持其中一种。',
+            },
+          ],
+        },
+        {
+          kind: 'callout',
+          tone: 'tip',
+          title: 'Gemini 图片模型走 Gemini 原生协议',
+          text: 'gemini-nano-banana-3、gemini-3.1-flash-image-preview 这类 Gemini 图片模型使用 /v1beta/models/{model}:generateContent，不要直接套用 /v1/images/generations；请求鉴权和普通 Gemini 请求完全一样。',
+        },
+        {
+          kind: 'code',
+          language: 'bash',
+          filename: 'gemini-image.sh',
+          code: `curl "https://api.krisphyn.cc/v1beta/models/gemini-nano-banana-3:generateContent" \\
+  -H "Authorization: Bearer sk-xxxxxxxx" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "contents": [
+      {"role": "user", "parts": [{"text": "一只戴厨师帽的橘猫，水彩插画"}]}
+    ],
+    "generationConfig": {"responseModalities": ["TEXT", "IMAGE"]}
+  }'`,
+        },
+        {
+          kind: 'text',
+          text: 'Gemini 返回的图片在 candidates[0].content.parts[] 里的 inlineData：data 是图片 Base64，mimeType 是图片格式；遍历 parts 找到包含 inlineData 的那一项再解码保存。',
+        },
+        {
+          kind: 'list',
+          items: [
+            '400「Model xxx is an image model. Use /v1/images/generations.」：把请求改到对应图片接口，不要走 /v1/chat/completions',
+            '400/404「Images API is not supported for this platform」或「该模型不支持当前接口」：该模型需要 Gemini 原生接口，或查看模型广场标注的可用接口',
+            '400「n must be 1」「mask is not supported」：模型不支持这个参数，去掉或改成 1 后重试',
+            '503「无可用渠道」：给当前密钥勾选该模型所在的图片分组',
+          ],
+        },
+        {
+          kind: 'callout',
+          tone: 'info',
+          title: '计费怎么算',
+          text: '图片模型按张或按次计费，尺寸、质量和 n 都会影响金额；具体单价以模型广场和实际日志为准。失败请求通常不扣费，重试前先看日志里的错误原因。',
+        },
+      ],
+    },
+    {
+      id: 'video-models',
+      icon: 'video',
+      title: '接入视频模型',
+      summary:
+        '视频是异步任务：提交、轮询、下载三步走；轮询 GET 不会重复计费。',
+      blocks: [
+        {
+          kind: 'callout',
+          tone: 'info',
+          title: '统一走 /v1/videos，密钥要选 Video 分组',
+          text: '视频模型不能通过 /v1/chat/completions 调用，调用对话接口会提示「Model xxx is a video model. Use /v1/videos.」。请先为密钥勾选包含视频模型的分组（例如 Video），再开始调用；当前可用模型以模型广场或 GET /v1/models 为准。',
+        },
+        {
+          kind: 'table',
+          caption: '站内可用视频模型（示例，以模型广场为准）',
+          columns: ['系列', '模型示例', '说明'],
+          rows: [
+            [
+              'Seedance',
+              'doubao-seedance-2.5、doubao-seedance-2.5-flash、doubao-seedance-2.0-fast',
+              '支持文生视频、图生视频；时长和分辨率按模型限制',
+            ],
+            [
+              'Veo',
+              'veo-3.1、veo-3.1-fast、veo-3.1-lite',
+              '常见时长 4 / 6 / 8 秒，分辨率 720p / 1080p / 4k',
+            ],
+            [
+              'Grok Imagine',
+              'grok-imagine-video-1.5',
+              '支持文生视频、图生视频；时长 1–15 秒',
+            ],
+            [
+              'Wan',
+              'wan3.0-video、wan3.0-video-prime',
+              '支持文生视频、图生视频；最长 30 秒',
+            ],
+            [
+              '其他',
+              'minimax-h3、viduq3-pro、viduq3-turbo、muse-video、gemini-omni-1.1-flash',
+              '参数与限制以模型广场和实际返回为准',
+            ],
+          ],
+        },
+        {
+          kind: 'table',
+          caption: '视频接口一览（均需要 Authorization: Bearer sk-xxx）',
+          columns: ['接口', '方法', '作用'],
+          rows: [
+            [
+              '/v1/videos',
+              'POST',
+              '提交生成任务，返回任务 id；JSON 或 multipart/form-data 均可',
+            ],
+            [
+              '/v1/videos/{task_id}',
+              'GET',
+              '查询任务状态和进度；轮询用这个接口',
+            ],
+            [
+              '/v1/videos/{task_id}/content',
+              'GET',
+              '任务完成后下载视频文件（原始二进制流）',
+            ],
+          ],
+        },
+        {
+          kind: 'steps',
+          items: [
+            {
+              title: '提交任务：POST /v1/videos',
+              text: '最少传 model 和 prompt；seconds / duration、resolution / size 按模型支持情况补充。',
+              blocks: [
+                {
+                  kind: 'code',
+                  language: 'bash',
+                  filename: 'video-submit.sh',
+                  code: `curl https://api.krisphyn.cc/v1/videos \\
+  -H "Authorization: Bearer sk-xxxxxxxx" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "model": "doubao-seedance-2.5",
+    "prompt": "一只橘猫在雨后的窗台上伸懒腰，镜头缓慢推进，电影感",
+    "seconds": 8,
+    "resolution": "720p"
+  }'`,
+                },
+                {
+                  kind: 'code',
+                  language: 'json',
+                  filename: 'video-task.json',
+                  code: `{
+  "id": "task_xxxxxxxx",
+  "object": "video",
+  "model": "doubao-seedance-2.5",
+  "status": "queued",
+  "progress": 0
+}`,
+                },
+                {
+                  kind: 'text',
+                  text: '保存返回的 id（有的模型也可能放在 task_id），后续查询和下载都用它。',
+                },
+              ],
+            },
+            {
+              title: '轮询任务状态：GET /v1/videos/{task_id}',
+              text: 'status 为 queued / in_progress / completed / failed，progress 为 0–100。建议从 5 秒开始查，每次间隔乘 1.5 倍，最长 30 秒。',
+              blocks: [
+                {
+                  kind: 'code',
+                  language: 'bash',
+                  filename: 'video-poll.sh',
+                  code: `curl https://api.krisphyn.cc/v1/videos/<task_id> \\
+  -H "Authorization: Bearer sk-xxxxxxxx"`,
+                },
+              ],
+            },
+            {
+              title: '下载视频：GET /v1/videos/{task_id}/content',
+              text: 'status 变成 completed 后，用同一个任务 id 请求 /content，把响应当作二进制写入 .mp4 文件；这个接口响应的不是 JSON。',
+              blocks: [
+                {
+                  kind: 'code',
+                  language: 'bash',
+                  filename: 'video-download.sh',
+                  code: `curl -L https://api.krisphyn.cc/v1/videos/<task_id>/content \\
+  -H "Authorization: Bearer sk-xxxxxxxx" \\
+  --output result.mp4`,
+                },
+              ],
+            },
+            {
+              title: '完整 Python 接入示例',
+              text: '把 BASE 和 API_KEY 换成自己的值，运行后会完成提交、轮询，并把结果保存为 output.mp4。',
+              blocks: [
+                {
+                  kind: 'code',
+                  language: 'python',
+                  filename: 'video_generate.py',
+                  code: `import time
+import requests
+
+BASE = "https://api.krisphyn.cc"
+API_KEY = "sk-xxxxxxxx"
+HEADERS = {"Authorization": f"Bearer {API_KEY}"}
+
+resp = requests.post(
+    f"{BASE}/v1/videos",
+    headers={**HEADERS, "Content-Type": "application/json"},
+    json={
+        "model": "doubao-seedance-2.5",
+        "prompt": "一只橘猫在雨后的窗台上伸懒腰，镜头缓慢推进",
+        "seconds": 8,
+        "resolution": "720p",
+    },
+    timeout=60,
+)
+resp.raise_for_status()
+task_id = resp.json().get("id") or resp.json().get("task_id")
+if not task_id:
+    raise RuntimeError(resp.text)
+
+delay = 5
+while True:
+    state = requests.get(
+        f"{BASE}/v1/videos/{task_id}", headers=HEADERS, timeout=30
+    )
+    state.raise_for_status()
+    data = state.json()
+    status = data.get("status")
+    print(status, data.get("progress"))
+    if status == "completed":
+        video = requests.get(
+            f"{BASE}/v1/videos/{task_id}/content",
+            headers=HEADERS,
+            timeout=300,
+        )
+        video.raise_for_status()
+        with open("output.mp4", "wb") as f:
+            f.write(video.content)
+        print("saved output.mp4")
+        break
+    if status == "failed":
+        raise RuntimeError(data)
+    time.sleep(delay)
+    delay = min(delay * 1.5, 30)`,
+                },
+              ],
+            },
+          ],
+        },
+        {
+          kind: 'params',
+          caption: 'POST /v1/videos 常用字段',
+          rows: [
+            {
+              name: 'model',
+              type: 'string',
+              required: true,
+              description: '视频模型完整名称。',
+            },
+            {
+              name: 'prompt',
+              type: 'string',
+              required: true,
+              description: '画面描述；图生视频时描述希望怎么动。',
+            },
+            {
+              name: 'seconds',
+              type: 'number',
+              description:
+                '视频时长（秒）；部分模型也接受 duration 别名，取值按模型限制（如 Veo 仅 4 / 6 / 8）。',
+            },
+            {
+              name: 'resolution',
+              type: 'string',
+              description:
+                '如 480p、720p、1080p、4k；部分模型用 size 传 WxH 或画幅比例。',
+            },
+            {
+              name: 'images',
+              type: 'string[]',
+              description:
+                '图生视频 / 参考图 URL 数组；Seedance、Wan、xAI 等支持。',
+            },
+            {
+              name: 'input_reference',
+              type: 'file / string',
+              description:
+                'Veo、Grok 等支持首帧参考图；multipart 传文件，JSON 可传 URL（按模型支持情况）。',
+            },
+            {
+              name: 'metadata',
+              type: 'object',
+              description:
+                '上游高级参数，例如更细的 aspect_ratio、resolution 或插件特有字段。',
+            },
+          ],
+        },
+        {
+          kind: 'callout',
+          tone: 'tip',
+          title: '图生视频怎么写',
+          text: '最通用的是在 JSON 里传图片 URL 数组 images；如果模型支持文件上传，用 -F "input_reference=@first.png"。不同插件支持的字段略有差异，模型报错会提示不支持哪个字段。',
+        },
+        {
+          kind: 'code',
+          language: 'bash',
+          filename: 'video-image-to-video.sh',
+          code: `curl https://api.krisphyn.cc/v1/videos \\
+  -H "Authorization: Bearer sk-xxxxxxxx" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "model": "doubao-seedance-2.5",
+    "prompt": "让画面中的橘猫慢慢转头看向镜头，保持原有光线",
+    "seconds": 5,
+    "resolution": "720p",
+    "images": ["https://your-public-host/first-frame.png"]
+  }'`,
+        },
+        {
+          kind: 'list',
+          items: [
+            '轮询 GET /v1/videos/{task_id} 不会重复计费；不要为了查进度重复 POST 提交，否则可能重复扣费',
+            'status=failed 时按结算规则处理，多数失败会自动退款；保留任务 id 和错误信息便于排查',
+            '视频生成通常需要几十秒到数分钟，客户端超时不要设太短；轮询间隔按 5s → 30s 退避',
+            '下载 /content 需要同一个密钥鉴权；不要把它当公开链接直接分享',
+          ],
+        },
+      ],
+    },
+    {
       id: 'tools',
       icon: 'terminal',
       title: '接入到编码工具',
@@ -301,7 +801,7 @@ claude`,
                     },
                     {
                       title: '（可选）写进配置文件',
-                      text: '也可以写进 ~/.claude/settings.json 的 env 字段，效果与导��环境变量相同。',
+                      text: '也可以写进 ~/.claude/settings.json 的 env 字段，效果与导出环境变量相同。',
                       blocks: [
                         {
                           kind: 'code',
@@ -708,7 +1208,8 @@ print(llm.invoke("用一句话介绍你自己").content)`,
                     {
                       name: 'presence_penalty',
                       type: 'number',
-                      description: '话题重复惩罚，-2～2。调大可鼓励模型聊新话题。',
+                      description:
+                        '话题重复惩罚，-2～2。调大可鼓励模型聊新话题。',
                     },
                     {
                       name: 'frequency_penalty',
@@ -723,7 +1224,8 @@ print(llm.invoke("用一句话介绍你自己").content)`,
                     {
                       name: 'n',
                       type: 'integer',
-                      description: '生成候选数。>1 会按倍数计费，多数场景保持 1。',
+                      description:
+                        '生成候选数。>1 会按倍数计费，多数场景保持 1。',
                     },
                     {
                       name: 'seed',
@@ -746,7 +1248,8 @@ print(llm.invoke("用一句话介绍你自己").content)`,
                     {
                       name: 'parallel_tool_calls',
                       type: 'boolean',
-                      description: '是否允许一次返回多个工具调用，链式 Agent 场景建议开启。',
+                      description:
+                        '是否允许一次返回多个工具调用，链式 Agent 场景建议开启。',
                     },
                     {
                       name: 'response_format',
@@ -763,7 +1266,8 @@ print(llm.invoke("用一句话介绍你自己").content)`,
                     {
                       name: 'user',
                       type: 'string',
-                      description: '终端用户标识，便于上游做风控与统计，站内不强制。',
+                      description:
+                        '终端用户标识，便于上游做风控与统计，站内不强制。',
                     },
                   ],
                 },
@@ -889,7 +1393,8 @@ resp = client.chat.completions.create(
                     {
                       name: 'system',
                       type: 'string',
-                      description: '系统提示词独立字段；messages 只接受 user / assistant。',
+                      description:
+                        '系统提示词独立字段；messages 只接受 user / assistant。',
                     },
                     {
                       name: 'messages[].content',
@@ -905,17 +1410,20 @@ resp = client.chat.completions.create(
                     {
                       name: 'tool_choice',
                       type: 'object',
-                      description: '{ "type": "auto" | "any" | "tool", "name": ... }。',
+                      description:
+                        '{ "type": "auto" | "any" | "tool", "name": ... }。',
                     },
                     {
                       name: 'stream',
                       type: 'boolean',
-                      description: 'SSE 事件：message_start → content_block_start → content_block_delta → message_delta → message_stop。',
+                      description:
+                        'SSE 事件：message_start → content_block_start → content_block_delta → message_delta → message_stop。',
                     },
                     {
                       name: 'thinking',
                       type: 'object',
-                      description: '扩展思考开关；开启后会额外返回 thinking 块并产生额外 token 消耗。',
+                      description:
+                        '扩展思考开关；开启后会额外返回 thinking 块并产生额外 token 消耗。',
                     },
                   ],
                 },
@@ -959,7 +1467,8 @@ resp = client.chat.completions.create(
                       name: 'input',
                       type: 'string | string[]',
                       required: true,
-                      description: '单条或批量文本。批量建议一次不超过 96 条，超长会被上游拒绝。',
+                      description:
+                        '单条或批量文本。批量建议一次不超过 96 条，超长会被上游拒绝。',
                     },
                     {
                       name: 'encoding_format',
@@ -969,7 +1478,8 @@ resp = client.chat.completions.create(
                     {
                       name: 'dimensions',
                       type: 'integer',
-                      description: '部分模型支持指定输出维度，可显著降低存储与检索成本。',
+                      description:
+                        '部分模型支持指定输出维度，可显著降低存储与检索成本。',
                     },
                     {
                       name: 'user',
@@ -1007,13 +1517,15 @@ for item in resp.data:
                       name: 'model',
                       type: 'string',
                       required: true,
-                      description: '图像模型名，需在「图像」类型分组内可用。',
+                      description:
+                        '图片模型名，需在包含该模型的图片分组内可用。',
                     },
                     {
                       name: 'prompt',
                       type: 'string',
                       required: true,
-                      description: '提示词。把主体、风格、构图、光线、镜头写全，效果差别很大。',
+                      description:
+                        '提示词。把主体、风格、构图、光线、镜头写全，效果差别很大。',
                     },
                     {
                       name: 'n',
@@ -1050,8 +1562,8 @@ for item in resp.data:
   -H "Authorization: Bearer sk-xxxxxxxx" \\
   -H "Content-Type: application/json" \\
   -d '{
-    "model": "gpt-image-1",
-    "prompt": "赛博朋克风格���雨夜的东京街头，霓虹反射在湿滑路面，电影感构图",
+    "model": "gpt-image-2",
+    "prompt": "赛博朋克风格，雨夜的东京街头，霓虹反射在湿滑路面，电影感构图",
     "n": 1,
     "size": "1024x1024"
   }'`,
@@ -1060,7 +1572,7 @@ for item in resp.data:
                   kind: 'callout',
                   tone: 'warn',
                   title: '图像需要图像分组',
-                  text: '调用图像模型时，密钥所在分组必须被标记为图像类型，否则会返回 503「无可用渠道」。站内媒体处理页只会列出打了对应标签的分组与模型。',
+                  text: '调用图片模型时，密钥需要勾选包含该模型的分组（如 GPT-图片、Image、Gemini-Banana 等），否则会返回 503「无可用渠道」。完整步骤、改图和 Gemini 图片模型示例见下方「接入图片模型」。',
                 },
               ],
             },
@@ -1093,7 +1605,8 @@ for item in resp.data:
                     {
                       name: 'response_format',
                       type: 'string',
-                      description: 'mp3 / opus / aac / flac / wav / pcm，默认 mp3。',
+                      description:
+                        'mp3 / opus / aac / flac / wav / pcm，默认 mp3。',
                     },
                     {
                       name: 'speed',
@@ -1140,54 +1653,32 @@ curl https://api.krisphyn.cc/v1/audio/transcriptions \\
               blocks: [
                 {
                   kind: 'text',
-                  text: '视频是异步任务：先提交，拿到任务标识后轮询。具体可填字段由后端任务插件定义，可在「任务日志」里看到实际提交与结算明细。',
+                  text: '视频模型统一走 /v1/videos：先 POST 提交任务，再 GET 轮询状态，完成后用 /content 下载文件。完整字段、图生视频和 Python 示例见下方「接入视频模型」。',
                 },
                 {
                   kind: 'code',
                   language: 'bash',
                   filename: 'video-task.sh',
-                  code: `# 1) 提交任务
-curl https://api.krisphyn.cc/v1/videos \\
-  -H "Authorization: Bearer sk-xxxxxxxx" \\
-  -H "Content-Type: application/json" \\
-  -d '{"model":"sora-2","prompt":"一只橘猫在窗台上伸懒腰","duration":5}'
+                  code: `# 1) 提交任务，返回 id
+curl https://api.krisphyn.cc/v1/videos \
+  -H "Authorization: Bearer sk-xxxxxxxx" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"doubao-seedance-2.5","prompt":"一只橘猫在窗台上伸懒腰","seconds":8,"resolution":"720p"}'
 
-# 2) 轮询结果：status 为 queued / in_progress / completed / failed
-curl https://api.krisphyn.cc/v1/videos/<task_id> \\
-  -H "Authorization: Bearer sk-xxxxxxxx"`,
-                },
-                {
-                  kind: 'code',
-                  language: 'python',
-                  filename: 'video_poll.py',
-                  code: `import time
-import requests
+# 2) 轮询：status 为 queued / in_progress / completed / failed
+curl https://api.krisphyn.cc/v1/videos/<task_id> \
+  -H "Authorization: Bearer sk-xxxxxxxx"
 
-BASE = "https://api.krisphyn.cc"
-HEADERS = {"Authorization": "Bearer sk-xxxxxxxx"}
-
-task = requests.post(
-    f"{BASE}/v1/videos",
-    headers={**HEADERS, "Content-Type": "application/json"},
-    json={"model": "sora-2", "prompt": "一只橘猫在窗台上伸懒腰", "duration": 5},
-).json()
-
-task_id = task.get("id") or task.get("task_id")
-delay = 5
-while True:
-    state = requests.get(f"{BASE}/v1/videos/{task_id}", headers=HEADERS).json()
-    status = state.get("status")
-    if status in ("completed", "failed"):
-        print(status, state.get("url") or state.get("error"))
-        break
-    time.sleep(delay)
-    delay = min(delay * 1.5, 30)`,
+# 3) 完成后下载 MP4
+curl https://api.krisphyn.cc/v1/videos/<task_id>/content \
+  -H "Authorization: Bearer sk-xxxxxxxx" \
+  --output result.mp4`,
                 },
                 {
                   kind: 'callout',
                   tone: 'info',
                   title: '轮询建议',
-                  text: '先 5 秒查一次，之后指数退避到 15～30 秒。失败任务按结算规则退款，无需重复提交；重复提交会重复计费。',
+                  text: '先 5 秒查一次，之后退避到 15～30 秒。查询 GET 不会重复计费；不要重复 POST 提交。失败任务按实际结算规则处理，多数会自动退款。',
                 },
               ],
             },
@@ -1362,9 +1853,9 @@ print(chat([{"role": "user", "content": "你好"}]))`,
         },
         {
           kind: 'code',
-                  language: 'javascript',
-                  filename: 'retry.mjs',
-                  code: `import OpenAI from 'openai'
+          language: 'javascript',
+          filename: 'retry.mjs',
+          code: `import OpenAI from 'openai'
 
 const client = new OpenAI({
   apiKey: 'sk-xxxxxxxx',
@@ -1388,7 +1879,7 @@ async function chat(messages, retries = 4) {
     }
   }
 }`,
-                },
+        },
         {
           kind: 'callout',
           tone: 'danger',

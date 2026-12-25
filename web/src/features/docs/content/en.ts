@@ -249,6 +249,505 @@ for await (const chunk of stream) {
       ],
     },
     {
+      id: 'image-models',
+      icon: 'image',
+      title: 'Image models',
+      summary:
+        'Choose the right image group and endpoint: text-to-image, reference-image edits, Gemini image models, and saving the result.',
+      blocks: [
+        {
+          kind: 'callout',
+          tone: 'info',
+          title: 'First, make sure the key has an image group',
+          text: 'Image models are not in the default chat group. Open Console → API Keys and create or edit a key that includes the group containing your target image model (for example GPT-图片, Image, Image-自部署, or Gemini-Banana). Use the model marketplace or GET /v1/models to see which models your key can actually call.',
+        },
+        {
+          kind: 'table',
+          caption: 'Common image models and endpoints',
+          columns: ['Model / series', 'Examples on this site', 'Endpoint'],
+          rows: [
+            [
+              'GPT Image series',
+              'gpt-image-2, gpt-image-2.5, gpt-image-1.5',
+              'POST /v1/images/generations; use POST /v1/images/edits for edits',
+            ],
+            [
+              'Seedream / Agnes',
+              'seedream-5.5, agnes-image-2.5-flash',
+              'POST /v1/images/generations; Seedream and similar models accept POST /v1/images/edits for edits',
+            ],
+            [
+              'Gemini image models',
+              'gemini-nano-banana-3, gemini-3.1-flash-image-preview',
+              'Native Gemini POST /v1beta/models/{model}:generateContent; check the marketplace for supported endpoints',
+            ],
+          ],
+        },
+        {
+          kind: 'steps',
+          items: [
+            {
+              title: 'Prepare the key and group',
+              text: 'The model name must exactly match the model marketplace. If you get 503 "no available channel", first check whether the key includes the image group that owns the model.',
+            },
+            {
+              title: 'Text to image: POST /v1/images/generations',
+              text: 'Pass model and prompt; add n, size, quality and response_format according to what the model supports.',
+              blocks: [
+                {
+                  kind: 'code',
+                  language: 'bash',
+                  filename: 'image-generate.sh',
+                  code: `curl https://api.krisphyn.cc/v1/images/generations \\
+  -H "Authorization: Bearer sk-xxxxxxxx" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "model": "gpt-image-2",
+    "prompt": "Tokyo street on a rainy night, neon reflections on wet pavement, cinematic composition",
+    "n": 1,
+    "size": "1024x1024"
+  }'`,
+                },
+                {
+                  kind: 'code',
+                  language: 'json',
+                  filename: 'image-response.json',
+                  code: `{
+  "created": 1798200000,
+  "data": [
+    {
+      "url": "https://.../generated.png"
+    }
+  ]
+}`,
+                },
+                {
+                  kind: 'text',
+                  text: 'Depending on the model, results may come back as data[].url or data[].b64_json. URLs usually expire, so download the image promptly to your own storage; for b64_json, decode it from Base64 and save it.',
+                },
+              ],
+            },
+            {
+              title: 'Edit / use a reference image: POST /v1/images/edits',
+              text: 'OpenAI-compatible models such as GPT-image accept multipart/form-data with the reference image in the image field. Some models also accept an image URL or data URL in a JSON body.',
+              blocks: [
+                {
+                  kind: 'code',
+                  language: 'bash',
+                  filename: 'image-edit.sh',
+                  code: `curl https://api.krisphyn.cc/v1/images/edits \\
+  -H "Authorization: Bearer sk-xxxxxxxx" \\
+  -F "model=gpt-image-2" \\
+  -F "image=@input.png" \\
+  -F "prompt=Replace the background with a pure white studio, keep the subject and original lighting" \\
+  -F "size=1024x1024"`,
+                },
+                {
+                  kind: 'text',
+                  text: 'Seedream and similar models also accept a reference image URL in the JSON image field. If a model does not support mask or n > 1, it returns 400 with an explanation; adjust the request accordingly.',
+                },
+              ],
+            },
+            {
+              title: 'Generate and save an image in Python',
+              text: 'The example below handles both url and b64_json responses.',
+              blocks: [
+                {
+                  kind: 'code',
+                  language: 'python',
+                  filename: 'image_generate.py',
+                  code: `import base64
+import requests
+
+BASE = "https://api.krisphyn.cc"
+API_KEY = "sk-xxxxxxxx"
+resp = requests.post(
+    f"{BASE}/v1/images/generations",
+    headers={"Authorization": f"Bearer {API_KEY}"},
+    json={
+        "model": "gpt-image-2",
+        "prompt": "Tokyo street on a rainy night, cinematic composition",
+        "n": 1,
+        "size": "1024x1024",
+    },
+    timeout=180,
+)
+resp.raise_for_status()
+item = resp.json()["data"][0]
+
+if item.get("b64_json"):
+    data = base64.b64decode(item["b64_json"])
+else:
+    data = requests.get(item["url"], timeout=120).content
+with open("output.png", "wb") as f:
+    f.write(data)`,
+                },
+              ],
+            },
+          ],
+        },
+        {
+          kind: 'params',
+          caption: 'Common image endpoint parameters',
+          rows: [
+            {
+              name: 'model',
+              type: 'string',
+              required: true,
+              description:
+                'Exact image model name from the marketplace or GET /v1/models.',
+            },
+            {
+              name: 'prompt',
+              type: 'string',
+              required: true,
+              description:
+                'Prompt; describe subject, style, composition and lighting for generation, or the change to make for edits.',
+            },
+            {
+              name: 'image',
+              type: 'file / string',
+              description:
+                'Reference image for /v1/images/edits; upload a file with multipart, or pass a URL / data URL when supported.',
+            },
+            {
+              name: 'n',
+              type: 'integer',
+              description:
+                'Number of images, default 1, billed per image; Seedream and similar models only accept 1.',
+            },
+            {
+              name: 'size',
+              type: 'string',
+              description:
+                'e.g. 1024x1024, 1536x1024, 2K, auto — model dependent.',
+            },
+            {
+              name: 'quality',
+              type: 'string',
+              description: 'e.g. auto, standard, hd, high where supported.',
+            },
+            {
+              name: 'response_format',
+              type: 'string',
+              description:
+                'url or b64_json; some models support only one of them.',
+            },
+          ],
+        },
+        {
+          kind: 'callout',
+          tone: 'tip',
+          title: 'Gemini image models use the native Gemini protocol',
+          text: 'Gemini image models such as gemini-nano-banana-3 and gemini-3.1-flash-image-preview use /v1beta/models/{model}:generateContent. Do not call them through /v1/images/generations; authentication is identical to any other Gemini request.',
+        },
+        {
+          kind: 'code',
+          language: 'bash',
+          filename: 'gemini-image.sh',
+          code: `curl "https://api.krisphyn.cc/v1beta/models/gemini-nano-banana-3:generateContent" \\
+  -H "Authorization: Bearer sk-xxxxxxxx" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "contents": [
+      {"role": "user", "parts": [{"text": "A ginger cat wearing a chef hat, watercolor illustration"}]}
+    ],
+    "generationConfig": {"responseModalities": ["TEXT", "IMAGE"]}
+  }'`,
+        },
+        {
+          kind: 'text',
+          text: 'Gemini returns images inside candidates[0].content.parts[] as inlineData: data is the Base64 image and mimeType is its format. Iterate over parts, find the one containing inlineData, then decode and save it.',
+        },
+        {
+          kind: 'list',
+          items: [
+            '400 "Model xxx is an image model. Use /v1/images/generations.": move the request to the matching image endpoint instead of /v1/chat/completions',
+            '400/404 "Images API is not supported for this platform" or "model does not support this endpoint": use the native Gemini endpoint or check the endpoint listed in the marketplace',
+            '400 "n must be 1" / "mask is not supported": the model does not support that parameter; remove it or set n to 1 and retry',
+            '503 "no available channel": add the image group containing that model to the API key',
+          ],
+        },
+        {
+          kind: 'callout',
+          tone: 'info',
+          title: 'Billing',
+          text: 'Image models bill per image or per request; size, quality and n all affect the amount. Check the model marketplace for the exact price and your usage logs for the actual charge. Failed requests are usually free; read the error in the logs before retrying.',
+        },
+      ],
+    },
+    {
+      id: 'video-models',
+      icon: 'video',
+      title: 'Video models',
+      summary:
+        'Video is asynchronous: submit, poll, download — and polling GET requests never bill again.',
+      blocks: [
+        {
+          kind: 'callout',
+          tone: 'info',
+          title: 'Use /v1/videos with a key that includes the Video group',
+          text: 'Video models cannot be called through /v1/chat/completions; chat endpoints return "Model xxx is a video model. Use /v1/videos." Add a group that contains your target video model (for example Video) to the API key first. Check the model marketplace or GET /v1/models for what your key can call.',
+        },
+        {
+          kind: 'table',
+          caption:
+            'Video models available on this site (examples; check the marketplace)',
+          columns: ['Series', 'Model examples', 'Notes'],
+          rows: [
+            [
+              'Seedance',
+              'doubao-seedance-2.5, doubao-seedance-2.5-flash, doubao-seedance-2.0-fast',
+              'Text-to-video and image-to-video; duration and resolution vary by model',
+            ],
+            [
+              'Veo',
+              'veo-3.1, veo-3.1-fast, veo-3.1-lite',
+              'Typical durations 4 / 6 / 8s; resolutions 720p / 1080p / 4k',
+            ],
+            [
+              'Grok Imagine',
+              'grok-imagine-video-1.5',
+              'Text-to-video and image-to-video; duration 1–15s',
+            ],
+            [
+              'Wan',
+              'wan3.0-video, wan3.0-video-prime',
+              'Text-to-video and image-to-video; up to 30s',
+            ],
+            [
+              'Other',
+              'minimax-h3, viduq3-pro, viduq3-turbo, muse-video, gemini-omni-1.1-flash',
+              'Parameters and limits follow the marketplace and actual responses',
+            ],
+          ],
+        },
+        {
+          kind: 'table',
+          caption: 'Video endpoints (all require Authorization: Bearer sk-xxx)',
+          columns: ['Endpoint', 'Method', 'Purpose'],
+          rows: [
+            [
+              '/v1/videos',
+              'POST',
+              'Submit a generation task and return its id; JSON or multipart/form-data',
+            ],
+            ['/v1/videos/{task_id}', 'GET', 'Poll task status and progress'],
+            [
+              '/v1/videos/{task_id}/content',
+              'GET',
+              'Download the finished video file as a binary stream',
+            ],
+          ],
+        },
+        {
+          kind: 'steps',
+          items: [
+            {
+              title: 'Submit: POST /v1/videos',
+              text: 'At minimum pass model and prompt; add seconds / duration and resolution / size according to the model.',
+              blocks: [
+                {
+                  kind: 'code',
+                  language: 'bash',
+                  filename: 'video-submit.sh',
+                  code: `curl https://api.krisphyn.cc/v1/videos \\
+  -H "Authorization: Bearer sk-xxxxxxxx" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "model": "doubao-seedance-2.5",
+    "prompt": "An orange cat stretching on a windowsill after rain, slow dolly-in, cinematic",
+    "seconds": 8,
+    "resolution": "720p"
+  }'`,
+                },
+                {
+                  kind: 'code',
+                  language: 'json',
+                  filename: 'video-task.json',
+                  code: `{
+  "id": "task_xxxxxxxx",
+  "object": "video",
+  "model": "doubao-seedance-2.5",
+  "status": "queued",
+  "progress": 0
+}`,
+                },
+                {
+                  kind: 'text',
+                  text: 'Save the returned id (some models may put it in task_id); you will use it for polling and downloading.',
+                },
+              ],
+            },
+            {
+              title: 'Poll: GET /v1/videos/{task_id}',
+              text: 'status is queued / in_progress / completed / failed and progress is 0–100. Start polling after 5s, multiply the interval by 1.5 each time, and cap it at 30s.',
+              blocks: [
+                {
+                  kind: 'code',
+                  language: 'bash',
+                  filename: 'video-poll.sh',
+                  code: `curl https://api.krisphyn.cc/v1/videos/<task_id> \\
+  -H "Authorization: Bearer sk-xxxxxxxx"`,
+                },
+              ],
+            },
+            {
+              title: 'Download: GET /v1/videos/{task_id}/content',
+              text: 'Once status becomes completed, request /content with the same task id and write the body as a binary .mp4 file; the response is not JSON.',
+              blocks: [
+                {
+                  kind: 'code',
+                  language: 'bash',
+                  filename: 'video-download.sh',
+                  code: `curl -L https://api.krisphyn.cc/v1/videos/<task_id>/content \\
+  -H "Authorization: Bearer sk-xxxxxxxx" \\
+  --output result.mp4`,
+                },
+              ],
+            },
+            {
+              title: 'Complete Python example',
+              text: 'Replace BASE and API_KEY with your own values; the script submits, polls, and saves the result as output.mp4.',
+              blocks: [
+                {
+                  kind: 'code',
+                  language: 'python',
+                  filename: 'video_generate.py',
+                  code: `import time
+import requests
+
+BASE = "https://api.krisphyn.cc"
+API_KEY = "sk-xxxxxxxx"
+HEADERS = {"Authorization": f"Bearer {API_KEY}"}
+
+resp = requests.post(
+    f"{BASE}/v1/videos",
+    headers={**HEADERS, "Content-Type": "application/json"},
+    json={
+        "model": "doubao-seedance-2.5",
+        "prompt": "An orange cat stretching on a windowsill after rain, slow dolly-in",
+        "seconds": 8,
+        "resolution": "720p",
+    },
+    timeout=60,
+)
+resp.raise_for_status()
+task_id = resp.json().get("id") or resp.json().get("task_id")
+if not task_id:
+    raise RuntimeError(resp.text)
+
+delay = 5
+while True:
+    state = requests.get(
+        f"{BASE}/v1/videos/{task_id}", headers=HEADERS, timeout=30
+    )
+    state.raise_for_status()
+    data = state.json()
+    status = data.get("status")
+    print(status, data.get("progress"))
+    if status == "completed":
+        video = requests.get(
+            f"{BASE}/v1/videos/{task_id}/content",
+            headers=HEADERS,
+            timeout=300,
+        )
+        video.raise_for_status()
+        with open("output.mp4", "wb") as f:
+            f.write(video.content)
+        print("saved output.mp4")
+        break
+    if status == "failed":
+        raise RuntimeError(data)
+    time.sleep(delay)
+    delay = min(delay * 1.5, 30)`,
+                },
+              ],
+            },
+          ],
+        },
+        {
+          kind: 'params',
+          caption: 'Common POST /v1/videos fields',
+          rows: [
+            {
+              name: 'model',
+              type: 'string',
+              required: true,
+              description: 'Exact video model name.',
+            },
+            {
+              name: 'prompt',
+              type: 'string',
+              required: true,
+              description:
+                'Scene description; for image-to-video, describe how the image should move.',
+            },
+            {
+              name: 'seconds',
+              type: 'number',
+              description:
+                'Video duration in seconds; some models also accept the duration alias. Allowed values are model-specific (Veo only accepts 4 / 6 / 8).',
+            },
+            {
+              name: 'resolution',
+              type: 'string',
+              description:
+                'e.g. 480p, 720p, 1080p, 4k; some models use size for WxH or aspect ratio.',
+            },
+            {
+              name: 'images',
+              type: 'string[]',
+              description:
+                'URL array for image-to-video / reference images; supported by Seedance, Wan, xAI and others.',
+            },
+            {
+              name: 'input_reference',
+              type: 'file / string',
+              description:
+                'First-frame reference for Veo, Grok and others; send a file with multipart, or a URL in JSON where supported.',
+            },
+            {
+              name: 'metadata',
+              type: 'object',
+              description:
+                'Advanced upstream options such as aspect_ratio, resolution, or plugin-specific fields.',
+            },
+          ],
+        },
+        {
+          kind: 'callout',
+          tone: 'tip',
+          title: 'Image-to-video',
+          text: 'The most common form is a JSON images array of public image URLs; if the model supports file upload, use -F "input_reference=@first.png". Plugins accept slightly different fields and will name the unsupported field in the error.',
+        },
+        {
+          kind: 'code',
+          language: 'bash',
+          filename: 'video-image-to-video.sh',
+          code: `curl https://api.krisphyn.cc/v1/videos \\
+  -H "Authorization: Bearer sk-xxxxxxxx" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "model": "doubao-seedance-2.5",
+    "prompt": "The ginger cat slowly turns its head toward the camera while keeping the original lighting",
+    "seconds": 5,
+    "resolution": "720p",
+    "images": ["https://your-public-host/first-frame.png"]
+  }'`,
+        },
+        {
+          kind: 'list',
+          items: [
+            'Polling GET /v1/videos/{task_id} does not bill again; do not submit duplicate POSTs just to check progress or you may be charged twice',
+            'status=failed follows the settlement rules and is usually refunded automatically; keep the task id and error message for troubleshooting',
+            'Video generation often takes tens of seconds to several minutes; use generous client timeouts and back off polling from 5s to 30s',
+            'Downloading /content requires the same API key; do not treat it as a public link',
+          ],
+        },
+      ],
+    },
+    {
       id: 'tools',
       icon: 'terminal',
       title: 'Coding tools',
@@ -696,7 +1195,8 @@ print(llm.invoke("Introduce yourself in one sentence").content)`,
                     {
                       name: 'top_p',
                       type: 'number',
-                      description: 'Nucleus sampling, 0–1. Usually tune one of temperature / top_p.',
+                      description:
+                        'Nucleus sampling, 0–1. Usually tune one of temperature / top_p.',
                     },
                     {
                       name: 'max_tokens',
@@ -722,7 +1222,8 @@ print(llm.invoke("Introduce yourself in one sentence").content)`,
                     {
                       name: 'n',
                       type: 'integer',
-                      description: 'Number of candidates. Values above 1 are billed accordingly.',
+                      description:
+                        'Number of candidates. Values above 1 are billed accordingly.',
                     },
                     {
                       name: 'seed',
@@ -763,7 +1264,8 @@ print(llm.invoke("Introduce yourself in one sentence").content)`,
                     {
                       name: 'user',
                       type: 'string',
-                      description: 'End-user identifier for upstream safety and analytics.',
+                      description:
+                        'End-user identifier for upstream safety and analytics.',
                     },
                   ],
                 },
@@ -886,7 +1388,8 @@ if resp.choices[0].message.tool_calls:
                     {
                       name: 'tool_choice',
                       type: 'object',
-                      description: '{ "type": "auto" | "any" | "tool", "name": ... }.',
+                      description:
+                        '{ "type": "auto" | "any" | "tool", "name": ... }.',
                     },
                     {
                       name: 'stream',
@@ -990,13 +1493,15 @@ for item in resp.data:
                       name: 'model',
                       type: 'string',
                       required: true,
-                      description: 'Must be available in an image-tagged group.',
+                      description:
+                        'Image model name available in an image-capable group.',
                     },
                     {
                       name: 'prompt',
                       type: 'string',
                       required: true,
-                      description: 'Subject, style, composition, lighting and lens.',
+                      description:
+                        'Subject, style, composition, lighting and lens.',
                     },
                     {
                       name: 'n',
@@ -1006,7 +1511,8 @@ for item in resp.data:
                     {
                       name: 'size',
                       type: 'string',
-                      description: 'e.g. 1024x1024, 1792x1024 — model dependent.',
+                      description:
+                        'e.g. 1024x1024, 1792x1024 — model dependent.',
                     },
                     {
                       name: 'quality',
@@ -1033,7 +1539,7 @@ for item in resp.data:
   -H "Authorization: Bearer sk-xxxxxxxx" \\
   -H "Content-Type: application/json" \\
   -d '{
-    "model": "gpt-image-1",
+    "model": "gpt-image-2",
     "prompt": "cyberpunk Tokyo street on a rainy night, neon reflections, cinematic",
     "n": 1,
     "size": "1024x1024"
@@ -1042,8 +1548,8 @@ for item in resp.data:
                 {
                   kind: 'callout',
                   tone: 'warn',
-                  title: 'Image groups only',
-                  text: 'The key group must be tagged as an image group, otherwise the request returns 503 "no available channel".',
+                  title: 'Pick an image-capable group',
+                  text: 'The API key must include a group that contains the image model (for example GPT-图片, Image, or Gemini-Banana), otherwise the request returns 503 "no available channel". See Image models below for the full guide, edits, and Gemini examples.',
                 },
               ],
             },
@@ -1123,53 +1629,32 @@ curl https://api.krisphyn.cc/v1/audio/transcriptions \\
               blocks: [
                 {
                   kind: 'text',
-                  text: 'Video generation is asynchronous: submit, then poll. The exact fields are defined by the backend task plugin; the task log shows what was actually submitted and billed.',
+                  text: 'Video models all use /v1/videos: POST to submit, GET to poll, then download the file from /content. See Video models below for the full fields, image-to-video examples and a complete Python script.',
                 },
                 {
                   kind: 'code',
                   language: 'bash',
                   filename: 'video-task.sh',
-                  code: `# submit
-curl https://api.krisphyn.cc/v1/videos \\
-  -H "Authorization: Bearer sk-xxxxxxxx" \\
-  -H "Content-Type: application/json" \\
-  -d '{"model":"sora-2","prompt":"an orange cat stretching on a windowsill","duration":5}'
+                  code: `# 1) Submit a task and keep the returned id
+curl https://api.krisphyn.cc/v1/videos \
+  -H "Authorization: Bearer sk-xxxxxxxx" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"doubao-seedance-2.5","prompt":"an orange cat stretching on a windowsill","seconds":8,"resolution":"720p"}'
 
-# poll: queued / in_progress / completed / failed
-curl https://api.krisphyn.cc/v1/videos/<task_id> \\
-  -H "Authorization: Bearer sk-xxxxxxxx"`,
-                },
-                {
-                  kind: 'code',
-                  language: 'python',
-                  filename: 'video_poll.py',
-                  code: `import time
-import requests
+# 2) Poll: status is queued / in_progress / completed / failed
+curl https://api.krisphyn.cc/v1/videos/<task_id> \
+  -H "Authorization: Bearer sk-xxxxxxxx"
 
-BASE = "https://api.krisphyn.cc"
-HEADERS = {"Authorization": "Bearer sk-xxxxxxxx"}
-
-task = requests.post(
-    f"{BASE}/v1/videos",
-    headers={**HEADERS, "Content-Type": "application/json"},
-    json={"model": "sora-2", "prompt": "an orange cat stretching", "duration": 5},
-).json()
-
-task_id = task.get("id") or task.get("task_id")
-delay = 5
-while True:
-    state = requests.get(f"{BASE}/v1/videos/{task_id}", headers=HEADERS).json()
-    if state.get("status") in ("completed", "failed"):
-        print(state.get("status"), state.get("url") or state.get("error"))
-        break
-    time.sleep(delay)
-    delay = min(delay * 1.5, 30)`,
+# 3) Download the MP4 once completed
+curl -L https://api.krisphyn.cc/v1/videos/<task_id>/content \
+  -H "Authorization: Bearer sk-xxxxxxxx" \
+  --output result.mp4`,
                 },
                 {
                   kind: 'callout',
                   tone: 'info',
                   title: 'Polling advice',
-                  text: 'Start at 5s and back off to 15–30s. Failed tasks are refunded; resubmitting bills twice.',
+                  text: 'Start at 5s and back off to 15–30s. Polling GET requests do not bill again; do not submit the same task twice. Failed tasks follow the settlement rules and are usually refunded automatically.',
                 },
               ],
             },
@@ -1399,9 +1884,17 @@ curl -sS -D - https://api.krisphyn.cc/v1/chat/completions \\
               'Input, output, cache read and cache write priced separately',
             ],
             ['Images', 'Per image', 'Price depends on size and quality'],
-            ['Speech synthesis', 'Per character / call', 'Defined by the channel'],
+            [
+              'Speech synthesis',
+              'Per character / call',
+              'Defined by the channel',
+            ],
             ['Speech recognition', 'Per second', 'Billed by audio duration'],
-            ['Video tasks', 'Per second / call', 'Defined by the task plugin; failures refunded'],
+            [
+              'Video tasks',
+              'Per second / call',
+              'Defined by the task plugin; failures refunded',
+            ],
           ],
         },
         {
