@@ -22,17 +22,38 @@ import {
 } from '../api'
 
 const countPattern = /^(?:[0-9]{1,9})?$/
-const filterSchema = z.object({
-  model: z.string().trim(),
-  group: z.string().trim(),
-  user_id: z
-    .string()
-    .trim()
-    .regex(/^(?:[1-9][0-9]{0,15})?$/),
-  protocol: z.string().trim(),
-  min_turns: z.string().trim().regex(countPattern),
-  min_tool_calls: z.string().trim().regex(countPattern),
-})
+const filterSchema = z
+  .object({
+    model: z.string().trim(),
+    group: z.string().trim(),
+    user_id: z
+      .string()
+      .trim()
+      .regex(/^(?:[1-9][0-9]{0,15})?$/),
+    protocol: z.string().trim(),
+    min_turns: z.string().trim().regex(countPattern),
+    max_turns: z.string().trim().regex(countPattern),
+    min_tool_calls: z.string().trim().regex(countPattern),
+    max_tool_calls: z.string().trim().regex(countPattern),
+  })
+  .superRefine((values, ctx) => {
+    for (const [minKey, maxKey] of [
+      ['min_turns', 'max_turns'],
+      ['min_tool_calls', 'max_tool_calls'],
+    ] as const) {
+      if (
+        values[minKey] !== '' &&
+        values[maxKey] !== '' &&
+        Number(values[minKey]) > Number(values[maxKey])
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [maxKey],
+          message: 'Minimum cannot exceed maximum',
+        })
+      }
+    }
+  })
 
 const emptyFilters = {
   model: '',
@@ -40,10 +61,27 @@ const emptyFilters = {
   user_id: '',
   protocol: '',
   min_turns: '',
+  max_turns: '',
   min_tool_calls: '',
+  max_tool_calls: '',
 }
 const optionFields = ['model', 'group', 'user_id', 'protocol'] as const
-const countFields = ['min_turns', 'min_tool_calls'] as const
+const ranges = [
+  {
+    min: 'min_turns',
+    max: 'max_turns',
+    label: 'Turns',
+    minLabel: 'Minimum turns',
+    maxLabel: 'Maximum turns',
+  },
+  {
+    min: 'min_tool_calls',
+    max: 'max_tool_calls',
+    label: 'Tool calls',
+    minLabel: 'Minimum tool calls',
+    maxLabel: 'Maximum tool calls',
+  },
+] as const
 
 function textOption(value: string) {
   return { value, label: value }
@@ -70,8 +108,6 @@ export function TraceFilterForm(props: TraceFilterFormProps) {
     group: t('Group'),
     user_id: manual ? t('User ID') : t('User'),
     protocol: t('Protocol'),
-    min_turns: t('Minimum turns'),
-    min_tool_calls: t('Minimum tool calls'),
   }
   const options = useMemo(
     () => ({
@@ -98,7 +134,9 @@ export function TraceFilterForm(props: TraceFilterFormProps) {
           user_id: values.user_id || undefined,
           protocol: values.protocol || undefined,
           min_turns: values.min_turns || undefined,
+          max_turns: values.max_turns || undefined,
           min_tool_calls: values.min_tool_calls || undefined,
+          max_tool_calls: values.max_tool_calls || undefined,
         })
       })}
     >
@@ -159,32 +197,65 @@ export function TraceFilterForm(props: TraceFilterFormProps) {
             </Field>
           )
         })}
-        {countFields.map((name) => {
-          const id = `trace-filter-${name}`
-          const error = form.formState.errors[name]
+      </FieldGroup>
+      <div className='grid gap-3 sm:grid-cols-2'>
+        {ranges.map((range) => {
+          const minID = `trace-filter-${range.min}`
+          const maxID = `trace-filter-${range.max}`
+          const minError = form.formState.errors[range.min]
+          const maxError = form.formState.errors[range.max]
           return (
-            <Field key={name} className='min-w-0' data-invalid={Boolean(error)}>
-              <FieldLabel htmlFor={id}>{labels[name]}</FieldLabel>
-              <Input
-                id={id}
-                type='number'
-                min={0}
-                step={1}
-                inputMode='numeric'
-                placeholder={t('Any')}
-                aria-invalid={Boolean(error)}
-                aria-describedby={error ? `${id}-error` : undefined}
-                {...form.register(name)}
-              />
-              {error && (
-                <FieldError id={`${id}-error`}>
-                  {t('Enter a non-negative whole number')}
-                </FieldError>
-              )}
-            </Field>
+            <div
+              key={range.min}
+              role='group'
+              aria-label={t(range.label)}
+              className='bg-muted/20 space-y-2 rounded-lg border p-3'
+            >
+              <div className='text-sm font-medium'>{t(range.label)}</div>
+              <div className='grid grid-cols-2 gap-2'>
+                <Field className='min-w-0' data-invalid={Boolean(minError)}>
+                  <FieldLabel htmlFor={minID}>{t(range.minLabel)}</FieldLabel>
+                  <Input
+                    id={minID}
+                    type='number'
+                    min={0}
+                    step={1}
+                    inputMode='numeric'
+                    placeholder={t('Any')}
+                    aria-invalid={Boolean(minError)}
+                    aria-describedby={minError ? `${minID}-error` : undefined}
+                    {...form.register(range.min)}
+                  />
+                  {minError && (
+                    <FieldError id={`${minID}-error`}>
+                      {t('Enter a non-negative whole number')}
+                    </FieldError>
+                  )}
+                </Field>
+                <Field className='min-w-0' data-invalid={Boolean(maxError)}>
+                  <FieldLabel htmlFor={maxID}>{t(range.maxLabel)}</FieldLabel>
+                  <Input
+                    id={maxID}
+                    type='number'
+                    min={0}
+                    step={1}
+                    inputMode='numeric'
+                    placeholder={t('Any')}
+                    aria-invalid={Boolean(maxError)}
+                    aria-describedby={maxError ? `${maxID}-error` : undefined}
+                    {...form.register(range.max)}
+                  />
+                  {maxError && (
+                    <FieldError id={`${maxID}-error`}>
+                      {t('Minimum cannot exceed maximum')}
+                    </FieldError>
+                  )}
+                </Field>
+              </div>
+            </div>
           )
         })}
-      </FieldGroup>
+      </div>
       <div className='flex flex-wrap gap-2'>
         <Button size='sm' type='submit'>
           {t('Apply filters')}

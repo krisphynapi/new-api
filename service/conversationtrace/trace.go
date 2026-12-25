@@ -36,6 +36,11 @@ const (
 	maxResponseBytes  = 64 << 20
 )
 
+// A stored conversation is rewritten atomically on every event. Keep one
+// document bounded so long-running clients cannot grow a single JSON file
+// indefinitely; the next event starts a new linked document instead.
+var traceFileBytesLimit int64 = 64 << 20
+
 type Settings struct {
 	Enabled       bool     `json:"enabled"`
 	AllGroups     bool     `json:"all_groups"`
@@ -110,7 +115,9 @@ type Query struct {
 	Protocol     string
 	Model        string
 	MinTurns     int
+	MaxTurns     int
 	MinToolCalls int
+	MaxToolCalls int
 }
 
 type Capture struct {
@@ -335,11 +342,46 @@ func appendCapture(capture *Capture, response []byte, contentType string) error 
 	if capture.model != "" {
 		conversation.Model = capture.model
 	}
+	beforeEvents := len(conversation.Events)
+	beforeConversation := cloneConversation(conversation)
+	beforeSummary := summary
 	in.addEvent(conversation, &summary, event, body, output, responseKey, redactor)
-	if len(conversation.Events) == summary.Events {
+	if len(conversation.Events) == beforeEvents {
 		return nil
 	}
 	conversation.UpdatedAt = time.Now().UTC()
+	// Avoid rewriting an unbounded single JSON document. Preserve the prior
+	// document as-is and store the newest event in a fresh document when the
+	// combined payload exceeds the cap.
+	if beforeEvents > 0 {
+		if payload, marshalErr := common.Marshal(conversation); marshalErr == nil && int64(len(payload)) > traceFileBytesLimit {
+			fresh := &Conversation{
+				Version: traceVersion, ID: uuid.NewString(), UserID: capture.userID,
+				Username: conversation.Username, Group: conversation.Group,
+				Protocol: conversation.Protocol, Model: conversation.Model,
+				CreatedAt: capture.started, UpdatedAt: time.Now().UTC(),
+			}
+			freshSummary := Summary{ID: fresh.ID, UserID: fresh.UserID, Protocol: fresh.Protocol, CreatedAt: fresh.CreatedAt}
+			freshInput := in
+			freshInput.thread = capture.thread
+			freshInput.addEvent(fresh, &freshSummary, event, cloneRawBody(body), output, responseKey, redactor)
+			if err := storeConversationLocked(fresh, freshSummary); err != nil {
+				conversation = beforeConversation
+				summary = beforeSummary
+				return err
+			}
+			// Keep the original document and its index entry intact. The new
+			// document is independently bounded (unless a single event alone
+			// exceeds the cap, which cannot be split without losing data).
+			if beforeConversation.ID != "" {
+				traceStore.conversations[beforeConversation.ID] = beforeConversation
+			}
+			if err := pruneLocked(time.Now().UTC()); err != nil {
+				return err
+			}
+			return saveIndexLocked()
+		}
+	}
 	if err := storeConversationLocked(conversation, summary); err != nil {
 		return err
 	}
@@ -446,7 +488,9 @@ func ListWithStats(q Query) ([]Summary, Stats, Stats, error) {
 			q.Protocol != "" && item.Protocol != q.Protocol ||
 			q.Model != "" && item.Model != q.Model ||
 			q.MinTurns > 0 && item.Turns < q.MinTurns ||
-			q.MinToolCalls > 0 && item.ToolCalls < q.MinToolCalls {
+			q.MaxTurns > 0 && item.Turns > q.MaxTurns ||
+			q.MinToolCalls > 0 && item.ToolCalls < q.MinToolCalls ||
+			q.MaxToolCalls > 0 && item.ToolCalls > q.MaxToolCalls {
 			continue
 		}
 		filtered.add(item)
@@ -628,6 +672,17 @@ func writeAtomic(path string, data []byte, mode os.FileMode) error {
 		return err
 	}
 	return os.Rename(tmpName, path)
+}
+
+func cloneRawBody(body map[string]json.RawMessage) map[string]json.RawMessage {
+	if body == nil {
+		return nil
+	}
+	cloned := make(map[string]json.RawMessage, len(body))
+	for key, value := range body {
+		cloned[key] = append(json.RawMessage(nil), value...)
+	}
+	return cloned
 }
 
 func extractMessages(body map[string]json.RawMessage) []json.RawMessage {

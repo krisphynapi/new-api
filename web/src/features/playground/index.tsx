@@ -86,7 +86,6 @@ function PlaygroundSession() {
 
   const { sendMedia, stopMedia, isMediaGenerating } = useMediaGeneration({
     config,
-    onMessageUpdate: updateMessages,
   })
 
   const {

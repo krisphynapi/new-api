@@ -84,7 +84,7 @@ it('matches repeated Responses instructions and only shows the final version of 
   ])
   expect(transcript.entries[3]).toMatchObject({
     name: 'lookup',
-    text: '{"n":1}',
+    text: '{\n  "n": 1\n}',
     id: 'id-1',
   })
   expect(transcript.entries[4].text).toContain('苏州')

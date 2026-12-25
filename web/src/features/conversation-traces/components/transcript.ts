@@ -9,10 +9,16 @@ type Entry = {
     | 'result'
     | 'reasoning'
     | 'compaction'
+    | 'error'
+    | 'media'
     | 'other'
   text: string
   name?: string
   id?: string
+  args?: string
+  output?: string
+  summary?: string
+  mime?: string
 }
 
 export type TranscriptEntry = Entry & { key: string }
@@ -41,13 +47,79 @@ function text(value: unknown): string {
   return typeof value === 'string' ? value : JSON.stringify(value, null, 2)
 }
 
+function prettyJSON(value: unknown): string {
+  if (typeof value !== 'string') return JSON.stringify(value, null, 2) ?? ''
+  const trimmed = value.trim()
+  if (!trimmed) return ''
+  try {
+    return JSON.stringify(JSON.parse(trimmed), null, 2)
+  } catch {
+    return value
+  }
+}
+
+function mediaEntries(value: unknown): Entry[] {
+  const entries: Entry[] = []
+  const visit = (item: unknown): void => {
+    if (Array.isArray(item)) {
+      for (const part of item) visit(part)
+      return
+    }
+    const part = object(item)
+    const type = str(part.type)
+    if (
+      type === 'input_image' ||
+      type === 'image_url' ||
+      type === 'image' ||
+      type === 'video' ||
+      type === 'input_video' ||
+      type === 'audio' ||
+      type === 'input_audio' ||
+      type === 'file' ||
+      type === 'input_file'
+    ) {
+      const source =
+        part.image_url ?? part.video_url ?? part.audio_url ?? part.file ?? part
+      const src = object(source)
+      const url = str(src.url ?? part.url ?? part.file_url ?? part.file_id)
+      let fallbackMime = 'file'
+      if (type.includes('image')) fallbackMime = 'image'
+      else if (type.includes('video')) fallbackMime = 'video'
+      else if (type.includes('audio')) fallbackMime = 'audio'
+      const mime =
+        str(src.mime_type ?? part.mime_type ?? part.media_type) || fallbackMime
+      entries.push({
+        role: 'media',
+        name: type,
+        text: url || JSON.stringify(part, null, 2),
+        mime,
+      })
+      return
+    }
+    for (const key of ['content', 'input', 'output', 'results', 'data']) {
+      if (Array.isArray(part[key])) visit(part[key])
+    }
+  }
+  visit(value)
+  return entries
+}
+
 function toolCall(item: RecordValue): Entry {
   const fn = object(item.function ?? item.custom ?? item)
+  const args = prettyJSON(
+    fn.arguments ??
+      fn.input ??
+      item.action ??
+      item.code ??
+      item.arguments ??
+      item
+  )
   return {
     role: 'call',
     id: str(item.call_id ?? item.id),
-    name: str(fn.name ?? item.type),
-    text: text(fn.arguments ?? fn.input ?? item.action ?? item.code ?? item),
+    name: str(fn.name ?? item.name ?? item.type),
+    text: args,
+    args,
   }
 }
 
@@ -57,14 +129,17 @@ function message(value: unknown, fallback: 'user' | 'assistant'): Entry[] {
   const type = str(item.type)
   const role = str(item.role) || fallback
   if (role === 'tool' || role === 'function' || type.endsWith('_call_output')) {
-    return [
+    const resultEntries: Entry[] = [
       {
         role: 'result',
         id: str(item.call_id ?? item.tool_call_id),
         name: str(item.name),
         text: text(item.output ?? item.content),
+        output: text(item.output ?? item.content),
       },
     ]
+    resultEntries.push(...mediaEntries(item.output ?? item.content))
+    return resultEntries
   }
   if (type.endsWith('_call')) {
     const entries = [toolCall(item)]
@@ -80,10 +155,21 @@ function message(value: unknown, fallback: 'user' | 'assistant'): Entry[] {
   if (type === 'compaction') {
     return [{ role: 'compaction', text: text(item.summary ?? item.content) }]
   }
+  if (type === 'error' || role === 'error') {
+    return [
+      {
+        role: 'error',
+        name: type,
+        text: text(item.message ?? item.error ?? item),
+      },
+    ]
+  }
   if (type === 'reasoning') {
-    return [{ role: 'reasoning', text: text(item.summary ?? item.content) }]
+    const reasoningText = text(item.summary ?? item.content ?? item.text)
+    return [{ role: 'reasoning', text: reasoningText, summary: reasoningText }]
   }
   const entries: Entry[] = []
+  entries.push(...mediaEntries(item.content ?? item))
   const reasoning = text(item.reasoning_content ?? item.reasoning)
   if (reasoning) entries.push({ role: 'reasoning', text: reasoning })
   const body = text(item.content ?? item.text ?? item.refusal)
