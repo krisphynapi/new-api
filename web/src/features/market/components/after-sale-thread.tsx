@@ -43,24 +43,27 @@ import {
 function statusBadge(status: number, t: (key: string) => string) {
   if (status === 2)
     return (
-      <Badge variant='outline' className='text-[10px]'>
+      <Badge variant='outline' className='rounded-sm text-[10px]'>
         {t('Closed')}
       </Badge>
     )
   if (status === 1)
     return (
-      <Badge variant='secondary' className='text-[10px]'>
+      <Badge variant='secondary' className='rounded-sm text-[10px]'>
         {t('Processing')}
       </Badge>
     )
   return (
-    <Badge variant='destructive' className='text-[10px]'>
+    <Badge variant='destructive' className='rounded-sm text-[10px]'>
       {t('Waiting for reply')}
     </Badge>
   )
 }
 
-function roleLabel(role: MarketAfterSaleMessage['author_role'], t: (key: string) => string) {
+function roleLabel(
+  role: MarketAfterSaleMessage['author_role'],
+  t: (key: string) => string
+) {
   if (role === 'admin') return t('Admin')
   if (role === 'seller') return t('Seller')
   if (role === 'system') return t('System')
@@ -102,12 +105,18 @@ export function AfterSaleThreadDialog(props: {
       await postMarketAfterSaleMessage(props.afterSaleId, content)
       setReply('')
       await query.refetch()
-      await queryClient.invalidateQueries({ queryKey: ['market-inbox-summary'] })
+      await queryClient.invalidateQueries({
+        queryKey: ['market-inbox-summary'],
+      })
       await queryClient.invalidateQueries({ queryKey: ['market-after-sales'] })
-      await queryClient.invalidateQueries({ queryKey: ['market-seller-after-sales'] })
+      await queryClient.invalidateQueries({
+        queryKey: ['market-seller-after-sales'],
+      })
       props.onChanged?.()
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : t('Operation failed'))
+      toast.error(
+        error instanceof Error ? error.message : t('Operation failed')
+      )
     } finally {
       setSending(false)
     }
@@ -122,7 +131,9 @@ export function AfterSaleThreadDialog(props: {
             {t('After-sales conversation')}
           </DialogTitle>
           <DialogDescription className='text-xs'>
-            {detail ? `${detail.product_name} · ${t('Order')} #${detail.order_id}` : t('Loading...')}
+            {detail
+              ? `${detail.product_name} · ${t('Order')} #${detail.order_id}`
+              : t('Loading...')}
           </DialogDescription>
         </DialogHeader>
 
@@ -147,7 +158,9 @@ export function AfterSaleThreadDialog(props: {
                     {t('Seller')} #{detail.seller_user_id}
                   </span>
                 ) : (
-                  <span className='text-muted-foreground'>{t('Official product')}</span>
+                  <span className='text-muted-foreground'>
+                    {t('Official product')}
+                  </span>
                 )}
                 <span className='text-muted-foreground ml-auto'>
                   {new Date(detail.created_at * 1000).toLocaleString()}
@@ -164,25 +177,33 @@ export function AfterSaleThreadDialog(props: {
                 (detail.messages ?? []).map((message) => (
                   <div
                     key={message.id}
-                    className={cn('rounded-lg border px-2.5 py-2 text-xs', roleClass(message.author_role))}
+                    className={cn(
+                      'rounded-md border px-2.5 py-2 text-xs',
+                      roleClass(message.author_role)
+                    )}
                   >
                     <div className='mb-1 flex items-center gap-2 text-[10px]'>
                       <span className='font-medium'>
-                        {message.author_name || roleLabel(message.author_role, t)}
+                        {message.author_name ||
+                          roleLabel(message.author_role, t)}
                       </span>
-                      <span className='text-muted-foreground'>{roleLabel(message.author_role, t)}</span>
+                      <span className='text-muted-foreground'>
+                        {roleLabel(message.author_role, t)}
+                      </span>
                       <span className='text-muted-foreground ml-auto'>
                         {new Date(message.created_at * 1000).toLocaleString()}
                       </span>
                     </div>
-                    <div className='break-all whitespace-pre-wrap'>{message.content}</div>
+                    <div className='break-all whitespace-pre-wrap'>
+                      {message.content}
+                    </div>
                   </div>
                 ))
               )}
             </div>
 
             {detail.status === 2 ? (
-              <div className='border-t px-4 py-3 text-center text-xs text-muted-foreground'>
+              <div className='text-muted-foreground border-t px-4 py-3 text-center text-xs'>
                 {t('This after-sales ticket is closed')}
               </div>
             ) : (
@@ -195,8 +216,15 @@ export function AfterSaleThreadDialog(props: {
                   placeholder={t('Reply to this after-sales conversation')}
                 />
                 <div className='flex items-center justify-between gap-2'>
-                  <span className='text-muted-foreground text-[10px]'>{reply.length}/2000</span>
-                  <Button size='sm' className='gap-1.5' disabled={sending} onClick={() => void send()}>
+                  <span className='text-muted-foreground text-[10px]'>
+                    {reply.length}/2000
+                  </span>
+                  <Button
+                    size='sm'
+                    className='gap-1.5'
+                    disabled={sending}
+                    onClick={() => void send()}
+                  >
                     {sending ? (
                       <Loader2 className='size-3.5 animate-spin' />
                     ) : (

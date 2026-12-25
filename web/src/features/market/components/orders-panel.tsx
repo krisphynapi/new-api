@@ -54,15 +54,16 @@ import { AfterSaleThreadDialog } from './after-sale-thread'
 import { DeliveryContentView } from './delivery-content'
 
 function orderStatusBadge(status: number, t: (key: string) => string) {
-  if (status === 1) return <Badge className='text-[10px]'>{t('Paid')}</Badge>
+  if (status === 1)
+    return <Badge className='rounded-sm text-[10px]'>{t('Paid')}</Badge>
   if (status === 2)
     return (
-      <Badge variant='destructive' className='text-[10px]'>
+      <Badge variant='destructive' className='rounded-sm text-[10px]'>
         {t('Refunded')}
       </Badge>
     )
   return (
-    <Badge variant='secondary' className='text-[10px]'>
+    <Badge variant='secondary' className='rounded-sm text-[10px]'>
       {t('Closed')}
     </Badge>
   )
@@ -113,7 +114,7 @@ function AfterSaleBlock(props: { orderId: number; orderStatus: number }) {
   }
 
   return (
-    <div className='rounded-md border border-dashed px-2.5 py-2 text-[11px]'>
+    <div className='rounded-md border px-2.5 py-2 text-[11px]'>
       <div className='flex items-start justify-between gap-2'>
         <div className='min-w-0 flex-1'>
           <div className='text-muted-foreground flex items-center gap-1'>
@@ -127,7 +128,10 @@ function AfterSaleBlock(props: { orderId: number; orderStatus: number }) {
                   {afterSaleStatusLabel(latest.status, t)}
                 </span>
                 {latest.user_unread > 0 ? (
-                  <Badge variant='destructive' className='text-[9px]'>
+                  <Badge
+                    variant='destructive'
+                    className='rounded-sm text-[9px]'
+                  >
                     {t('Unread')} {latest.user_unread}
                   </Badge>
                 ) : null}
@@ -328,7 +332,7 @@ export function OrdersPanel() {
 
   if (query.isLoading) {
     return (
-      <div className='text-muted-foreground rounded-lg border border-dashed px-4 py-16 text-center text-xs'>
+      <div className='text-muted-foreground rounded-md border px-4 py-16 text-center text-xs'>
         {t('Loading...')}
       </div>
     )
@@ -336,7 +340,7 @@ export function OrdersPanel() {
 
   if (orders.length === 0) {
     return (
-      <div className='text-muted-foreground flex flex-col items-center gap-2 rounded-lg border border-dashed px-4 py-16 text-center text-xs'>
+      <div className='text-muted-foreground flex flex-col items-center gap-2 rounded-md border px-4 py-16 text-center text-xs'>
         <PackageOpen className='size-8 opacity-40' />
         {t('No orders yet')}
       </div>
@@ -345,7 +349,7 @@ export function OrdersPanel() {
 
   return (
     <div className='flex flex-col gap-3'>
-      <div className='flex flex-col gap-2'>
+      <div className='divide-border bg-card divide-y overflow-hidden rounded-md border'>
         {orders.map((order: MarketOrder) => (
           <div
             key={order.id}
@@ -356,7 +360,7 @@ export function OrdersPanel() {
               if (event.key === 'Enter' || event.key === ' ')
                 setOpenId(order.id)
             }}
-            className='hover:bg-muted/40 flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors'
+            className='bg-card hover:bg-muted/40 flex cursor-pointer items-center gap-3 px-3 py-2.5 text-left transition-colors'
           >
             <div className='min-w-0 flex-1'>
               <div className='flex items-center gap-2'>
