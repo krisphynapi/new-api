@@ -59,12 +59,11 @@ import {
 } from './config'
 import {
   groupRows,
-  groupRowsScoped,
+  groupRowsFromBackend,
   UNGROUPED_KEY,
   type GroupSummary,
 } from './group-rows'
-import { buildProbeBars } from './probe'
-import type { MonitorTimeWindow } from './types'
+import { buildSampleProbeBars } from './probe'
 
 const LEGEND: Array<{ key: MonitorToneKey; labelKey: string }> = [
   { key: 'green', labelKey: 'OK' },
@@ -93,13 +92,14 @@ const STATUS_LABEL_KEY: Record<MonitorToneKey, string> = {
  * 模型状态：极简分组可用率看板。
  *
  * 顶部只保留平均成功率 / 平均延迟 / 吞吐三项 KPI；下面按分区分组展示
- * 成功率与密集成功率探针条（与原型一致的 120 根细柱）。不提供搜索、类型
- * 筛选、排行榜切换，也不再展开查看单模型探针。
+ * 成功率与密集成功率探针条（与原型一致的 120 根细柱）。统计口径是
+ * 「每个分组最近 N 条请求」，右上角档位为探针根数的 1× / 3× / 10×。
+ * 不提供搜索、类型筛选、排行榜切换，也不再展开查看单模型探针。
  */
 export function ModelMonitor() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const [window, setWindow] = useState<MonitorTimeWindow>(24)
+  const [sampleTier, setSampleTier] = useState(0)
 
   // 全局配置（颜色阈值 + 探针外观）。纳入 react-query，配置保存或手动刷新
   // 失效 ['model-monitor'] 后会重新取数，不再依赖重新进入页面。
@@ -110,10 +110,16 @@ export function ModelMonitor() {
     retry: false,
   })
   const config = configQuery.data ?? DEFAULT_CONFIG
+  const baseProbeCount = Math.max(
+    2,
+    Math.min(240, config.groupProbe?.count || DEFAULT_CONFIG.groupProbe?.count || 120)
+  )
+  const sampleTiers = [baseProbeCount, baseProbeCount * 3, baseProbeCount * 10]
+  const sampleLimit = sampleTiers[sampleTier] ?? sampleTiers[0]
 
   const query = useQuery({
-    queryKey: ['model-monitor', window],
-    queryFn: () => getModelMonitor(window),
+    queryKey: ['model-monitor', 'samples', sampleLimit, baseProbeCount],
+    queryFn: () => getModelMonitor(sampleLimit, baseProbeCount),
     staleTime: 15_000,
     refetchInterval: 30_000,
     refetchOnWindowFocus: true,
@@ -142,13 +148,14 @@ export function ModelMonitor() {
   const groupSummaries = useMemo(() => {
     const scoped = data?.group_summaries ?? []
     if (scoped.length > 0) {
-      return groupRowsScoped(scoped, excludedGroups)
+      return groupRowsFromBackend(scoped, excludedGroups)
     }
     return groupRows(data?.rows ?? [], excludedGroups)
   }, [data?.group_summaries, data?.rows, excludedGroups])
 
   const loading = query.isLoading
-  const hasData = !!data && data.rows.length > 0
+  const hasData =
+    !!data && ((data.group_summaries?.length ?? 0) > 0 || data.rows.length > 0)
 
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ['model-monitor'] })
@@ -168,12 +175,15 @@ export function ModelMonitor() {
       <SectionPageLayout.Actions>
         <div className='flex items-center gap-2'>
           <Tabs
-            value={String(window)}
-            onValueChange={(v) => setWindow(Number(v) as MonitorTimeWindow)}
+            value={String(sampleTier)}
+            onValueChange={(v) => setSampleTier(Number(v))}
           >
             <TabsList>
-              <TabsTrigger value='24'>{t('24h')}</TabsTrigger>
-              <TabsTrigger value='168'>{t('7d')}</TabsTrigger>
+              {sampleTiers.map((tier, index) => (
+                <TabsTrigger key={tier} value={String(index)}>
+                  {t('{{count}} requests', { count: tier })}
+                </TabsTrigger>
+              ))}
             </TabsList>
           </Tabs>
           <button
@@ -229,8 +239,8 @@ export function ModelMonitor() {
           </div>
         </div>
 
-        {/* ---------- 图例 + 数据窗口 ---------- */}
-        <div className='mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5'>
+        {/* ---------- 图例 ---------- */}
+        <div className='mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5'>
           <div
             className='text-muted-foreground flex items-center gap-3 text-[11px]'
             aria-label={t('Probe status')}
@@ -247,12 +257,6 @@ export function ModelMonitor() {
               </span>
             ))}
           </div>
-          {data?.window_start && data?.window_end ? (
-            <span className='text-muted-foreground text-[11px]'>
-              {t('Data window')}{' '}
-              {formatWindowRange(data.window_start, data.window_end)}
-            </span>
-          ) : null}
         </div>
 
         {/* ---------- 分组可用率列表 ---------- */}
@@ -292,23 +296,6 @@ export function ModelMonitor() {
       </SectionPageLayout.Content>
     </SectionPageLayout>
   )
-}
-
-/** 时间窗口（把秒级时间戳格式化为 MM/DD HH:mm – HH:mm） */
-
-function formatWindowRange(start: number, end: number): string {
-  if (!start || !end) return '—'
-  const startDate = new Date(start * 1000)
-  const endDate = new Date(end * 1000)
-  return `${startDate.toLocaleString([], {
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  })} – ${endDate.toLocaleTimeString([], {
-    hour: '2-digit',
-    minute: '2-digit',
-  })}`
 }
 
 function InlineMetric(props: {
@@ -394,11 +381,7 @@ function GroupProbeRow(props: {
         </div>
       </div>
       <div className='mt-3'>
-        <GroupSuccessProbeBar
-          successRate={summary.avgSuccessRate}
-          spark={summary.spark}
-          config={config}
-        />
+        <GroupSuccessProbeBar spark={summary.spark} config={config} />
       </div>
     </div>
   )
@@ -407,12 +390,11 @@ function GroupProbeRow(props: {
 /**
  * 分组可用率探针条。
  *
- * 后端分组 spark 是按小时聚合的真实成功率时序（最多 24 个点），前端按
- * 配置的固定根数（默认 120）铺满；不足的点用整组成功率补齐，不编造趋势。
+ * 后端把该分组最近 N 条请求按时间顺序切成最多 `count` 段；前端按配置的
+ * 固定根数（默认 120）渲染，样本不足的部分在左侧画中性灰，不伪造趋势。
  * 每根柱子只按档位着色，高度统一——与原型一致。
  */
 function GroupSuccessProbeBar(props: {
-  successRate: number
   spark: Array<{ ts: number; success_rate: number }>
   config: MonitorConfig
 }) {
@@ -423,14 +405,7 @@ function GroupSuccessProbeBar(props: {
   const height = Math.max(16, Math.min(72, source?.height || 42))
   const width = Math.max(2, Math.min(8, source?.width || 3))
 
-  // 与模型探针共用 buildProbeBars（内部按 0-100 归一）。
-  const bars = buildProbeBars(
-    {
-      success_rate: props.successRate,
-      spark: props.spark.length > 0 ? props.spark : undefined,
-    },
-    { ...config, probe: { ...source, count } }
-  )
+  const bars = buildSampleProbeBars(props.spark, count, config)
 
   return (
     <div

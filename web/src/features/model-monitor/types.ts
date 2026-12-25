@@ -109,9 +109,10 @@ export type MonitorSummary = {
 }
 
 export type MonitorData = {
-  window_hours: MonitorTimeWindow
-  window_start: number
-  window_end: number
+  /** 每个分组统计的最近请求条数。 */
+  sample_limit: number
+  /** 分组探针根数。 */
+  probe_count: number
   fetched_at: number
   summary: MonitorSummary
   rows: MonitorRankRow[]

@@ -3,6 +3,7 @@ package perfmetrics
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"fmt"
 	"math"
 	"sort"
@@ -225,6 +226,7 @@ func Record(sample Sample) {
 	}
 	actual, _ := hotBuckets.LoadOrStore(key, &atomicBucket{})
 	actual.(*atomicBucket).add(sample)
+	appendRecentSampleMemory(sample.Group, makeRecentSample(sample, time.Now().Unix()))
 	gopool.Go(func() {
 		recordRedis(key, sample)
 	})
@@ -809,6 +811,12 @@ func recordRedis(key bucketKey, sample Sample) {
 		pipe.HIncrBy(ctx, redisKey, "gen_ms", sample.GenerationMs)
 	}
 	pipe.Expire(ctx, redisKey, time.Hour)
+	if raw, err := json.Marshal(makeRecentSample(sample, time.Now().Unix())); err == nil {
+		recentKey := recentRedisKey(key.group)
+		pipe.LPush(ctx, recentKey, raw)
+		pipe.LTrim(ctx, recentKey, 0, maxRecentSamples-1)
+		pipe.Expire(ctx, recentKey, recentSampleRedisTTL)
+	}
 	_, _ = pipe.Exec(ctx)
 }
 

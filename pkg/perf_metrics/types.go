@@ -113,9 +113,12 @@ type SummaryGroup struct {
 }
 
 type SummaryAllResult struct {
-	Summary     *Summary       `json:"summary"`
-	WindowStart int64          `json:"window_start"`
-	WindowEnd   int64          `json:"window_end"`
+	Summary     *Summary `json:"summary"`
+	WindowStart int64    `json:"window_start"`
+	WindowEnd   int64    `json:"window_end"`
+	// SampleLimit / ProbeCount 仅在按「最近 N 条请求」统计时下发。
+	SampleLimit int            `json:"sample_limit,omitempty"`
+	ProbeCount  int            `json:"probe_count,omitempty"`
 	Models      []ModelSummary `json:"models"`
 	// Groups 分组口径汇总（spec 181）。模型监控的分组卡片与组内模型卡片
 	// 必须以它为唯一数据源，模型级 Models 只用于模型明细/排行榜。
