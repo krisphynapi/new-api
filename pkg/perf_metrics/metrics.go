@@ -76,21 +76,6 @@ func RecordRelayResult(ctx context.Context, info *relaycommon.RelayInfo, apiErr 
 	})
 }
 
-// RecordAttemptFailure samples one failed upstream attempt, including an
-// attempt that will be retried. It makes partial failures visible even when a
-// later attempt or channel succeeds.
-func RecordAttemptFailure(info *relaycommon.RelayInfo, latency time.Duration) {
-	if info == nil || info.IsChannelTest {
-		return
-	}
-	Record(Sample{
-		Model:     info.OriginModelName,
-		Group:     info.UsingGroup,
-		LatencyMs: latency.Milliseconds(),
-		Success:   false,
-	})
-}
-
 // RecordTaskResult samples one async task exactly once, at its terminal
 // transition, after the polling status CAS is won. Latency is the end-to-end
 // task duration (second resolution, unlike the ms-resolution relay samples);
@@ -138,12 +123,13 @@ func isImageModel(model string) bool {
 		"-image", "_image", "image-", "dalle", "flux", "sdxl", "stable-diffusion",
 		"midjourney", "mj-", "sd-", "imagen", "gpt-image", "agnes-image",
 		"ideogram", "recraft", "seedream", "t2i-", "text2image", "text-to-image",
+		"gemini-nano-banana", "nano-banana", "grok-imagine-image",
 	} {
 		if strings.Contains(lower, frag) {
 			return true
 		}
 	}
-	return false
+	return strings.Contains(lower, "gemini") && strings.Contains(lower, "image")
 }
 
 // isVideoModel 判断模型名是否为视频生成类模型。视频模型此前会被误判成 chat，

@@ -25,10 +25,7 @@ import { useAuthStore } from '@/stores/auth-store'
 export const Route = createFileRoute('/_authenticated/monitor-admin/')({
   beforeLoad: () => {
     const { auth } = useAuthStore.getState()
-    if (
-      !hasPermission(auth.user, 'model', 'read') &&
-      !hasPermission(auth.user, 'priority_queue', 'read')
-    ) {
+    if (!hasPermission(auth.user, 'model', 'read')) {
       throw redirect({ to: '/403' })
     }
   },

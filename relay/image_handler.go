@@ -18,6 +18,7 @@ import (
 	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting/model_setting"
+	"github.com/QuantumNous/new-api/tokenkit"
 
 	"github.com/gin-gonic/gin"
 )
@@ -278,11 +279,29 @@ func ImageHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *type
 		imageN = common.QuotaRound(count)
 	}
 
-	if usage.(*dto.Usage).TotalTokens == 0 {
-		usage.(*dto.Usage).TotalTokens = 1
+	usageObj, ok := usage.(*dto.Usage)
+	if !ok || usageObj == nil {
+		usageObj = &dto.Usage{}
 	}
-	if usage.(*dto.Usage).PromptTokens == 0 {
-		usage.(*dto.Usage).PromptTokens = 1
+	// Image gateways that omit token usage still need a meaningful prompt
+	// estimate so logs and fixed-price accounting do not see a zero-usage
+	// request. Never fabricate a placeholder 1/0 pair: real upstream usage
+	// (for example GPT-Image token reports) is kept untouched.
+	if usageObj.PromptTokens == 0 && usageObj.CompletionTokens == 0 && usageObj.TotalTokens == 0 {
+		estimated := info.GetEstimatePromptTokens()
+		if estimated <= 0 && strings.TrimSpace(request.Prompt) != "" {
+			estimated = tokenkit.Estimate(info.UpstreamModelName, request.Prompt)
+		}
+		if estimated > 0 {
+			usageObj.PromptTokens = estimated
+			usageObj.TotalTokens = estimated
+		} else if info.PriceData.UsePrice {
+			// Legacy fixed-price image billing treats token usage as the
+			// billable signal; keep that path charging without exposing a
+			// placeholder token count to request-billed logs.
+			usageObj.PromptTokens = 1
+			usageObj.TotalTokens = 1
+		}
 	}
 
 	quality := request.Quality
@@ -302,6 +321,6 @@ func ImageHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *type
 		logContent = append(logContent, common.NewMessage("Image count {{count}}", map[string]any{"count": imageN}))
 	}
 
-	service.PostTextConsumeQuota(c, info, usage.(*dto.Usage), logContent)
+	service.PostTextConsumeQuota(c, info, usageObj, logContent)
 	return nil
 }

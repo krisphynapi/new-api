@@ -58,6 +58,7 @@ export interface CommonLogFilters extends CommonFilters {
   username?: string
   requestId?: string
   upstreamRequestId?: string
+  includeRetries?: boolean
 }
 
 /**
@@ -541,6 +542,7 @@ export interface GetLogsParams {
   exclude_type?: number[]
   request_id?: string
   upstream_request_id?: string
+  include_retries?: boolean
 }
 
 export interface GetLogsResponse {
@@ -567,6 +569,7 @@ export interface GetLogStatsParams {
   exclude_type?: number[]
   request_id?: string
   upstream_request_id?: string
+  include_retries?: boolean
 }
 
 export interface GetLogStatsResponse {

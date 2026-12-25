@@ -60,6 +60,8 @@ export type DocIconName =
   | 'bug'
   | 'wallet'
   | 'gauge'
+  | 'image'
+  | 'video'
   | 'help'
 
 export interface DocSection {

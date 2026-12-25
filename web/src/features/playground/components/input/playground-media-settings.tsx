@@ -17,6 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { Settings2Icon } from 'lucide-react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { PromptInputButton } from '@/components/ai-elements/prompt-input'
@@ -34,7 +35,15 @@ import {
 } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 
-import { IMAGE_COUNT_OPTIONS, IMAGE_SIZE_OPTIONS } from '../../constants'
+import { IMAGE_COUNT_OPTIONS } from '../../constants'
+import {
+  IMAGE_ASPECT_RATIOS,
+  IMAGE_RESOLUTION_TIERS,
+  guessAspectRatio,
+  imageSizeFor,
+  normalizeCustomImageSize,
+  parseImageSize,
+} from '../../lib/media/image-resolution'
 import type { PlaygroundConfig, PlaygroundMode } from '../../types'
 
 export type PlaygroundMediaVoiceOption = {
@@ -108,26 +117,10 @@ export function PlaygroundMediaSettings({
         sideOffset={8}
       >
         {mode === 'image' && (
-          <div className='space-y-1.5'>
-            <div className='text-sm font-medium'>{t('Image size')}</div>
-            <div className='grid grid-cols-2 gap-1.5'>
-              {IMAGE_SIZE_OPTIONS.map((size) => (
-                <button
-                  className={cn(
-                    'rounded-md border px-2 py-1.5 text-xs transition-colors',
-                    config.imageSize === size
-                      ? 'border-primary bg-primary/10 text-primary font-medium'
-                      : 'hover:bg-muted/60 border-border text-foreground'
-                  )}
-                  key={size}
-                  onClick={() => onConfigChange('imageSize', size)}
-                  type='button'
-                >
-                  {size}
-                </button>
-              ))}
-            </div>
-          </div>
+          <ImageResolutionControls
+            config={config}
+            onConfigChange={onConfigChange}
+          />
         )}
 
         {mode === 'image' && (
@@ -219,5 +212,123 @@ export function PlaygroundMediaSettings({
         )}
       </PopoverContent>
     </Popover>
+  )
+}
+
+type ImageResolutionControlsProps = Pick<
+  PlaygroundMediaSettingsProps,
+  'config' | 'onConfigChange'
+>
+
+/** Resolution tier + aspect ratio selector that resolves to an explicit WxH
+ * `size` for the image endpoint. Custom WxH is accepted as a fallback for
+ * models/providers with non-standard outputs. */
+function ImageResolutionControls({
+  config,
+  onConfigChange,
+}: ImageResolutionControlsProps) {
+  const { t } = useTranslation()
+  const [customSize, setCustomSize] = useState('')
+  const parsed = parseImageSize(config.imageSize)
+  const activeRatio =
+    parsed.ratio ?? guessAspectRatio(config.imageSize) ?? '1:1'
+
+  const selectTier = (tier: (typeof IMAGE_RESOLUTION_TIERS)[number]) => {
+    onConfigChange('imageSize', imageSizeFor(tier, activeRatio))
+  }
+  const selectRatio = (ratio: (typeof IMAGE_ASPECT_RATIOS)[number]) => {
+    const tier = parsed.tier ?? '1K'
+    onConfigChange('imageSize', imageSizeFor(tier, ratio))
+  }
+  const applyCustom = () => {
+    const normalized = normalizeCustomImageSize(customSize)
+    if (!normalized) return
+    onConfigChange('imageSize', normalized)
+    setCustomSize('')
+  }
+
+  return (
+    <div className='space-y-2.5'>
+      <div className='space-y-1.5'>
+        <div className='text-sm font-medium'>{t('Resolution')}</div>
+        <div className='grid grid-cols-5 gap-1.5'>
+          {(['auto', ...IMAGE_RESOLUTION_TIERS] as const).map((tier) => {
+            const selected =
+              tier === 'auto' ? parsed.auto : parsed.tier === tier
+            return (
+              <button
+                className={cn(
+                  'rounded-md border px-1 py-1.5 text-xs transition-colors',
+                  selected
+                    ? 'border-primary bg-primary/10 text-primary font-medium'
+                    : 'hover:bg-muted/60 border-border text-foreground'
+                )}
+                key={tier}
+                onClick={() =>
+                  tier === 'auto'
+                    ? onConfigChange('imageSize', 'auto')
+                    : selectTier(tier)
+                }
+                type='button'
+              >
+                {tier === 'auto' ? t('Auto') : tier}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+      {!parsed.auto && (
+        <div className='space-y-1.5'>
+          <div className='text-sm font-medium'>{t('Aspect Ratio')}</div>
+          <div className='grid grid-cols-4 gap-1.5'>
+            {IMAGE_ASPECT_RATIOS.map((ratio) => (
+              <button
+                className={cn(
+                  'rounded-md border px-1 py-1.5 text-xs transition-colors',
+                  activeRatio === ratio
+                    ? 'border-primary bg-primary/10 text-primary font-medium'
+                    : 'hover:bg-muted/60 border-border text-foreground'
+                )}
+                key={ratio}
+                onClick={() => selectRatio(ratio)}
+                type='button'
+              >
+                {ratio}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      <div className='space-y-1.5'>
+        <div className='text-sm font-medium'>{t('Custom size')}</div>
+        <div className='flex gap-1.5'>
+          <Input
+            aria-label={t('Custom size')}
+            className='h-8 text-xs'
+            onChange={(event) => setCustomSize(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') applyCustom()
+            }}
+            placeholder='1024x1024'
+            value={customSize}
+          />
+          <Button
+            className='h-8 shrink-0 px-2 text-xs'
+            disabled={!normalizeCustomImageSize(customSize)}
+            onClick={applyCustom}
+            size='sm'
+            type='button'
+            variant='outline'
+          >
+            {t('Apply')}
+          </Button>
+        </div>
+        <div className='text-muted-foreground text-[11px]'>
+          {parsed.custom
+            ? config.imageSize
+            : t('Width x height, e.g. 2048x2048')}
+        </div>
+      </div>
+    </div>
   )
 }

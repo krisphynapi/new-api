@@ -48,7 +48,12 @@ import {
   type MarketAdminProduct,
 } from '../api'
 import { cloverInput, quotaFromClover } from '../format'
-import { CoverPicker, GalleryEditor, ImageUploadButton, type GalleryValueItem } from './image-uploader'
+import {
+  CoverPicker,
+  GalleryEditor,
+  ImageUploadButton,
+  type GalleryValueItem,
+} from './image-uploader'
 
 type Pair = { k: string; v: string }
 type FaqPair = { q: string; a: string }
@@ -121,7 +126,9 @@ function parseStringArray(raw?: string): string[] {
   if (!raw) return []
   try {
     const parsed = JSON.parse(raw)
-    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : []
+    return Array.isArray(parsed)
+      ? parsed.filter((x): x is string => typeof x === 'string')
+      : []
   } catch {
     return []
   }
@@ -134,7 +141,10 @@ function parseFileArray(raw?: string): DeliveryFile[] {
     if (!Array.isArray(parsed)) return []
     return parsed.filter(
       (x): x is DeliveryFile =>
-        x && typeof x.key === 'string' && typeof x.name === 'string' && typeof x.size === 'number'
+        x &&
+        typeof x.key === 'string' &&
+        typeof x.name === 'string' &&
+        typeof x.size === 'number'
     )
   } catch {
     return []
@@ -145,7 +155,9 @@ function parseArray<T>(raw: string, fallback: T[]): T[] {
   if (!raw) return fallback
   try {
     const parsed = JSON.parse(raw)
-    return Array.isArray(parsed) && parsed.length > 0 ? (parsed as T[]) : fallback
+    return Array.isArray(parsed) && parsed.length > 0
+      ? (parsed as T[])
+      : fallback
   } catch {
     return fallback
   }
@@ -158,7 +170,10 @@ function fromProduct(product: MarketAdminProduct): FormState {
     subtitle: product.subtitle,
     category: product.category,
     priceClover: cloverInput(product.price_quota),
-    deliverType: product.deliver_type === 'quota_redemption' ? 'text' : product.deliver_type,
+    deliverType:
+      product.deliver_type === 'quota_redemption'
+        ? 'text'
+        : product.deliver_type,
     stockMode: product.stock_mode,
     quotaPerCode: String(product.quota_per_code),
     purchaseLimit: String(product.purchase_limit),
@@ -172,7 +187,8 @@ function fromProduct(product: MarketAdminProduct): FormState {
     description: product.description,
     purchaseNotes: product.purchase_notes,
     successTips: product.success_tips,
-    content: product.deliver_type === 'bundle' ? product.delivery_text ?? '' : '',
+    content:
+      product.deliver_type === 'bundle' ? (product.delivery_text ?? '') : '',
     fileKey: product.file_key,
     fileName: product.file_name,
     fileSize: product.file_size,
@@ -186,12 +202,19 @@ function fromProduct(product: MarketAdminProduct): FormState {
 const selectClass =
   'border-input bg-background focus-visible:border-ring h-8 w-full rounded-md border px-2 text-xs outline-none'
 
-function Field(props: { label: string; hint?: string; children: React.ReactNode; wide?: boolean }) {
+function Field(props: {
+  label: string
+  hint?: string
+  children: React.ReactNode
+  wide?: boolean
+}) {
   return (
     <div className={cn('flex flex-col gap-1', props.wide && 'sm:col-span-2')}>
       <Label className='text-xs'>{props.label}</Label>
       {props.children}
-      {props.hint ? <span className='text-muted-foreground text-[10px]'>{props.hint}</span> : null}
+      {props.hint ? (
+        <span className='text-muted-foreground text-[10px]'>{props.hint}</span>
+      ) : null}
     </div>
   )
 }
@@ -299,7 +322,10 @@ export function ProductEditor(props: {
       toast.error(t('Product name is required'))
       return
     }
-    if (!/^\d+(\.\d+)?$/.test(form.priceClover) || quotaFromClover(Number(form.priceClover)) <= 0) {
+    if (
+      !/^\d+(\.\d+)?$/.test(form.priceClover) ||
+      quotaFromClover(Number(form.priceClover)) <= 0
+    ) {
       toast.error(t('Price must be greater than 0'))
       return
     }
@@ -311,7 +337,12 @@ export function ProductEditor(props: {
       toast.error(t('Please upload the delivery file'))
       return
     }
-    if (isBundle && !form.content.trim() && form.deliveryImages.length === 0 && form.deliveryFiles.length === 0) {
+    if (
+      isBundle &&
+      !form.content.trim() &&
+      form.deliveryImages.length === 0 &&
+      form.deliveryFiles.length === 0
+    ) {
       toast.error(t('Add text, an image, or a file to the delivery'))
       return
     }
@@ -338,13 +369,18 @@ export function ProductEditor(props: {
       file_key: isFile ? form.fileKey : '',
       file_name: isFile ? form.fileName : '',
       file_size: isFile ? form.fileSize : 0,
-      delivery_images: form.deliveryImages.length > 0 ? JSON.stringify(form.deliveryImages) : '',
-      delivery_files: form.deliveryFiles.length > 0 ? JSON.stringify(form.deliveryFiles) : '',
-      remain_stock: isFile || isBundle
-        ? Number(form.remainStock || 0)
-        : props.product
-          ? props.product.remain_stock
-          : 0,
+      delivery_images:
+        form.deliveryImages.length > 0
+          ? JSON.stringify(form.deliveryImages)
+          : '',
+      delivery_files:
+        form.deliveryFiles.length > 0 ? JSON.stringify(form.deliveryFiles) : '',
+      remain_stock:
+        isFile || isBundle
+          ? Number(form.remainStock || 0)
+          : props.product
+            ? props.product.remain_stock
+            : 0,
       test_content: props.sellerMode ? form.testContent.trim() : '',
       offline_on_update: props.sellerMode ? form.offlineOnUpdate : false,
     }
@@ -396,7 +432,9 @@ export function ProductEditor(props: {
           </DialogTitle>
           <DialogDescription className='text-xs'>
             {props.sellerMode
-              ? t('Submitted products are reviewed by admin before going on sale')
+              ? t(
+                  'Submitted products are reviewed by admin before going on sale'
+                )
               : isEdit
                 ? t('Changes take effect immediately')
                 : t('Fill in the basics, then publish')}
@@ -404,10 +442,28 @@ export function ProductEditor(props: {
         </DialogHeader>
 
         <Tabs defaultValue='basic' className='flex min-h-0 flex-1 flex-col'>
-          <TabsList className='w-full shrink-0'>
-            <TabsTrigger value='basic'>{t('Basic info')}</TabsTrigger>
-            <TabsTrigger value='detail'>{t('Description & images')}</TabsTrigger>
-            <TabsTrigger value='deliver'>{t('Card codes & delivery')}</TabsTrigger>
+          <TabsList
+            variant='line'
+            className='h-auto w-full shrink-0 justify-start gap-5 overflow-x-auto rounded-none border-b bg-transparent p-0'
+          >
+            <TabsTrigger
+              value='basic'
+              className='text-muted-foreground hover:text-foreground data-active:border-foreground data-active:text-foreground dark:text-muted-foreground dark:data-active:text-foreground -mb-px h-8 flex-none rounded-none border-0 border-b-2 border-transparent bg-transparent px-0 pb-2 text-xs font-medium shadow-none transition-colors after:hidden hover:bg-transparent data-active:bg-transparent dark:data-active:bg-transparent'
+            >
+              {t('Basic info')}
+            </TabsTrigger>
+            <TabsTrigger
+              value='detail'
+              className='text-muted-foreground hover:text-foreground data-active:border-foreground data-active:text-foreground dark:text-muted-foreground dark:data-active:text-foreground -mb-px h-8 flex-none rounded-none border-0 border-b-2 border-transparent bg-transparent px-0 pb-2 text-xs font-medium shadow-none transition-colors after:hidden hover:bg-transparent data-active:bg-transparent dark:data-active:bg-transparent'
+            >
+              {t('Description & images')}
+            </TabsTrigger>
+            <TabsTrigger
+              value='deliver'
+              className='text-muted-foreground hover:text-foreground data-active:border-foreground data-active:text-foreground dark:text-muted-foreground dark:data-active:text-foreground -mb-px h-8 flex-none rounded-none border-0 border-b-2 border-transparent bg-transparent px-0 pb-2 text-xs font-medium shadow-none transition-colors after:hidden hover:bg-transparent data-active:bg-transparent dark:data-active:bg-transparent'
+            >
+              {t('Card codes & delivery')}
+            </TabsTrigger>
           </TabsList>
 
           <div className='min-h-0 flex-1 overflow-y-auto px-0.5'>
@@ -443,7 +499,12 @@ export function ProductEditor(props: {
                     value={form.priceClover}
                     inputMode='decimal'
                     onChange={(e) =>
-                      set('priceClover', e.target.value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1'))
+                      set(
+                        'priceClover',
+                        e.target.value
+                          .replace(/[^\d.]/g, '')
+                          .replace(/(\..*)\./g, '$1')
+                      )
                     }
                   />
                 </Field>
@@ -460,18 +521,28 @@ export function ProductEditor(props: {
                   {t('Advanced settings')}
                 </summary>
                 <div className='grid grid-cols-1 gap-3 pt-3 sm:grid-cols-2'>
-                  <Field label={t('Purchase limit')} hint={t('0 = unlimited per user')}>
+                  <Field
+                    label={t('Purchase limit')}
+                    hint={t('0 = unlimited per user')}
+                  >
                     <Input
                       value={form.purchaseLimit}
                       inputMode='numeric'
-                      onChange={(e) => set('purchaseLimit', e.target.value.replace(/[^\d]/g, ''))}
+                      onChange={(e) =>
+                        set(
+                          'purchaseLimit',
+                          e.target.value.replace(/[^\d]/g, '')
+                        )
+                      }
                     />
                   </Field>
                   <Field label={t('Sort order')}>
                     <Input
                       value={form.sortOrder}
                       inputMode='numeric'
-                      onChange={(e) => set('sortOrder', e.target.value.replace(/[^\-\d]/g, ''))}
+                      onChange={(e) =>
+                        set('sortOrder', e.target.value.replace(/[^\-\d]/g, ''))
+                      }
                     />
                   </Field>
                   {props.sellerMode ? null : (
@@ -505,7 +576,11 @@ export function ProductEditor(props: {
             <TabsContent value='detail' className='mt-0'>
               <div className='grid grid-cols-1 gap-4 py-2 sm:grid-cols-2'>
                 <Field label={t('Gallery')} wide>
-                  <GalleryEditor value={form.gallery} onChange={(v) => set('gallery', v)} sellerMode={props.sellerMode} />
+                  <GalleryEditor
+                    value={form.gallery}
+                    onChange={(v) => set('gallery', v)}
+                    sellerMode={props.sellerMode}
+                  />
                 </Field>
                 <Field label={t('Description (Markdown)')} wide>
                   <Textarea
@@ -537,7 +612,9 @@ export function ProductEditor(props: {
                       variant='ghost'
                       size='sm'
                       className='gap-1'
-                      onClick={() => set('specs', [...form.specs, { k: '', v: '' }])}
+                      onClick={() =>
+                        set('specs', [...form.specs, { k: '', v: '' }])
+                      }
                     >
                       <Plus className='size-3.5' />
                       {t('Add')}
@@ -570,7 +647,12 @@ export function ProductEditor(props: {
                         variant='ghost'
                         size='icon'
                         className='size-7 shrink-0'
-                        onClick={() => set('specs', form.specs.filter((_, i) => i !== index))}
+                        onClick={() =>
+                          set(
+                            'specs',
+                            form.specs.filter((_, i) => i !== index)
+                          )
+                        }
                       >
                         <Trash2 className='size-3.5' />
                       </Button>
@@ -586,7 +668,9 @@ export function ProductEditor(props: {
                       variant='ghost'
                       size='sm'
                       className='gap-1'
-                      onClick={() => set('faq', [...form.faq, { q: '', a: '' }])}
+                      onClick={() =>
+                        set('faq', [...form.faq, { q: '', a: '' }])
+                      }
                     >
                       <Plus className='size-3.5' />
                       {t('Add')}
@@ -621,7 +705,12 @@ export function ProductEditor(props: {
                         variant='ghost'
                         size='icon'
                         className='size-7 shrink-0'
-                        onClick={() => set('faq', form.faq.filter((_, i) => i !== index))}
+                        onClick={() =>
+                          set(
+                            'faq',
+                            form.faq.filter((_, i) => i !== index)
+                          )
+                        }
                       >
                         <Trash2 className='size-3.5' />
                       </Button>
@@ -635,7 +724,9 @@ export function ProductEditor(props: {
               <div className='grid grid-cols-1 gap-3 py-2 sm:grid-cols-2'>
                 {isText && form.stockMode === 'pool' ? (
                   <div className='bg-muted/40 text-muted-foreground rounded-md px-3 py-2 text-[11px] sm:col-span-2'>
-                    {t('One code per line. After saving, use Import stock on the product card.')}
+                    {t(
+                      'One code per line. After saving, use Import stock on the product card.'
+                    )}
                   </div>
                 ) : null}
                 <Field label={t('Delivery type')} wide>
@@ -646,7 +737,9 @@ export function ProductEditor(props: {
                   >
                     <option value='text'>{t('Text / card code')}</option>
                     <option value='bundle'>{t('Text + images + files')}</option>
-                    {props.sellerMode ? null : <option value='file'>{t('Private file download')}</option>}
+                    {props.sellerMode ? null : (
+                      <option value='file'>{t('Private file download')}</option>
+                    )}
                   </select>
                 </Field>
 
@@ -657,8 +750,12 @@ export function ProductEditor(props: {
                       value={form.stockMode}
                       onChange={(e) => set('stockMode', e.target.value)}
                     >
-                      <option value='pool'>{t('One code per stock line')}</option>
-                      <option value='copyable'>{t('Same content, sell N copies')}</option>
+                      <option value='pool'>
+                        {t('One code per stock line')}
+                      </option>
+                      <option value='copyable'>
+                        {t('Same content, sell N copies')}
+                      </option>
                     </select>
                   </Field>
                 ) : null}
@@ -666,7 +763,9 @@ export function ProductEditor(props: {
                 {isText && form.stockMode === 'pool' ? (
                   <Field
                     label={t('Codes (one per line)')}
-                    hint={t('Paste or import card codes; they go into the stock pool after saving.')}
+                    hint={t(
+                      'Paste or import card codes; they go into the stock pool after saving.'
+                    )}
                     wide
                   >
                     <div className='flex flex-col gap-2'>
@@ -682,7 +781,9 @@ export function ProductEditor(props: {
                           type='file'
                           accept='.txt,.csv'
                           className='hidden'
-                          onChange={(e) => void pickStockFile(e.target.files?.[0])}
+                          onChange={(e) =>
+                            void pickStockFile(e.target.files?.[0])
+                          }
                         />
                         <Button
                           type='button'
@@ -697,7 +798,9 @@ export function ProductEditor(props: {
                         {form.stockText.trim() ? (
                           <span className='text-muted-foreground text-[10px]'>
                             {t('{{n}} lines pending import', {
-                              n: form.stockText.split('\n').filter((line) => line.trim()).length,
+                              n: form.stockText
+                                .split('\n')
+                                .filter((line) => line.trim()).length,
                             })}
                           </span>
                         ) : null}
@@ -716,7 +819,9 @@ export function ProductEditor(props: {
                       <Textarea
                         value={form.content}
                         className='min-h-[110px] text-xs'
-                        placeholder={t('Account, password, notes, or any instructions the buyer needs')}
+                        placeholder={t(
+                          'Account, password, notes, or any instructions the buyer needs'
+                        )}
                         onChange={(e) => set('content', e.target.value)}
                       />
                     </Field>
@@ -727,14 +832,20 @@ export function ProductEditor(props: {
                             key={`${url}-${index}`}
                             className='bg-muted relative aspect-[4/3] w-28 overflow-hidden rounded-md border'
                           >
-                            <img src={url} alt='' className='size-full object-cover' />
+                            <img
+                              src={url}
+                              alt=''
+                              className='size-full object-cover'
+                            />
                             <button
                               type='button'
-                              className='bg-background/85 hover:bg-background absolute top-1 right-1 rounded p-0.5'
+                              className='bg-background/85 hover:bg-background absolute top-1 right-1 rounded-sm p-0.5'
                               onClick={() =>
                                 set(
                                   'deliveryImages',
-                                  form.deliveryImages.filter((_, i) => i !== index)
+                                  form.deliveryImages.filter(
+                                    (_, i) => i !== index
+                                  )
                                 )
                               }
                             >
@@ -746,7 +857,10 @@ export function ProductEditor(props: {
                           <div className='flex w-28 items-center justify-center'>
                             <ImageUploadButton
                               onUploaded={(url) =>
-                                set('deliveryImages', [...form.deliveryImages, url])
+                                set('deliveryImages', [
+                                  ...form.deliveryImages,
+                                  url,
+                                ])
                               }
                               label={t('Add image')}
                               sellerMode={props.sellerMode}
@@ -754,9 +868,17 @@ export function ProductEditor(props: {
                           </div>
                         ) : null}
                       </div>
-                      <span className='text-muted-foreground text-[10px]'>{t('Up to 9 images')}</span>
+                      <span className='text-muted-foreground text-[10px]'>
+                        {t('Up to 9 images')}
+                      </span>
                     </Field>
-                    <Field label={t('Delivery files')} wide hint={t('zip / pdf / 7z / txt, up to 5 files, 200MB each')}>
+                    <Field
+                      label={t('Delivery files')}
+                      wide
+                      hint={t(
+                        'zip / pdf / 7z / txt, up to 5 files, 200MB each'
+                      )}
+                    >
                       <div className='flex flex-col gap-2'>
                         {form.deliveryFiles.map((file, index) => (
                           <div
@@ -764,17 +886,21 @@ export function ProductEditor(props: {
                             className='bg-muted/40 flex items-center gap-2 rounded-md border px-2 py-1.5'
                           >
                             <FileUp className='text-muted-foreground size-3.5 shrink-0' />
-                            <span className='min-w-0 flex-1 truncate text-xs'>{file.name}</span>
+                            <span className='min-w-0 flex-1 truncate text-xs'>
+                              {file.name}
+                            </span>
                             <span className='text-muted-foreground shrink-0 font-mono text-[10px]'>
                               {(file.size / 1024 / 1024).toFixed(2)} MB
                             </span>
                             <button
                               type='button'
-                              className='hover:text-destructive shrink-0 rounded p-0.5'
+                              className='hover:text-destructive shrink-0 rounded-sm p-0.5'
                               onClick={() =>
                                 set(
                                   'deliveryFiles',
-                                  form.deliveryFiles.filter((_, i) => i !== index)
+                                  form.deliveryFiles.filter(
+                                    (_, i) => i !== index
+                                  )
                                 )
                               }
                             >
@@ -790,7 +916,9 @@ export function ProductEditor(props: {
                               multiple
                               accept='.zip,.pdf,.7z,.txt'
                               className='hidden'
-                              onChange={(e) => void pickDeliveryFiles(e.target.files)}
+                              onChange={(e) =>
+                                void pickDeliveryFiles(e.target.files)
+                              }
                             />
                             <Button
                               type='button'
@@ -815,7 +943,11 @@ export function ProductEditor(props: {
                 ) : null}
 
                 {isFile ? (
-                  <Field label={t('Delivery file')} wide hint={t('zip / pdf / 7z / txt, up to 200MB')}>
+                  <Field
+                    label={t('Delivery file')}
+                    wide
+                    hint={t('zip / pdf / 7z / txt, up to 200MB')}
+                  >
                     <div className='flex flex-wrap items-center gap-2'>
                       <input
                         ref={fileRef}
@@ -841,7 +973,8 @@ export function ProductEditor(props: {
                       </Button>
                       {form.fileKey ? (
                         <span className='text-muted-foreground font-mono text-[11px]'>
-                          {form.fileName} · {(form.fileSize / 1024 / 1024).toFixed(2)} MB
+                          {form.fileName} ·{' '}
+                          {(form.fileSize / 1024 / 1024).toFixed(2)} MB
                         </span>
                       ) : null}
                     </div>
@@ -849,7 +982,11 @@ export function ProductEditor(props: {
                 ) : null}
 
                 {isText && form.stockMode === 'copyable' ? (
-                  <Field label={t('Shared content')} wide hint={t('Editing replaces the shared content')}>
+                  <Field
+                    label={t('Shared content')}
+                    wide
+                    hint={t('Editing replaces the shared content')}
+                  >
                     <Textarea
                       value={form.content}
                       className='min-h-[100px] font-mono text-xs'
@@ -870,11 +1007,15 @@ export function ProductEditor(props: {
                     <label className='flex items-start gap-2 text-xs leading-relaxed'>
                       <Checkbox
                         checked={form.offlineOnUpdate}
-                        onCheckedChange={(v) => set('offlineOnUpdate', v === true)}
+                        onCheckedChange={(v) =>
+                          set('offlineOnUpdate', v === true)
+                        }
                         className='mt-0.5'
                       />
                       <span>
-                        {t('Take the current version off shelf while the change is under review')}
+                        {t(
+                          'Take the current version off shelf while the change is under review'
+                        )}
                       </span>
                     </label>
                   </Field>
@@ -882,26 +1023,42 @@ export function ProductEditor(props: {
                 {props.sellerMode ? (
                   <Field
                     label={t('Test card code')}
-                    hint={t('Admin verifies this code before approving; encrypted at rest')}
+                    hint={t(
+                      'Admin verifies this code before approving; encrypted at rest'
+                    )}
                     wide
                   >
                     <Textarea
                       value={form.testContent}
                       className='min-h-[60px] font-mono text-xs'
-                      placeholder={t('Leave empty to keep the current test code')}
+                      placeholder={t(
+                        'Leave empty to keep the current test code'
+                      )}
                       onChange={(e) => set('testContent', e.target.value)}
                     />
                   </Field>
                 ) : null}
                 <Field
                   label={t('Stock on hand')}
-                  hint={isBundle || isFile ? t('Number of copies available for sale') : t('Adjusted via stock manager')}
+                  hint={
+                    isBundle || isFile
+                      ? t('Number of copies available for sale')
+                      : t('Adjusted via stock manager')
+                  }
                 >
                   <Input
-                    value={isBundle || isFile ? form.remainStock : props.product ? String(props.product.remain_stock) : '0'}
+                    value={
+                      isBundle || isFile
+                        ? form.remainStock
+                        : props.product
+                          ? String(props.product.remain_stock)
+                          : '0'
+                    }
                     disabled={!isBundle && !isFile}
                     inputMode='numeric'
-                    onChange={(e) => set('remainStock', e.target.value.replace(/[^\d]/g, ''))}
+                    onChange={(e) =>
+                      set('remainStock', e.target.value.replace(/[^\d]/g, ''))
+                    }
                   />
                 </Field>
               </div>
@@ -913,7 +1070,11 @@ export function ProductEditor(props: {
           <Button variant='outline' onClick={() => props.onOpenChange(false)}>
             {t('Cancel')}
           </Button>
-          <Button onClick={() => void save()} disabled={saving} className='gap-1.5'>
+          <Button
+            onClick={() => void save()}
+            disabled={saving}
+            className='gap-1.5'
+          >
             {saving ? <Loader2 className='size-4 animate-spin' /> : null}
             {t('Save')}
           </Button>

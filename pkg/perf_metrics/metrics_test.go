@@ -172,17 +172,25 @@ func TestRecordImmediateTaskResultSamplesTerminalOutcomes(t *testing.T) {
 	assert.Equal(t, int64(4096), got.outputTokens)
 }
 
-func TestRecordAttemptFailureCountsRetriedAttempts(t *testing.T) {
-	hotBuckets.Clear()
-	t.Cleanup(func() { hotBuckets.Clear() })
-	info := &relaycommon.RelayInfo{OriginModelName: "video-model", UsingGroup: "a"}
-	RecordAttemptFailure(info, 1500*time.Millisecond)
-	Record(Sample{Model: "video-model", Group: "a", Success: true, LatencyMs: 100})
-
-	merged := mergedHotBuckets()
-	require.Len(t, merged, 1)
-	got := merged[bucketKey{model: "video-model", group: "a"}]
-	assert.Equal(t, counters{requestCount: 2, successCount: 1, totalLatencyMs: 1600}, got)
+func TestImageOutcomeIgnoresBadRequestAndInternalServerError(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		model  string
+		status int
+		want   Outcome
+	}{
+		{"image 400 risk control", "gemini-nano-banana-3", 400, OutcomeIgnored},
+		{"image 500 upstream", "gemini-nano-banana-3", 500, OutcomeIgnored},
+		{"image 503 still counts", "gemini-nano-banana-3", 503, OutcomeFailure},
+		{"chat 400 still counts", "gemini-2.5-pro", 400, OutcomeFailure},
+		{"chat 500 still counts", "gemini-2.5-pro", 500, OutcomeFailure},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := types.InitOpenAIError("upstream_error", tc.status)
+			info := &relaycommon.RelayInfo{OriginModelName: tc.model}
+			assert.Equal(t, tc.want, ClassifyRelayOutcome(context.Background(), info, err))
+		})
+	}
 }
 
 func mergedHotBuckets() map[bucketKey]counters {

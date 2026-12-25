@@ -243,3 +243,21 @@ func TestGetAndValidOpenAIImageRequestNBounds(t *testing.T) {
 		require.Contains(t, err.Error(), boundErr)
 	})
 }
+
+func TestImageSizeResolutionAliases(t *testing.T) {
+	for _, tc := range []struct {
+		input, want string
+	}{
+		{input: "1k", want: "1024x1024"},
+		{input: "2K", want: "2048x2048"},
+		{input: " 4k ", want: "4096x4096"},
+		{input: "8K", want: "8192x8192"},
+		{input: "2560X1440", want: "2560x1440"},
+		{input: "1024*1536", want: "1024x1536"},
+		{input: "auto", want: "auto"},
+	} {
+		t.Run(tc.input, func(t *testing.T) {
+			assert.Equal(t, tc.want, NormalizeImageSizeParameter(tc.input))
+		})
+	}
+}

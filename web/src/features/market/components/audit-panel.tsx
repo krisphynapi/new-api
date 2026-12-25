@@ -32,7 +32,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
-import { grass } from '../format'
 import { cn } from '@/lib/utils'
 
 import {
@@ -44,6 +43,7 @@ import {
   type MarketAdminProduct,
   type MarketAuditItem,
 } from '../api'
+import { grass } from '../format'
 
 const PATCH_FIELD_NAMES: Record<string, string> = {
   name: '名称',
@@ -73,8 +73,9 @@ const PATCH_FIELD_NAMES: Record<string, string> = {
 function marketPatchLabels(raw: string): string[] {
   try {
     const parsed = JSON.parse(raw) as Record<string, unknown>
-    const names = Object.keys(parsed)
-      .map((key) => PATCH_FIELD_NAMES[key] ?? key)
+    const names = Object.keys(parsed).map(
+      (key) => PATCH_FIELD_NAMES[key] ?? key
+    )
     return Array.from(new Set(names))
   } catch {
     return []
@@ -92,7 +93,10 @@ export function AuditPanel() {
   const [reject, setReject] = useState<RejectTarget>(null)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
-  const [testView, setTestView] = useState<{ name: string; content: string } | null>(null)
+  const [testView, setTestView] = useState<{
+    name: string
+    content: string
+  } | null>(null)
   const [detail, setDetail] = useState<MarketAdminProduct | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
 
@@ -101,7 +105,9 @@ export function AuditPanel() {
     try {
       setDetail(await getAdminProductDetail(row.id))
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : t('Operation failed'))
+      toast.error(
+        error instanceof Error ? error.message : t('Operation failed')
+      )
     } finally {
       setDetailLoading(false)
     }
@@ -124,7 +130,9 @@ export function AuditPanel() {
       toast.success(t('Approved and on shelf'))
       void invalidate()
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : t('Operation failed'))
+      toast.error(
+        error instanceof Error ? error.message : t('Operation failed')
+      )
     } finally {
       setBusy(false)
     }
@@ -133,9 +141,14 @@ export function AuditPanel() {
   const showTest = async (row: { id: number; name: string }) => {
     try {
       const res = await getAdminTestContent(row.id)
-      setTestView({ name: row.name, content: res.content || t('No test code on file') })
+      setTestView({
+        name: row.name,
+        content: res.content || t('No test code on file'),
+      })
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : t('Operation failed'))
+      toast.error(
+        error instanceof Error ? error.message : t('Operation failed')
+      )
     }
   }
 
@@ -153,7 +166,9 @@ export function AuditPanel() {
       setReject(null)
       void invalidate()
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : t('Operation failed'))
+      toast.error(
+        error instanceof Error ? error.message : t('Operation failed')
+      )
     } finally {
       setBusy(false)
     }
@@ -161,7 +176,7 @@ export function AuditPanel() {
 
   return (
     <div className='flex flex-col gap-3'>
-      <div className='flex flex-wrap items-center gap-2'>
+      <div className='flex flex-wrap items-center gap-x-5 gap-y-2 border-b'>
         {(
           [
             [0, t('Pending review')],
@@ -174,39 +189,39 @@ export function AuditPanel() {
             type='button'
             onClick={() => setStatus(value)}
             className={cn(
-              'rounded-full border px-3 py-1 text-xs transition-colors duration-150',
+              'relative -mb-px shrink-0 border-b-2 border-transparent pb-2 text-xs whitespace-nowrap transition-colors',
               status === value
-                ? 'bg-primary text-primary-foreground border-primary'
-                : 'hover:bg-muted'
+                ? 'border-foreground text-foreground font-medium'
+                : 'text-muted-foreground hover:text-foreground'
             )}
           >
             {label}
           </button>
         ))}
-        <span className='text-muted-foreground ml-auto text-[11px]'>
+        <span className='text-muted-foreground ml-auto pb-2 text-[11px]'>
           {t('Seller submitted products need review before going on sale')}
         </span>
       </div>
 
       {query.isLoading ? (
-        <div className='text-muted-foreground rounded-lg border border-dashed px-4 py-12 text-center text-xs'>
+        <div className='text-muted-foreground rounded-md border px-4 py-12 text-center text-xs'>
           {t('Loading...')}
         </div>
       ) : rows.length === 0 ? (
-        <div className='text-muted-foreground rounded-lg border border-dashed px-4 py-12 text-center text-xs'>
+        <div className='text-muted-foreground rounded-md border px-4 py-12 text-center text-xs'>
           {t('Nothing to review')}
         </div>
       ) : (
-        <div className='grid grid-cols-1 gap-3 lg:grid-cols-2'>
-          {rows.map((row, index) => (
-            <div
-              key={row.id}
-              style={{ animationDelay: `${Math.min(index, 8) * 45}ms` }}
-              className='market-card-enter bg-card hover:border-primary/40 flex gap-3 overflow-hidden rounded-lg border p-3 transition-all duration-200 hover:shadow-md'
-            >
-              <div className='bg-muted h-20 w-24 shrink-0 overflow-hidden rounded-md border sm:h-24 sm:w-32'>
+        <div className='bg-card divide-border divide-y overflow-hidden rounded-md border'>
+          {rows.map((row) => (
+            <div key={row.id} className='bg-card flex gap-3 px-3 py-3 sm:gap-4'>
+              <div className='bg-muted aspect-[4/3] w-20 shrink-0 overflow-hidden rounded-sm border sm:w-24'>
                 {row.cover_url ? (
-                  <img src={row.cover_url} alt='' className='size-full object-cover' />
+                  <img
+                    src={row.cover_url}
+                    alt=''
+                    className='size-full object-cover'
+                  />
                 ) : (
                   <div className='text-muted-foreground/50 flex size-full items-center justify-center text-[10px]'>
                     {t('No cover')}
@@ -215,8 +230,13 @@ export function AuditPanel() {
               </div>
               <div className='flex min-w-0 flex-1 flex-col gap-1'>
                 <div className='flex items-center gap-2'>
-                  <span className='truncate text-sm font-medium'>{row.name}</span>
-                  <Badge variant='secondary' className='shrink-0 text-[10px]'>
+                  <span className='truncate text-sm font-medium'>
+                    {row.name}
+                  </span>
+                  <Badge
+                    variant='secondary'
+                    className='shrink-0 rounded-sm text-[10px]'
+                  >
                     #{row.seller_user_id}
                   </Badge>
                 </div>
@@ -226,7 +246,9 @@ export function AuditPanel() {
                 <div className='text-muted-foreground flex flex-wrap gap-x-3 font-mono text-[10px]'>
                   <span>{grass(row.price_quota)}</span>
                   <span>
-                    {row.deliver_type === 'quota_redemption' ? t('Quota code') : t('Card code')}
+                    {row.deliver_type === 'quota_redemption'
+                      ? t('Quota code')
+                      : t('Card code')}
                   </span>
                   <span>#{row.id}</span>
                 </div>
@@ -237,7 +259,9 @@ export function AuditPanel() {
                   </div>
                 ) : null}
                 {row.audit_note ? (
-                  <div className='text-[10px] text-red-500'>{row.audit_note}</div>
+                  <div className='text-[10px] text-red-500'>
+                    {row.audit_note}
+                  </div>
                 ) : null}
                 <div className='mt-auto flex flex-wrap items-center gap-1.5 pt-1'>
                   <Button
@@ -269,7 +293,11 @@ export function AuditPanel() {
                     disabled={busy}
                     onClick={() => void approve(row)}
                   >
-                    {busy ? <Loader2 className='size-3 animate-spin' /> : <Check className='size-3' />}
+                    {busy ? (
+                      <Loader2 className='size-3 animate-spin' />
+                    ) : (
+                      <Check className='size-3' />
+                    )}
                     {t('Approve')}
                   </Button>
                   <Button
@@ -292,7 +320,10 @@ export function AuditPanel() {
         </div>
       )}
 
-      <Dialog open={Boolean(reject)} onOpenChange={(v) => !v && setReject(null)}>
+      <Dialog
+        open={Boolean(reject)}
+        onOpenChange={(v) => !v && setReject(null)}
+      >
         <DialogContent className='sm:max-w-md'>
           <DialogHeader>
             <DialogTitle className='text-base'>
@@ -318,14 +349,21 @@ export function AuditPanel() {
               onClick={() => void submitReject()}
               className='gap-1.5'
             >
-              {busy ? <Loader2 className='size-4 animate-spin' /> : <ShieldX className='size-4' />}
+              {busy ? (
+                <Loader2 className='size-4 animate-spin' />
+              ) : (
+                <ShieldX className='size-4' />
+              )}
               {t('Reject')}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      <Dialog open={Boolean(detail)} onOpenChange={(v) => !v && setDetail(null)}>
+      <Dialog
+        open={Boolean(detail)}
+        onOpenChange={(v) => !v && setDetail(null)}
+      >
         <DialogContent className='flex max-h-[90vh] flex-col sm:max-w-2xl'>
           <DialogHeader>
             <DialogTitle className='text-base'>
@@ -361,40 +399,62 @@ export function AuditPanel() {
                       : t('Card code')}
                 </span>
               </div>
-              {detail.subtitle ? <div className='font-medium'>{detail.subtitle}</div> : null}
+              {detail.subtitle ? (
+                <div className='font-medium'>{detail.subtitle}</div>
+              ) : null}
               <section className='flex flex-col gap-1'>
-                <span className='text-muted-foreground text-[10px]'>{t('Description (Markdown)')}</span>
+                <span className='text-muted-foreground text-[10px]'>
+                  {t('Description (Markdown)')}
+                </span>
                 <div className='bg-muted/40 rounded-md border px-3 py-2 whitespace-pre-wrap'>
                   {detail.description || '—'}
                 </div>
               </section>
               {parseList<{ k: string; v: string }>(detail.specs).length > 0 ? (
                 <section className='flex flex-col gap-1'>
-                  <span className='text-muted-foreground text-[10px]'>{t('Specs')}</span>
+                  <span className='text-muted-foreground text-[10px]'>
+                    {t('Specs')}
+                  </span>
                   <div className='rounded-md border px-3 py-2'>
-                    {parseList<{ k: string; v: string }>(detail.specs).map((row, i) => (
-                      <div key={i} className='flex justify-between gap-3 py-0.5'>
-                        <span className='text-muted-foreground'>{row.k}</span>
-                        <span className='text-right'>{row.v}</span>
-                      </div>
-                    ))}
+                    {parseList<{ k: string; v: string }>(detail.specs).map(
+                      (row, i) => (
+                        <div
+                          key={i}
+                          className='flex justify-between gap-3 py-0.5'
+                        >
+                          <span className='text-muted-foreground'>{row.k}</span>
+                          <span className='text-right'>{row.v}</span>
+                        </div>
+                      )
+                    )}
                   </div>
                 </section>
               ) : null}
               {parseList<{ q: string; a: string }>(detail.faq).length > 0 ? (
                 <section className='flex flex-col gap-1'>
-                  <span className='text-muted-foreground text-[10px]'>{t('FAQ')}</span>
-                  {parseList<{ q: string; a: string }>(detail.faq).map((row, i) => (
-                    <div key={i} className='bg-muted/40 rounded-md border px-3 py-2'>
-                      <div className='font-medium'>{row.q}</div>
-                      <div className='text-muted-foreground whitespace-pre-wrap'>{row.a}</div>
-                    </div>
-                  ))}
+                  <span className='text-muted-foreground text-[10px]'>
+                    {t('FAQ')}
+                  </span>
+                  {parseList<{ q: string; a: string }>(detail.faq).map(
+                    (row, i) => (
+                      <div
+                        key={i}
+                        className='bg-muted/40 rounded-md border px-3 py-2'
+                      >
+                        <div className='font-medium'>{row.q}</div>
+                        <div className='text-muted-foreground whitespace-pre-wrap'>
+                          {row.a}
+                        </div>
+                      </div>
+                    )
+                  )}
                 </section>
               ) : null}
               {detail.purchase_notes ? (
                 <section className='flex flex-col gap-1'>
-                  <span className='text-muted-foreground text-[10px]'>{t('Purchase notes')}</span>
+                  <span className='text-muted-foreground text-[10px]'>
+                    {t('Purchase notes')}
+                  </span>
                   <div className='rounded-md border px-3 py-2 whitespace-pre-wrap'>
                     {detail.purchase_notes}
                   </div>
@@ -402,7 +462,9 @@ export function AuditPanel() {
               ) : null}
               {detail.success_tips ? (
                 <section className='flex flex-col gap-1'>
-                  <span className='text-muted-foreground text-[10px]'>{t('Success tips')}</span>
+                  <span className='text-muted-foreground text-[10px]'>
+                    {t('Success tips')}
+                  </span>
                   <div className='rounded-md border px-3 py-2 whitespace-pre-wrap'>
                     {detail.success_tips}
                   </div>
@@ -410,21 +472,27 @@ export function AuditPanel() {
               ) : null}
               {parseList<{ url: string }>(detail.gallery).length > 0 ? (
                 <section className='flex flex-col gap-1'>
-                  <span className='text-muted-foreground text-[10px]'>{t('Gallery')}</span>
+                  <span className='text-muted-foreground text-[10px]'>
+                    {t('Gallery')}
+                  </span>
                   <div className='grid grid-cols-3 gap-2 sm:grid-cols-4'>
-                    {parseList<{ url: string }>(detail.gallery).map((img, i) => (
-                      <img
-                        key={i}
-                        src={img.url}
-                        alt=''
-                        className='aspect-square w-full rounded-md border object-cover'
-                      />
-                    ))}
+                    {parseList<{ url: string }>(detail.gallery).map(
+                      (img, i) => (
+                        <img
+                          key={i}
+                          src={img.url}
+                          alt=''
+                          className='aspect-square w-full rounded-md border object-cover'
+                        />
+                      )
+                    )}
                   </div>
                 </section>
               ) : null}
               {detail.audit_note ? (
-                <div className='text-[11px] text-red-500'>{detail.audit_note}</div>
+                <div className='text-[11px] text-red-500'>
+                  {detail.audit_note}
+                </div>
               ) : null}
             </div>
           ) : null}
@@ -440,18 +508,17 @@ export function AuditPanel() {
               <Eye className='size-3.5' />
               {t('Test card code')}
             </Button>
-            <Button
-              variant='outline'
-              onClick={() => setDetail(null)}
-            >
+            <Button variant='outline' onClick={() => setDetail(null)}>
               {t('Cancel')}
-            </Button>
-            {" "}
+            </Button>{' '}
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      <Dialog open={Boolean(testView)} onOpenChange={(v) => !v && setTestView(null)}>
+      <Dialog
+        open={Boolean(testView)}
+        onOpenChange={(v) => !v && setTestView(null)}
+      >
         <DialogContent className='sm:max-w-md'>
           <DialogHeader>
             <DialogTitle className='text-base'>

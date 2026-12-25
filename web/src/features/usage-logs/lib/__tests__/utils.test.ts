@@ -84,4 +84,22 @@ describe('usage log exclusions', () => {
     expect(params).not.toHaveProperty('exclude_group')
     expect(params).not.toHaveProperty('exclude_type')
   })
+
+  test('only sends include_retries when the retry toggle is enabled', () => {
+    const hidden = buildApiParams({
+      page: 1,
+      pageSize: 20,
+      isAdmin: true,
+      searchParams: {},
+    })
+    expect(hidden).not.toHaveProperty('include_retries')
+
+    const shown = buildApiParams({
+      page: 1,
+      pageSize: 20,
+      isAdmin: true,
+      searchParams: { includeRetries: true },
+    })
+    expect(shown.include_retries).toBe(true)
+  })
 })

@@ -50,7 +50,6 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { toIntlLocale } from '@/i18n/languages'
 import { hasPermission } from '@/lib/admin-permissions'
-import { grass, grassAmount, quotaFromGrass } from '../format'
 import { useAuthStore } from '@/stores/auth-store'
 
 import {
@@ -75,21 +74,26 @@ import {
   type MarketOrder,
   type MarketProduct,
 } from '../api'
+import { grass, grassAmount, quotaFromGrass } from '../format'
 import { getOrderFinancials } from '../order-financials'
-import { AuditPanel } from './audit-panel'
 import { AfterSaleAdminPanel } from './after-sale-admin-panel'
+import { AuditPanel } from './audit-panel'
 import { ProductDetailPage } from './product-detail'
-import { RestockRequestsPanel } from './restock-requests-panel'
 import { ProductEditor } from './product-editor'
+import { RestockRequestsPanel } from './restock-requests-panel'
 import { SalesTrendChart } from './sales-chart'
 import { StockManagerDialog } from './stock-manager'
 
 function StatPill(props: { label: string; value: string; hint?: string }) {
   return (
-    <div className='bg-muted/40 flex min-w-0 flex-col gap-0.5 rounded-lg border px-3 py-2'>
+    <div className='bg-card flex min-w-0 flex-col gap-0.5 px-3 py-2.5'>
       <span className='text-muted-foreground text-[10px]'>{props.label}</span>
-      <span className='truncate font-mono text-sm font-semibold'>{props.value}</span>
-      {props.hint ? <span className='text-muted-foreground text-[10px]'>{props.hint}</span> : null}
+      <span className='truncate font-mono text-sm font-semibold'>
+        {props.value}
+      </span>
+      {props.hint ? (
+        <span className='text-muted-foreground text-[10px]'>{props.hint}</span>
+      ) : null}
     </div>
   )
 }
@@ -123,18 +127,25 @@ function OrderActionDialog(props: {
       props.onDone()
       props.onClose()
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : t('Operation failed'))
+      toast.error(
+        error instanceof Error ? error.message : t('Operation failed')
+      )
     } finally {
       setBusy(false)
     }
   }
 
   return (
-    <Dialog open={Boolean(props.action)} onOpenChange={(v) => !v && props.onClose()}>
+    <Dialog
+      open={Boolean(props.action)}
+      onOpenChange={(v) => !v && props.onClose()}
+    >
       <DialogContent className='sm:max-w-md'>
         <DialogHeader>
           <DialogTitle className='text-base'>
-            {props.action?.kind === 'refund' ? t('Refund order') : t('Resend order')}
+            {props.action?.kind === 'refund'
+              ? t('Refund order')
+              : t('Resend order')}
           </DialogTitle>
           <DialogDescription className='font-mono text-xs'>
             {props.action?.order.trade_no}
@@ -143,7 +154,9 @@ function OrderActionDialog(props: {
         <div className='flex flex-col gap-2'>
           <span className='text-muted-foreground text-[11px]'>
             {props.action?.kind === 'refund'
-              ? t('Quota goes back to the buyer and delivered content is revoked')
+              ? t(
+                  'Quota goes back to the buyer and delivered content is revoked'
+                )
               : t('Delivered content is revoked and reserved again')}
           </span>
           <Textarea
@@ -157,7 +170,11 @@ function OrderActionDialog(props: {
           <Button variant='outline' onClick={props.onClose}>
             {t('Cancel')}
           </Button>
-          <Button onClick={() => void submit()} disabled={busy} className='gap-1.5'>
+          <Button
+            onClick={() => void submit()}
+            disabled={busy}
+            className='gap-1.5'
+          >
             {busy ? <Loader2 className='size-4 animate-spin' /> : null}
             {t('Confirm')}
           </Button>
@@ -199,8 +216,12 @@ function ContentDialog(props: { orderId: number | null; onClose: () => void }) {
     >
       <DialogContent className='sm:max-w-xl'>
         <DialogHeader>
-          <DialogTitle className='text-base'>{t('Delivered content')}</DialogTitle>
-          <DialogDescription className='text-xs'>{t('Every reveal is audited')}</DialogDescription>
+          <DialogTitle className='text-base'>
+            {t('Delivered content')}
+          </DialogTitle>
+          <DialogDescription className='text-xs'>
+            {t('Every reveal is audited')}
+          </DialogDescription>
         </DialogHeader>
         {!loaded ? (
           <Button
@@ -208,13 +229,20 @@ function ContentDialog(props: { orderId: number | null; onClose: () => void }) {
             disabled={busy || !props.orderId}
             onClick={() => props.orderId && void load(props.orderId)}
           >
-            {busy ? <Loader2 className='size-4 animate-spin' /> : <Eye className='size-4' />}
+            {busy ? (
+              <Loader2 className='size-4 animate-spin' />
+            ) : (
+              <Eye className='size-4' />
+            )}
             {t('Reveal')}
           </Button>
         ) : (
           <div className='flex max-h-[50vh] flex-col gap-2 overflow-y-auto'>
             {items.map((item) => (
-              <div key={item.id} className='bg-muted/40 rounded-md border px-2.5 py-2'>
+              <div
+                key={item.id}
+                className='bg-muted/40 rounded-md border px-2.5 py-2'
+              >
                 <span className='font-mono text-xs break-all whitespace-pre-wrap'>
                   {item.content}
                 </span>
@@ -227,25 +255,24 @@ function ContentDialog(props: { orderId: number | null; onClose: () => void }) {
   )
 }
 
-
 function OrderStatusBadge(props: { status: number }) {
   const { t } = useTranslation()
   if (props.status === 1) {
     return (
-      <Badge className='bg-emerald-500/10 text-[10px] font-normal text-emerald-600 hover:bg-emerald-500/10'>
+      <Badge className='rounded-sm bg-emerald-500/10 text-[10px] font-normal text-emerald-600 hover:bg-emerald-500/10'>
         {t('Paid')}
       </Badge>
     )
   }
   if (props.status === 2) {
     return (
-      <Badge variant='secondary' className='text-[10px] font-normal'>
+      <Badge variant='secondary' className='rounded-sm text-[10px] font-normal'>
         {t('Refunded')}
       </Badge>
     )
   }
   return (
-    <Badge variant='outline' className='text-[10px] font-normal'>
+    <Badge variant='outline' className='rounded-sm text-[10px] font-normal'>
       {t('Closed')}
     </Badge>
   )
@@ -258,15 +285,15 @@ function OrderKindBadges(props: { order: MarketOrder }) {
   const test = /(^|[^a-z])test([^a-z]|$)|测试/i.test(props.order.product_name)
   return (
     <span className='inline-flex flex-wrap items-center gap-1'>
-      <Badge variant='outline' className='text-[10px] font-normal'>
+      <Badge variant='outline' className='rounded-sm text-[10px] font-normal'>
         {official ? t('Official product') : t('Seller')}
       </Badge>
       {test ? (
-        <Badge className='bg-amber-500/15 text-[10px] font-normal text-amber-600 hover:bg-amber-500/15'>
+        <Badge className='rounded-sm bg-amber-500/15 text-[10px] font-normal text-amber-600 hover:bg-amber-500/15'>
           {t('Test order')}
         </Badge>
       ) : (
-        <Badge className='bg-emerald-500/15 text-[10px] font-normal text-emerald-600 hover:bg-emerald-500/15'>
+        <Badge className='rounded-sm bg-emerald-500/15 text-[10px] font-normal text-emerald-600 hover:bg-emerald-500/15'>
           {t('Live order')}
         </Badge>
       )}
@@ -338,11 +365,17 @@ export function AdminPanel() {
   >('products')
   const [editorOpen, setEditorOpen] = useState(false)
   const [editing, setEditing] = useState<MarketAdminProduct | null>(null)
-  const [stockProduct, setStockProduct] = useState<MarketAdminProduct | null>(null)
+  const [stockProduct, setStockProduct] = useState<MarketAdminProduct | null>(
+    null
+  )
   const [stockOpen, setStockOpen] = useState(false)
-  const [deleteTarget, setDeleteTarget] = useState<MarketAdminProduct | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<MarketAdminProduct | null>(
+    null
+  )
   const [deleteBusy, setDeleteBusy] = useState(false)
-  const [previewProduct, setPreviewProduct] = useState<MarketProduct | null>(null)
+  const [previewProduct, setPreviewProduct] = useState<MarketProduct | null>(
+    null
+  )
   const [previewBusy, setPreviewBusy] = useState(false)
   const [orderAction, setOrderAction] = useState<OrderAction>(null)
   const [revealOrder, setRevealOrder] = useState<number | null>(null)
@@ -355,7 +388,9 @@ export function AdminPanel() {
   const [ledgerNote, setLedgerNote] = useState('')
   const [ledgerBusy, setLedgerBusy] = useState(false)
   const [ledgerPage, setLedgerPage] = useState(1)
-  const [ledgerDeleteTarget, setLedgerDeleteTarget] = useState<number | null>(null)
+  const [ledgerDeleteTarget, setLedgerDeleteTarget] = useState<number | null>(
+    null
+  )
   const [ledgerDeleting, setLedgerDeleting] = useState(false)
   const ledger = useMarketLedger(true, ledgerPage)
   const currentLedgerPage = ledger.data?.page ?? ledgerPage
@@ -375,7 +410,12 @@ export function AdminPanel() {
   const [keyword, setKeyword] = useState('')
   const [status, setStatus] = useState(0)
   const [page, setPage] = useState(1)
-  const orders = useMarketAdminOrders({ page, status, keyword, enabled: section === 'orders' })
+  const orders = useMarketAdminOrders({
+    page,
+    status,
+    keyword,
+    enabled: section === 'orders',
+  })
   const logs = useMarketLogs(section === 'logs')
 
   const statsData = stats.data
@@ -397,7 +437,9 @@ export function AdminPanel() {
       toast.success(t('Saved'))
       void invalidate()
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : t('Operation failed'))
+      toast.error(
+        error instanceof Error ? error.message : t('Operation failed')
+      )
     }
   }
 
@@ -410,7 +452,9 @@ export function AdminPanel() {
       setDeleteTarget(null)
       void invalidate()
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : t('Operation failed'))
+      toast.error(
+        error instanceof Error ? error.message : t('Operation failed')
+      )
     } finally {
       setDeleteBusy(false)
     }
@@ -421,7 +465,9 @@ export function AdminPanel() {
     try {
       setPreviewProduct(await getAdminPreviewProduct(product.id))
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : t('Operation failed'))
+      toast.error(
+        error instanceof Error ? error.message : t('Operation failed')
+      )
     } finally {
       setPreviewBusy(false)
     }
@@ -447,7 +493,9 @@ export function AdminPanel() {
       setLedgerNote('')
       void invalidate()
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : t('Operation failed'))
+      toast.error(
+        error instanceof Error ? error.message : t('Operation failed')
+      )
     } finally {
       setLedgerBusy(false)
     }
@@ -462,7 +510,9 @@ export function AdminPanel() {
       toast.success(t('Deleted'))
       void invalidate()
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : t('Operation failed'))
+      toast.error(
+        error instanceof Error ? error.message : t('Operation failed')
+      )
     } finally {
       setLedgerDeleting(false)
     }
@@ -470,41 +520,69 @@ export function AdminPanel() {
 
   return (
     <div className='flex flex-col gap-3'>
-      <div className='market-card-enter grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-9'>
-        <StatPill label={t('Today orders')} value={String(statsData?.today_orders ?? 0)} />
-        <StatPill label={t('Today revenue')} value={grass(statsData?.today_quota ?? 0)} />
-        <StatPill label={t('Total orders')} value={String(statsData?.total_orders ?? 0)} />
-        <StatPill label={t('Total revenue')} value={grass(statsData?.total_quota ?? 0)} />
-        <StatPill
-          label={t('Manual income')}
-          value={statsData ? grass(statsData.manual_income_all) : '—'}
-          hint={statsData ? `${t('Today')} ${grass(statsData.manual_income_today)}` : undefined}
-        />
-        <StatPill
-          label={t('Manual expense')}
-          value={statsData ? grass(statsData.manual_expense_all) : '—'}
-          hint={statsData ? `${t('Today')} ${grass(statsData.manual_expense_today)}` : undefined}
-        />
-        <StatPill label={t('Platform commission')} value={grass(statsData?.commission_total ?? 0)} />
-        <StatPill label={t('Seller payout')} value={grass(statsData?.seller_payout ?? 0)} />
-        <StatPill
-          label={t('Pending review')}
-          value={String(statsData?.pending_audits ?? 0)}
-          hint={`${t('Stock available')} ${String(statsData?.stock_available ?? 0)}`}
-        />
+      <div className='bg-border overflow-hidden rounded-md border'>
+        <div className='grid grid-cols-2 gap-px sm:grid-cols-4 xl:grid-cols-9'>
+          <StatPill
+            label={t('Today orders')}
+            value={String(statsData?.today_orders ?? 0)}
+          />
+          <StatPill
+            label={t('Today revenue')}
+            value={grass(statsData?.today_quota ?? 0)}
+          />
+          <StatPill
+            label={t('Total orders')}
+            value={String(statsData?.total_orders ?? 0)}
+          />
+          <StatPill
+            label={t('Total revenue')}
+            value={grass(statsData?.total_quota ?? 0)}
+          />
+          <StatPill
+            label={t('Manual income')}
+            value={statsData ? grass(statsData.manual_income_all) : '—'}
+            hint={
+              statsData
+                ? `${t('Today')} ${grass(statsData.manual_income_today)}`
+                : undefined
+            }
+          />
+          <StatPill
+            label={t('Manual expense')}
+            value={statsData ? grass(statsData.manual_expense_all) : '—'}
+            hint={
+              statsData
+                ? `${t('Today')} ${grass(statsData.manual_expense_today)}`
+                : undefined
+            }
+          />
+          <StatPill
+            label={t('Platform commission')}
+            value={grass(statsData?.commission_total ?? 0)}
+          />
+          <StatPill
+            label={t('Seller payout')}
+            value={grass(statsData?.seller_payout ?? 0)}
+          />
+          <StatPill
+            label={t('Pending review')}
+            value={String(statsData?.pending_audits ?? 0)}
+            hint={`${t('Stock available')} ${String(statsData?.stock_available ?? 0)}`}
+          />
+        </div>
       </div>
 
       <div className='grid grid-cols-1 gap-3 lg:grid-cols-[1.5fr_1fr]'>
-        <div className='bg-card market-card-enter rounded-lg border p-3'>
+        <div className='bg-card rounded-md border p-3'>
           <SalesTrendChart data={statsData?.daily ?? []} />
         </div>
-        <div className='bg-card market-card-enter flex flex-col gap-2 rounded-lg border p-3'>
+        <div className='bg-card flex flex-col gap-2 rounded-md border p-3'>
           <div className='flex items-center justify-between'>
             <span className='text-[11px] font-medium'>{t('Top products')}</span>
             <div className='flex items-center gap-1'>
               <button
                 type='button'
-                className='hover:bg-muted rounded-full border px-2 py-0.5 text-[10px] transition-colors'
+                className='hover:bg-muted rounded-sm border px-2 py-0.5 text-[10px] transition-colors'
                 onClick={() => {
                   setCommissionValue(String(statsData?.commission_pct ?? 10))
                   setCommissionOpen(true)
@@ -514,9 +592,11 @@ export function AdminPanel() {
               </button>
               <button
                 type='button'
-                className='hover:bg-muted flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] transition-colors'
+                className='hover:bg-muted flex items-center gap-1 rounded-sm border px-2 py-0.5 text-[10px] transition-colors'
                 onClick={() => {
-                  setDepositValue(String(grassAmount(depositSetting.data?.amount ?? 0)))
+                  setDepositValue(
+                    String(grassAmount(depositSetting.data?.amount ?? 0))
+                  )
                   setDepositOpen(true)
                 }}
               >
@@ -531,7 +611,10 @@ export function AdminPanel() {
             </span>
           ) : (
             statsData?.top_products?.map((row, index) => {
-              const max = Math.max(1, ...(statsData?.top_products ?? []).map((x) => x.amount))
+              const max = Math.max(
+                1,
+                ...(statsData?.top_products ?? []).map((x) => x.amount)
+              )
               return (
                 <div key={row.id} className='flex flex-col gap-0.5'>
                   <div className='flex items-center justify-between text-[11px]'>
@@ -542,10 +625,12 @@ export function AdminPanel() {
                       {grass(row.amount)} · ×{row.quantity}
                     </span>
                   </div>
-                  <div className='bg-muted h-1 overflow-hidden rounded'>
+                  <div className='bg-muted h-1 overflow-hidden rounded-sm'>
                     <div
-                      className='bg-primary h-full rounded transition-all duration-500'
-                      style={{ width: `${Math.round((row.amount / max) * 100)}%` }}
+                      className='bg-primary h-full rounded-sm transition-all duration-500'
+                      style={{
+                        width: `${Math.round((row.amount / max) * 100)}%`,
+                      }}
                     />
                   </div>
                 </div>
@@ -555,7 +640,7 @@ export function AdminPanel() {
         </div>
       </div>
 
-      <div className='bg-card market-card-enter flex flex-col gap-2 rounded-lg border p-3'>
+      <div className='bg-card flex flex-col gap-2 rounded-md border p-3'>
         <div className='flex items-center justify-between'>
           <span className='text-[11px] font-medium'>{t('Manual ledger')}</span>
           {canWrite ? (
@@ -586,11 +671,11 @@ export function AdminPanel() {
           </span>
         ) : null}
         {ledgerViewState === 'items' ? (
-          <div className='flex flex-col gap-1.5'>
+          <div className='divide-border divide-y'>
             {ledgerItems.map((entry) => (
               <div
                 key={entry.id}
-                className='flex items-center justify-between gap-2 rounded border px-2 py-1.5 text-[11px]'
+                className='flex items-center justify-between gap-2 py-2 text-[11px]'
               >
                 <div className='flex min-w-0 flex-col'>
                   <span className='truncate'>
@@ -646,7 +731,9 @@ export function AdminPanel() {
             {t('No manual entries yet')}
           </span>
         ) : null}
-        {!ledger.isError && ledger.data && ledger.data.total > ledger.data.page_size ? (
+        {!ledger.isError &&
+        ledger.data &&
+        ledger.data.total > ledger.data.page_size ? (
           <div className='flex items-center justify-center gap-2 text-[11px]'>
             <Button
               variant='outline'
@@ -658,13 +745,20 @@ export function AdminPanel() {
               {t('Previous')}
             </Button>
             <span className='text-muted-foreground'>
-              {currentLedgerPage}/{Math.max(1, Math.ceil(ledger.data.total / ledger.data.page_size))}
+              {currentLedgerPage}/
+              {Math.max(
+                1,
+                Math.ceil(ledger.data.total / ledger.data.page_size)
+              )}
             </span>
             <Button
               variant='outline'
               size='sm'
               className='h-6 text-[10px]'
-              disabled={currentLedgerPage >= Math.ceil(ledger.data.total / ledger.data.page_size)}
+              disabled={
+                currentLedgerPage >=
+                Math.ceil(ledger.data.total / ledger.data.page_size)
+              }
               onClick={() => setLedgerPage(currentLedgerPage + 1)}
             >
               {t('Next')}
@@ -673,31 +767,33 @@ export function AdminPanel() {
         ) : null}
       </div>
 
-      <div className='flex flex-wrap items-center gap-2'>
-        {(
-          [
-            ['products', `${t('Products')} (${productRows.length})`],
-            ['audits', t('Review queue')],
-            ['orders', t('Orders')],
-            ['after-sales', t('After-sales')],
-            ['restock', t('Restock requests')],
-            ['logs', t('Audit log')],
-          ] as const
-        ).map(([value, label]) => (
-          <button
-            key={value}
-            type='button'
-            onClick={() => setSection(value)}
-            className={
-              section === value
-                ? 'bg-primary text-primary-foreground border-primary rounded-full border px-3 py-1 text-xs'
-                : 'hover:bg-muted rounded-full border px-3 py-1 text-xs'
-            }
-          >
-            {label}
-          </button>
-        ))}
-        <div className='ml-auto flex items-center gap-2'>
+      <div className='flex items-end gap-4 border-b'>
+        <div className='flex min-w-0 flex-1 items-center gap-5 overflow-x-auto'>
+          {(
+            [
+              ['products', `${t('Products')} (${productRows.length})`],
+              ['audits', t('Review queue')],
+              ['orders', t('Orders')],
+              ['after-sales', t('After-sales')],
+              ['restock', t('Restock requests')],
+              ['logs', t('Audit log')],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type='button'
+              onClick={() => setSection(value)}
+              className={
+                section === value
+                  ? 'border-foreground text-foreground relative -mb-px shrink-0 border-b-2 pb-2 text-xs font-medium whitespace-nowrap'
+                  : 'text-muted-foreground hover:text-foreground relative -mb-px shrink-0 border-b-2 border-transparent pb-2 text-xs whitespace-nowrap transition-colors'
+              }
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className='flex shrink-0 items-center gap-2 pb-1.5'>
           <Button
             variant='ghost'
             size='icon'
@@ -720,122 +816,155 @@ export function AdminPanel() {
       {section === 'restock' ? <RestockRequestsPanel mode='admin' /> : null}
 
       {section === 'products' ? (
-        <div className='grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3'>
+        <div className='bg-card divide-border divide-y overflow-hidden rounded-md border'>
           {productRows.length === 0 ? (
-            <div className='text-muted-foreground col-span-full rounded-lg border border-dashed px-4 py-10 text-center text-xs'>
+            <div className='text-muted-foreground px-4 py-10 text-center text-xs'>
               {products.isLoading ? t('Loading...') : t('No products yet')}
             </div>
           ) : (
             productRows.map((product) => (
-              <div key={product.id} className='bg-card flex flex-col gap-2 rounded-lg border p-3'>
-                <div className='flex items-start justify-between gap-2'>
-                  <div className='min-w-0'>
-                    <div className='truncate text-sm font-medium'>{product.name}</div>
-                    <div className='text-muted-foreground truncate text-[10px]'>
-                      #{product.id} ·{' '}
-                      {product.deliver_type === 'file'
-                        ? t('File')
-                        : product.stock_mode === 'copyable'
-                          ? t('Copyable')
-                          : t('Card code')}
-                      {' · '}
-                      {product.category || '—'}
+              <div
+                key={product.id}
+                className='flex flex-col gap-3 px-3 py-3 sm:flex-row sm:items-start sm:gap-4'
+              >
+                <div className='bg-muted relative aspect-[4/3] w-20 shrink-0 overflow-hidden rounded-sm border sm:w-24'>
+                  {product.cover_url ? (
+                    <img
+                      src={product.cover_url}
+                      alt=''
+                      className='size-full object-cover'
+                    />
+                  ) : (
+                    <div className='text-muted-foreground/50 flex size-full items-center justify-center text-[10px]'>
+                      {t('No cover')}
+                    </div>
+                  )}
+                </div>
+
+                <div className='flex min-w-0 flex-1 flex-col gap-2'>
+                  <div className='flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5'>
+                    <div className='min-w-0'>
+                      <div className='text-sm font-medium [overflow-wrap:anywhere]'>
+                        {product.name}
+                      </div>
+                      <div className='text-muted-foreground mt-1 text-[11px]'>
+                        #{product.id} ·{' '}
+                        {product.deliver_type === 'file'
+                          ? t('File')
+                          : product.stock_mode === 'copyable'
+                            ? t('Copyable')
+                            : t('Card code')}
+                        {' · '}
+                        {product.category || '—'}
+                      </div>
+                      <div className='text-muted-foreground mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] tabular-nums'>
+                        <span className='text-primary font-mono font-medium'>
+                          {grass(product.price_quota)}
+                        </span>
+                        <span>
+                          {t('Remaining {{n}}', { n: product.remain })}
+                        </span>
+                        <span>{t('Sold {{n}}', { n: product.sold })}</span>
+                      </div>
+                    </div>
+                    <div className='flex shrink-0 flex-wrap justify-end gap-1'>
+                      {product.status === 1 ? (
+                        <Badge className='rounded-sm text-[10px]'>
+                          {t('On shelf')}
+                        </Badge>
+                      ) : (
+                        <Badge
+                          variant='secondary'
+                          className='rounded-sm text-[10px]'
+                        >
+                          {t('Off shelf')}
+                        </Badge>
+                      )}
+                      {product.force_off === 1 ? (
+                        <Badge
+                          variant='destructive'
+                          className='rounded-sm text-[10px]'
+                        >
+                          {t('Offline by admin')}
+                        </Badge>
+                      ) : null}
+                      {product.pending_patch ? (
+                        <Badge
+                          variant='outline'
+                          className='rounded-sm border-amber-500/60 text-[10px] text-amber-600'
+                        >
+                          {t('Change pending review')}
+                        </Badge>
+                      ) : null}
                     </div>
                   </div>
-                  <div className='flex shrink-0 flex-wrap justify-end gap-1'>
-                    {product.status === 1 ? (
-                      <Badge className='text-[10px]'>{t('On shelf')}</Badge>
-                    ) : (
-                      <Badge variant='secondary' className='text-[10px]'>
-                        {t('Off shelf')}
-                      </Badge>
-                    )}
-                    {product.force_off === 1 ? (
-                      <Badge variant='destructive' className='text-[10px]'>
-                        {t('Offline by admin')}
-                      </Badge>
-                    ) : null}
-                    {product.pending_patch ? (
-                      <Badge
-                        variant='outline'
-                        className='border-amber-500/60 text-[10px] text-amber-600'
-                      >
-                        {t('Change pending review')}
-                      </Badge>
-                    ) : null}
+
+                  <div className='flex flex-wrap gap-1.5'>
+                    <Button
+                      variant='outline'
+                      size='sm'
+                      className='h-7 gap-1 px-2 text-[11px]'
+                      disabled={!canWrite}
+                      onClick={() => {
+                        setEditing(product)
+                        setEditorOpen(true)
+                      }}
+                    >
+                      <Pencil className='size-3' />
+                      {t('Edit')}
+                    </Button>
+                    <Button
+                      variant='outline'
+                      size='sm'
+                      className='h-7 gap-1 px-2 text-[11px]'
+                      disabled={!canWrite}
+                      onClick={() => {
+                        setStockProduct(product)
+                        setStockOpen(true)
+                      }}
+                    >
+                      <Boxes className='size-3' />
+                      {t('Restock')}
+                    </Button>
+                    <Button
+                      variant='outline'
+                      size='sm'
+                      className='h-7 gap-1 px-2 text-[11px]'
+                      disabled={!canWrite}
+                      onClick={() => void toggleStatus(product)}
+                    >
+                      {product.status === 1 ? (
+                        <ArrowDownToLine className='size-3' />
+                      ) : (
+                        <ArrowUpFromLine className='size-3' />
+                      )}
+                      {product.status === 1 ? t('Off shelf') : t('On shelf')}
+                    </Button>
+                    <Button
+                      variant='outline'
+                      size='sm'
+                      className='h-7 gap-1 px-2 text-[11px]'
+                      disabled={previewBusy}
+                      onClick={() => void openPreview(product)}
+                    >
+                      {previewBusy ? (
+                        <Loader2 className='size-3 animate-spin' />
+                      ) : (
+                        <Eye className='size-3' />
+                      )}
+                      {t('Preview')}
+                    </Button>
+                    <Button
+                      variant='outline'
+                      size='sm'
+                      className='text-destructive hover:text-destructive h-7 gap-1 px-2 text-[11px]'
+                      disabled={!canWrite}
+                      onClick={() => setDeleteTarget(product)}
+                    >
+                      <Trash2 className='size-3' />
+                      {t('Delete')}
+                    </Button>
                   </div>
-                </div>
-                <div className='text-muted-foreground flex items-center justify-between text-[11px]'>
-                  <span className='text-foreground font-mono'>{grass(product.price_quota)}</span>
-                  <span>
-                    {t('Remaining {{n}}', { n: product.remain })} · {t('Sold {{n}}', { n: product.sold })}
-                  </span>
-                </div>
-                <div className='grid grid-cols-5 gap-1'>
-                  <Button
-                    variant='outline'
-                    size='sm'
-                    className='h-8 gap-1 px-1 text-[11px]'
-                    disabled={!canWrite}
-                    onClick={() => {
-                      setEditing(product)
-                      setEditorOpen(true)
-                    }}
-                  >
-                    <Pencil className='size-3' />
-                    {t('Edit')}
-                  </Button>
-                  <Button
-                    variant='outline'
-                    size='sm'
-                    className='h-8 gap-1 px-1 text-[11px]'
-                    disabled={!canWrite}
-                    onClick={() => {
-                      setStockProduct(product)
-                      setStockOpen(true)
-                    }}
-                  >
-                    <Boxes className='size-3' />
-                    {t('Restock')}
-                  </Button>
-                  <Button
-                    variant='outline'
-                    size='sm'
-                    className='h-8 gap-1 px-1 text-[11px]'
-                    disabled={!canWrite}
-                    onClick={() => void toggleStatus(product)}
-                  >
-                    {product.status === 1 ? (
-                      <ArrowDownToLine className='size-3' />
-                    ) : (
-                      <ArrowUpFromLine className='size-3' />
-                    )}
-                    {product.status === 1 ? t('Off shelf') : t('On shelf')}
-                  </Button>
-                  <Button
-                    variant='outline'
-                    size='sm'
-                    className='h-8 gap-1 px-1 text-[11px]'
-                    disabled={previewBusy}
-                    onClick={() => void openPreview(product)}
-                  >
-                    {previewBusy ? (
-                      <Loader2 className='size-3 animate-spin' />
-                    ) : (
-                      <Eye className='size-3' />
-                    )}
-                    {t('Preview')}
-                  </Button>
-                  <Button
-                    variant='outline'
-                    size='sm'
-                    className='text-destructive hover:text-destructive h-8 gap-1 px-1 text-[11px]'
-                    disabled={!canWrite}
-                    onClick={() => setDeleteTarget(product)}
-                  >
-                    <Trash2 className='size-3' />
-                    {t('Delete')}
-                  </Button>
                 </div>
               </div>
             ))
@@ -876,26 +1005,49 @@ export function AdminPanel() {
             </span>
           </div>
 
-          <div className='hidden overflow-x-auto rounded-lg border lg:block'>
+          <div className='hidden overflow-x-auto rounded-md border lg:block'>
             <table className='w-full text-xs'>
               <thead className='bg-muted/50 text-muted-foreground'>
                 <tr>
-                  <th className='px-2 py-2 text-left font-medium'>{t('Trade no')}</th>
-                  <th className='px-2 py-2 text-left font-medium'>{t('Product')}</th>
-                  <th className='px-2 py-2 text-left font-medium'>{t('Buyer')}</th>
-                  <th className='px-2 py-2 text-left font-medium'>{t('Seller')}</th>
-                  <th className='px-2 py-2 text-right font-medium'>{t('Amount')}</th>
-                  <th className='px-2 py-2 text-right font-medium'>{t('Commission')}</th>
-                  <th className='px-2 py-2 text-right font-medium'>{t('Seller income')}</th>
-                  <th className='px-2 py-2 text-right font-medium'>{t('Site revenue')}</th>
-                  <th className='px-2 py-2 text-left font-medium'>{t('Status')}</th>
-                  <th className='px-2 py-2 text-right font-medium'>{t('Actions')}</th>
+                  <th className='px-2 py-2 text-left font-medium'>
+                    {t('Trade no')}
+                  </th>
+                  <th className='px-2 py-2 text-left font-medium'>
+                    {t('Product')}
+                  </th>
+                  <th className='px-2 py-2 text-left font-medium'>
+                    {t('Buyer')}
+                  </th>
+                  <th className='px-2 py-2 text-left font-medium'>
+                    {t('Seller')}
+                  </th>
+                  <th className='px-2 py-2 text-right font-medium'>
+                    {t('Amount')}
+                  </th>
+                  <th className='px-2 py-2 text-right font-medium'>
+                    {t('Commission')}
+                  </th>
+                  <th className='px-2 py-2 text-right font-medium'>
+                    {t('Seller income')}
+                  </th>
+                  <th className='px-2 py-2 text-right font-medium'>
+                    {t('Site revenue')}
+                  </th>
+                  <th className='px-2 py-2 text-left font-medium'>
+                    {t('Status')}
+                  </th>
+                  <th className='px-2 py-2 text-right font-medium'>
+                    {t('Actions')}
+                  </th>
                 </tr>
               </thead>
               <tbody className='divide-y'>
                 {orderRows.length === 0 ? (
                   <tr>
-                    <td colSpan={10} className='text-muted-foreground px-2 py-8 text-center'>
+                    <td
+                      colSpan={10}
+                      className='text-muted-foreground px-2 py-8 text-center'
+                    >
                       {orders.isLoading ? t('Loading...') : t('No orders yet')}
                     </td>
                   </tr>
@@ -903,7 +1055,10 @@ export function AdminPanel() {
                   orderRows.map((order) => {
                     const financials = getOrderFinancials(order)
                     return (
-                      <tr key={order.id} className='hover:bg-muted/30 align-top'>
+                      <tr
+                        key={order.id}
+                        className='hover:bg-muted/30 align-top'
+                      >
                         <td className='px-2 py-2 font-mono text-[10px]'>
                           <div>{order.trade_no}</div>
                           <div className='text-muted-foreground'>
@@ -911,10 +1066,14 @@ export function AdminPanel() {
                           </div>
                         </td>
                         <td className='px-2 py-2'>
-                          <div className='max-w-[220px] truncate'>{order.product_name}</div>
+                          <div className='max-w-[220px] truncate'>
+                            {order.product_name}
+                          </div>
                           <div className='mt-0.5 flex items-center gap-1'>
                             <OrderKindBadges order={order} />
-                            <span className='text-muted-foreground text-[10px]'>×{order.quantity}</span>
+                            <span className='text-muted-foreground text-[10px]'>
+                              ×{order.quantity}
+                            </span>
                           </div>
                         </td>
                         <td className='px-2 py-2'>
@@ -938,7 +1097,9 @@ export function AdminPanel() {
                           ) : null}
                         </td>
                         <td className='px-2 py-2 text-right'>
-                          <div className='font-mono'>{grass(order.total_price)}</div>
+                          <div className='font-mono'>
+                            {grass(order.total_price)}
+                          </div>
                           <div className='text-muted-foreground font-mono text-[10px]'>
                             {grass(order.unit_price)} × {order.quantity}
                           </div>
@@ -969,8 +1130,12 @@ export function AdminPanel() {
                               canReveal={canReveal}
                               canWrite={canWrite}
                               onReveal={() => setRevealOrder(order.id)}
-                              onResend={() => setOrderAction({ kind: 'resend', order })}
-                              onRefund={() => setOrderAction({ kind: 'refund', order })}
+                              onResend={() =>
+                                setOrderAction({ kind: 'resend', order })
+                              }
+                              onRefund={() =>
+                                setOrderAction({ kind: 'refund', order })
+                              }
                             />
                           </div>
                         </td>
@@ -982,42 +1147,58 @@ export function AdminPanel() {
             </table>
           </div>
 
-          <div className='flex flex-col gap-2 lg:hidden'>
+          <div className='divide-border bg-card divide-y overflow-hidden rounded-md border lg:hidden'>
             {orderRows.length === 0 ? (
-              <div className='text-muted-foreground rounded-lg border px-3 py-8 text-center text-xs'>
+              <div className='text-muted-foreground rounded-md border px-3 py-8 text-center text-xs'>
                 {orders.isLoading ? t('Loading...') : t('No orders yet')}
               </div>
             ) : (
               orderRows.map((order) => {
                 const financials = getOrderFinancials(order)
                 return (
-                  <div key={order.id} className='bg-card rounded-lg border p-3'>
+                  <div key={order.id} className='bg-card px-3 py-3'>
                     <div className='flex items-start justify-between gap-2'>
-                      <span className='font-mono text-[10px] break-all'>{order.trade_no}</span>
+                      <span className='font-mono text-[10px] break-all'>
+                        {order.trade_no}
+                      </span>
                       <OrderStatusBadge status={order.status} />
                     </div>
-                    <div className='mt-1.5 text-xs font-medium'>{order.product_name}</div>
+                    <div className='mt-1.5 text-xs font-medium'>
+                      {order.product_name}
+                    </div>
                     <div className='mt-1 flex flex-wrap items-center gap-1'>
                       <OrderKindBadges order={order} />
-                      <span className='text-muted-foreground text-[10px]'>×{order.quantity}</span>
+                      <span className='text-muted-foreground text-[10px]'>
+                        ×{order.quantity}
+                      </span>
                     </div>
                     <div className='mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]'>
                       <div className='truncate'>
-                        <span className='text-muted-foreground'>{t('Buyer')} </span>
+                        <span className='text-muted-foreground'>
+                          {t('Buyer')}{' '}
+                        </span>
                         {order.buyer_name || `#${order.user_id}`}
                       </div>
                       <div className='truncate'>
-                        <span className='text-muted-foreground'>{t('Seller')} </span>
+                        <span className='text-muted-foreground'>
+                          {t('Seller')}{' '}
+                        </span>
                         {order.seller_user_id
                           ? order.seller_name || `#${order.seller_user_id}`
                           : t('Official product')}
                       </div>
                       <div>
-                        <span className='text-muted-foreground'>{t('Amount')} </span>
-                        <span className='font-mono'>{grass(order.total_price)}</span>
+                        <span className='text-muted-foreground'>
+                          {t('Amount')}{' '}
+                        </span>
+                        <span className='font-mono'>
+                          {grass(order.total_price)}
+                        </span>
                       </div>
                       <div>
-                        <span className='text-muted-foreground'>{t('Commission')} </span>
+                        <span className='text-muted-foreground'>
+                          {t('Commission')}{' '}
+                        </span>
                         <span className='font-mono'>
                           {financials.commissionAmount}
                           {financials.commissionPercent !== null
@@ -1026,14 +1207,20 @@ export function AdminPanel() {
                         </span>
                       </div>
                       <div>
-                        <span className='text-muted-foreground'>{t('Seller income')} </span>
+                        <span className='text-muted-foreground'>
+                          {t('Seller income')}{' '}
+                        </span>
                         <span className='font-mono'>
                           {financials.sellerIncome}
                         </span>
                       </div>
                       <div>
-                        <span className='text-muted-foreground'>{t('Site revenue')} </span>
-                        <span className='font-mono'>{financials.siteRevenue}</span>
+                        <span className='text-muted-foreground'>
+                          {t('Site revenue')}{' '}
+                        </span>
+                        <span className='font-mono'>
+                          {financials.siteRevenue}
+                        </span>
                       </div>
                       <div className='text-muted-foreground text-[10px]'>
                         {new Date(order.created_at * 1000).toLocaleString()}
@@ -1045,8 +1232,12 @@ export function AdminPanel() {
                         canReveal={canReveal}
                         canWrite={canWrite}
                         onReveal={() => setRevealOrder(order.id)}
-                        onResend={() => setOrderAction({ kind: 'resend', order })}
-                        onRefund={() => setOrderAction({ kind: 'refund', order })}
+                        onResend={() =>
+                          setOrderAction({ kind: 'resend', order })
+                        }
+                        onRefund={() =>
+                          setOrderAction({ kind: 'refund', order })
+                        }
                       />
                     </div>
                   </div>
@@ -1082,31 +1273,46 @@ export function AdminPanel() {
       ) : null}
 
       {section === 'logs' ? (
-        <div className='max-h-[60vh] overflow-y-auto rounded-lg border'>
+        <div className='max-h-[60vh] overflow-y-auto rounded-md border'>
           <table className='w-full text-xs'>
             <thead className='bg-muted/50 text-muted-foreground sticky top-0'>
               <tr>
                 <th className='px-2 py-2 text-left font-medium'>ID</th>
-                <th className='px-2 py-2 text-left font-medium'>{t('Actor')}</th>
-                <th className='px-2 py-2 text-left font-medium'>{t('Action')}</th>
-                <th className='px-2 py-2 text-left font-medium'>{t('Target')}</th>
-                <th className='px-2 py-2 text-left font-medium'>{t('Detail')}</th>
+                <th className='px-2 py-2 text-left font-medium'>
+                  {t('Actor')}
+                </th>
+                <th className='px-2 py-2 text-left font-medium'>
+                  {t('Action')}
+                </th>
+                <th className='px-2 py-2 text-left font-medium'>
+                  {t('Target')}
+                </th>
+                <th className='px-2 py-2 text-left font-medium'>
+                  {t('Detail')}
+                </th>
                 <th className='px-2 py-2 text-left font-medium'>{t('Time')}</th>
               </tr>
             </thead>
             <tbody className='divide-y'>
               {logRows.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className='text-muted-foreground px-2 py-8 text-center'>
+                  <td
+                    colSpan={6}
+                    className='text-muted-foreground px-2 py-8 text-center'
+                  >
                     {logs.isLoading ? t('Loading...') : t('No records')}
                   </td>
                 </tr>
               ) : (
                 logRows.map((log) => (
                   <tr key={log.id}>
-                    <td className='text-muted-foreground px-2 py-1.5 font-mono'>{log.id}</td>
+                    <td className='text-muted-foreground px-2 py-1.5 font-mono'>
+                      {log.id}
+                    </td>
                     <td className='px-2 py-1.5 font-mono'>{log.actor}</td>
-                    <td className='px-2 py-1.5 font-mono text-[10px]'>{log.action}</td>
+                    <td className='px-2 py-1.5 font-mono text-[10px]'>
+                      {log.action}
+                    </td>
                     <td className='px-2 py-1.5 font-mono text-[10px]'>
                       {log.product_id ? `P${log.product_id}` : '—'}
                       {log.order_id ? ` / O${log.order_id}` : ''}
@@ -1137,7 +1343,9 @@ export function AdminPanel() {
               <TriangleAlert className='text-destructive size-4' />
               {t('Delete product')}
             </DialogTitle>
-            <DialogDescription className='text-xs'>{deleteTarget?.name}</DialogDescription>
+            <DialogDescription className='text-xs'>
+              {deleteTarget?.name}
+            </DialogDescription>
           </DialogHeader>
           <div className='border-destructive/30 bg-destructive/5 text-foreground rounded-md border px-3 py-2 text-xs leading-relaxed'>
             {t(
@@ -1178,7 +1386,9 @@ export function AdminPanel() {
         <DialogContent className='flex h-[90svh] max-h-[90svh] w-[calc(100vw-1rem)] max-w-3xl flex-col gap-0 overflow-hidden p-0'>
           {previewProduct ? (
             <>
-              <DialogTitle className='sr-only'>{previewProduct.name}</DialogTitle>
+              <DialogTitle className='sr-only'>
+                {previewProduct.name}
+              </DialogTitle>
               <div className='flex min-h-0 flex-1 flex-col pt-9'>
                 <ProductDetailPage
                   productId={previewProduct.id}
@@ -1210,7 +1420,10 @@ export function AdminPanel() {
         onClose={() => setOrderAction(null)}
         onDone={() => void invalidate()}
       />
-      <ContentDialog orderId={revealOrder} onClose={() => setRevealOrder(null)} />
+      <ContentDialog
+        orderId={revealOrder}
+        onClose={() => setRevealOrder(null)}
+      />
 
       <ConfirmDialog
         open={ledgerDeleteTarget !== null}
@@ -1228,9 +1441,13 @@ export function AdminPanel() {
       <Dialog open={ledgerOpen} onOpenChange={setLedgerOpen}>
         <DialogContent className='sm:max-w-sm'>
           <DialogHeader>
-            <DialogTitle className='text-base'>{t('Manual ledger')}</DialogTitle>
+            <DialogTitle className='text-base'>
+              {t('Manual ledger')}
+            </DialogTitle>
             <DialogDescription className='text-xs'>
-              {t('Record income or expense outside payment callbacks; shown separately from sales')}
+              {t(
+                'Record income or expense outside payment callbacks; shown separately from sales'
+              )}
             </DialogDescription>
           </DialogHeader>
           <div className='flex gap-1.5'>
@@ -1239,8 +1456,8 @@ export function AdminPanel() {
               onClick={() => setLedgerDirection(0)}
               className={
                 ledgerDirection === 0
-                  ? 'bg-emerald-600 text-white rounded-full border px-3 py-1 text-xs'
-                  : 'hover:bg-muted rounded-full border px-3 py-1 text-xs'
+                  ? 'rounded-sm border bg-emerald-600 px-3 py-1 text-xs text-white'
+                  : 'hover:bg-muted rounded-sm border px-3 py-1 text-xs'
               }
             >
               {t('Income')}
@@ -1250,8 +1467,8 @@ export function AdminPanel() {
               onClick={() => setLedgerDirection(1)}
               className={
                 ledgerDirection === 1
-                  ? 'bg-red-600 text-white rounded-full border px-3 py-1 text-xs'
-                  : 'hover:bg-muted rounded-full border px-3 py-1 text-xs'
+                  ? 'rounded-sm border bg-red-600 px-3 py-1 text-xs text-white'
+                  : 'hover:bg-muted rounded-sm border px-3 py-1 text-xs'
               }
             >
               {t('Expense')}
@@ -1286,7 +1503,11 @@ export function AdminPanel() {
             <Button variant='outline' onClick={() => setLedgerOpen(false)}>
               {t('Cancel')}
             </Button>
-            <Button className='gap-1.5' disabled={ledgerBusy} onClick={() => void submitLedger()}>
+            <Button
+              className='gap-1.5'
+              disabled={ledgerBusy}
+              onClick={() => void submitLedger()}
+            >
               {ledgerBusy ? <Loader2 className='size-4 animate-spin' /> : null}
               {t('Save')}
             </Button>
@@ -1297,15 +1518,21 @@ export function AdminPanel() {
       <Dialog open={commissionOpen} onOpenChange={setCommissionOpen}>
         <DialogContent className='sm:max-w-sm'>
           <DialogHeader>
-            <DialogTitle className='text-base'>{t('Platform commission')}</DialogTitle>
+            <DialogTitle className='text-base'>
+              {t('Platform commission')}
+            </DialogTitle>
             <DialogDescription className='text-xs'>
-              {t('Percent taken from each seller sale; affects new orders only')}
+              {t(
+                'Percent taken from each seller sale; affects new orders only'
+              )}
             </DialogDescription>
           </DialogHeader>
           <Input
             value={commissionValue}
             inputMode='numeric'
-            onChange={(e) => setCommissionValue(e.target.value.replaceAll(/[^\d]/g, ''))}
+            onChange={(e) =>
+              setCommissionValue(e.target.value.replaceAll(/[^\d]/g, ''))
+            }
             placeholder='10'
           />
           <DialogFooter className='gap-2'>
@@ -1323,13 +1550,19 @@ export function AdminPanel() {
                   setCommissionOpen(false)
                   void invalidate()
                 } catch (error) {
-                  toast.error(error instanceof Error ? error.message : t('Operation failed'))
+                  toast.error(
+                    error instanceof Error
+                      ? error.message
+                      : t('Operation failed')
+                  )
                 } finally {
                   setCommissionBusy(false)
                 }
               }}
             >
-              {commissionBusy ? <Loader2 className='size-4 animate-spin' /> : null}
+              {commissionBusy ? (
+                <Loader2 className='size-4 animate-spin' />
+              ) : null}
               {t('Save')}
             </Button>
           </DialogFooter>
@@ -1339,7 +1572,9 @@ export function AdminPanel() {
       <Dialog open={depositOpen} onOpenChange={setDepositOpen}>
         <DialogContent className='sm:max-w-sm'>
           <DialogHeader>
-            <DialogTitle className='text-base'>{t('Seller deposit')}</DialogTitle>
+            <DialogTitle className='text-base'>
+              {t('Seller deposit')}
+            </DialogTitle>
             <DialogDescription className='text-xs'>
               {t('Deposit is set in 🍀. Enter 0 to waive it.')}
             </DialogDescription>
@@ -1347,12 +1582,18 @@ export function AdminPanel() {
           <Input
             value={depositValue}
             inputMode='decimal'
-            onChange={(e) => setDepositValue(e.target.value.replaceAll(/[^0-9.]/g, ''))}
+            onChange={(e) =>
+              setDepositValue(e.target.value.replaceAll(/[^0-9.]/g, ''))
+            }
             placeholder='5'
           />
           <div className='text-muted-foreground flex flex-col gap-0.5 text-[11px]'>
-            <span>{t('Current')}: {grass(depositSetting.data?.amount ?? 0)}</span>
-            <span>{t('New')}: {grass(quotaFromGrass(Number(depositValue || 0)))}</span>
+            <span>
+              {t('Current')}: {grass(depositSetting.data?.amount ?? 0)}
+            </span>
+            <span>
+              {t('New')}: {grass(quotaFromGrass(Number(depositValue || 0)))}
+            </span>
           </div>
           <DialogFooter className='gap-2'>
             <Button variant='outline' onClick={() => setDepositOpen(false)}>
@@ -1364,12 +1605,18 @@ export function AdminPanel() {
               onClick={async () => {
                 setDepositBusy(true)
                 try {
-                  await setMarketDeposit(quotaFromGrass(Number(depositValue || 0)))
+                  await setMarketDeposit(
+                    quotaFromGrass(Number(depositValue || 0))
+                  )
                   toast.success(t('Saved'))
                   setDepositOpen(false)
                   void invalidate()
                 } catch (error) {
-                  toast.error(error instanceof Error ? error.message : t('Operation failed'))
+                  toast.error(
+                    error instanceof Error
+                      ? error.message
+                      : t('Operation failed')
+                  )
                 } finally {
                   setDepositBusy(false)
                 }
