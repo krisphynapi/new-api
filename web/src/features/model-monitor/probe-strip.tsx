@@ -38,6 +38,7 @@ import type { MonitorConfig, MonitorToneKey } from './config'
 import {
   buildSampleProbeBars,
   countAppendedProbes,
+  shouldPlaceProbeCardAbove,
   type ProbeBar,
 } from './probe'
 import type { MonitorSparkPoint } from './types'
@@ -94,6 +95,7 @@ export function ProbeStrip({
     [spark, count, config]
   )
   const [selected, setSelected] = useState<number | null>(null)
+  const [placement, setPlacement] = useState<'top' | 'bottom'>('bottom')
   const [canvasWidth, setCanvasWidth] = useState(0)
   const wrapRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -127,6 +129,12 @@ export function ProbeStrip({
 
   useEffect(() => {
     if (selected == null) return
+    const updatePlacement = () => updateCardPlacement()
+    updatePlacement()
+    window.addEventListener('resize', updatePlacement)
+    window.addEventListener('scroll', updatePlacement, true)
+    window.visualViewport?.addEventListener('resize', updatePlacement)
+    const viewport = window.visualViewport
     const onPointerDown = (event: PointerEvent) => {
       if (wrapRef.current && !wrapRef.current.contains(event.target as Node)) {
         setSelected(null)
@@ -138,6 +146,9 @@ export function ProbeStrip({
     document.addEventListener('pointerdown', onPointerDown)
     document.addEventListener('keydown', onKeyDown)
     return () => {
+      window.removeEventListener('resize', updatePlacement)
+      window.removeEventListener('scroll', updatePlacement, true)
+      viewport?.removeEventListener('resize', updatePlacement)
       document.removeEventListener('pointerdown', onPointerDown)
       document.removeEventListener('keydown', onKeyDown)
     }
@@ -326,10 +337,20 @@ export function ProbeStrip({
   }, [selected])
 
   const barCount = bars.length
+  const updateCardPlacement = () => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const rect = canvas.getBoundingClientRect()
+    const viewportHeight = window.visualViewport?.height ?? window.innerHeight
+    setPlacement(
+      shouldPlaceProbeCardAbove(rect.bottom, viewportHeight) ? 'top' : 'bottom'
+    )
+  }
   const handleCanvasClick = (event: MouseEvent<HTMLCanvasElement>) => {
     if (barCount <= 0) return
     const rect = event.currentTarget.getBoundingClientRect()
     if (rect.width <= 0) return
+    updateCardPlacement()
     const ratio = (event.clientX - rect.left) / rect.width
     const index = Math.max(
       0,
@@ -342,6 +363,7 @@ export function ProbeStrip({
     if (barCount <= 0) return
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
       event.preventDefault()
+      updateCardPlacement()
       setSelected((previous) => {
         const base = previous ?? (event.key === 'ArrowRight' ? -1 : barCount)
         const delta = event.key === 'ArrowRight' ? 1 : -1
@@ -349,6 +371,7 @@ export function ProbeStrip({
       })
     } else if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault()
+      updateCardPlacement()
       setSelected((previous) => (previous == null ? barCount - 1 : null))
     }
   }
@@ -376,6 +399,7 @@ export function ProbeStrip({
           bar={selectedBar}
           index={selected}
           total={barCount}
+          placement={placement}
           style={{
             left: `clamp(7rem, ${selectedPct}%, calc(100% - 7rem))`,
           }}
@@ -389,11 +413,13 @@ function ProbeDetailCard({
   bar,
   index,
   total,
+  placement,
   style,
 }: {
   bar: ProbeBar
   index: number
   total: number
+  placement: 'top' | 'bottom'
   style?: CSSProperties
 }) {
   const { t } = useTranslation()
@@ -427,7 +453,10 @@ function ProbeDetailCard({
       role='dialog'
       aria-label={t('Probe details')}
       style={style}
-      className='bg-popover text-popover-foreground absolute top-full z-30 mt-1.5 w-56 -translate-x-1/2 rounded-md border p-3 text-xs shadow-md'
+      className={cn(
+        'bg-popover text-popover-foreground absolute z-30 w-56 max-h-[calc(100dvh-1rem)] -translate-x-1/2 overflow-y-auto rounded-md border p-3 text-xs shadow-md',
+        placement === 'top' ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
+      )}
     >
       <div className='flex items-start justify-between gap-2'>
         <div className='flex items-center gap-1.5 font-semibold'>

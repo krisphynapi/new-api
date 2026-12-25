@@ -169,6 +169,26 @@ export function probeBarHeight(pct: number, maxHeight: number): number {
   return Math.max(minHeight, Math.round((safe / 100) * maxHeight))
 }
 
+
+/** 探针明细卡的大致高度（含说明文字），用于判断是否要向上翻转。 */
+export const PROBE_CARD_ESTIMATED_HEIGHT = 196
+
+/**
+ * 决定探针明细卡向下还是向上弹出。
+ * 底部空间不足且上方空间更大时向上弹，避免移动端底部浏览器栏把卡片裁掉。
+ */
+export function shouldPlaceProbeCardAbove(
+  anchorBottom: number,
+  viewportHeight: number,
+  cardHeight = PROBE_CARD_ESTIMATED_HEIGHT
+): boolean {
+  const margin = 10
+  const spaceBelow = viewportHeight - anchorBottom
+  if (spaceBelow >= cardHeight + margin) return false
+  const spaceAbove = anchorBottom
+  return spaceAbove > spaceBelow
+}
+
 /**
  * 计算相邻两次 spark 之间末尾新增了多少根探针。
  * 用于实时更新时只让新增的点从右侧推入、其余整体左移，而不是整排重播入场动画。

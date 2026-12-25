@@ -18,6 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import {
   AlertTriangle,
+  Boxes,
   ChevronDown,
   Folder,
   Search,
@@ -87,7 +88,13 @@ import {
   parseGroupCategorySetting,
   UNCATEGORIZED_CATEGORY_ID,
 } from '@/lib/group-categories'
+import {
+  buildGroupCategorySections,
+  UNCATEGORIZED_SECTION_ID,
+  type GroupCategorySection,
+} from '@/lib/group-category-sections'
 import { getLobeIcon } from '@/lib/lobe-icon'
+import { cn } from '@/lib/utils'
 
 import { safeJsonParse } from '../utils/json-parser'
 import { GroupCategoryManagerDialog } from './group-category-manager-dialog'
@@ -132,6 +139,14 @@ type RegistryEntry = {
 
 const sectionCardClassName = 'min-w-0 shadow-none'
 const sectionHeaderClassName = 'gap-2 border-b'
+const ALL_VENDORS_FILTER = '__all_vendors__'
+
+type VendorFilterOption = {
+  id: string
+  name: string
+  icon?: string
+  count: number
+}
 
 let groupPricingIdCounter = 0
 function createGroupPricingId() {
@@ -550,6 +565,7 @@ function GroupPricingTable({
 }: GroupPricingTableProps) {
   const { t } = useTranslation()
   const [search, setSearch] = useState('')
+  const [categoryFilter, setCategoryFilter] = useState(ALL_VENDORS_FILTER)
   const [categoryDialogOpen, setCategoryDialogOpen] = useState(false)
   const [rows, setRows] = useState<GroupPricingRow[]>(() =>
     buildGroupPricingRows(
@@ -632,8 +648,40 @@ function GroupPricingTable({
     [emitRows, rows]
   )
 
+  const categoryIds = useMemo(
+    () => new Set(categoryConfig.categories.map((category) => category.id)),
+    [categoryConfig.categories]
+  )
+
+  const categorySections = useMemo<GroupCategorySection[]>(() => {
+    const namedRows = rows.filter((row) => row.name.trim())
+    const assignments: Record<string, string> = {}
+    for (const row of namedRows) {
+      const name = row.name.trim()
+      if (row.categoryId && categoryIds.has(row.categoryId)) {
+        assignments[name] = row.categoryId
+      }
+    }
+    return buildGroupCategorySections(
+      namedRows.map((row) => row.name.trim()),
+      { categories: categoryConfig.categories, assignments },
+      t('Uncategorized')
+    )
+  }, [categoryConfig.categories, categoryIds, rows, t])
+
+  useEffect(() => {
+    if (categoryFilter === ALL_VENDORS_FILTER) return
+    if (categorySections.some((section) => section.id === categoryFilter))
+      return
+    setCategoryFilter(ALL_VENDORS_FILTER)
+  }, [categoryFilter, categorySections])
+
   const addRow = useCallback(() => {
     setSearch('')
+    // 新建分组默认归入「未分组」，并切回全部供应商视图，避免新分组被当前筛选隐藏。
+    if (categoryFilter !== ALL_VENDORS_FILTER) {
+      setCategoryFilter(ALL_VENDORS_FILTER)
+    }
     const existingNames = new Set(rows.map((row) => row.name))
     let index = 1
     let name = `group_${index}`
@@ -653,7 +701,7 @@ function GroupPricingTable({
       },
       ...rows,
     ])
-  }, [emitRows, rows])
+  }, [categoryFilter, emitRows, rows])
 
   const removeRow = useCallback(
     (id: string) => {
@@ -675,19 +723,57 @@ function GroupPricingTable({
   }, [rows])
 
   const query = search.trim().toLowerCase()
+  const resolveCategoryId = (row: GroupPricingRow) =>
+    row.categoryId && categoryIds.has(row.categoryId)
+      ? row.categoryId
+      : UNCATEGORIZED_SECTION_ID
+  const categoryOrder = new Map(
+    categoryConfig.categories.map((category, index) => [category.id, index])
+  )
+  const vendorOptions = useMemo<VendorFilterOption[]>(() => {
+    const totalGroups = categorySections.reduce(
+      (count, section) => count + section.groups.length,
+      0
+    )
+    return [
+      { id: ALL_VENDORS_FILTER, name: t('All Vendors'), count: totalGroups },
+      ...categorySections.map((section) => ({
+        id: section.id,
+        name: section.name,
+        icon: section.icon,
+        count: section.groups.length,
+      })),
+    ]
+  }, [categorySections, t])
   const visibleRows = rows
-    .filter(
-      (row) =>
+    .filter((row) => {
+      if (
+        categoryFilter !== ALL_VENDORS_FILTER &&
+        resolveCategoryId(row) !== categoryFilter
+      ) {
+        return false
+      }
+      return (
         !query ||
         row.name.toLowerCase().includes(query) ||
         row.description.toLowerCase().includes(query)
-    )
-    .sort((left, right) =>
-      left.name.localeCompare(right.name, 'zh-Hans-CN-u-co-pinyin', {
+      )
+    })
+    .sort((left, right) => {
+      if (categoryFilter === ALL_VENDORS_FILTER) {
+        const leftOrder =
+          categoryOrder.get(resolveCategoryId(left)) ??
+          categoryConfig.categories.length
+        const rightOrder =
+          categoryOrder.get(resolveCategoryId(right)) ??
+          categoryConfig.categories.length
+        if (leftOrder !== rightOrder) return leftOrder - rightOrder
+      }
+      return left.name.localeCompare(right.name, 'zh-Hans-CN-u-co-pinyin', {
         sensitivity: 'base',
         numeric: true,
       })
-    )
+    })
 
   return (
     <Card className={sectionCardClassName}>
@@ -719,6 +805,55 @@ function GroupPricingTable({
       </CardHeader>
       <CardContent>
         <div className='flex min-w-0 flex-col gap-4'>
+          <div className='border-border/70 bg-muted/20 rounded-lg border p-3'>
+            <div className='mb-2 flex items-center gap-2'>
+              <Boxes
+                className='text-muted-foreground size-4'
+                aria-hidden='true'
+              />
+              <span className='text-sm font-medium'>{t('Vendors')}</span>
+            </div>
+            <div
+              role='group'
+              aria-label={t('Vendors')}
+              className='flex flex-wrap gap-1.5'
+            >
+              {vendorOptions.map((option) => {
+                const active = categoryFilter === option.id
+                const isAll = option.id === ALL_VENDORS_FILTER
+                const icon = option.icon ? (
+                  getLobeIcon(option.icon, 14)
+                ) : isAll ? null : (
+                  <Folder className='size-3.5' aria-hidden='true' />
+                )
+                return (
+                  <Button
+                    key={option.id}
+                    type='button'
+                    variant={active ? 'secondary' : 'outline'}
+                    size='sm'
+                    aria-pressed={active}
+                    onClick={() => setCategoryFilter(option.id)}
+                    title={option.name}
+                    className='h-auto max-w-full gap-1.5 px-2 py-1 text-xs'
+                  >
+                    {icon && <span className='shrink-0'>{icon}</span>}
+                    <span className='max-w-44 truncate'>{option.name}</span>
+                    <span
+                      className={cn(
+                        'rounded-md px-1.5 py-0.5 text-[12px] tabular-nums',
+                        active
+                          ? 'bg-background text-foreground'
+                          : 'bg-muted text-muted-foreground'
+                      )}
+                    >
+                      {option.count}
+                    </span>
+                  </Button>
+                )
+              })}
+            </div>
+          </div>
           <InputGroup className='max-w-sm'>
             <InputGroupAddon>
               <Search aria-hidden='true' />

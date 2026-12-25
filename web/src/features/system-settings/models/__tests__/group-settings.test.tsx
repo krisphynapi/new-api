@@ -111,6 +111,53 @@ describe('group settings workspace', () => {
       names.filter((name) => ['张', '赵', '李', '阿'].includes(name))
     ).toEqual(['阿', '李', '张', '赵'])
   })
+  it('groups pricing rows by vendor and filters them with vendor chips', async () => {
+    const user = userEvent.setup()
+    render(
+      <Fixture
+        initial={{
+          GroupRatio: '{"default":1,"vip":1,"z-openai":1,"a-anthropic":1}',
+          UserUsableGroups: '{}',
+          TopupGroupRatio: '{}',
+          GroupCategories: JSON.stringify({
+            categories: [
+              { id: 'openai', name: 'OpenAI' },
+              { id: 'anthropic', name: 'Anthropic' },
+            ],
+            assignments: {
+              default: 'openai',
+              'z-openai': 'openai',
+              vip: 'anthropic',
+              'a-anthropic': 'anthropic',
+            },
+          }),
+        }}
+      />
+    )
+    const groupNames = () =>
+      screen
+        .getAllByRole<HTMLInputElement>('textbox', { name: 'Group name' })
+        .map((input) => input.value)
+
+    expect(groupNames()).toEqual(['default', 'z-openai', 'a-anthropic', 'vip'])
+
+    const vendorGroup = screen.getByRole('group', { name: 'Vendors' })
+    await user.click(
+      within(vendorGroup).getByRole('button', { name: /^OpenAI/ })
+    )
+    expect(groupNames()).toEqual(['default', 'z-openai'])
+
+    await user.click(screen.getByRole('button', { name: 'Add group' }))
+    // 新建分组默认未分组，并自动切回全部供应商，保证新行可见。
+    expect(groupNames()).toEqual([
+      'default',
+      'z-openai',
+      'a-anthropic',
+      'vip',
+      'group_1',
+    ])
+  })
+
   it('saves a newly added named group without renaming a nonexistent group', async () => {
     const user = userEvent.setup()
     const onSave = vi.fn(

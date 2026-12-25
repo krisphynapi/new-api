@@ -24,6 +24,7 @@ import {
   buildSampleProbeBars,
   countAppendedProbes,
   probeBarHeight,
+  shouldPlaceProbeCardAbove,
 } from '../probe'
 
 const config = {
@@ -286,5 +287,20 @@ describe('countAppendedProbes', () => {
     expect(countAppendedProbes([], [{ id: 1 }])).toBe(0)
     expect(countAppendedProbes([{}], [{ id: 1 }, { id: 2 }])).toBe(0)
     expect(countAppendedProbes([{ id: 99 }], [{ id: 1 }, { id: 2 }])).toBe(0)
+  })
+})
+
+describe('shouldPlaceProbeCardAbove', () => {
+  test('opens downward when there is enough room below the strip', () => {
+    expect(shouldPlaceProbeCardAbove(200, 800)).toBe(false)
+  })
+
+  test('flips upward for strips near the bottom of a mobile viewport', () => {
+    expect(shouldPlaceProbeCardAbove(690, 720)).toBe(true)
+    expect(shouldPlaceProbeCardAbove(600, 720)).toBe(true)
+  })
+
+  test('keeps downward if upward space is even smaller', () => {
+    expect(shouldPlaceProbeCardAbove(60, 200)).toBe(false)
   })
 })
