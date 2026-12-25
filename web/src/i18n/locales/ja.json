@@ -11548,7 +11548,8 @@
     "Aspect Ratio": "アスペクト比",
     "Custom size": "カスタムサイズ",
     "Width x height, e.g. 2048x2048": "幅 x 高さ（例：2048x2048）",
-    "Success rate above the green threshold is healthy; below the yellow threshold is down.": "成功率が緑のしきい値以上なら正常、黄色のしきい値未満ならダウンと表示されます。"
+    "Success rate above the green threshold is healthy; below the yellow threshold is down.": "成功率が緑のしきい値以上なら正常、黄色のしきい値未満ならダウンと表示されます。",
+    "Show retries": "リトライを表示"
   },
   "Clean up conversations": "すべての会話を整理",
   "Delete all conversations?": "すべての会話を削除しますか？",

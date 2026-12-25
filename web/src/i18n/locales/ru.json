@@ -11548,7 +11548,8 @@
     "Aspect Ratio": "Соотношение сторон",
     "Custom size": "Свой размер",
     "Width x height, e.g. 2048x2048": "Ширина x высота, напр. 2048x2048",
-    "Success rate above the green threshold is healthy; below the yellow threshold is down.": "Успешность выше зелёного порога — норма, ниже жёлтого порога — недоступно."
+    "Success rate above the green threshold is healthy; below the yellow threshold is down.": "Успешность выше зелёного порога — норма, ниже жёлтого порога — недоступно.",
+    "Show retries": "Показать повторы"
   },
   "Clean up conversations": "Очистить все диалоги",
   "Delete all conversations?": "Удалить все диалоги?",

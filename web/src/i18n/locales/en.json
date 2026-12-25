@@ -11548,7 +11548,8 @@
     "Aspect Ratio": "Aspect Ratio",
     "Custom size": "Custom size",
     "Width x height, e.g. 2048x2048": "Width x height, e.g. 2048x2048",
-    "Success rate above the green threshold is healthy; below the yellow threshold is down.": "Success rate above the green threshold is healthy; below the yellow threshold is down."
+    "Success rate above the green threshold is healthy; below the yellow threshold is down.": "Success rate above the green threshold is healthy; below the yellow threshold is down.",
+    "Show retries": "Show retries"
   },
   "Clean up conversations": "Clean up conversations",
   "Delete all conversations?": "Delete all conversations?",

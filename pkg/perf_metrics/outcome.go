@@ -3,6 +3,7 @@ package perfmetrics
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strings"
 
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
@@ -39,6 +40,9 @@ func ClassifyRelayOutcome(ctx context.Context, info *relaycommon.RelayInfo, apiE
 		return OutcomeIgnored
 	}
 	if apiErr != nil && errors.Is(apiErr, context.Canceled) {
+		return OutcomeIgnored
+	}
+	if isIgnoredImageFailure(info, apiErr, stream) {
 		return OutcomeIgnored
 	}
 	if stream.Response == relaycommon.ResponseOutcomeFailed {
@@ -90,6 +94,22 @@ func rootAPIError(apiErr *types.NewAPIError) *types.NewAPIError {
 		}
 		apiErr = inner
 	}
+}
+
+// Image-generation content moderation/risk-control responses (HTTP 400) and
+// upstream internal errors (HTTP 500) are not model availability samples. Keep
+// counting real availability failures such as 429/503 for image models.
+func isIgnoredImageFailure(info *relaycommon.RelayInfo, apiErr *types.NewAPIError, stream relaycommon.StreamOutcome) bool {
+	if info == nil || !isImageModel(info.OriginModelName) {
+		return false
+	}
+	ignored := func(status int) bool {
+		return status == http.StatusBadRequest || status == http.StatusInternalServerError
+	}
+	if apiErr != nil && ignored(rootAPIError(apiErr).StatusCode) {
+		return true
+	}
+	return ignored(stream.ErrorStatus)
 }
 
 func classifyFailure(local bool, code string) Outcome {

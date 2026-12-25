@@ -11548,7 +11548,8 @@
     "Aspect Ratio": "Format d'image",
     "Custom size": "Taille personnalisée",
     "Width x height, e.g. 2048x2048": "Largeur x hauteur, ex. 2048x2048",
-    "Success rate above the green threshold is healthy; below the yellow threshold is down.": "Un taux de réussite au-dessus du seuil vert est sain ; en dessous du seuil jaune, il est hors ligne."
+    "Success rate above the green threshold is healthy; below the yellow threshold is down.": "Un taux de réussite au-dessus du seuil vert est sain ; en dessous du seuil jaune, il est hors ligne.",
+    "Show retries": "Afficher les tentatives"
   },
   "Clean up conversations": "Nettoyer toutes les conversations",
   "Delete all conversations?": "Supprimer toutes les conversations ?",

@@ -40,6 +40,7 @@ import {
   formatUptimePct,
   getSuccessRateTextClass,
 } from '@/features/performance-metrics/lib/format'
+import { useMediaQuery } from '@/hooks'
 import { ROLE } from '@/lib/roles'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
@@ -96,8 +97,8 @@ const STATUS_LABEL_KEY: Record<MonitorToneKey, string> = {
  *
  * 顶部只保留平均成功率 / 平均延迟 / 吞吐三项 KPI；下面按分区分组展示
  * 成功率与密集成功率探针条。统计口径是「每个分组最近 N 条请求」，
- * 右上角档位为 1× / 3× / 10×，同时切换取样条数与探针根数；样本不足的
- * 部分保持灰条。点击任意探针可在下方查看当根状态明细。
+ * 右上角档位为 1× / 3× / 10×，同时切换取样条数与探针根数；默认移动端
+ * 1×、桌面端 3×，样本不足的部分保持灰条。点击任意探针可在下方查看当根状态明细。
  * 不提供搜索、类型筛选、排行榜切换，也不再展开查看单模型探针。
  */
 export function ModelMonitor() {
@@ -105,7 +106,9 @@ export function ModelMonitor() {
   const queryClient = useQueryClient()
   const role = useAuthStore((state) => state.auth.user?.role ?? 0)
   const canConfigure = role >= ROLE.SUPER_ADMIN
-  const [sampleTier, setSampleTier] = useState(0)
+  const isMobile = useMediaQuery('(max-width: 640px)')
+  // 移动端默认 1×（120 根），桌面端默认 3×（360 根）。
+  const [sampleTier, setSampleTier] = useState(() => (isMobile ? 0 : 1))
 
   // 全局配置（颜色阈值 + 探针外观）。纳入 react-query，配置保存或手动刷新
   // 失效 ['model-monitor'] 后会重新取数，不再依赖重新进入页面。

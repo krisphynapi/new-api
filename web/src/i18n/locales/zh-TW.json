@@ -11548,7 +11548,8 @@
     "Aspect Ratio": "畫面比例",
     "Custom size": "自訂尺寸",
     "Width x height, e.g. 2048x2048": "寬 x 高，例如 2048x2048",
-    "Success rate above the green threshold is healthy; below the yellow threshold is down.": "成功率高于綠色閾值顯示正常，低於黃色閾值顯示離線。"
+    "Success rate above the green threshold is healthy; below the yellow threshold is down.": "成功率高于綠色閾值顯示正常，低於黃色閾值顯示離線。",
+    "Show retries": "顯示重試"
   },
   "Clean up conversations": "清理全部對話",
   "Delete all conversations?": "刪除全部對話？",

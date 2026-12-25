@@ -11548,7 +11548,8 @@
     "Aspect Ratio": "Tỉ lệ khung hình",
     "Custom size": "Kích thước tùy chỉnh",
     "Width x height, e.g. 2048x2048": "Rộng x cao, ví dụ 2048x2048",
-    "Success rate above the green threshold is healthy; below the yellow threshold is down.": "Tỷ lệ thành công trên ngưỡng xanh là bình thường; dưới ngưỡng vàng là ngoại tuyến."
+    "Success rate above the green threshold is healthy; below the yellow threshold is down.": "Tỷ lệ thành công trên ngưỡng xanh là bình thường; dưới ngưỡng vàng là ngoại tuyến.",
+    "Show retries": "Hiện lần thử lại"
   },
   "Clean up conversations": "Dọn tất cả hội thoại",
   "Delete all conversations?": "Xóa tất cả hội thoại?",

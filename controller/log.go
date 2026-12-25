@@ -21,6 +21,7 @@ func logFilterFromQuery(c *gin.Context, admin bool) model.LogFilter {
 	endTimestamp, _ := strconv.ParseInt(c.Query("end_timestamp"), 10, 64)
 	filter := model.LogFilter{
 		Type:              logType,
+		IncludeRetries:    c.Query("include_retries") == "true",
 		ExcludeGroups:     parseLogGroupQueryValues(c.QueryArray("exclude_group")),
 		StartTimestamp:    startTimestamp,
 		EndTimestamp:      endTimestamp,

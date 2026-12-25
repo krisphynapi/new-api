@@ -64,6 +64,7 @@ export function buildSearchParams(
         ...(commonFilters.upstreamRequestId && {
           upstreamRequestId: commonFilters.upstreamRequestId,
         }),
+        ...(commonFilters.includeRetries && { includeRetries: true }),
       }
     }
     case 'drawing': {

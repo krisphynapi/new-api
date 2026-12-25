@@ -571,6 +571,7 @@ type LogFilter struct {
 	Group             string
 	RequestId         string
 	UpstreamRequestId string
+	IncludeRetries    bool
 	SkipCount         bool
 }
 
@@ -612,6 +613,12 @@ func (f LogFilter) apply(tx *gorm.DB) (*gorm.DB, error) {
 	}
 	if f.Group != "" {
 		tx = tx.Where("logs."+logGroupCol+" = ?", f.Group)
+	}
+	if !f.IncludeRetries {
+		// A client request has one request_id across channel/key attempts.
+		// Show only the final attempt by default; older rows with an empty
+		// request_id are preserved.
+		tx = tx.Where("(logs.request_id = '' OR logs.request_id IS NULL OR logs.id = (SELECT MAX(retry_latest.id) FROM logs AS retry_latest WHERE retry_latest.request_id = logs.request_id AND retry_latest.user_id = logs.user_id))")
 	}
 	tx = applyLogExclusions(tx, f.ExcludeGroups, f.ExcludeTypes)
 	return tx, nil
