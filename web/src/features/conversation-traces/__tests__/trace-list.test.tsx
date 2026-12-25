@@ -223,7 +223,7 @@ it('keeps the confirmation open after a rejected update and only retries on dema
   expect(post).toHaveBeenCalledTimes(2)
 })
 
-it('confirms a global history update and refreshes pending totals after each batch', async () => {
+it('confirms a full history update and refreshes pending totals after the run', async () => {
   const post = vi.spyOn(api, 'post').mockResolvedValue({
     data: {
       success: true,
@@ -245,7 +245,7 @@ it('confirms a global history update and refreshes pending totals after each bat
     await screen.findByRole('button', { name: 'Update statistics' })
   )
   const dialog = await screen.findByRole('alertdialog')
-  expect(dialog).toHaveTextContent(/50/)
+  expect(dialog).toHaveTextContent(/all conversations/)
   expect(post).not.toHaveBeenCalled()
   fireEvent.click(within(dialog).getByRole('button', { name: 'Continue' }))
   expect(

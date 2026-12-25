@@ -264,7 +264,7 @@ func TestCleanupExpiredPreviewAndFailedRemovalPreserveTrace(t *testing.T) {
 	assert.ErrorIs(t, err, os.ErrNotExist)
 }
 
-func TestReconcileLegacyResponsesAcrossBatchesAndRestarts(t *testing.T) {
+func TestReconcileLegacyResponsesAcrossFullIndexAndRestarts(t *testing.T) {
 	resetTraceStore(t)
 	start := time.Now().UTC().Add(-time.Hour)
 	traces := make([]Conversation, MaxBatchSize+2)
@@ -275,8 +275,8 @@ func TestReconcileLegacyResponsesAcrossBatchesAndRestarts(t *testing.T) {
 			Events: []TraceEvent{{ID: id, CreatedAt: at, Request: []byte(`{"input":"hello"}`), Response: []byte(`{"output_text":"ok"}`)}},
 		}
 	}
-	// Put the parent last in batch one. The first snapshot in batch two
-	// matches its full prefix, but belongs to a different user.
+	// Put the parent near the end of the index. A full scan must still find it,
+	// while a same-content record from a different user must remain separate.
 	parent, other, child := &traces[MaxBatchSize-1], &traces[MaxBatchSize], &traces[MaxBatchSize+1]
 	parent.UserID, other.UserID, child.UserID = 7, 8, 7
 	parent.Events[0].Response = []byte(`{"id":"r1","output":[{"type":"function_call","call_id":"call_1","name":"find","arguments":"{}"}]}`)
@@ -293,11 +293,11 @@ func TestReconcileLegacyResponsesAcrossBatchesAndRestarts(t *testing.T) {
 
 	result, err := Reconcile(t.Context(), nil)
 	require.NoError(t, err)
-	require.Equal(t, ReconcileResult{Scanned: MaxBatchSize, Remaining: 2}, result)
+	require.Equal(t, ReconcileResult{Scanned: len(traces), Merged: 1}, result)
 	restartTraceStore()
 	result, err = Reconcile(t.Context(), nil)
 	require.NoError(t, err)
-	require.Equal(t, ReconcileResult{Scanned: 2, Merged: 1}, result)
+	require.Equal(t, ReconcileResult{}, result)
 	items, all, stats, err := ListWithStats(Query{UserID: 7})
 	require.NoError(t, err)
 	assert.Zero(t, all.Pending)
@@ -454,6 +454,30 @@ func TestCaptureHistoryReconcileIsIdempotent(t *testing.T) {
 	after, err := os.ReadFile(filepath.Join(traceDir(), items[0].ID+".json"))
 	require.NoError(t, err)
 	assert.Equal(t, before, after)
+}
+
+func TestReconcileMergesCountedDuplicatesWithoutMergingUnrelatedRecords(t *testing.T) {
+	resetTraceStore(t)
+	now := time.Now().UTC()
+	first := Conversation{Version: traceVersion, ID: "10000000-0000-4000-8000-000000000001", UserID: 7, Group: "team", Model: "gpt-test", Protocol: "openai_responses", CreatedAt: now, UpdatedAt: now,
+		Events: []TraceEvent{{ID: "e1", CreatedAt: now, Request: json.RawMessage(`{"input":[{"role":"user","content":"hello"}]}`), Response: json.RawMessage(`{"id":"resp-1","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"answer"}]}]}`)}}}
+	second := Conversation{Version: traceVersion, ID: "10000000-0000-4000-8000-000000000002", UserID: 7, Group: "team", Model: "gpt-test", Protocol: "openai_responses", CreatedAt: now.Add(time.Minute), UpdatedAt: now.Add(time.Minute),
+		Events: []TraceEvent{{ID: "e2", CreatedAt: now.Add(time.Minute), Request: json.RawMessage(`{"input":[{"role":"user","content":"hello"},{"role":"assistant","content":"answer"},{"role":"user","content":"follow up"}]}`), Response: json.RawMessage(`{"id":"resp-2","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"done"}]}]}`)}}}
+	unrelated := Conversation{Version: traceVersion, ID: "10000000-0000-4000-8000-000000000003", UserID: 8, Group: "team", Model: "gpt-test", Protocol: "openai_responses", CreatedAt: now.Add(2 * time.Minute), UpdatedAt: now.Add(2 * time.Minute),
+		Events: []TraceEvent{{ID: "e3", CreatedAt: now.Add(2 * time.Minute), Request: json.RawMessage(`{"input":[{"role":"user","content":"hello"}]}`), Response: json.RawMessage(`{"id":"resp-3","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"other"}]}]}`)}}}
+	for _, c := range []*Conversation{&first, &second, &unrelated} {
+		require.NoError(t, storeConversationLocked(c, Summary{ID: c.ID, UserID: c.UserID, Group: c.Group, Model: c.Model, Protocol: c.Protocol, CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt, Counted: true}))
+	}
+	require.NoError(t, saveIndexLocked())
+	result, err := Reconcile(t.Context(), nil)
+	require.NoError(t, err)
+	assert.Equal(t, ReconcileResult{Scanned: 3, Merged: 1}, result)
+	items, total, err := List(Query{})
+	require.NoError(t, err)
+	assert.Equal(t, 2, total)
+	require.Len(t, items, 2)
+	_, err = Get(unrelated.ID)
+	require.NoError(t, err)
 }
 
 func TestFilterOptionsBeforeFirstCapture(t *testing.T) {

@@ -11573,5 +11573,6 @@
   "{{count}} user": "{{count}} пользовательских",
   "{{count}} assistant": "{{count}} ответов ассистента",
   "{{count}} tool calls": "{{count}} вызовов инструментов",
-  "{{count}} tool results": "{{count}} результатов инструментов"
+  "{{count}} tool results": "{{count}} результатов инструментов",
+  "This checks all conversations, regardless of filters. It recalculates turns and merges records from the same user only when IDs or conversation history provide enough evidence.": "This checks all conversations, regardless of filters. It recalculates turns and merges records from the same user only when IDs or conversation history provide enough evidence."
 }

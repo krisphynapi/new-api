@@ -90,6 +90,7 @@ type Conversation struct {
 
 type Summary struct {
 	RepairFailed bool          `json:"repair_failed,omitempty"`
+	Reconciled   bool          `json:"reconciled,omitempty"`
 	ID           string        `json:"id"`
 	UserID       int           `json:"user_id"`
 	Username     string        `json:"username,omitempty"`
@@ -321,7 +322,7 @@ func appendCapture(capture *Capture, response []byte, contentType string) error 
 	if err := loadIndexLocked(); err != nil {
 		return err
 	}
-	id := in.match(capture.userID, capture.protocol, capture.started, "")
+	id := in.match(capture.userID, capture.protocol, capture.model, capture.group, capture.started, "")
 	var conversation *Conversation
 	var err error
 	summary := traceStore.summaries[id]
@@ -345,6 +346,7 @@ func appendCapture(capture *Capture, response []byte, contentType string) error 
 	beforeEvents := len(conversation.Events)
 	beforeConversation := cloneConversation(conversation)
 	beforeSummary := summary
+	summary.Reconciled = false
 	in.addEvent(conversation, &summary, event, body, output, responseKey, redactor)
 	if len(conversation.Events) == beforeEvents {
 		return nil

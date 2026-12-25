@@ -405,7 +405,7 @@ export function TraceList() {
         }}
         title={t('Reconcile history')}
         desc={t(
-          'This checks up to 50 older records across all conversations, regardless of filters. It recalculates turns and merges records from the same user only when IDs or conversation history provide enough evidence. You can run it again if records remain.'
+          'This checks all conversations, regardless of filters. It recalculates turns and merges records from the same user only when IDs or conversation history provide enough evidence.'
         )}
         isLoading={reconcile.isPending}
         handleConfirm={() => reconcile.mutate()}

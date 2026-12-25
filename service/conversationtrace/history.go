@@ -276,42 +276,55 @@ func outputHistory(event TraceEvent, chat bool) ([]historyItem, string) {
 	return output, key
 }
 
-func (in traceInput) overlap(h *historyIndex) int {
+func (in traceInput) overlap(h *historyIndex) (offset, matched int) {
 	if h == nil || h.Length == 0 {
-		return 0
+		return 0, 0
 	}
 	if h.Length <= len(in.prefixes) && h.Digest == in.prefixes[h.Length-1] {
-		return in.ends[h.Length-1]
+		return in.ends[h.Length-1], h.Length
 	}
-	// Clients often rewrite a middle item (such as an old assistant tool
-	// call or a developer instruction) while preserving surrounding
-	// history. Match a bounded suffix of item fingerprints instead of
-	// treating the whole request as a new conversation.
+	// A request can append new messages after the previous assistant reply.
+	// Search the stored bounded suffix anywhere in the input, ending before
+	// the new messages, rather than requiring it to be the input's final items.
 	if len(h.Recent) == 0 || len(in.parts) == 0 {
-		return 0
+		return 0, 0
 	}
 	limit := min(len(h.Recent), len(in.parts), h.Length)
-	for n := limit; n > 0; n-- {
-		if h.Recent[len(h.Recent)-1] != in.parts[len(in.parts)-1].key {
-			continue
-		}
-		matched := true
-		for i := 0; i < n; i++ {
-			if in.parts[len(in.parts)-n+i].key != h.Recent[len(h.Recent)-n+i] {
-				matched = false
+	for n := limit; n >= 2; n-- {
+		foundOffset := 0
+		matches := 0
+		for end := n - 1; end < len(in.parts); end++ {
+			start := end - n + 1
+			if !slices.Equal(h.Recent[len(h.Recent)-n:], itemKeys(in.parts[start:end+1])) {
+				continue
+			}
+			foundOffset = end + 1
+			matches++
+			if matches > 1 {
 				break
 			}
 		}
-		if matched {
-			return len(in.parts) - n
+		if matches == 1 {
+			return foundOffset, n
+		}
+		if matches > 1 {
+			return 0, 0
 		}
 	}
-	return 0
+	return 0, 0
+}
+
+func itemKeys(items []historyItem) []string {
+	keys := make([]string, len(items))
+	for i, item := range items {
+		keys[i] = item.key
+	}
+	return keys
 }
 
 // A shared cache key, model, first prompt or nearby timestamp is not a
 // conversation ID. Refuse equally plausible matches instead of guessing.
-func (in traceInput) match(userID int, protocol string, at time.Time, exclude string) string {
+func (in traceInput) match(userID int, protocol, model, group string, at time.Time, exclude string) string {
 	best, score, tie := "", 0, false
 	for id, s := range traceStore.summaries {
 		h := s.History
@@ -324,8 +337,16 @@ func (in traceInput) match(userID int, protocol string, at time.Time, exclude st
 		if in.thread != "" && h.Thread != "" && in.thread != h.Thread {
 			continue
 		}
+		if s.Group != group || s.Model != model {
+			// Strong response/thread IDs can legitimately continue across a
+			// model change. Content-based inference must stay within the same
+			// captured group and model to avoid joining unrelated sessions.
+			if in.previous == "" && (in.thread == "" || in.thread != h.Thread) {
+				continue
+			}
+		}
 		rank := 0
-		overlap := in.overlap(h)
+		_, overlap := in.overlap(h)
 		switch {
 		case in.previous != "":
 			if h.Response != in.previous {
@@ -336,23 +357,10 @@ func (in traceInput) match(userID int, protocol string, at time.Time, exclude st
 			rank = 4
 		case len(in.parts) > 0 && in.parts[0].result != "" && slices.Contains(h.Calls, in.parts[0].result):
 			rank = 3
-		case overlap > 0:
-			rank = 2
+		case overlap >= 2:
+			rank = 2 + overlap
 		case at.After(s.UpdatedAt.Add(24 * time.Hour)):
 			continue
-		case isResponses(protocol) && len(in.parts) > 0 && len(h.Calls) > 0 && h.HasOutput:
-			// Responses clients sometimes omit the first item or replay a
-			// compacted/rewritten history. A matching tool-call ID is strong
-			// evidence for the same user and protocol; a result call ID is the
-			// result of a prior call, not a call fingerprint itself.
-			matched := slices.Contains(h.Calls, in.parts[0].key)
-			if !matched && in.parts[0].result != "" {
-				matched = slices.Contains(h.Calls, in.parts[0].result)
-			}
-			if !matched {
-				continue
-			}
-			rank = 1
 		default:
 			continue
 		}
@@ -434,7 +442,7 @@ func (h *historyIndex) extend(parts []historyItem) {
 // addEvent is shared by new captures and the explicit legacy repair operation.
 // A full-history request contributes only the suffix after the last reply.
 func (in traceInput) addEvent(c *Conversation, s *Summary, event TraceEvent, body map[string]json.RawMessage, output []historyItem, responseKey string, r siteRedactor) {
-	offset := in.overlap(s.History)
+	offset, _ := in.overlap(s.History)
 	requestShape, _, messageShape := conversationShapes(c.Protocol)
 	if in.chat {
 		delete(body, "messages")

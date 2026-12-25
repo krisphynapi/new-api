@@ -11573,5 +11573,6 @@
   "{{count}} user": "{{count}} ユーザー",
   "{{count}} assistant": "{{count}} アシスタント",
   "{{count}} tool calls": "{{count}} ツール呼び出し",
-  "{{count}} tool results": "{{count}} ツール結果"
+  "{{count}} tool results": "{{count}} ツール結果",
+  "This checks all conversations, regardless of filters. It recalculates turns and merges records from the same user only when IDs or conversation history provide enough evidence.": "This checks all conversations, regardless of filters. It recalculates turns and merges records from the same user only when IDs or conversation history provide enough evidence."
 }
