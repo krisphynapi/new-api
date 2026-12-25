@@ -5,15 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import { Dialog } from '@/components/dialog'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Combobox } from '@/components/ui/combobox'
 import { Input } from '@/components/ui/input'
@@ -33,7 +25,7 @@ import {
   SHOWCASE_QUERY_KEY,
   type ShowcaseListData,
 } from '../showcase-api'
-import { formatTestCost } from '../test-cost'
+import { formatTestCost, formatTestCostBrief } from '../test-cost'
 import { generateChallenges } from '../vendor/shared/challenge-browser'
 import {
   COMPREHENSIVE_TEST_META,
@@ -56,8 +48,7 @@ export function ProbeTestPanel({
   const [selected, setSelected] = useState<ComprehensiveTestType[]>([
     ...COMPREHENSIVE_TEST_ORDER,
   ])
-  const [pendingQueue, setPendingQueue] = useState<ComprehensiveTestType[]>([])
-  const [queueTotal, setQueueTotal] = useState(0)
+  const [pendingTests, setPendingTests] = useState<ComprehensiveTestType[]>([])
   const [submitting, setSubmitting] = useState(false)
   const [errorText, setErrorText] = useState('')
 
@@ -96,15 +87,16 @@ export function ProbeTestPanel({
     label: item.group,
   }))
   const modelOptions = models.map((item) => ({ value: item, label: item }))
-  const currentTest = pendingQueue[0]
-  const currentMeta = currentTest
-    ? COMPREHENSIVE_TEST_META[currentTest]
-    : undefined
-  const currentCost = currentTest ? costs?.[currentTest] : undefined
-  const currentCostText = currentTest
-    ? formatTestCost(t, currentTest, currentCost)
-    : ''
-  const canConfirm = Boolean(currentTest && currentCost)
+  const canConfirm =
+    pendingTests.length > 0 &&
+    pendingTests.every((testType) => Boolean(costs?.[testType]))
+  const detailedCost = pendingTests
+    .map((testType) =>
+      typeof costs?.[testType]?.cost_clover === 'number'
+        ? formatTestCost(t, testType, costs[testType])
+        : null
+    )
+    .find(Boolean)
 
   const toggleTest = (testType: ComprehensiveTestType) => {
     setSelected((previous) =>
@@ -119,40 +111,59 @@ export function ProbeTestPanel({
   const startQueue = (queue: ComprehensiveTestType[]) => {
     if (!group || !model || queue.length === 0) return
     setErrorText('')
-    setQueueTotal(queue.length)
-    setPendingQueue(queue)
+    setPendingTests(queue)
   }
 
   const cancelQueue = () => {
     if (submitting) return
-    setPendingQueue([])
-    setQueueTotal(0)
+    setPendingTests([])
   }
 
-  const confirmCurrent = async () => {
-    if (!currentTest || !canConfirm || submitting) return
+  const confirmQueue = async () => {
+    if (!canConfirm || submitting) return
+    const queue = pendingTests
     setSubmitting(true)
     setErrorText('')
+    let createdCount = 0
     try {
-      if (currentTest === 'fingerprint') {
-        const challenges = generateChallenges(3).map((item) => ({
-          id: item.id,
-          prompt: item.prompt,
-          expected_count: item.expected_count,
-        }))
-        const job = await createFingerprintJob({
-          group,
-          model,
-          model_display: model,
-          challenges,
-        })
-        queryClient.setQueryData<ShowcaseListData>(
-          PERSONAL_STATUS_QUERY_KEY,
-          (previous) =>
-            prependStatusJob(previous, asFingerprintShowcaseJob(job))
-        )
+      for (const testType of queue) {
+        if (testType === 'fingerprint') {
+          const challenges = generateChallenges(3).map((item) => ({
+            id: item.id,
+            prompt: item.prompt,
+            expected_count: item.expected_count,
+          }))
+          const job = await createFingerprintJob({
+            group,
+            model,
+            model_display: model,
+            challenges,
+          })
+          queryClient.setQueryData<ShowcaseListData>(
+            PERSONAL_STATUS_QUERY_KEY,
+            (previous) =>
+              prependStatusJob(previous, asFingerprintShowcaseJob(job))
+          )
+          createdCount += 1
+        } else {
+          const job = await createProbeJob({
+            group,
+            model,
+            model_display: model,
+            test_type: testType,
+            email: email.trim() || undefined,
+          })
+          queryClient.setQueryData<ShowcaseListData>(
+            PERSONAL_STATUS_QUERY_KEY,
+            (previous) => prependStatusJob(previous, asProbeShowcaseJob(job))
+          )
+          createdCount += 1
+        }
+      }
+
+      if (queue.length === 1) {
         toast.success(
-          `${testTypeTitle(t, 'fingerprint')} ${t('submitted to the server queue')} · #${job.id}`,
+          `${testTypeTitle(t, queue[0])} ${t('submitted to the server queue')}`,
           {
             description: t(
               'Follow its progress in Test status; a notice will appear when it finishes.'
@@ -160,66 +171,58 @@ export function ProbeTestPanel({
           }
         )
       } else {
-        const job = await createProbeJob({
-          group,
-          model,
-          model_display: model,
-          test_type: currentTest,
-          email: email.trim() || undefined,
-        })
-        queryClient.setQueryData<ShowcaseListData>(
-          PERSONAL_STATUS_QUERY_KEY,
-          (previous) => prependStatusJob(previous, asProbeShowcaseJob(job))
-        )
         toast.success(
-          `${testTypeTitle(t, currentTest)} ${t('submitted to the server queue')} · #${job.id}`,
+          t('{{count}} tests submitted to the server queue', {
+            count: queue.length,
+          }),
           {
             description: t(
-              'Follow its progress in Test status; a notice will appear when it finishes.'
+              'Follow their progress in Test status; a notice will appear when each finishes.'
             ),
           }
         )
       }
-      void queryClient.invalidateQueries({ queryKey: SHOWCASE_QUERY_KEY })
-      const wasLast = pendingQueue.length <= 1
-      setPendingQueue((previous) => previous.slice(1))
-      if (wasLast) {
-        setQueueTotal(0)
-        window.setTimeout(() => {
-          statusRef.current?.scrollIntoView({
-            behavior: 'smooth',
-            block: 'nearest',
-          })
-        }, 80)
-      }
+
+      setPendingTests([])
+      window.setTimeout(() => {
+        statusRef.current?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'nearest',
+        })
+      }, 80)
     } catch (error: unknown) {
       setErrorText(error instanceof Error ? error.message : String(error))
-      setPendingQueue([])
-      setQueueTotal(0)
+      setPendingTests([])
     } finally {
+      if (createdCount > 0) {
+        void queryClient.invalidateQueries({ queryKey: SHOWCASE_QUERY_KEY })
+      }
       setSubmitting(false)
     }
   }
 
   return (
-    <div className='grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]'>
-      <Card>
-        <CardHeader>
-          <CardTitle className='flex items-center gap-2'>
-            <span className='bg-primary/10 text-primary flex size-8 items-center justify-center rounded-lg'>
-              <FlaskConical className='size-4' />
+    <div className='grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]'>
+      <section className='bg-card overflow-hidden rounded-lg border'>
+        <div className='space-y-4 p-4 sm:p-5'>
+          <div className='flex items-start gap-2.5'>
+            <span className='bg-primary/10 text-primary mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md'>
+              <FlaskConical className='size-3.5' />
             </span>
-            {t('Comprehensive tests')}
-          </CardTitle>
-          <CardDescription>
-            {t(
-              'Choose a group and model, then pick one or more tests. Tests run one at a time in a server-side queue: you do not need to wait on this page — check the showcase later or watch your email for the report.'
-            )}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className='space-y-5'>
-          <div className='bg-muted/25 grid gap-3 rounded-xl border p-4 sm:grid-cols-2'>
-            <div className='flex flex-col gap-1.5 text-sm'>
+            <div className='min-w-0'>
+              <h2 className='text-sm font-semibold'>
+                {t('Comprehensive tests')}
+              </h2>
+              <p className='text-muted-foreground mt-0.5 text-xs leading-relaxed'>
+                {t(
+                  'Pick one or more tests; they run one at a time in the server queue. You can leave and check the showcase later.'
+                )}
+              </p>
+            </div>
+          </div>
+
+          <div className='grid gap-3 border-y py-3.5 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.1fr)]'>
+            <div className='flex flex-col gap-1.5'>
               <span className='text-muted-foreground text-xs font-medium'>
                 {t('Group')}
               </span>
@@ -233,7 +236,7 @@ export function ProbeTestPanel({
                 onValueChange={(value) => setGroup(value ?? '')}
               />
             </div>
-            <div className='flex flex-col gap-1.5 text-sm'>
+            <div className='flex flex-col gap-1.5'>
               <span className='text-muted-foreground text-xs font-medium'>
                 {t('Model')}
               </span>
@@ -247,7 +250,7 @@ export function ProbeTestPanel({
                 onValueChange={(value) => setModel(value ?? '')}
               />
             </div>
-            <div className='flex flex-col gap-1.5 text-sm sm:col-span-2'>
+            <div className='flex flex-col gap-1.5 sm:col-span-2 lg:col-span-1'>
               <span className='text-muted-foreground text-xs font-medium'>
                 {t('Email for report (optional)')}
               </span>
@@ -261,69 +264,70 @@ export function ProbeTestPanel({
             </div>
           </div>
 
-          <div className='space-y-3'>
+          <div className='divide-y overflow-hidden rounded-md border'>
             {COMPREHENSIVE_TEST_ORDER.map((testType, index) => {
               const meta = COMPREHENSIVE_TEST_META[testType]
               const Icon = meta.icon
               const checked = selected.includes(testType)
+              const description = t(meta.description)
               return (
                 <div
                   key={testType}
                   className={cn(
-                    'rounded-xl border p-4 transition-colors sm:p-5',
-                    checked
-                      ? 'border-primary/50 bg-primary/[0.035]'
-                      : 'bg-card hover:border-border/80'
+                    'flex items-center gap-3 px-3 py-2.5 transition-colors',
+                    checked ? 'bg-primary/[0.04]' : 'hover:bg-muted/30'
                   )}
                 >
-                  <div className='flex items-start gap-3'>
-                    <Checkbox
-                      checked={checked}
-                      onCheckedChange={() => toggleTest(testType)}
-                      aria-label={t(meta.title)}
-                      className='mt-1'
-                    />
-                    <span
-                      className={cn(
-                        'flex size-9 shrink-0 items-center justify-center rounded-lg',
-                        meta.tone
-                      )}
-                    >
-                      <Icon className='size-4' />
-                    </span>
-                    <div className='min-w-0 flex-1 space-y-1.5'>
-                      <div className='flex flex-wrap items-center gap-2'>
-                        <span className='text-muted-foreground text-xs tabular-nums'>
-                          {index + 1}.
-                        </span>
-                        <span className='font-medium'>{t(meta.title)}</span>
-                      </div>
-                      <p className='text-muted-foreground text-sm leading-relaxed'>
-                        {t(meta.description)}
-                      </p>
-                      <div className='flex flex-wrap items-center gap-3 pt-1.5'>
-                        <Button
-                          size='sm'
-                          variant='outline'
-                          disabled={!group || !model || submitting}
-                          onClick={() => startQueue([testType])}
-                        >
-                          {t('Run this test')}
-                        </Button>
-                        {testType === 'context' ? (
-                          <span className='text-muted-foreground text-xs'>
-                            {t('Input:output = 40:1, 95% cached')}
-                          </span>
-                        ) : null}
-                      </div>
+                  <Checkbox
+                    checked={checked}
+                    onCheckedChange={() => toggleTest(testType)}
+                    aria-label={t(meta.title)}
+                  />
+                  <span
+                    className={cn(
+                      'flex size-7 shrink-0 items-center justify-center rounded-md',
+                      meta.tone
+                    )}
+                  >
+                    <Icon className='size-3.5' />
+                  </span>
+                  <div
+                    className='min-w-0 flex-1'
+                    title={`${index + 1}. ${t(meta.title)} — ${description}`}
+                  >
+                    <div className='flex min-w-0 items-center gap-2'>
+                      <span className='shrink-0 text-sm font-medium'>
+                        {t(meta.title)}
+                      </span>
+                      <span className='text-muted-foreground hidden truncate text-xs min-[480px]:inline'>
+                        {t(meta.shortDescription)}
+                      </span>
                     </div>
+                    <span className='text-muted-foreground mt-0.5 block truncate text-xs min-[480px]:hidden'>
+                      {t(meta.shortDescription)}
+                    </span>
                   </div>
+                  {testType === 'context' ? (
+                    <span className='text-muted-foreground hidden shrink-0 text-[11px] xl:inline'>
+                      {t('Input:output = 40:1, 95% cached')}
+                    </span>
+                  ) : null}
+                  <Button
+                    size='sm'
+                    variant='ghost'
+                    className='text-muted-foreground hover:text-foreground h-7 shrink-0 px-2 text-xs'
+                    aria-label={`${t('Run this test')} · ${t(meta.title)}`}
+                    disabled={!group || !model || submitting}
+                    onClick={() => startQueue([testType])}
+                  >
+                    {t('Run')}
+                  </Button>
                 </div>
               )
             })}
           </div>
 
-          <div className='flex flex-wrap items-center gap-3 border-t pt-4'>
+          <div className='flex flex-wrap items-center gap-3'>
             <Button
               onClick={() => startQueue(selected)}
               disabled={!group || !model || submitting || selected.length === 0}
@@ -332,35 +336,29 @@ export function ProbeTestPanel({
               {t('Start selected tests')} ({selected.length})
             </Button>
             <span className='text-muted-foreground text-xs'>
-              {t(
-                'Tests are executed sequentially on the server and never run in parallel.'
-              )}
+              {t('Tests run sequentially on the server')}
             </span>
           </div>
 
           {errorText ? (
-            <p className='bg-destructive/10 text-destructive rounded-lg px-3 py-2 text-sm'>
+            <p className='bg-destructive/10 text-destructive rounded-md px-3 py-2 text-sm'>
               {errorText}
             </p>
           ) : null}
-        </CardContent>
-      </Card>
+        </div>
+      </section>
 
       <div ref={statusRef} className='lg:sticky lg:top-20'>
         <TestStatusPanel onOpenShowcase={onOpenShowcase} />
       </div>
 
       <Dialog
-        open={currentTest !== undefined}
+        open={pendingTests.length > 0}
         onOpenChange={(open) => {
           if (!open) cancelQueue()
         }}
-        title={
-          currentTest
-            ? `${t('Test cost confirmation')} · ${testTypeTitle(t, currentTest)}`
-            : t('Test cost confirmation')
-        }
-        description={currentTest ? `${group} · ${model}` : ''}
+        title={t('Test cost confirmation')}
+        description={`${group} · ${model}`}
         contentClassName='sm:max-w-lg'
         footer={
           <>
@@ -373,7 +371,7 @@ export function ProbeTestPanel({
             </Button>
             <Button
               disabled={!canConfirm || submitting}
-              onClick={() => void confirmCurrent()}
+              onClick={() => void confirmQueue()}
             >
               {submitting ? (
                 <Loader2 className='mr-1 size-4 animate-spin' />
@@ -383,39 +381,48 @@ export function ProbeTestPanel({
           </>
         }
       >
-        {currentTest && currentMeta ? (
-          <div className='space-y-3 text-sm'>
-            <div className='bg-muted/40 flex items-start gap-3 rounded-xl border p-3.5'>
-              <span
-                className={cn(
-                  'flex size-9 shrink-0 items-center justify-center rounded-lg',
-                  currentMeta.tone
-                )}
-              >
-                <currentMeta.icon className='size-4' />
-              </span>
-              <div className='min-w-0 flex-1 space-y-1'>
-                <div className='flex flex-wrap items-center gap-2'>
-                  <span className='font-medium'>{t(currentMeta.title)}</span>
-                  {queueTotal > 1 ? (
-                    <Badge variant='secondary'>
-                      {t('Test {{current}} of {{total}}', {
-                        current: queueTotal - pendingQueue.length + 1,
-                        total: queueTotal,
-                      })}
-                    </Badge>
-                  ) : null}
+        <div className='space-y-3 text-sm'>
+          <div className='divide-y overflow-hidden rounded-md border'>
+            {pendingTests.map((testType) => {
+              const meta = COMPREHENSIVE_TEST_META[testType]
+              const Icon = meta.icon
+              return (
+                <div
+                  key={testType}
+                  className='flex items-center gap-2.5 px-3 py-2.5'
+                >
+                  <span
+                    className={cn(
+                      'flex size-7 shrink-0 items-center justify-center rounded-md',
+                      meta.tone
+                    )}
+                  >
+                    <Icon className='size-3.5' />
+                  </span>
+                  <div className='min-w-0 flex-1'>
+                    <div className='text-sm font-medium'>{t(meta.title)}</div>
+                    <div className='text-muted-foreground truncate text-xs'>
+                      {t(meta.shortDescription)}
+                    </div>
+                  </div>
+                  <span className='text-muted-foreground shrink-0 text-right text-xs tabular-nums'>
+                    {formatTestCostBrief(t, testType, costs?.[testType])}
+                  </span>
                 </div>
-                <p className='leading-relaxed'>{currentCostText}</p>
-              </div>
-            </div>
-            <p className='text-muted-foreground text-xs leading-relaxed'>
-              {t(
-                'The test will be queued on the server; no need to stay on this page. You can check the results in the showcase or wait for the email report.'
-              )}
-            </p>
+              )
+            })}
           </div>
-        ) : null}
+          <p className='text-muted-foreground text-xs leading-relaxed'>
+            {t(
+              'The tests will be queued on the server; no need to stay on this page. Check the showcase or wait for the email report.'
+            )}
+          </p>
+          {detailedCost ? (
+            <p className='text-muted-foreground text-[11px] leading-relaxed'>
+              {detailedCost}
+            </p>
+          ) : null}
+        </div>
       </Dialog>
     </div>
   )

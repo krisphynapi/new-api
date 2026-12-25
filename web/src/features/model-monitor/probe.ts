@@ -16,11 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import {
-  toneOf,
-  type MonitorConfig,
-  type MonitorToneKey,
-} from './config'
+import { toneOf, type MonitorConfig, type MonitorToneKey } from './config'
 import type { MonitorRankRow } from './types'
 
 export type ProbeBar = {
@@ -30,6 +26,12 @@ export type ProbeBar = {
   tone: MonitorToneKey
   /** 时间戳（来自真实时序时才有） */
   ts?: number
+  /** 该探针代表多少条请求（最近 N 条模式） */
+  requestCount?: number
+  /** 其中成功的请求数 */
+  successCount?: number
+  /** 该探针代表的平均延迟（ms） */
+  avgLatencyMs?: number
 }
 
 /**
@@ -117,11 +119,19 @@ export function buildProbeBars(
  * 趋势——有多少样本就显示多少样本。
  */
 export function buildSampleProbeBars(
-  spark: Array<{ ts: number; success_rate: number }> | undefined,
+  spark:
+    | Array<{
+        ts: number
+        success_rate: number
+        request_count?: number
+        success_count?: number
+        avg_latency_ms?: number
+      }>
+    | undefined,
   count: number,
   config: MonitorConfig
 ): ProbeBar[] {
-  const segments = Math.max(2, Math.min(240, count || 120))
+  const segments = Math.max(2, Math.min(2400, count || 120))
   const series = (spark ?? []).slice(0, segments)
   const bars: ProbeBar[] = []
   const missing = segments - series.length
@@ -130,7 +140,18 @@ export function buildSampleProbeBars(
   }
   for (const point of series) {
     const pct = toPercent(point.success_rate)
-    bars.push({ pct, tone: toneOf(pct, config), ts: point.ts })
+    const requestCount = Math.max(1, point.request_count ?? 1)
+    const successCount =
+      point.success_count ??
+      Math.round((Math.max(0, Math.min(100, pct)) / 100) * requestCount)
+    bars.push({
+      pct,
+      tone: toneOf(pct, config),
+      ts: point.ts,
+      requestCount,
+      successCount,
+      avgLatencyMs: Math.max(0, point.avg_latency_ms ?? 0),
+    })
   }
   return bars
 }
@@ -146,4 +167,27 @@ export function probeBarHeight(pct: number, maxHeight: number): number {
   const safe = Number.isFinite(pct) ? Math.max(0, Math.min(100, pct)) : 0
   const minHeight = Math.max(4, Math.round(maxHeight * 0.25))
   return Math.max(minHeight, Math.round((safe / 100) * maxHeight))
+}
+
+/**
+ * 计算相邻两次 spark 之间末尾新增了多少根探针。
+ * 用于实时更新时只让新增的点从右侧推入、其余整体左移，而不是整排重播入场动画。
+ * 没有样本 ID 或找不到上一帧末尾时返回 0（按静态重绘处理）。
+ */
+export function countAppendedProbes(
+  previous: Array<{ id?: number }>,
+  next: Array<{ id?: number }>
+): number {
+  if (previous.length === 0 || next.length === 0) return 0
+  let lastId: number | undefined
+  for (let i = previous.length - 1; i >= 0; i -= 1) {
+    if (typeof previous[i]?.id === 'number') {
+      lastId = previous[i].id
+      break
+    }
+  }
+  if (lastId === undefined) return 0
+  const index = next.findIndex((point) => point.id === lastId)
+  if (index < 0) return 0
+  return Math.max(0, next.length - index - 1)
 }

@@ -64,6 +64,14 @@ type QueryResult struct {
 type SuccessRatePoint struct {
 	Ts          int64   `json:"ts"`
 	SuccessRate float64 `json:"success_rate"`
+	// ID 是最近样本的唯一递增标识（仅最近 N 条模式），用于前端增量合并时去重。
+	ID int64 `json:"id,omitempty"`
+	// Recent sample probes (最近 N 条) carry per-probe detail so the UI can
+	// show the underlying request count, successes and latency on click.
+	// Hourly series leave these zero.
+	RequestCount int64 `json:"request_count,omitempty"`
+	SuccessCount int64 `json:"success_count,omitempty"`
+	AvgLatencyMs int64 `json:"avg_latency_ms,omitempty"`
 }
 
 type ModelSummary struct {
@@ -117,9 +125,11 @@ type SummaryAllResult struct {
 	WindowStart int64    `json:"window_start"`
 	WindowEnd   int64    `json:"window_end"`
 	// SampleLimit / ProbeCount 仅在按「最近 N 条请求」统计时下发。
-	SampleLimit int            `json:"sample_limit,omitempty"`
-	ProbeCount  int            `json:"probe_count,omitempty"`
-	Models      []ModelSummary `json:"models"`
+	SampleLimit int `json:"sample_limit,omitempty"`
+	ProbeCount  int `json:"probe_count,omitempty"`
+	// RecentCursor 是本次已加载样本中的最大样本 ID，供前端接续增量轮询。
+	RecentCursor int64          `json:"recent_cursor,omitempty"`
+	Models       []ModelSummary `json:"models"`
 	// Groups 分组口径汇总（spec 181）。模型监控的分组卡片与组内模型卡片
 	// 必须以它为唯一数据源，模型级 Models 只用于模型明细/排行榜。
 	Groups []SummaryGroup `json:"groups,omitempty"`

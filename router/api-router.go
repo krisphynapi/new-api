@@ -61,6 +61,7 @@ func SetApiRouter(router *gin.Engine) {
 		perfMetricsRoute.Use(middleware.DisableCache(), middleware.HeaderNavModulePublicOrUserAuth("pricing"))
 		{
 			perfMetricsRoute.GET("/summary", controller.GetPerfMetricsSummary)
+			perfMetricsRoute.GET("/recent-updates", controller.GetPerfMetricsRecentUpdates)
 			perfMetricsRoute.GET("/cache-hit-rates", controller.GetCacheHitRates)
 			perfMetricsRoute.GET("", controller.GetPerfMetrics)
 		}

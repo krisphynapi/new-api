@@ -226,9 +226,10 @@ func Record(sample Sample) {
 	}
 	actual, _ := hotBuckets.LoadOrStore(key, &atomicBucket{})
 	actual.(*atomicBucket).add(sample)
-	appendRecentSampleMemory(sample.Group, makeRecentSample(sample, time.Now().Unix()))
+	recent := makeRecentSample(sample, time.Now().Unix())
+	appendRecentSampleMemory(sample.Group, recent)
 	gopool.Go(func() {
-		recordRedis(key, sample)
+		recordRedis(key, sample, recent)
 	})
 }
 
@@ -786,7 +787,7 @@ func avgTps(value counters) float64 {
 	return float64(value.outputTokens) / (float64(value.generationMs) / 1000)
 }
 
-func recordRedis(key bucketKey, sample Sample) {
+func recordRedis(key bucketKey, sample Sample, recent recentSample) {
 	if !common.RedisEnabled || common.RDB == nil {
 		return
 	}
@@ -811,7 +812,7 @@ func recordRedis(key bucketKey, sample Sample) {
 		pipe.HIncrBy(ctx, redisKey, "gen_ms", sample.GenerationMs)
 	}
 	pipe.Expire(ctx, redisKey, time.Hour)
-	if raw, err := json.Marshal(makeRecentSample(sample, time.Now().Unix())); err == nil {
+	if raw, err := json.Marshal(recent); err == nil {
 		recentKey := recentRedisKey(key.group)
 		pipe.LPush(ctx, recentKey, raw)
 		pipe.LTrim(ctx, recentKey, 0, maxRecentSamples-1)

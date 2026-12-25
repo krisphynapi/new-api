@@ -51,23 +51,15 @@ export const DEFAULT_SIDEBAR_STRUCTURE: SidebarStructureSection[] = [
       },
       {
         id: 'dashboard',
-        title: 'Dashboard',
+        title: 'Model Call Analytics',
         url: '/dashboard/models',
         icon: 'dashboard',
       },
       {
-        id: 'model-monitoring',
-        title: 'Model Monitoring',
-        icon: 'monitor-cog',
-        items: [
-          {
-            id: 'model-status',
-            title: 'Model Status',
-            url: '/model-monitor',
-            icon: 'heart',
-          },
-          // spec 192：模型能力挂在模型监控下，仅 root 可见。
-        ],
+        id: 'model-status',
+        title: 'Model Status',
+        url: '/model-monitor',
+        icon: 'heart',
       },
       { id: 'keys', title: 'API Keys', url: '/keys', icon: 'key' },
       // Market：站内卡密市场，所有登录用户可见。
@@ -124,18 +116,11 @@ export const DEFAULT_SIDEBAR_STRUCTURE: SidebarStructureSection[] = [
         icon: 'shield',
       },
       {
-        id: 'system-activity',
-        title: 'System Activity',
-        icon: 'activity',
-        items: [
-          {
-            // spec 251：问卷调查（用户填写，管理员可管理）。
-            id: 'questionnaires',
-            title: 'Questionnaires',
-            url: '/questionnaires',
-            icon: 'list-checks',
-          },
-        ],
+        // spec 251：问卷调查（用户填写，管理员可管理）。
+        id: 'questionnaires',
+        title: 'Questionnaires',
+        url: '/questionnaires',
+        icon: 'list-checks',
       },
     ],
   },
@@ -161,24 +146,9 @@ export const DEFAULT_SIDEBAR_STRUCTURE: SidebarStructureSection[] = [
       {
         // spec 315：工单处理（回复用户、改状态）。
         id: 'ticket-admin',
-        title: 'Support tickets',
+        title: 'Ticket Management',
         url: '/tickets/admin',
         icon: 'life-buoy',
-      },
-      {
-        id: 'model-management',
-        title: 'Model Management',
-        icon: 'heart',
-        required_role: 100,
-        items: [
-          {
-            id: 'status-management',
-            title: 'Status Management',
-            url: '/monitor-admin',
-            icon: 'gauge',
-            required_role: 100,
-          },
-        ],
       },
       {
         // spec 289：兑换码 / 订阅套餐 / 订单流水合并为「商品与支付」单页。

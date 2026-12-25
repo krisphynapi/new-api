@@ -33,6 +33,34 @@ func GetPerfMetricsSummary(c *gin.Context) {
 	getPerfMetricsSummary(c, usablePerfMetricGroups(c))
 }
 
+// GetPerfMetricsRecentUpdates 返回模型状态页最近样本的增量（游标之后的新探针）。
+func GetPerfMetricsRecentUpdates(c *gin.Context) {
+	samples := perfmetrics.DefaultRecentSampleProbe()
+	if raw := c.Query("samples"); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil || parsed <= 0 {
+			common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid parameters"))
+			return
+		}
+		samples = parsed
+	}
+	var since int64
+	if raw := c.Query("since"); raw != "" {
+		parsed, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || parsed < 0 {
+			common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid parameters"))
+			return
+		}
+		since = parsed
+	}
+	result, err := perfmetrics.QueryRecentUpdates(since, samples, usablePerfMetricGroups(c))
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": result})
+}
+
 func GetDashboardPerfMetricsSummary(c *gin.Context) {
 	activeGroups := lo.Filter(append(lo.Keys(ratio_setting.GetGroupRatioCopy()), "auto"), func(group string, _ int) bool {
 		return !ratio_setting.IsGroupMonitorExcluded(group)

@@ -33,23 +33,23 @@ export function Fingerprint() {
         <Tabs
           value={pageTab}
           onValueChange={(value) => setPageTab(value as DetectionCenterTab)}
-          className='gap-4'
+          className='gap-3'
         >
-          <TabsList className='grid h-10 w-full grid-cols-2 p-1 sm:inline-flex sm:w-fit'>
-            <TabsTrigger value='test' className='gap-1.5 px-4'>
-              <FlaskConical />
+          <TabsList className='grid h-9 w-full grid-cols-2 rounded-md p-0.5 sm:inline-flex sm:w-fit'>
+            <TabsTrigger value='test' className='gap-1.5 px-3.5'>
+              <FlaskConical className='size-4' />
               {t('Test area')}
             </TabsTrigger>
-            <TabsTrigger value='gallery' className='gap-1.5 px-4'>
-              <GalleryHorizontalEnd />
+            <TabsTrigger value='gallery' className='gap-1.5 px-3.5'>
+              <GalleryHorizontalEnd className='size-4' />
               {t('Showcase')}
             </TabsTrigger>
           </TabsList>
 
-          <TabsContent value='test' className='mt-1'>
+          <TabsContent value='test' className='mt-0.5'>
             <ProbeTestPanel onOpenShowcase={() => setPageTab('gallery')} />
           </TabsContent>
-          <TabsContent value='gallery' className='mt-1'>
+          <TabsContent value='gallery' className='mt-0.5'>
             <ProbeGallery />
           </TabsContent>
         </Tabs>

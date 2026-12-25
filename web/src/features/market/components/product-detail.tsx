@@ -17,12 +17,18 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Check, Copy, Minus, PackagePlus, Plus, Store } from 'lucide-react'
+import {
+  ArrowLeft,
+  Check,
+  Copy,
+  Minus,
+  PackagePlus,
+  Plus,
+  Store,
+} from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-
-import { useStatus } from '@/hooks/use-status'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -39,17 +45,19 @@ import {
 import { Markdown } from '@/components/ui/markdown'
 import { Separator } from '@/components/ui/separator'
 import { Textarea } from '@/components/ui/textarea'
-import { grass, marketText } from '../format'
-import { DeliveryContentView } from './delivery-content'
+import { useStatus } from '@/hooks/use-status'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
 import {
   createMarketRestockRequest,
+  getMyMarketOrder,
   purchaseMarketProduct,
   useMarketProduct,
   type MarketProduct,
 } from '../api'
+import { grass, marketText } from '../format'
+import { DeliveryContentView } from './delivery-content'
 
 type GalleryItem = { url: string; caption?: string }
 type SpecItem = { k: string; v: string }
@@ -108,7 +116,9 @@ function Gallery(props: { product: MarketProduct }) {
               onClick={() => setActive(url)}
               className={cn(
                 'bg-muted size-16 shrink-0 overflow-hidden rounded-md border-2 transition-colors',
-                active === url ? 'border-primary' : 'border-transparent opacity-80'
+                active === url
+                  ? 'border-primary'
+                  : 'border-transparent opacity-80'
               )}
             >
               <img src={url} alt='' className='size-full object-cover' />
@@ -118,7 +128,11 @@ function Gallery(props: { product: MarketProduct }) {
       ) : null}
       <Dialog open={zoom} onOpenChange={setZoom}>
         <DialogContent className='max-w-4xl p-2 sm:p-3'>
-          <img src={active} alt={props.product.name} className='max-h-[80vh] w-full object-contain' />
+          <img
+            src={active}
+            alt={props.product.name}
+            className='max-h-[80vh] w-full object-contain'
+          />
         </DialogContent>
       </Dialog>
     </>
@@ -151,7 +165,9 @@ function SpecsTable(props: { specs: SpecItem[]; previewMode: boolean }) {
             i % 2 === 0 ? 'bg-muted/30' : ''
           )}
         >
-          <span className='text-muted-foreground min-w-0 [overflow-wrap:anywhere]'>{s.k}</span>
+          <span className='text-muted-foreground min-w-0 [overflow-wrap:anywhere]'>
+            {s.k}
+          </span>
           <span className='min-w-0 [overflow-wrap:anywhere]'>{s.v}</span>
         </div>
       ))}
@@ -174,11 +190,16 @@ function FaqList(props: { faq: FaqItem[] }) {
           >
             <span>{f.q}</span>
             <Plus
-              className={cn('size-3.5 shrink-0 transition-transform', openIndex === i && 'rotate-45')}
+              className={cn(
+                'size-3.5 shrink-0 transition-transform',
+                openIndex === i && 'rotate-45'
+              )}
             />
           </button>
           {openIndex === i ? (
-            <div className='text-muted-foreground px-3 pb-2.5 text-xs whitespace-pre-wrap'>{f.a}</div>
+            <div className='text-muted-foreground px-3 pb-2.5 text-xs whitespace-pre-wrap'>
+              {f.a}
+            </div>
           ) : null}
         </div>
       ))}
@@ -234,7 +255,9 @@ function ProductPurchaseCard(props: {
         </p>
       ) : null}
       {props.product.deliver_type === 'file' ? (
-        <p className='text-muted-foreground text-[11px]'>{t('Digital file delivery')}</p>
+        <p className='text-muted-foreground text-[11px]'>
+          {t('Digital file delivery')}
+        </p>
       ) : null}
       {props.product.deliver_type === 'bundle' ? (
         <p className='text-muted-foreground text-[11px]'>
@@ -261,7 +284,12 @@ function BuyDialog(props: {
   const [quantity, setQuantity] = useState(1)
   const [agree, setAgree] = useState(product.purchase_notes ? false : true)
   const [agreeLegal, setAgreeLegal] = useState(false)
-  const [result, setResult] = useState<{ tradeNo: string; content: string[]; items: import('../api').MarketOrderItem[] } | null>(null)
+  const [result, setResult] = useState<{
+    orderId: number
+    tradeNo: string
+    content: string[]
+    items: import('../api').MarketOrderItem[]
+  } | null>(null)
   const [paying, setPaying] = useState(false)
   const idemRef = useRef<string>(crypto.randomUUID())
 
@@ -275,7 +303,12 @@ function BuyDialog(props: {
   )
   const total = product.price_quota * quantity
   const insufficient = balance < total
-  const canBuy = !product.sold_out && agree && (!requiresLegalConsent || agreeLegal) && !insufficient && !paying
+  const canBuy =
+    !product.sold_out &&
+    agree &&
+    (!requiresLegalConsent || agreeLegal) &&
+    !insufficient &&
+    !paying
 
   const pay = async () => {
     if (!canBuy) return
@@ -286,7 +319,12 @@ function BuyDialog(props: {
         quantity,
         idempotency_key: idemRef.current,
       })
-      setResult({ tradeNo: res.order.trade_no, content: res.content, items: res.items ?? [] })
+      setResult({
+        orderId: res.order.id,
+        tradeNo: res.order.trade_no,
+        content: res.content,
+        items: res.items ?? [],
+      })
       idemRef.current = crypto.randomUUID()
     } catch (error) {
       toast.error(error instanceof Error ? error.message : t('Purchase failed'))
@@ -321,7 +359,9 @@ function BuyDialog(props: {
                 <Check className='size-4 text-emerald-500' />
                 {t('Purchase successful')}
               </DialogTitle>
-              <DialogDescription className='font-mono text-xs'>{result.tradeNo}</DialogDescription>
+              <DialogDescription className='font-mono text-xs'>
+                {result.tradeNo}
+              </DialogDescription>
             </DialogHeader>
             {product.success_tips ? (
               <div className='text-muted-foreground rounded-md border border-dashed px-3 py-2 text-xs whitespace-pre-wrap'>
@@ -329,38 +369,48 @@ function BuyDialog(props: {
               </div>
             ) : null}
             <div className='flex max-h-[45vh] flex-col gap-2 overflow-y-auto'>
-              {result.items.length > 0 ? (
-                result.items.map((item) => (
-                  <div key={item.id} className='rounded-md border p-2'>
-                    <DeliveryContentView item={item} compact />
-                  </div>
-                ))
-              ) : (
-                keyedRows(result.content).map(({ row: line, key }) => (
-                  <div
-                    key={key}
-                    className='bg-muted/40 flex items-start justify-between gap-2 rounded-md border px-2.5 py-2'
-                  >
-                    <span className='font-mono text-xs break-all whitespace-pre-wrap'>{line}</span>
-                    <Button
-                      type='button'
-                      variant='ghost'
-                      size='icon'
-                      className='size-6 shrink-0'
-                      onClick={async () => {
-                        try {
-                          await navigator.clipboard.writeText(line)
-                          toast.success(t('Copied'))
-                        } catch {
-                          toast.error(t('Copy failed'))
-                        }
-                      }}
+              {result.items.length > 0
+                ? result.items.map((item) => (
+                    <div key={item.id} className='rounded-md border p-2'>
+                      <DeliveryContentView
+                        item={item}
+                        compact
+                        resolveDownloadUrl={async (_file, index) => {
+                          const fresh = await getMyMarketOrder(result.orderId)
+                          const freshItem = fresh.items.find(
+                            (entry) => entry.id === item.id
+                          )
+                          return freshItem?.files?.[index]?.download_url
+                        }}
+                      />
+                    </div>
+                  ))
+                : keyedRows(result.content).map(({ row: line, key }) => (
+                    <div
+                      key={key}
+                      className='bg-muted/40 flex items-start justify-between gap-2 rounded-md border px-2.5 py-2'
                     >
-                      <Copy className='size-3.5' />
-                    </Button>
-                  </div>
-                ))
-              )}
+                      <span className='font-mono text-xs break-all whitespace-pre-wrap'>
+                        {line}
+                      </span>
+                      <Button
+                        type='button'
+                        variant='ghost'
+                        size='icon'
+                        className='size-6 shrink-0'
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(line)
+                            toast.success(t('Copied'))
+                          } catch {
+                            toast.error(t('Copy failed'))
+                          }
+                        }}
+                      >
+                        <Copy className='size-3.5' />
+                      </Button>
+                    </div>
+                  ))}
             </div>
             <DialogFooter>
               <Button variant='outline' className='gap-1.5' onClick={copyAll}>
@@ -380,14 +430,18 @@ function BuyDialog(props: {
         ) : (
           <>
             <DialogHeader>
-              <DialogTitle className='text-base'>{t('Confirm purchase')}</DialogTitle>
+              <DialogTitle className='text-base'>
+                {t('Confirm purchase')}
+              </DialogTitle>
               <DialogDescription className='text-xs'>
                 {product.name} · {t('{{n}} item(s)', { n: quantity })}
               </DialogDescription>
             </DialogHeader>
             <div className='flex flex-col gap-3'>
               <div className='flex items-center justify-between'>
-                <span className='text-muted-foreground text-xs'>{t('Quantity')}</span>
+                <span className='text-muted-foreground text-xs'>
+                  {t('Quantity')}
+                </span>
                 <div className='flex items-center gap-1'>
                   <Button
                     type='button'
@@ -399,14 +453,18 @@ function BuyDialog(props: {
                   >
                     <Minus className='size-3.5' />
                   </Button>
-                  <span className='w-8 text-center font-mono text-sm tabular-nums'>{quantity}</span>
+                  <span className='w-8 text-center font-mono text-sm tabular-nums'>
+                    {quantity}
+                  </span>
                   <Button
                     type='button'
                     variant='outline'
                     size='icon'
                     className='size-7'
                     disabled={quantity >= maxQuantity}
-                    onClick={() => setQuantity((v) => Math.min(maxQuantity, v + 1))}
+                    onClick={() =>
+                      setQuantity((v) => Math.min(maxQuantity, v + 1))
+                    }
                   >
                     <Plus className='size-3.5' />
                   </Button>
@@ -414,12 +472,19 @@ function BuyDialog(props: {
               </div>
               <Separator />
               <div className='flex justify-between text-sm'>
-                <span className='text-muted-foreground text-xs'>{t('Payable')}</span>
+                <span className='text-muted-foreground text-xs'>
+                  {t('Payable')}
+                </span>
                 <span className='font-mono font-semibold'>{grass(total)}</span>
               </div>
               <div className='flex justify-between text-[11px]'>
                 <span className='text-muted-foreground'>{t('Balance')}</span>
-                <span className={cn('font-mono', insufficient && 'text-destructive')}>
+                <span
+                  className={cn(
+                    'font-mono',
+                    insufficient && 'text-destructive'
+                  )}
+                >
                   {grass(balance)}
                 </span>
               </div>
@@ -435,7 +500,9 @@ function BuyDialog(props: {
                     onCheckedChange={(v) => setAgree(v === true)}
                     className='mt-0.5'
                   />
-                  <span className='whitespace-pre-wrap'>{marketText(product.purchase_notes)}</span>
+                  <span className='whitespace-pre-wrap'>
+                    {marketText(product.purchase_notes)}
+                  </span>
                 </label>
               ) : null}
               {requiresLegalConsent ? (
@@ -474,11 +541,16 @@ function BuyDialog(props: {
               ) : null}
             </div>
             <DialogFooter>
-              <Button variant='outline' onClick={() => props.onOpenChange(false)}>
+              <Button
+                variant='outline'
+                onClick={() => props.onOpenChange(false)}
+              >
                 {t('Cancel')}
               </Button>
               <Button disabled={!canBuy} onClick={pay}>
-                {insufficient ? t('Insufficient balance') : t('Confirm and pay')}
+                {insufficient
+                  ? t('Insufficient balance')
+                  : t('Confirm and pay')}
               </Button>
             </DialogFooter>
           </>
@@ -502,7 +574,10 @@ function RestockDialog(props: {
     if (!props.product.id) return
     setSending(true)
     try {
-      const res = await createMarketRestockRequest(props.product.id, note.trim())
+      const res = await createMarketRestockRequest(
+        props.product.id,
+        note.trim()
+      )
       if ('duplicate' in res && res.duplicate) {
         toast.success(t('Restock request already submitted'))
       } else {
@@ -510,9 +585,13 @@ function RestockDialog(props: {
       }
       setNote('')
       props.onOpenChange(false)
-      await queryClient.invalidateQueries({ queryKey: ['market-inbox-summary'] })
+      await queryClient.invalidateQueries({
+        queryKey: ['market-inbox-summary'],
+      })
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : t('Operation failed'))
+      toast.error(
+        error instanceof Error ? error.message : t('Operation failed')
+      )
     } finally {
       setSending(false)
     }
@@ -526,26 +605,38 @@ function RestockDialog(props: {
             <PackagePlus className='size-4' />
             {t('Request restock')}
           </DialogTitle>
-          <DialogDescription className='text-xs'>{props.product.name}</DialogDescription>
+          <DialogDescription className='text-xs'>
+            {props.product.name}
+          </DialogDescription>
         </DialogHeader>
         <div className='flex flex-col gap-2'>
           <p className='text-muted-foreground text-[11px]'>
-            {t('Seller and admin will be notified. You can submit this even when the product is sold out.')}
+            {t(
+              'Seller and admin will be notified. You can submit this even when the product is sold out.'
+            )}
           </p>
           <Textarea
             value={note}
             onChange={(event) => setNote(event.target.value)}
             className='min-h-[76px] text-xs'
             maxLength={300}
-            placeholder={t('Optional: how many units you need, or when you need them')}
+            placeholder={t(
+              'Optional: how many units you need, or when you need them'
+            )}
           />
-          <span className='text-muted-foreground text-right text-[10px]'>{note.length}/300</span>
+          <span className='text-muted-foreground text-right text-[10px]'>
+            {note.length}/300
+          </span>
         </div>
         <DialogFooter className='gap-2'>
           <Button variant='outline' onClick={() => props.onOpenChange(false)}>
             {t('Cancel')}
           </Button>
-          <Button disabled={sending} className='gap-1.5' onClick={() => void submit()}>
+          <Button
+            disabled={sending}
+            className='gap-1.5'
+            onClick={() => void submit()}
+          >
             {sending ? t('Submitting...') : t('Send restock request')}
           </Button>
         </DialogFooter>
@@ -668,7 +759,9 @@ export function ProductDetailPage(props: {
           ) : null}
 
           <section className='flex flex-col gap-2'>
-            <h2 className='text-sm font-semibold'>{t('Product description')}</h2>
+            <h2 className='text-sm font-semibold'>
+              {t('Product description')}
+            </h2>
             {product.description ? (
               <div className='min-w-0 overflow-hidden rounded-lg border px-3 py-2 [overflow-wrap:anywhere]'>
                 <Markdown>{marketText(product.description)}</Markdown>
@@ -683,7 +776,7 @@ export function ProductDetailPage(props: {
           <section className='flex flex-col gap-2'>
             <h2 className='text-sm font-semibold'>{t('Purchase notes')}</h2>
             {product.purchase_notes ? (
-              <div className='min-w-0 rounded-lg border px-3 py-2 text-xs leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]'>
+              <div className='min-w-0 rounded-lg border px-3 py-2 text-xs leading-relaxed [overflow-wrap:anywhere] whitespace-pre-wrap'>
                 {marketText(product.purchase_notes)}
               </div>
             ) : (
@@ -784,7 +877,11 @@ export function ProductDetailPage(props: {
       ) : null}
 
       <BuyDialog product={product} open={buyOpen} onOpenChange={setBuyOpen} />
-      <RestockDialog product={product} open={restockOpen} onOpenChange={setRestockOpen} />
+      <RestockDialog
+        product={product}
+        open={restockOpen}
+        onOpenChange={setRestockOpen}
+      />
     </div>
   )
 }

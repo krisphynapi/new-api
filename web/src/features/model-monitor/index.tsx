@@ -1,3 +1,4 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 /*
 Copyright (C) 2023-2026 QuantumNous
 
@@ -14,11 +15,7 @@ GNU Affero General Public License for more details.
 You should have received a copy of the GNU Affero General Public License
 along with this program. If not, see <https://www.gnu.org/licenses/>.
 */
-import {
-  keepPreviousData,
-  useQuery,
-  useQueryClient,
-} from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 import {
   AlertTriangle,
   Check,
@@ -26,15 +23,11 @@ import {
   HeartPulse,
   Minus,
   RefreshCw,
+  Settings2,
   Timer,
   X,
 } from 'lucide-react'
-import {
-  useMemo,
-  useState,
-  type ComponentType,
-  type CSSProperties,
-} from 'react'
+import { useEffect, useMemo, useState, type ComponentType } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { SectionPageLayout } from '@/components/layout'
@@ -47,9 +40,15 @@ import {
   formatUptimePct,
   getSuccessRateTextClass,
 } from '@/features/performance-metrics/lib/format'
+import { ROLE } from '@/lib/roles'
 import { cn } from '@/lib/utils'
+import { useAuthStore } from '@/stores/auth-store'
 
-import { getModelMonitor, getMonitorExcludedGroups } from './api'
+import {
+  getModelMonitor,
+  getMonitorExcludedGroups,
+  getRecentUpdates,
+} from './api'
 import {
   DEFAULT_CONFIG,
   fetchMonitorConfig,
@@ -63,7 +62,11 @@ import {
   UNGROUPED_KEY,
   type GroupSummary,
 } from './group-rows'
-import { buildSampleProbeBars } from './probe'
+import { mergeRecentUpdates } from './live'
+
+import './model-monitor.css'
+import { ProbeStrip, ProbeStripLoading } from './probe-strip'
+import type { MonitorData } from './types'
 
 const LEGEND: Array<{ key: MonitorToneKey; labelKey: string }> = [
   { key: 'green', labelKey: 'OK' },
@@ -92,13 +95,16 @@ const STATUS_LABEL_KEY: Record<MonitorToneKey, string> = {
  * 模型状态：极简分组可用率看板。
  *
  * 顶部只保留平均成功率 / 平均延迟 / 吞吐三项 KPI；下面按分区分组展示
- * 成功率与密集成功率探针条（与原型一致的 120 根细柱）。统计口径是
- * 「每个分组最近 N 条请求」，右上角档位为探针根数的 1× / 3× / 10×。
+ * 成功率与密集成功率探针条。统计口径是「每个分组最近 N 条请求」，
+ * 右上角档位为 1× / 3× / 10×，同时切换取样条数与探针根数；样本不足的
+ * 部分保持灰条。点击任意探针可在下方查看当根状态明细。
  * 不提供搜索、类型筛选、排行榜切换，也不再展开查看单模型探针。
  */
 export function ModelMonitor() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
+  const role = useAuthStore((state) => state.auth.user?.role ?? 0)
+  const canConfigure = role >= ROLE.SUPER_ADMIN
   const [sampleTier, setSampleTier] = useState(0)
 
   // 全局配置（颜色阈值 + 探针外观）。纳入 react-query，配置保存或手动刷新
@@ -112,22 +118,79 @@ export function ModelMonitor() {
   const config = configQuery.data ?? DEFAULT_CONFIG
   const baseProbeCount = Math.max(
     2,
-    Math.min(240, config.groupProbe?.count || DEFAULT_CONFIG.groupProbe?.count || 120)
+    Math.min(
+      240,
+      config.groupProbe?.count || DEFAULT_CONFIG.groupProbe?.count || 120
+    )
   )
-  const sampleTiers = [baseProbeCount, baseProbeCount * 3, baseProbeCount * 10]
-  const sampleLimit = sampleTiers[sampleTier] ?? sampleTiers[0]
+  const sampleTiers = useMemo(
+    () => [baseProbeCount, baseProbeCount * 3, baseProbeCount * 10],
+    [baseProbeCount]
+  )
+  const sampleLimit =
+    sampleTiers[Math.min(sampleTier, sampleTiers.length - 1)] ?? sampleTiers[0]
 
+  // 档位同时改变「取样条数」和「探针根数」；切换档位时不保留上一档旧数据，
+  // 否则高样本档位会短暂（或样本不足时持续）显示上一档的满条，造成误判。
+  const queryKey = useMemo(
+    () => ['model-monitor', 'samples', sampleLimit] as const,
+    [sampleLimit]
+  )
   const query = useQuery({
-    queryKey: ['model-monitor', 'samples', sampleLimit, baseProbeCount],
-    queryFn: () => getModelMonitor(sampleLimit, baseProbeCount),
+    queryKey,
+    queryFn: () => getModelMonitor(sampleLimit, sampleLimit),
     staleTime: 15_000,
     refetchInterval: 30_000,
     refetchOnWindowFocus: true,
     retry: false,
-    placeholderData: keepPreviousData,
   })
 
   const data = query.data
+
+  // 实时刷新：每 2 秒按游标增量拉取新样本，把新探针追加到队尾、整体向左推，
+  // 仅刷新对应分组和顶部成功率/延迟；全量 summary 仍按 30 秒兜底刷新吞吐等字段。
+  useEffect(() => {
+    let cancelled = false
+    let inFlight = false
+    const poll = async () => {
+      if (inFlight || cancelled || document.visibilityState !== 'visible')
+        return
+      const current = queryClient.getQueryData<MonitorData>(queryKey)
+      if (!current) return
+      inFlight = true
+      try {
+        const updates = await getRecentUpdates(
+          sampleLimit,
+          current.recent_cursor ?? 0
+        )
+        if (cancelled) return
+        let unknownGroups: string[] = []
+        queryClient.setQueryData<MonitorData>(queryKey, (previous) => {
+          if (!previous) return previous
+          const merged = mergeRecentUpdates(previous, updates)
+          unknownGroups = merged.unknownGroups
+          return merged.data
+        })
+        if (unknownGroups.length > 0) {
+          void queryClient.invalidateQueries({ queryKey, exact: true })
+        }
+      } catch {
+        // 单次轮询失败静默跳过，下一轮自动重试；全量查询继续兜底。
+      } finally {
+        inFlight = false
+      }
+    }
+    const timer = window.setInterval(() => void poll(), 2_000)
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void poll()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [queryClient, queryKey, sampleLimit])
 
   // spec 180：管理员排除的分组不展示（后端 summary 已过滤，这里再挡一层，
   // 保证「哪些分组不上榜」由配置唯一决定）。
@@ -186,6 +249,16 @@ export function ModelMonitor() {
               ))}
             </TabsList>
           </Tabs>
+          {canConfigure && (
+            <Link
+              to='/monitor-admin'
+              className='text-muted-foreground hover:text-foreground inline-flex h-8 w-8 items-center justify-center rounded-md transition'
+              aria-label={t('Model Status Settings')}
+              title={t('Model Status Settings')}
+            >
+              <Settings2 className='h-4 w-4' />
+            </Link>
+          )}
           <button
             onClick={refresh}
             type='button'
@@ -264,12 +337,18 @@ export function ModelMonitor() {
           {loading && (
             <div className='divide-y overflow-hidden rounded-lg border'>
               {['first', 'second', 'third', 'fourth'].map((placeholder) => (
-                <div key={placeholder} className='space-y-3 p-4 sm:p-5'>
+                <div
+                  key={placeholder}
+                  className='space-y-3 px-3 py-4 sm:px-5 sm:py-5'
+                >
                   <div className='flex items-center justify-between gap-4'>
-                    <Skeleton className='h-4 w-36' />
+                    <div className='flex items-center gap-2.5'>
+                      <Skeleton className='size-5 rounded-full' />
+                      <Skeleton className='h-4 w-36' />
+                    </div>
                     <Skeleton className='h-4 w-16' />
                   </div>
-                  <Skeleton className='h-[42px] w-full rounded-[1px]' />
+                  <ProbeStripLoading height={config.groupProbe?.height ?? 42} />
                 </div>
               ))}
             </div>
@@ -280,13 +359,15 @@ export function ModelMonitor() {
             </div>
           )}
           {!loading && hasData && (
-            <div className='overflow-hidden rounded-lg border'>
+            <div className='rounded-lg border'>
               <div className='divide-y'>
                 {groupSummaries.map((group) => (
                   <GroupProbeRow
                     key={group.group}
                     summary={group}
                     config={config}
+                    probeCount={sampleLimit}
+                    animationKey={sampleLimit}
                   />
                 ))}
               </div>
@@ -331,6 +412,8 @@ function InlineMetric(props: {
 function GroupProbeRow(props: {
   summary: GroupSummary
   config: MonitorConfig
+  probeCount: number
+  animationKey: string | number
 }) {
   const { t } = useTranslation()
   const summary = props.summary
@@ -381,56 +464,15 @@ function GroupProbeRow(props: {
         </div>
       </div>
       <div className='mt-3'>
-        <GroupSuccessProbeBar spark={summary.spark} config={config} />
-      </div>
-    </div>
-  )
-}
-
-/**
- * 分组可用率探针条。
- *
- * 后端把该分组最近 N 条请求按时间顺序切成最多 `count` 段；前端按配置的
- * 固定根数（默认 120）渲染，样本不足的部分在左侧画中性灰，不伪造趋势。
- * 每根柱子只按档位着色，高度统一——与原型一致。
- */
-function GroupSuccessProbeBar(props: {
-  spark: Array<{ ts: number; success_rate: number }>
-  config: MonitorConfig
-}) {
-  const { t } = useTranslation()
-  const config = props.config
-  const source = config.groupProbe ?? DEFAULT_CONFIG.groupProbe ?? config.probe
-  const count = Math.max(2, Math.min(240, source?.count || 120))
-  const height = Math.max(16, Math.min(72, source?.height || 42))
-  const width = Math.max(2, Math.min(8, source?.width || 3))
-
-  const bars = buildSampleProbeBars(props.spark, count, config)
-
-  return (
-    <div
-      className='flex w-full items-stretch justify-between max-sm:gap-px'
-      style={{ height: `${height}px` }}
-      role='img'
-      aria-label={t('Group probe')}
-    >
-      {bars.map((bar, i) => (
-        <span
-          // 探针条按顺序渲染，无业务标识 → index 是唯一正确 key
-          // eslint-disable-next-line react/no-array-index-key
-          key={`probe-${bars.length}-${i}`}
-          title={
-            bar.tone === 'gray'
-              ? t('No traffic')
-              : `${t('Success rate')}: ${formatUptimePct(bar.pct)}`
-          }
-          className={cn(
-            'block h-full min-w-0 flex-1 basis-0 rounded-[1px] transition-colors sm:w-[var(--probe-w)] sm:flex-none sm:basis-[var(--probe-w)]',
-            toneBarClass(bar.tone, config)
-          )}
-          style={{ '--probe-w': `${width}px` } as CSSProperties}
+        <ProbeStrip
+          spark={summary.spark}
+          count={props.probeCount}
+          config={config}
+          height={Math.max(16, Math.min(72, config.groupProbe?.height || 42))}
+          width={Math.max(2, Math.min(8, config.groupProbe?.width || 3))}
+          animationKey={`${props.probeCount}:${props.animationKey}`}
         />
-      ))}
+      </div>
     </div>
   )
 }

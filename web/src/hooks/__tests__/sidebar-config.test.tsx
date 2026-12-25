@@ -163,7 +163,7 @@ describe('security sidebar visibility', () => {
       'Wallet',
       'Profile',
       'Security & Access',
-      'System Activity',
+      'Questionnaires',
     ])
     expect(
       result.current
@@ -637,24 +637,29 @@ describe('admin sidebar fine-grained permissions', () => {
     expect(ids).not.toContain('commerce')
   })
 
-  it.each([
-    ['model', 'read'],
-    ['priority_queue', 'read'],
-  ])(
-    'shows Model Management and Status Management when admin has %s:%s',
-    async (resource, action) => {
-      const ids = await renderAdminSidebarItems({
-        [resource]: { [action]: true },
-      })
-      expect(ids).toContain('model-management')
-      expect(ids).toContain('status-management')
-    }
-  )
+  it('shows Models without the removed status management entry when admin has model:read', async () => {
+    const ids = await renderAdminSidebarItems({
+      model: { read: true },
+    })
+    expect(ids).toContain('models')
+    expect(ids).not.toContain('model-management')
+    expect(ids).not.toContain('status-management')
+  })
 
-  it('hides Model Management and Status Management when admin only has ops:read', async () => {
+  it('does not show Models when admin only has priority_queue:read', async () => {
+    const ids = await renderAdminSidebarItems({
+      priority_queue: { read: true },
+    })
+    expect(ids).not.toContain('models')
+    expect(ids).not.toContain('model-management')
+    expect(ids).not.toContain('status-management')
+  })
+
+  it('hides Models and legacy status entries when admin only has ops:read', async () => {
     const ids = await renderAdminSidebarItems({
       ops: { read: true },
     })
+    expect(ids).not.toContain('models')
     expect(ids).not.toContain('model-management')
     expect(ids).not.toContain('status-management')
     expect(ids).toContain('system-info')

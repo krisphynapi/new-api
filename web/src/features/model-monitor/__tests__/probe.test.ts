@@ -22,6 +22,7 @@ import type { MonitorConfig } from '../config'
 import {
   buildProbeBars,
   buildSampleProbeBars,
+  countAppendedProbes,
   probeBarHeight,
 } from '../probe'
 
@@ -195,6 +196,58 @@ describe('buildSampleProbeBars', () => {
     expect(bars).toHaveLength(120)
     expect(bars.every((b) => b.tone === 'gray' && b.pct === 0)).toBe(true)
   })
+
+  test('larger tiers really add probes while scarce samples stay gray', () => {
+    // 回归：选 360 / 1200 档时不能仍聚合成固定 120 根满条。
+    const spark = Array.from({ length: 120 }, (_, i) => ({
+      ts: i + 1,
+      success_rate: 100,
+    }))
+    const tier360 = buildSampleProbeBars(spark, 360, config)
+    expect(tier360).toHaveLength(360)
+    expect(tier360.slice(0, 240).every((b) => b.tone === 'gray')).toBe(true)
+    expect(tier360.slice(240)).toHaveLength(120)
+    expect(tier360[240]).toMatchObject({ pct: 100, ts: 1, tone: 'green' })
+
+    const tier1200 = buildSampleProbeBars(spark, 1200, config)
+    expect(tier1200).toHaveLength(1200)
+    expect(tier1200.slice(0, 1080).every((b) => b.tone === 'gray')).toBe(true)
+    expect(tier1200.slice(1080)).toHaveLength(120)
+    expect(tier1200[1199]).toMatchObject({ pct: 100, ts: 120 })
+  })
+
+  test('carries request counts and latency metadata for the probe detail card', () => {
+    const bars = buildSampleProbeBars(
+      [
+        {
+          ts: 99,
+          success_rate: 66.67,
+          request_count: 3,
+          success_count: 2,
+          avg_latency_ms: 450,
+        },
+      ],
+      2,
+      config
+    )
+    expect(bars[0].tone).toBe('gray')
+    expect(bars[1]).toMatchObject({
+      ts: 99,
+      tone: 'red',
+      requestCount: 3,
+      successCount: 2,
+      avgLatencyMs: 450,
+    })
+  })
+
+  test('supports up to 2400 probes for the 10x tier', () => {
+    const spark = Array.from({ length: 240 }, (_, i) => ({
+      ts: i + 1,
+      success_rate: 90,
+    }))
+    expect(buildSampleProbeBars(spark, 2400, config)).toHaveLength(2400)
+    expect(buildSampleProbeBars(spark, 9999, config)).toHaveLength(2400)
+  })
 })
 
 describe('probeBarHeight', () => {
@@ -216,5 +269,22 @@ describe('probeBarHeight', () => {
     const healthy = probeBarHeight(93, 28)
     expect(failing).toBeLessThan(healthy)
     expect(failing).toBeGreaterThanOrEqual(7)
+  })
+})
+
+describe('countAppendedProbes', () => {
+  test('counts newly appended points after the previous tail id', () => {
+    expect(
+      countAppendedProbes(
+        [{ id: 10 }, { id: 20 }, { id: 30 }],
+        [{ id: 20 }, { id: 30 }, { id: 40 }, { id: 50 }]
+      )
+    ).toBe(2)
+  })
+
+  test('returns 0 when previous frame is empty, has no ids, or is unrelated', () => {
+    expect(countAppendedProbes([], [{ id: 1 }])).toBe(0)
+    expect(countAppendedProbes([{}], [{ id: 1 }, { id: 2 }])).toBe(0)
+    expect(countAppendedProbes([{ id: 99 }], [{ id: 1 }, { id: 2 }])).toBe(0)
   })
 })

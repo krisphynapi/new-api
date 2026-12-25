@@ -60,7 +60,7 @@ export function EmptyOutputRefundCard() {
   }
 
   return (
-    <Card className='gap-0 py-0'>
+    <Card className='gap-0 rounded-lg py-0'>
       <div className='flex flex-wrap items-center justify-between gap-3 border-b p-4 sm:p-5'>
         <div>
           <h3 className='text-base font-semibold'>
@@ -70,7 +70,7 @@ export function EmptyOutputRefundCard() {
             {t('Zero-output requests are credited back automatically.')}
           </p>
         </div>
-        <Badge variant='outline'>
+        <Badge variant='outline' className='rounded-md font-normal'>
           {t('Today pending')}: {summary.today_pending_count}
         </Badge>
       </div>
