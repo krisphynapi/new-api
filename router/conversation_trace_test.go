@@ -111,7 +111,7 @@ func TestConversationTraceManagement(t *testing.T) {
 		for _, target := range []struct{ method, path string }{
 			{"GET", "/filters"}, {"GET", "/settings"}, {"PUT", "/settings"}, {"GET", "/"}, {"GET", "/" + first}, {"GET", "/" + first + "/export"}, {"POST", "/export"}, {"POST", "/delete"}, {"POST", "/reconcile"}, {"GET", "/" + first + "?view=stream"},
 			{"POST", "/cleanup/preview"}, {"POST", "/cleanup"},
-			{"GET", "/raw"}, {"GET", "/raw/filters"}, {"GET", "/raw/" + first}, {"GET", "/raw/" + first + "/export"}, {"POST", "/raw/export"}, {"POST", "/raw/delete"},
+			{"GET", "/raw"}, {"GET", "/raw/filters"}, {"GET", "/raw/" + first}, {"GET", "/raw/" + first + "/export"}, {"POST", "/raw/export"}, {"POST", "/raw/delete"}, {"POST", "/raw/reconcile"},
 		} {
 			for _, bearer := range []string{"", "invalid", memberSession.AccessToken, expiredToken} {
 				result := call(target.method, base+target.path, bearer, "", "")
@@ -129,13 +129,26 @@ func TestConversationTraceManagement(t *testing.T) {
 		response := call("GET", base+"/raw", readToken, "", "")
 		require.Equal(t, http.StatusOK, response.Code, response.Body.String())
 		assert.Contains(t, response.Body.String(), `"total":0`)
+		var listed struct {
+			Data struct {
+				Stats         conversationtrace.RawStats `json:"stats"`
+				FilteredStats conversationtrace.RawStats `json:"filtered_stats"`
+			} `json:"data"`
+		}
+		require.NoError(t, common.Unmarshal(response.Body.Bytes(), &listed))
+		assert.Equal(t, conversationtrace.RawStats{}, listed.Data.Stats)
+		assert.Equal(t, conversationtrace.RawStats{}, listed.Data.FilteredStats)
 		filters := call("GET", base+"/raw/filters", readToken, "", "")
 		require.Equal(t, http.StatusOK, filters.Code, filters.Body.String())
 		var envelope struct {
 			Data common.RawMessage `json:"data"`
 		}
 		require.NoError(t, common.Unmarshal(filters.Body.Bytes(), &envelope))
-		assert.JSONEq(t, `{"models":[],"groups":[],"protocols":[],"users":[]}`, string(envelope.Data))
+		assert.JSONEq(t, `{"models":[],"protocols":[],"channels":[]}`, string(envelope.Data))
+		writeToken := pat("ops:write", 0)
+		updated := call("POST", base+"/raw/reconcile", writeToken, "", "{}")
+		require.Equal(t, http.StatusOK, updated.Code, updated.Body.String())
+		assert.Contains(t, updated.Body.String(), `"scanned":0`)
 	})
 	t.Run("filter options reflect all saved records, including older models", func(t *testing.T) {
 		response := call("GET", base+"/filters", readToken, "", "")

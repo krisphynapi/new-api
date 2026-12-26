@@ -50,9 +50,7 @@ export type RawTraceSummary = {
   request_started_at: string
   created_at: string
   duration_ms: number
-  user_id?: number
   username?: string
-  group?: string
   protocol?: string
   upstream_protocol?: string
   model?: string
@@ -64,6 +62,7 @@ export type RawTraceSummary = {
   retry_index?: number
   stream: boolean
   status_code: number
+  usage?: unknown
   session_id?: string
   prompt_cache_key?: string
   size: number
@@ -74,6 +73,8 @@ export type RawTraceSummary = {
 export type RawTraceRecord = RawTraceSummary & {
   version: number
   content_type?: string
+  request_content_encoding?: string
+  response_content_encoding?: string
   usage?: unknown
   usage_events?: unknown[]
   request_method?: string
@@ -89,9 +90,8 @@ export type RawTraceRecord = RawTraceSummary & {
 
 export type RawTraceFilters = {
   model?: string
-  group?: string
-  user_id?: string
   protocol?: string
+  channel?: string
   status_code?: string
 }
 
@@ -316,7 +316,23 @@ export async function deleteConversationTraces(
   return value(await api.post(`${TRACE_API}/delete`, { ids }, TRACE_REQUEST))
 }
 
+export type RawTraceStats = {
+  calls: number
+  size: number
+  success: number
+  failed: number
+  streaming: number
+  truncated: number
+  duration_ms: number
+  input_tokens: number
+  output_tokens: number
+  total_tokens: number
+  usage_calls: number
+}
+
 export type RawTraceListData = {
+  stats?: RawTraceStats
+  filtered_stats?: RawTraceStats
   items: RawTraceSummary[] | null
   total: number
   page: number
@@ -337,7 +353,26 @@ export async function getRawTraces(
   )
 }
 
-export async function getRawTraceFilterOptions(): Promise<TraceFilterOptions> {
+export type RawReconcileResult = {
+  scanned: number
+  updated: number
+  failed: number
+  skipped: number
+  remaining: number
+}
+
+export async function reconcileRawTraces(): Promise<RawReconcileResult> {
+  await getFreshAuthHeaders()
+  return value(await api.post(`${TRACE_API}/raw/reconcile`, {}, TRACE_REQUEST))
+}
+
+export type RawTraceFilterOptions = {
+  models: string[]
+  protocols: string[]
+  channels: string[]
+}
+
+export async function getRawTraceFilterOptions(): Promise<RawTraceFilterOptions> {
   await getFreshAuthHeaders()
   return value(await api.get(`${TRACE_API}/raw/filters`, TRACE_REQUEST))
 }

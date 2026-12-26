@@ -2,6 +2,7 @@ package conversationtrace
 
 import (
 	"bytes"
+	"compress/gzip"
 	"encoding/base64"
 	"encoding/json"
 	"io"
@@ -15,9 +16,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/QuantumNous/new-api/common"
-	"github.com/QuantumNous/new-api/constant"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/gin-gonic/gin"
+	"github.com/klauspost/compress/zstd"
 )
 
 const rawRedacted = "[redacted]"
@@ -73,7 +74,7 @@ func normalizeRawKey(name string) string {
 
 func isRawSensitiveKey(name string) bool {
 	switch normalizeRawKey(name) {
-	case "authorization", "proxyauthorization", "apikey", "xapikey", "xgoogapikey", "cookie", "setcookie", "clientsecret", "accesstoken", "refreshtoken", "secret":
+	case "authorization", "proxyauthorization", "apikey", "xapikey", "xgoogapikey", "cookie", "setcookie", "clientsecret", "secretkey", "secretaccesskey", "accesstoken", "refreshtoken":
 		return true
 	}
 	return false
@@ -145,6 +146,39 @@ func strconvItoa(n int) string {
 	return string(digits[i:])
 }
 
+func decodeRawWireBody(data []byte, encoding string) ([]byte, string, bool) {
+	encoding = strings.ToLower(strings.TrimSpace(encoding))
+	if len(data) == 0 || encoding == "" || encoding == "identity" {
+		return data, "", false
+	}
+	var reader io.ReadCloser
+	var err error
+	switch encoding {
+	case "gzip", "x-gzip":
+		reader, err = gzip.NewReader(bytes.NewReader(data))
+	case "zstd":
+		var decoder *zstd.Decoder
+		decoder, err = zstd.NewReader(bytes.NewReader(data))
+		if err == nil {
+			reader = decoder.IOReadCloser()
+		}
+	default:
+		return data, "base64", false
+	}
+	if err != nil {
+		return data, "base64", false
+	}
+	defer reader.Close()
+	decoded, err := io.ReadAll(io.LimitReader(reader, rawMaxBodySize+1))
+	if err != nil {
+		return data, "base64", false
+	}
+	if int64(len(decoded)) > rawMaxBodySize {
+		return decoded[:rawMaxBodySize], "", true
+	}
+	return decoded, "", false
+}
+
 func redactRawBody(data []byte, contentType string, r rawRedactor) (any, string) {
 	if len(data) == 0 {
 		return nil, ""
@@ -187,6 +221,9 @@ func isRawSensitiveQuery(name string) bool {
 }
 
 func sanitizeRawURL(raw string, r rawRedactor) string {
+	if strings.TrimSpace(raw) == "" {
+		return ""
+	}
 	parsed, err := url.Parse(raw)
 	if err != nil {
 		return r.text(raw)
@@ -195,12 +232,15 @@ func sanitizeRawURL(raw string, r rawRedactor) string {
 		parsed.User = nil
 	}
 	query := parsed.Query()
-	for key := range query {
+	for key, values := range query {
 		if isRawSensitiveQuery(key) {
-			query.Set(key, rawRedacted)
+			query[key] = []string{rawRedacted}
 			continue
 		}
-		query.Set(key, r.text(query.Get(key)))
+		for i, value := range values {
+			values[i] = r.text(value)
+		}
+		query[key] = values
 	}
 	parsed.RawQuery = query.Encode()
 	parsed.Host = r.text(parsed.Host)
@@ -566,20 +606,24 @@ type RawCapture struct {
 	mu   sync.Mutex
 	once sync.Once
 
-	meta             RawMeta
-	startedAt        time.Time
-	requestStartedAt time.Time
-	requestBody      []byte
-	requestTruncated bool
-	requestHeaders   http.Header
-	requestMethod    string
-	upstreamURL      string
+	meta               RawMeta
+	startedAt          time.Time
+	requestStartedAt   time.Time
+	requestBody        []byte
+	requestTruncated   bool
+	requestContentType string
+	requestEncoding    string
+	requestMethod      string
+	upstreamURL        string
+	requestHeaders     http.Header
 
 	responseBody      bytes.Buffer
 	responseTruncated bool
 	responseStatus    int
-	responseHeaders   http.Header
 	responseContent   string
+	responseEncoding  string
+	responseHeaders   http.Header
+	responseEOF       bool
 	responseErr       error
 	finished          bool
 }
@@ -587,9 +631,7 @@ type RawCapture struct {
 type RawMeta struct {
 	RequestID         string
 	UpstreamRequestID string
-	UserID            int
-	Username          string
-	Group             string
+	ListUsername      string
 	Protocol          string
 	UpstreamProtocol  string
 	Model             string
@@ -619,11 +661,6 @@ func StartRawCapture(c *gin.Context, info *relaycommon.RelayInfo, req *http.Requ
 	if requestID == "" {
 		requestID = strings.TrimSpace(info.RequestId)
 	}
-	username := strings.TrimSpace(c.GetString("username"))
-	if username == "" {
-		username = strings.TrimSpace(common.GetContextKeyString(c, constant.ContextKeyUserName))
-	}
-	channelName := strings.TrimSpace(c.GetString(string(constant.ContextKeyChannelName)))
 	upstreamFormat := string(info.GetFinalRequestRelayFormat())
 	sessionID, promptCacheKey := extractClientRawMetadata(c)
 	upstreamModel := ""
@@ -632,9 +669,9 @@ func StartRawCapture(c *gin.Context, info *relaycommon.RelayInfo, req *http.Requ
 		upstreamModel = info.UpstreamModelName
 		channelID, channelType = info.ChannelId, info.ChannelType
 	}
+	channelName := strings.TrimSpace(c.GetString("channel_name"))
 	meta := RawMeta{
-		RequestID: requestID,
-		UserID:    info.UserId, Username: username, Group: info.UsingGroup,
+		RequestID: requestID, ListUsername: strings.TrimSpace(c.GetString("username")),
 		Protocol: string(info.RelayFormat), UpstreamProtocol: upstreamFormat,
 		Model: info.OriginModelName, UpstreamModel: upstreamModel,
 		ChannelID: channelID, ChannelName: channelName, ChannelType: channelType,
@@ -648,7 +685,8 @@ func StartRawCapture(c *gin.Context, info *relaycommon.RelayInfo, req *http.Requ
 	}
 	capture := &RawCapture{
 		meta: meta, startedAt: started, requestStartedAt: requestStarted,
-		requestHeaders: req.Header.Clone(), requestMethod: req.Method, upstreamURL: upstreamURL,
+		requestContentType: req.Header.Get("Content-Type"), requestEncoding: req.Header.Get("Content-Encoding"),
+		requestMethod: req.Method, upstreamURL: upstreamURL, requestHeaders: req.Header.Clone(),
 	}
 	capture.requestBody, capture.requestTruncated = readRawRequestBody(req, rawMaxBodySize)
 	bodySession, bodyCacheKey := rawBodyMetadata(capture.requestBody)
@@ -667,8 +705,9 @@ func (capture *RawCapture) WrapResponse(resp *http.Response) {
 	}
 	capture.mu.Lock()
 	capture.responseStatus = resp.StatusCode
-	capture.responseHeaders = resp.Header.Clone()
 	capture.responseContent = resp.Header.Get("Content-Type")
+	capture.responseHeaders = resp.Header.Clone()
+	capture.responseEncoding = resp.Header.Get("Content-Encoding")
 	if capture.meta.UpstreamRequestID == "" {
 		for _, name := range []string{common.UpstreamRequestIdKey, "X-Request-Id", "Request-Id", "Openai-Request-Id"} {
 			if value := strings.TrimSpace(resp.Header.Get(name)); value != "" {
@@ -736,20 +775,39 @@ func (capture *RawCapture) write() error {
 	requestStartedAt := capture.requestStartedAt
 	requestBody := append([]byte(nil), capture.requestBody...)
 	responseBody := append([]byte(nil), capture.responseBody.Bytes()...)
-	requestHeaders := capture.requestHeaders.Clone()
-	responseHeaders := capture.responseHeaders.Clone()
+	requestContentType := capture.requestContentType
+	requestContentEncoding := capture.requestEncoding
 	requestMethod := capture.requestMethod
 	upstreamURL := capture.upstreamURL
+	requestHeaders := capture.requestHeaders.Clone()
 	responseStatus := capture.responseStatus
 	responseContent := capture.responseContent
+	responseContentEncoding := capture.responseEncoding
+	responseHeaders := capture.responseHeaders.Clone()
 	requestTruncated := capture.requestTruncated
 	responseTruncated := capture.responseTruncated
 	responseErr := capture.responseErr
 	capture.mu.Unlock()
 
 	redactor := newRawRedactor(meta.SiteHosts, meta.Secrets)
-	requestValue, requestEncoding := redactRawBody(requestBody, requestHeaders.Get("Content-Type"), redactor)
-	responseValue, responseEncoding := redactRawBody(responseBody, responseContent, redactor)
+	requestBody, requestEncoding, requestDecodeTruncated := decodeRawWireBody(requestBody, requestContentEncoding)
+	responseBody, responseEncoding, responseDecodeTruncated := decodeRawWireBody(responseBody, responseContentEncoding)
+	requestValue, requestValueEncoding := redactRawBody(requestBody, requestContentType, redactor)
+	responseValue, responseValueEncoding := redactRawBody(responseBody, responseContent, redactor)
+	requestJSON, err := common.Marshal(requestValue)
+	if err != nil {
+		return err
+	}
+	responseJSON, err := common.Marshal(responseValue)
+	if err != nil {
+		return err
+	}
+	if requestValueEncoding != "" {
+		requestEncoding = requestValueEncoding
+	}
+	if responseValueEncoding != "" {
+		responseEncoding = responseValueEncoding
+	}
 	usage, usageEvents := extractRawUsage(responseBody, responseContent, redactor)
 	responseID, responseModel := extractRawResponseMeta(responseBody, responseContent, redactor)
 	var streamEvents []string
@@ -768,20 +826,20 @@ func (capture *RawCapture) write() error {
 		Version: rawVersion, ID: newRawRecordID(),
 		RequestID: redactor.text(meta.RequestID), UpstreamRequestID: redactor.text(meta.UpstreamRequestID), ResponseID: responseID,
 		RequestStartedAt: requestStartedAt, CreatedAt: startedAt, DurationMS: time.Since(startedAt).Milliseconds(),
-		UserID: meta.UserID, Username: redactor.text(meta.Username), Group: redactor.text(meta.Group),
 		Protocol: redactor.text(meta.Protocol), UpstreamProtocol: redactor.text(meta.UpstreamProtocol),
 		Model: redactor.text(meta.Model), UpstreamModel: redactor.text(meta.UpstreamModel), ResponseModel: responseModel,
 		ChannelID: meta.ChannelID, ChannelName: redactor.text(meta.ChannelName), ChannelType: meta.ChannelType,
-		RetryIndex: meta.RetryIndex, Stream: meta.Stream, StatusCode: responseStatus, ContentType: redactor.text(responseContent),
-		SessionID: redactor.text(meta.SessionID), PromptCacheKey: redactor.text(meta.PromptCacheKey),
-		Usage: usage, UsageEvents: usageEvents,
 		RequestMethod: requestMethod, UpstreamURL: sanitizeRawURL(upstreamURL, redactor),
 		RequestHeaders: sanitizeRawHeaders(requestHeaders, redactor), ResponseHeaders: sanitizeRawHeaders(responseHeaders, redactor),
-		Request: requestValue, Response: responseValue, StreamEvents: streamEvents,
+		RetryIndex: meta.RetryIndex, Stream: meta.Stream, StatusCode: responseStatus, ContentType: redactor.text(responseContent),
+		RequestContentEncoding: requestContentEncoding, ResponseContentEncoding: responseContentEncoding,
+		SessionID: redactor.text(meta.SessionID), PromptCacheKey: redactor.text(meta.PromptCacheKey),
+		Usage: usage, UsageEvents: usageEvents,
+		Request: requestJSON, Response: responseJSON, StreamEvents: streamEvents,
 		RequestEncoding: requestEncoding, ResponseEncoding: responseEncoding,
-		Truncated: requestTruncated || responseTruncated, Error: errorText,
+		Truncated: requestTruncated || responseTruncated || requestDecodeTruncated || responseDecodeTruncated, Error: errorText,
 	}
-	return storeRawRecord(record)
+	return storeRawRecord(record, meta.ListUsername)
 }
 
 type rawCaptureBody struct {
@@ -795,6 +853,9 @@ func (body *rawCaptureBody) Read(p []byte) (int, error) {
 		body.capture.appendResponse(p[:n])
 	}
 	if err == io.EOF {
+		body.capture.mu.Lock()
+		body.capture.responseEOF = true
+		body.capture.mu.Unlock()
 		body.capture.Finish(nil)
 	} else if err != nil {
 		body.capture.Finish(err)
@@ -804,6 +865,11 @@ func (body *rawCaptureBody) Read(p []byte) (int, error) {
 
 func (body *rawCaptureBody) Close() error {
 	err := body.ReadCloser.Close()
+	body.capture.mu.Lock()
+	if !body.capture.responseEOF {
+		body.capture.responseTruncated = true
+	}
+	body.capture.mu.Unlock()
 	body.capture.Finish(err)
 	return err
 }

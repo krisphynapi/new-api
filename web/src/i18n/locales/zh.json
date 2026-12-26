@@ -1640,7 +1640,7 @@
     "Clean task history": "清理历史任务",
     "Clean up inactive cache": "清理不活跃缓存",
     "Cleaned up {{count}} log files, freed {{size}}": "已清理 {{count}} 个日志文件，释放 {{size}}",
-    "Cleaning...": "正在清理...",
+    "Cleaning...": "正在整理...",
     "Cleanup Mode": "清理方式",
     "Cleanup failed": "清理失败",
     "Clear": "清除",
@@ -11624,6 +11624,20 @@
     "Failed to access raw gateway logs": "访问原始网关日志失败",
     "Raw gateway log not found": "未找到原始网关日志",
     "Failed to delete raw gateway logs": "删除原始网关日志失败",
-    "Invalid status code": "无效的状态码"
+    "Invalid status code": "无效的状态码",
+    "Prompt cache key": "提示缓存键",
+    "Filter raw gateway logs": "筛选原始网关日志",
+    "Enter a valid HTTP status code": "请输入有效的 HTTP 状态码",
+    "Clean up raw logs": "整理原始日志",
+    "Checked {{scanned}} raw logs and updated {{updated}}.": "已检查 {{scanned}} 条原始日志，整理 {{updated}} 条。",
+    "Raw log cleanup had {{failed}} failed, {{skipped}} skipped and {{remaining}} remaining.": "原始日志整理有 {{failed}} 条失败、{{skipped}} 条跳过、{{remaining}} 条未完成。",
+    "Failed to reconcile raw gateway logs": "整理原始网关日志失败",
+    "Clean up saved raw logs?": "整理已保存的原始日志？",
+    "All raw logs": "全部原始日志",
+    "Calls": "调用次数",
+    "Truncated": "已截断",
+    "Average duration": "平均耗时",
+    "Scan all existing raw log files. Remove legacy user and group fields, and redact site domains and known keys in saved request, response, usage, headers and URL fields. No call record will be deleted.": "扫描全部原始日志文件，清除旧版记录中的用户和分组字段，并在已保存的请求、响应、usage、请求头和 URL 字段中遮蔽站点域名及已知密钥。不会删除任何调用记录。",
+    "Calls without recorded token usage: {{count}}. Token totals may be incomplete.": "未记录 token 用量的调用：{{count}} 次。汇总可能不完整。"
   }
 }

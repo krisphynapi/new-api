@@ -2,12 +2,14 @@ package conversationtrace
 
 import (
 	"archive/zip"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -26,97 +28,227 @@ const (
 // RawRecord is one gateway-to-upstream call. Request and Response keep the
 // original upstream fields; only site hosts and credentials are redacted.
 type RawRecord struct {
-	Version           int                 `json:"version"`
-	ID                string              `json:"id"`
-	RequestID         string              `json:"request_id,omitempty"`
-	UpstreamRequestID string              `json:"upstream_request_id,omitempty"`
-	ResponseID        string              `json:"response_id,omitempty"`
-	RequestStartedAt  time.Time           `json:"request_started_at"`
-	CreatedAt         time.Time           `json:"created_at"`
-	DurationMS        int64               `json:"duration_ms"`
-	UserID            int                 `json:"user_id,omitempty"`
-	Username          string              `json:"username,omitempty"`
-	Group             string              `json:"group,omitempty"`
-	Protocol          string              `json:"protocol,omitempty"`
-	UpstreamProtocol  string              `json:"upstream_protocol,omitempty"`
-	Model             string              `json:"model,omitempty"`
-	UpstreamModel     string              `json:"upstream_model,omitempty"`
-	ResponseModel     string              `json:"response_model,omitempty"`
-	ChannelID         int                 `json:"channel_id,omitempty"`
-	ChannelName       string              `json:"channel_name,omitempty"`
-	ChannelType       int                 `json:"channel_type,omitempty"`
-	RetryIndex        int                 `json:"retry_index,omitempty"`
-	Stream            bool                `json:"stream"`
-	StatusCode        int                 `json:"status_code"`
-	ContentType       string              `json:"content_type,omitempty"`
-	SessionID         string              `json:"session_id,omitempty"`
-	PromptCacheKey    string              `json:"prompt_cache_key,omitempty"`
-	Usage             json.RawMessage     `json:"usage,omitempty"`
-	UsageEvents       []json.RawMessage   `json:"usage_events,omitempty"`
-	RequestMethod     string              `json:"request_method,omitempty"`
-	UpstreamURL       string              `json:"upstream_url,omitempty"`
-	RequestHeaders    map[string][]string `json:"request_headers,omitempty"`
-	ResponseHeaders   map[string][]string `json:"response_headers,omitempty"`
-	Request           any                 `json:"request,omitempty"`
-	Response          any                 `json:"response,omitempty"`
-	StreamEvents      []string            `json:"stream_events,omitempty"`
-	RequestEncoding   string              `json:"request_encoding,omitempty"`
-	ResponseEncoding  string              `json:"response_encoding,omitempty"`
-	Truncated         bool                `json:"truncated,omitempty"`
-	Error             string              `json:"error,omitempty"`
+	Version                 int                 `json:"version"`
+	ID                      string              `json:"id"`
+	RequestID               string              `json:"request_id,omitempty"`
+	UpstreamRequestID       string              `json:"upstream_request_id,omitempty"`
+	ResponseID              string              `json:"response_id,omitempty"`
+	RequestStartedAt        time.Time           `json:"request_started_at"`
+	CreatedAt               time.Time           `json:"created_at"`
+	DurationMS              int64               `json:"duration_ms"`
+	Protocol                string              `json:"protocol,omitempty"`
+	UpstreamProtocol        string              `json:"upstream_protocol,omitempty"`
+	Model                   string              `json:"model,omitempty"`
+	UpstreamModel           string              `json:"upstream_model,omitempty"`
+	ResponseModel           string              `json:"response_model,omitempty"`
+	ChannelID               int                 `json:"channel_id,omitempty"`
+	ChannelName             string              `json:"channel_name,omitempty"`
+	ChannelType             int                 `json:"channel_type,omitempty"`
+	RequestMethod           string              `json:"request_method,omitempty"`
+	UpstreamURL             string              `json:"upstream_url,omitempty"`
+	RequestHeaders          map[string][]string `json:"request_headers,omitempty"`
+	ResponseHeaders         map[string][]string `json:"response_headers,omitempty"`
+	RetryIndex              int                 `json:"retry_index,omitempty"`
+	Stream                  bool                `json:"stream"`
+	StatusCode              int                 `json:"status_code"`
+	ContentType             string              `json:"content_type,omitempty"`
+	RequestContentEncoding  string              `json:"request_content_encoding,omitempty"`
+	ResponseContentEncoding string              `json:"response_content_encoding,omitempty"`
+	SessionID               string              `json:"session_id,omitempty"`
+	PromptCacheKey          string              `json:"prompt_cache_key,omitempty"`
+	Usage                   json.RawMessage     `json:"usage,omitempty"`
+	UsageEvents             []json.RawMessage   `json:"usage_events,omitempty"`
+	Request                 json.RawMessage     `json:"request,omitempty"`
+	Response                json.RawMessage     `json:"response,omitempty"`
+	StreamEvents            []string            `json:"stream_events,omitempty"`
+	RequestEncoding         string              `json:"request_encoding,omitempty"`
+	ResponseEncoding        string              `json:"response_encoding,omitempty"`
+	Truncated               bool                `json:"truncated,omitempty"`
+	Error                   string              `json:"error,omitempty"`
 }
 
 type RawSummary struct {
-	ID                string    `json:"id"`
-	RequestID         string    `json:"request_id,omitempty"`
-	UpstreamRequestID string    `json:"upstream_request_id,omitempty"`
-	ResponseID        string    `json:"response_id,omitempty"`
-	RequestStartedAt  time.Time `json:"request_started_at"`
-	CreatedAt         time.Time `json:"created_at"`
-	DurationMS        int64     `json:"duration_ms"`
-	UserID            int       `json:"user_id,omitempty"`
-	Username          string    `json:"username,omitempty"`
-	Group             string    `json:"group,omitempty"`
-	Protocol          string    `json:"protocol,omitempty"`
-	UpstreamProtocol  string    `json:"upstream_protocol,omitempty"`
-	Model             string    `json:"model,omitempty"`
-	UpstreamModel     string    `json:"upstream_model,omitempty"`
-	ResponseModel     string    `json:"response_model,omitempty"`
-	ChannelID         int       `json:"channel_id,omitempty"`
-	ChannelName       string    `json:"channel_name,omitempty"`
-	ChannelType       int       `json:"channel_type,omitempty"`
-	RetryIndex        int       `json:"retry_index,omitempty"`
-	Stream            bool      `json:"stream"`
-	StatusCode        int       `json:"status_code"`
-	SessionID         string    `json:"session_id,omitempty"`
-	PromptCacheKey    string    `json:"prompt_cache_key,omitempty"`
-	Size              int64     `json:"size"`
-	Truncated         bool      `json:"truncated,omitempty"`
-	Error             string    `json:"error,omitempty"`
+	ID                string          `json:"id"`
+	RequestID         string          `json:"request_id,omitempty"`
+	UpstreamRequestID string          `json:"upstream_request_id,omitempty"`
+	ResponseID        string          `json:"response_id,omitempty"`
+	RequestStartedAt  time.Time       `json:"request_started_at"`
+	CreatedAt         time.Time       `json:"created_at"`
+	DurationMS        int64           `json:"duration_ms"`
+	Username          string          `json:"username,omitempty"`
+	Protocol          string          `json:"protocol,omitempty"`
+	UpstreamProtocol  string          `json:"upstream_protocol,omitempty"`
+	Model             string          `json:"model,omitempty"`
+	UpstreamModel     string          `json:"upstream_model,omitempty"`
+	ResponseModel     string          `json:"response_model,omitempty"`
+	ChannelID         int             `json:"channel_id,omitempty"`
+	ChannelName       string          `json:"channel_name,omitempty"`
+	ChannelType       int             `json:"channel_type,omitempty"`
+	RetryIndex        int             `json:"retry_index,omitempty"`
+	Stream            bool            `json:"stream"`
+	StatusCode        int             `json:"status_code"`
+	Usage             json.RawMessage `json:"usage,omitempty"`
+	InputTokens       int64           `json:"input_tokens,omitempty"`
+	OutputTokens      int64           `json:"output_tokens,omitempty"`
+	TotalTokens       int64           `json:"total_tokens,omitempty"`
+	UsageReported     bool            `json:"usage_reported,omitempty"`
+	SessionID         string          `json:"session_id,omitempty"`
+	PromptCacheKey    string          `json:"prompt_cache_key,omitempty"`
+	Size              int64           `json:"size"`
+	Truncated         bool            `json:"truncated,omitempty"`
+	Error             string          `json:"error,omitempty"`
+	Reconciled        bool            `json:"reconciled,omitempty"`
+	RepairFailed      bool            `json:"repair_failed,omitempty"`
 }
 
 type RawQuery struct {
-	Page       int
-	PageSize   int
-	UserID     int
-	Group      string
-	Protocol   string
-	Model      string
-	StatusCode int
+	Page        int
+	PageSize    int
+	Protocol    string
+	Model       string
+	ChannelName string
+	StatusCode  int
+}
+
+type RawStats struct {
+	Calls        int   `json:"calls"`
+	Size         int64 `json:"size"`
+	Success      int   `json:"success"`
+	Failed       int   `json:"failed"`
+	Streaming    int   `json:"streaming"`
+	Truncated    int   `json:"truncated"`
+	DurationMS   int64 `json:"duration_ms"`
+	InputTokens  int64 `json:"input_tokens"`
+	OutputTokens int64 `json:"output_tokens"`
+	TotalTokens  int64 `json:"total_tokens"`
+	UsageCalls   int   `json:"usage_calls"`
+}
+
+func (stats *RawStats) add(item RawSummary) {
+	stats.Calls++
+	stats.Size += item.Size
+	stats.DurationMS += item.DurationMS
+	if item.Stream {
+		stats.Streaming++
+	}
+	if item.Truncated {
+		stats.Truncated++
+	}
+	if item.StatusCode >= 200 && item.StatusCode < 300 {
+		stats.Success++
+	} else if item.StatusCode >= 400 || item.Error != "" {
+		stats.Failed++
+	}
+	input, output, total, reported := item.InputTokens, item.OutputTokens, item.TotalTokens, item.UsageReported
+	if !reported && len(item.Usage) > 0 {
+		input, output, total, reported = rawUsageTotals(item.Usage)
+	}
+	if reported {
+		stats.UsageCalls++
+	}
+	stats.InputTokens += input
+	stats.OutputTokens += output
+	stats.TotalTokens += total
+}
+
+func rawUsageTotals(raw json.RawMessage) (input, output, total int64, reported bool) {
+	input, output, total, reported, _ = rawUsageCounts(raw)
+	return input, output, total, reported
+}
+
+func rawUsageCounts(raw json.RawMessage) (input, output, total int64, reported, totalReported bool) {
+	if len(raw) == 0 {
+		return 0, 0, 0, false, false
+	}
+	var object map[string]json.RawMessage
+	if common.UnmarshalNoCopy(raw, &object) != nil {
+		return 0, 0, 0, false, false
+	}
+	values := make(map[string]int64, len(object))
+	for key, child := range object {
+		value, ok := rawInteger(child)
+		if !ok {
+			continue
+		}
+		normalized := strings.ToLower(strings.ReplaceAll(strings.ReplaceAll(key, "_", ""), "-", ""))
+		values[normalized] = value
+	}
+	pick := func(keys ...string) (int64, bool) {
+		for _, key := range keys {
+			if value, ok := values[key]; ok {
+				return value, true
+			}
+		}
+		return 0, false
+	}
+	input, inputFound := pick("prompttokens", "inputtokens", "prompttokencount", "inputtokencount", "inputtokenstotal")
+	output, outputFound := pick("completiontokens", "outputtokens", "candidatestokencount", "outputtokencount", "outputtokenstotal")
+	total, totalFound := pick("totaltokens", "totaltokencount", "totaltokentotal")
+	// Anthropic reports cache input tokens separately from input_tokens.
+	if cache, ok := values["cachecreationinputtokens"]; ok {
+		input += cache
+		inputFound = true
+	}
+	if cache, ok := values["cachereadinputtokens"]; ok {
+		input += cache
+		inputFound = true
+	}
+	reported = inputFound || outputFound || totalFound
+	if !totalFound && (inputFound || outputFound) {
+		total = input + output
+	}
+	return input, output, total, reported, totalFound
+}
+
+func rawRecordUsageTotals(record *RawRecord) (input, output, total int64, reported bool) {
+	if len(record.UsageEvents) == 0 {
+		return rawUsageTotals(record.Usage)
+	}
+	totalReported := false
+	for _, event := range record.UsageEvents {
+		nextInput, nextOutput, nextTotal, ok, nextTotalReported := rawUsageCounts(event)
+		if !ok {
+			continue
+		}
+		reported = true
+		input = max(input, nextInput)
+		output = max(output, nextOutput)
+		if nextTotalReported {
+			totalReported = true
+			total = max(total, nextTotal)
+		}
+	}
+	if !reported {
+		return rawUsageTotals(record.Usage)
+	}
+	if !totalReported && (input > 0 || output > 0) {
+		total = input + output
+	}
+	return input, output, total, true
+}
+
+func rawInteger(raw json.RawMessage) (int64, bool) {
+	if common.GetJsonType(raw) != "number" {
+		return 0, false
+	}
+	value, err := strconv.ParseInt(strings.TrimSpace(string(raw)), 10, 64)
+	return value, err == nil && value >= 0
 }
 
 type RawFilterOptions struct {
-	Models    []string     `json:"models"`
-	Groups    []string     `json:"groups"`
-	Protocols []string     `json:"protocols"`
-	Users     []UserOption `json:"users"`
+	Models    []string `json:"models"`
+	Protocols []string `json:"protocols"`
+	Channels  []string `json:"channels"`
 }
 
-var rawStore = struct {
-	sync.Mutex
-	loaded    bool
-	summaries map[string]RawSummary
-}{summaries: make(map[string]RawSummary)}
+var (
+	rawReconcileMu sync.Mutex
+	rawStore       = struct {
+		sync.Mutex
+		loaded    bool
+		summaries map[string]RawSummary
+	}{summaries: make(map[string]RawSummary)}
+)
 
 func RawDirectory() string {
 	if value := strings.TrimSpace(os.Getenv(rawDirEnv)); value != "" {
@@ -146,9 +278,13 @@ func loadRawIndexLocked() error {
 		return err
 	}
 	for id, summary := range summaries {
-		if validTraceID(id) && id == summary.ID {
-			rawStore.summaries[id] = summary
+		if !validTraceID(id) || id != summary.ID {
+			continue
 		}
+		if !summary.UsageReported && len(summary.Usage) > 0 {
+			summary.InputTokens, summary.OutputTokens, summary.TotalTokens, summary.UsageReported = rawUsageTotals(summary.Usage)
+		}
+		rawStore.summaries[id] = summary
 	}
 	rawStore.loaded = true
 	return nil
@@ -163,18 +299,22 @@ func saveRawIndexLocked() error {
 }
 
 func rawSummaryFromRecord(record *RawRecord, size int64) RawSummary {
+	inputTokens, outputTokens, totalTokens, usageReported := rawRecordUsageTotals(record)
 	return RawSummary{
 		ID: record.ID, RequestID: record.RequestID, UpstreamRequestID: record.UpstreamRequestID, ResponseID: record.ResponseID,
 		RequestStartedAt: record.RequestStartedAt, CreatedAt: record.CreatedAt, DurationMS: record.DurationMS,
-		UserID: record.UserID, Username: record.Username, Group: record.Group, Protocol: record.Protocol, UpstreamProtocol: record.UpstreamProtocol,
+		Protocol: record.Protocol, UpstreamProtocol: record.UpstreamProtocol,
 		Model: record.Model, UpstreamModel: record.UpstreamModel, ResponseModel: record.ResponseModel,
-		ChannelID: record.ChannelID, ChannelName: record.ChannelName, ChannelType: record.ChannelType, RetryIndex: record.RetryIndex,
-		Stream: record.Stream, StatusCode: record.StatusCode, SessionID: record.SessionID, PromptCacheKey: record.PromptCacheKey,
-		Size: size, Truncated: record.Truncated, Error: record.Error,
+		ChannelID: record.ChannelID, ChannelName: record.ChannelName, ChannelType: record.ChannelType,
+		RetryIndex: record.RetryIndex,
+		Stream:     record.Stream, StatusCode: record.StatusCode, Usage: append(json.RawMessage(nil), record.Usage...),
+		InputTokens: inputTokens, OutputTokens: outputTokens, TotalTokens: totalTokens, UsageReported: usageReported,
+		SessionID: record.SessionID, PromptCacheKey: record.PromptCacheKey,
+		Size: size, Truncated: record.Truncated, Error: record.Error, Reconciled: true,
 	}
 }
 
-func storeRawRecord(record *RawRecord) error {
+func storeRawRecord(record *RawRecord, listUsername string) error {
 	if record == nil || !validTraceID(record.ID) {
 		return errors.New("invalid raw record")
 	}
@@ -193,7 +333,9 @@ func storeRawRecord(record *RawRecord) error {
 	if err := loadRawIndexLocked(); err != nil {
 		return err
 	}
-	rawStore.summaries[record.ID] = rawSummaryFromRecord(record, int64(len(payload)))
+	summary := rawSummaryFromRecord(record, int64(len(payload)))
+	summary.Username = listUsername
+	rawStore.summaries[record.ID] = summary
 	if err := pruneRawLocked(time.Now().UTC()); err != nil {
 		return err
 	}
@@ -225,20 +367,27 @@ func pruneRawLocked(now time.Time) error {
 }
 
 func ListRaw(q RawQuery) ([]RawSummary, int, error) {
+	items, total, _, _, err := ListRawWithStats(q)
+	return items, total, err
+}
+
+func ListRawWithStats(q RawQuery) ([]RawSummary, int, RawStats, RawStats, error) {
+	var allStats, filteredStats RawStats
 	rawStore.Lock()
 	if err := loadRawIndexLocked(); err != nil {
 		rawStore.Unlock()
-		return nil, 0, err
+		return nil, 0, allStats, filteredStats, err
 	}
 	items := make([]RawSummary, 0, len(rawStore.summaries))
 	for _, item := range rawStore.summaries {
-		if q.UserID > 0 && item.UserID != q.UserID ||
-			q.Group != "" && item.Group != q.Group ||
-			q.Protocol != "" && item.Protocol != q.Protocol ||
+		allStats.add(item)
+		if q.Protocol != "" && item.Protocol != q.Protocol ||
 			q.Model != "" && item.Model != q.Model ||
+			q.ChannelName != "" && item.ChannelName != q.ChannelName ||
 			q.StatusCode > 0 && item.StatusCode != q.StatusCode {
 			continue
 		}
+		filteredStats.add(item)
 		items = append(items, item)
 	}
 	rawStore.Unlock()
@@ -255,10 +404,10 @@ func ListRaw(q RawQuery) ([]RawSummary, int, error) {
 		pageSize = DefaultPageSize
 	}
 	if total == 0 || page-1 > (total-1)/pageSize {
-		return []RawSummary{}, total, nil
+		return []RawSummary{}, total, allStats, filteredStats, nil
 	}
 	start := (page - 1) * pageSize
-	return items[start:min(start+pageSize, len(items))], total, nil
+	return items[start:min(start+pageSize, len(items))], total, allStats, filteredStats, nil
 }
 
 func RawFilters() (RawFilterOptions, error) {
@@ -268,26 +417,22 @@ func RawFilters() (RawFilterOptions, error) {
 		return RawFilterOptions{}, err
 	}
 	models := make(map[string]struct{})
-	groups := make(map[string]struct{})
 	protocols := make(map[string]struct{})
-	users := make(map[int]UserOption)
+	channels := make(map[string]struct{})
 	for _, item := range rawStore.summaries {
 		if value := strings.TrimSpace(item.Model); value != "" {
 			models[value] = struct{}{}
 		}
-		if value := strings.TrimSpace(item.Group); value != "" {
-			groups[value] = struct{}{}
-		}
 		if value := strings.TrimSpace(item.Protocol); value != "" {
 			protocols[value] = struct{}{}
 		}
-		if item.UserID > 0 {
-			users[item.UserID] = UserOption{ID: item.UserID, Username: strings.TrimSpace(item.Username)}
+		if value := strings.TrimSpace(item.ChannelName); value != "" {
+			channels[value] = struct{}{}
 		}
 	}
 	rawStore.Unlock()
 	return RawFilterOptions{
-		Models: sortedSetValues(models), Groups: sortedSetValues(groups), Protocols: sortedSetValues(protocols), Users: sortedUserOptions(users),
+		Models: sortedSetValues(models), Protocols: sortedSetValues(protocols), Channels: sortedSetValues(channels),
 	}, nil
 }
 
@@ -298,19 +443,6 @@ func sortedSetValues(values map[string]struct{}) []string {
 		result = append(result, value)
 	}
 	sort.Strings(result)
-	return result
-}
-
-func sortedUserOptions(users map[int]UserOption) []UserOption {
-	ids := make([]int, 0, len(users))
-	for id := range users {
-		ids = append(ids, id)
-	}
-	sort.Ints(ids)
-	result := make([]UserOption, 0, len(ids))
-	for _, id := range ids {
-		result = append(result, users[id])
-	}
 	return result
 }
 
@@ -341,6 +473,185 @@ func GetRaw(id string) (*RawRecord, error) {
 		return nil, errors.New("raw record ID mismatch")
 	}
 	return &record, nil
+}
+
+type RawReconcileResult struct {
+	Scanned   int `json:"scanned"`
+	Updated   int `json:"updated"`
+	Failed    int `json:"failed"`
+	Skipped   int `json:"skipped"`
+	Remaining int `json:"remaining"`
+}
+
+// ReconcileRaw checks every raw record and atomically rewrites legacy files
+// with the current site/credential redaction and metadata privacy rules.
+func ReconcileRaw(ctx context.Context, siteHosts []string) (RawReconcileResult, error) {
+	rawReconcileMu.Lock()
+	defer rawReconcileMu.Unlock()
+	var result RawReconcileResult
+
+	rawStore.Lock()
+	if err := loadRawIndexLocked(); err != nil {
+		rawStore.Unlock()
+		return result, err
+	}
+	pending := make([]RawSummary, 0, len(rawStore.summaries))
+	for _, summary := range rawStore.summaries {
+		if !summary.Reconciled {
+			pending = append(pending, summary)
+		}
+	}
+	rawStore.Unlock()
+	sort.Slice(pending, func(i, j int) bool {
+		if pending[i].CreatedAt.Equal(pending[j].CreatedAt) {
+			return pending[i].ID < pending[j].ID
+		}
+		return pending[i].CreatedAt.Before(pending[j].CreatedAt)
+	})
+
+	for _, snapshot := range pending {
+		if err := ctx.Err(); err != nil {
+			return result, err
+		}
+		result.Scanned++
+		if err := reconcileRawRecord(snapshot, siteHosts); err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				result.Skipped++
+			} else {
+				result.Failed++
+			}
+			continue
+		}
+		result.Updated++
+	}
+
+	rawStore.Lock()
+	defer rawStore.Unlock()
+	for _, summary := range rawStore.summaries {
+		if !summary.Reconciled {
+			result.Remaining++
+		}
+	}
+	return result, nil
+}
+
+func reconcileRawRecord(snapshot RawSummary, siteHosts []string) error {
+	rawStore.Lock()
+	defer rawStore.Unlock()
+	if err := loadRawIndexLocked(); err != nil {
+		return err
+	}
+	current, ok := rawStore.summaries[snapshot.ID]
+	if !ok {
+		return os.ErrNotExist
+	}
+	if current.Reconciled {
+		return nil
+	}
+	if !current.CreatedAt.Equal(snapshot.CreatedAt) || current.Size != snapshot.Size {
+		return errors.New("raw record changed during reconciliation")
+	}
+	path := filepath.Join(RawDirectory(), snapshot.ID+".json")
+	info, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() || info.Size() != snapshot.Size {
+		return errors.New("raw record changed during reconciliation")
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	var record RawRecord
+	if err := common.DecodeJsonBody(file, &record); err != nil {
+		_ = file.Close()
+		return err
+	}
+	if record.ID != snapshot.ID {
+		_ = file.Close()
+		return errors.New("raw record ID mismatch")
+	}
+	legacyUsername := current.Username
+	if legacyUsername == "" {
+		if _, err := file.Seek(0, io.SeekStart); err != nil {
+			_ = file.Close()
+			return err
+		}
+		var legacyIdentity struct {
+			Username string `json:"username"`
+		}
+		if err := common.DecodeJsonBody(file, &legacyIdentity); err != nil {
+			_ = file.Close()
+			return err
+		}
+		legacyUsername = strings.TrimSpace(legacyIdentity.Username)
+	}
+	if err := file.Close(); err != nil {
+		return err
+	}
+
+	redactor := newRawRedactor(siteHosts, nil)
+	if len(record.Request) > 0 {
+		data, err := common.Marshal(redactor.value(record.Request))
+		if err != nil {
+			return err
+		}
+		record.Request = data
+	}
+	if len(record.Response) > 0 {
+		data, err := common.Marshal(redactor.value(record.Response))
+		if err != nil {
+			return err
+		}
+		record.Response = data
+	}
+	if len(record.Usage) > 0 {
+		data, err := common.Marshal(redactor.value(record.Usage))
+		if err != nil {
+			return err
+		}
+		record.Usage = data
+	}
+	for i, usage := range record.UsageEvents {
+		data, err := common.Marshal(redactor.value(usage))
+		if err != nil {
+			return err
+		}
+		record.UsageEvents[i] = data
+	}
+	for i, event := range record.StreamEvents {
+		record.StreamEvents[i] = redactor.text(event)
+	}
+	record.RequestID = redactor.text(record.RequestID)
+	record.UpstreamRequestID = redactor.text(record.UpstreamRequestID)
+	record.ResponseID = redactor.text(record.ResponseID)
+	record.Protocol = redactor.text(record.Protocol)
+	record.UpstreamProtocol = redactor.text(record.UpstreamProtocol)
+	record.Model = redactor.text(record.Model)
+	record.UpstreamModel = redactor.text(record.UpstreamModel)
+	record.ResponseModel = redactor.text(record.ResponseModel)
+	record.ChannelName = redactor.text(record.ChannelName)
+	record.UpstreamURL = sanitizeRawURL(record.UpstreamURL, redactor)
+	record.RequestHeaders = sanitizeRawHeaders(record.RequestHeaders, redactor)
+	record.ResponseHeaders = sanitizeRawHeaders(record.ResponseHeaders, redactor)
+	record.ContentType = redactor.text(record.ContentType)
+	record.SessionID = redactor.text(record.SessionID)
+	record.PromptCacheKey = redactor.text(record.PromptCacheKey)
+	record.Error = redactor.text(record.Error)
+
+	payload, err := common.Marshal(&record)
+	if err != nil {
+		return err
+	}
+	if err := writeAtomic(path, payload, 0o600); err != nil {
+		return err
+	}
+	current = rawSummaryFromRecord(&record, int64(len(payload)))
+	current.Username = legacyUsername
+	current.Reconciled = true
+	rawStore.summaries[record.ID] = current
+	return saveRawIndexLocked()
 }
 
 func DeleteRaw(ids []string) (deleted, failed []string, err error) {

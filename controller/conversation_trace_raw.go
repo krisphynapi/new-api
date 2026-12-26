@@ -14,6 +14,15 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+func ReconcileRawTraces(c *gin.Context) {
+	result, err := conversationtrace.ReconcileRaw(c.Request.Context(), conversationtrace.SiteHosts(c.Request.Host))
+	if err != nil {
+		common.ApiErrorStatus(c, http.StatusInternalServerError, common.NewMessage("Failed to reconcile raw gateway logs"))
+		return
+	}
+	common.ApiSuccess(c, result)
+}
+
 func GetRawTraceFilters(c *gin.Context) {
 	options, err := conversationtrace.RawFilters()
 	if err != nil {
@@ -30,14 +39,7 @@ func ListRawTraces(c *gin.Context) {
 	if pageSize <= 0 || pageSize > conversationtrace.MaxPageSize {
 		pageSize = conversationtrace.DefaultPageSize
 	}
-	var userID int
-	if value := strings.TrimSpace(c.Query("user_id")); value != "" {
-		var err error
-		if userID, err = strconv.Atoi(value); err != nil || userID <= 0 {
-			common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid user ID"))
-			return
-		}
-	}
+	channelName := strings.TrimSpace(c.Query("channel"))
 	statusCode := 0
 	if value := strings.TrimSpace(c.Query("status_code")); value != "" {
 		parsed, err := strconv.Atoi(value)
@@ -47,16 +49,18 @@ func ListRawTraces(c *gin.Context) {
 		}
 		statusCode = parsed
 	}
-	items, total, err := conversationtrace.ListRaw(conversationtrace.RawQuery{
-		Page: page, PageSize: pageSize, UserID: userID,
-		Group: strings.TrimSpace(c.Query("group")), Protocol: strings.TrimSpace(c.Query("protocol")),
-		Model: strings.TrimSpace(c.Query("model")), StatusCode: statusCode,
+	items, total, stats, filteredStats, err := conversationtrace.ListRawWithStats(conversationtrace.RawQuery{
+		Page: page, PageSize: pageSize, Protocol: strings.TrimSpace(c.Query("protocol")),
+		Model: strings.TrimSpace(c.Query("model")), ChannelName: channelName, StatusCode: statusCode,
 	})
 	if err != nil {
 		common.ApiError(c, err)
 		return
 	}
-	common.ApiSuccess(c, gin.H{"items": items, "total": total, "page": page, "page_size": pageSize})
+	common.ApiSuccess(c, gin.H{
+		"items": items, "total": total, "stats": stats, "filtered_stats": filteredStats,
+		"page": page, "page_size": pageSize,
+	})
 }
 
 func GetRawTrace(c *gin.Context) {

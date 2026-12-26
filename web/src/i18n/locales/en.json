@@ -11624,6 +11624,20 @@
     "Failed to access raw gateway logs": "Failed to access raw gateway logs",
     "Raw gateway log not found": "Raw gateway log not found",
     "Failed to delete raw gateway logs": "Failed to delete raw gateway logs",
-    "Invalid status code": "Invalid status code"
+    "Invalid status code": "Invalid status code",
+    "Prompt cache key": "Prompt cache key",
+    "Filter raw gateway logs": "Filter raw gateway logs",
+    "Enter a valid HTTP status code": "Enter a valid HTTP status code",
+    "Clean up raw logs": "Clean up raw logs",
+    "Checked {{scanned}} raw logs and updated {{updated}}.": "Checked {{scanned}} raw logs and updated {{updated}}.",
+    "Raw log cleanup had {{failed}} failed, {{skipped}} skipped and {{remaining}} remaining.": "Raw log cleanup had {{failed}} failed, {{skipped}} skipped and {{remaining}} remaining.",
+    "Failed to reconcile raw gateway logs": "Failed to reconcile raw gateway logs",
+    "Clean up saved raw logs?": "Clean up saved raw logs?",
+    "All raw logs": "All raw logs",
+    "Calls": "Calls",
+    "Truncated": "Truncated",
+    "Average duration": "Average duration",
+    "Scan all existing raw log files. Remove legacy user and group fields, and redact site domains and known keys in saved request, response, usage, headers and URL fields. No call record will be deleted.": "Scan all existing raw log files. Remove legacy user and group fields, and redact site domains and known keys in saved request, response, usage, headers and URL fields. No call record will be deleted.",
+    "Calls without recorded token usage: {{count}}. Token totals may be incomplete.": "Calls without recorded token usage: {{count}}. Token totals may be incomplete."
   }
 }

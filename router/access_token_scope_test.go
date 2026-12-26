@@ -170,6 +170,7 @@ var accessTokenHelperRoutes = map[string]authz.Permission{
 	"GET /api/conversation-traces/raw/:id/export":   authz.OpsRead,
 	"POST /api/conversation-traces/raw/export":      authz.OpsRead,
 	"POST /api/conversation-traces/raw/delete":      authz.OpsWrite,
+	"POST /api/conversation-traces/raw/reconcile":   authz.OpsWrite,
 	"GET /api/conversation-traces/:id":              authz.OpsRead,
 	"GET /api/conversation-traces/:id/export":       authz.OpsRead,
 	"POST /api/conversation-traces/export":          authz.OpsRead,

@@ -1823,7 +1823,7 @@
     "Clean up inactive cache": "Dọn dẹp bộ nhớ đệm không hoạt động",
     "Clean Up Log Files": "Dọn dẹp tệp nhật ký",
     "Cleaned up {{count}} log files, freed {{size}}": "Đã dọn dẹp {{count}} tệp nhật ký, giải phóng {{size}}",
-    "Cleaning...": "Đang dọn dẹp...",
+    "Cleaning...": "Đang dọn...",
     "Cleanup failed": "Dọn dẹp thất bại",
     "Cleanup Mode": "Chế độ dọn dẹp",
     "Clear": "Xóa",
@@ -11624,6 +11624,20 @@
     "Failed to access raw gateway logs": "Không thể truy cập nhật ký thô của cổng",
     "Raw gateway log not found": "Không tìm thấy nhật ký thô của cổng",
     "Failed to delete raw gateway logs": "Không thể xóa nhật ký thô của cổng",
-    "Invalid status code": "Mã trạng thái không hợp lệ"
+    "Invalid status code": "Mã trạng thái không hợp lệ",
+    "Prompt cache key": "Khóa bộ nhớ đệm lời nhắc",
+    "Filter raw gateway logs": "Lọc nhật ký thô của cổng",
+    "Enter a valid HTTP status code": "Nhập mã trạng thái HTTP hợp lệ",
+    "Clean up raw logs": "Dọn nhật ký thô",
+    "Checked {{scanned}} raw logs and updated {{updated}}.": "Đã kiểm tra {{scanned}} nhật ký thô và cập nhật {{updated}}.",
+    "Raw log cleanup had {{failed}} failed, {{skipped}} skipped and {{remaining}} remaining.": "Dọn nhật ký: {{failed}} lỗi, {{skipped}} bỏ qua, còn {{remaining}}.",
+    "Failed to reconcile raw gateway logs": "Không thể dọn nhật ký thô của cổng",
+    "Clean up saved raw logs?": "Dọn nhật ký thô đã lưu?",
+    "All raw logs": "Tất cả nhật ký thô",
+    "Calls": "Lượt gọi",
+    "Truncated": "Bị cắt",
+    "Average duration": "Thời lượng trung bình",
+    "Scan all existing raw log files. Remove legacy user and group fields, and redact site domains and known keys in saved request, response, usage, headers and URL fields. No call record will be deleted.": "Quét tất cả nhật ký thô, xóa các trường người dùng và nhóm cũ, đồng thời che tên miền trang và khóa đã biết trong request, response, usage, header và URL đã lưu. Không xóa bản ghi cuộc gọi.",
+    "Calls without recorded token usage: {{count}}. Token totals may be incomplete.": "Lượt gọi không có dữ liệu sử dụng token: {{count}}. Tổng số có thể chưa đầy đủ."
   }
 }
