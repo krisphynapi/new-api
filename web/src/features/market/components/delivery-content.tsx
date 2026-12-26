@@ -110,8 +110,8 @@ export function DeliveryContentView(props: {
   return (
     <div className='flex w-full min-w-0 flex-col gap-2'>
       {item.content ? (
-        <div className='bg-muted/40 flex items-start justify-between gap-2 rounded-md border px-2.5 py-2'>
-          <span className='font-mono text-xs break-all whitespace-pre-wrap'>
+        <div className='bg-muted/40 flex min-w-0 items-start justify-between gap-2 rounded-md border px-2.5 py-2'>
+          <span className='min-w-0 flex-1 font-mono text-xs break-all whitespace-pre-wrap'>
             {item.content}
           </span>
           <Button
@@ -139,7 +139,7 @@ export function DeliveryContentView(props: {
               href={url}
               target='_blank'
               rel='noreferrer'
-              className='bg-muted block overflow-hidden rounded-md border transition-opacity hover:opacity-90'
+              className='bg-muted block min-w-0 overflow-hidden rounded-md border transition-opacity hover:opacity-90'
             >
               <img
                 src={url}
@@ -157,7 +157,7 @@ export function DeliveryContentView(props: {
           {item.files.map((file, index) => (
             <div
               key={`${file.download_url}-${index}`}
-              className='bg-muted/40 flex items-center gap-2 rounded-md border px-2 py-1.5'
+              className='bg-muted/40 flex min-w-0 items-center gap-2 rounded-md border px-2 py-1.5'
             >
               <FileText className='text-muted-foreground size-3.5 shrink-0' />
               <span className='min-w-0 flex-1 truncate text-xs'>

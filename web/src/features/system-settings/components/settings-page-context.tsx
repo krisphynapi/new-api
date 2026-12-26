@@ -28,10 +28,7 @@ import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
-import {
-  canWriteSettings,
-  type SettingsArea,
-} from '@/lib/settings-permissions'
+import { canWriteSettings, type SettingsArea } from '@/lib/settings-permissions'
 import { useAuthStore } from '@/stores/auth-store'
 
 type SettingsPageContextValue = {
@@ -134,6 +131,7 @@ type SettingsPageFormActionsProps = {
   savingLabel?: string
   resetLabel?: string
   resetVariant?: ComponentProps<typeof Button>['variant']
+  buttonClassName?: string
   saveButtonRef?: RefObject<HTMLButtonElement | null>
 }
 
@@ -151,6 +149,7 @@ export function SettingsPageFormActions(props: SettingsPageFormActionsProps) {
           type='button'
           size='sm'
           variant={props.resetVariant ?? 'outline'}
+          className={props.buttonClassName}
           onClick={props.onReset}
           disabled={props.isResetDisabled || props.isSaving}
         >
@@ -162,6 +161,7 @@ export function SettingsPageFormActions(props: SettingsPageFormActionsProps) {
         ref={props.saveButtonRef}
         type='button'
         size='sm'
+        className={props.buttonClassName}
         onClick={props.onSave}
         disabled={props.isSaving || props.isSaveDisabled}
       >

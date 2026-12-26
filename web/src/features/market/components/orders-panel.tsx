@@ -114,7 +114,7 @@ function AfterSaleBlock(props: { orderId: number; orderStatus: number }) {
   }
 
   return (
-    <div className='rounded-md border px-2.5 py-2 text-[11px]'>
+    <div className='min-w-0 rounded-md border px-2.5 py-2 text-[11px]'>
       <div className='flex items-start justify-between gap-2'>
         <div className='min-w-0 flex-1'>
           <div className='text-muted-foreground flex items-center gap-1'>
@@ -248,10 +248,10 @@ function OrderDetailDialog(props: {
       open={(props.orderId ?? 0) > 0}
       onOpenChange={(v) => !v && props.onClose()}
     >
-      <DialogContent className='sm:max-w-xl'>
+      <DialogContent className='min-w-0 grid-cols-[minmax(0,1fr)] overflow-x-hidden sm:max-w-xl'>
         <DialogHeader>
           <DialogTitle className='text-base'>{t('Order detail')}</DialogTitle>
-          <DialogDescription className='font-mono text-xs'>
+          <DialogDescription className='font-mono text-xs break-all'>
             {detail?.order.trade_no ?? '...'}
           </DialogDescription>
         </DialogHeader>
@@ -261,28 +261,30 @@ function OrderDetailDialog(props: {
           </div>
         ) : detail ? (
           <div className='flex flex-col gap-3'>
-            <div className='grid grid-cols-2 gap-2 text-xs'>
+            <div className='grid min-w-0 grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-3 gap-y-2 text-xs'>
               <span className='text-muted-foreground'>{t('Product')}</span>
-              <span className='text-right'>{detail.order.product_name}</span>
+              <span className='min-w-0 text-right break-words'>
+                {detail.order.product_name}
+              </span>
               <span className='text-muted-foreground'>{t('Quantity')}</span>
-              <span className='text-right font-mono'>
+              <span className='min-w-0 text-right font-mono'>
                 {detail.order.quantity}
               </span>
               <span className='text-muted-foreground'>{t('Total')}</span>
-              <span className='text-right font-mono'>
+              <span className='min-w-0 text-right font-mono'>
                 {grass(detail.order.total_price)}
               </span>
               <span className='text-muted-foreground'>{t('Status')}</span>
-              <span className='text-right'>
+              <span className='min-w-0 text-right'>
                 {orderStatusBadge(detail.order.status, t)}
               </span>
             </div>
-            <div className='flex max-h-[45vh] flex-col gap-2 overflow-y-auto'>
+            <div className='flex max-h-[45vh] min-w-0 flex-col gap-2 overflow-x-hidden overflow-y-auto'>
               {detail.items.map((item) => (
                 <div
                   key={item.id}
                   className={cn(
-                    'rounded-md border p-2',
+                    'min-w-0 rounded-md border p-2',
                     item.revoked && 'opacity-50'
                   )}
                 >
@@ -300,7 +302,11 @@ function OrderDetailDialog(props: {
               ))}
             </div>
             {detail.items.length > 0 ? (
-              <Button variant='outline' className='gap-1.5' onClick={copyAll}>
+              <Button
+                variant='outline'
+                className='w-full gap-1.5'
+                onClick={copyAll}
+              >
                 <Copy className='size-4' />
                 {t('Copy all')}
               </Button>
