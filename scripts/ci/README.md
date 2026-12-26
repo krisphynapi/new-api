@@ -53,7 +53,7 @@
 - 旧主的 Redis 容器为 `newapi-redis`，原扩展机为 `newapi-redis-standby`。两台都应报告 `role:slave`、`master_host:10.188.0.1`、`master_link_status:up` 和 `master_sync_in_progress:0`。核对 Redis 主节点的复制偏移和两条已连接的副本。
 - 主机 `newapi-prod16-file-mirror.timer` 将 avatars、image-tasks、market-files 和 vendor-icons 镜像到两台备机的 `/opt/newapi-ha/files`。查看对应 service 的日志并检查最近同步时间。备机接管时使用本机文件副本。原扩展机遗留的 NFS 和 TLS 同步配置属于旧拓扑。
 - 整机故障时，先隔离现主的 Web、worker、PostgreSQL 和 Redis 写入。SSH 或健康探针超时本身无法证明已停写。比较两台备机的回放 LSN，选回放位置最新的一台，核对 Redis 偏移与文件同步时间。备用链路断开时，异步复制可能落后。
-- 在选定备机提升 PostgreSQL 和 Redis。使用生产当前经签名验证的镜像，将 Web 槽和唯一 worker 指向该机已提升的 PostgreSQL、Redis 和本地镜像文件，检查容器重启策略。切换本机 OpenResty 指向该 Web 槽，直连验证两个域名的 HTTPS、`/api/status` 和真实 SSE，随后在当前权威 DNS 服务将根域名和 `www`、`api`、`test` 的 A 记录切至新主。Cloudflare 接管权威解析后，在 Cloudflare 保持这些记录为 DNS only，更新检测程序的 `EXPECTED_IPV4` 并复测。更新 GitHub 的生产 SSH 主机、主机公钥、部署密钥，确认云端发布预检。
+- 在选定备机提升 PostgreSQL 和 Redis。使用生产当前经签名验证的镜像，将 Web 槽和唯一 worker 指向该机已提升的 PostgreSQL、Redis 和本地镜像文件，检查容器重启策略。切换本机 OpenResty 指向该 Web 槽，直连验证两个域名的 HTTPS、`/api/status` 和真实 SSE，核对权威委派后，在 Cloudflare 将根域名和 `www`、`api`、`test` 的 DNS-only A 记录切至新主，更新检测程序的 `EXPECTED_IPV4` 并复测。更新 GitHub 的生产 SSH 主机、主机公钥、部署密钥，确认云端发布预检。
 - 恢复的原主机以备机身份重新加入。确认旧数据库时间线已隔离，使用新主的物理副本重建。旧 `newapi-dns.timer` 保持停用。
 
 ## Cloudflare DNS 检测
