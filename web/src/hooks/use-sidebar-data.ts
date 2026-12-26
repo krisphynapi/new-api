@@ -18,11 +18,11 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import {
   Activity,
+  Bike,
   Box,
   ClipboardList,
   ShoppingBag,
   FileText,
-  Fingerprint,
   Globe,
   FlaskConical,
   HeartPulse,
@@ -192,6 +192,13 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
           icon: HeartPulse,
         },
         {
+          // 智商测试：自行车测试 + 指纹测试。
+          id: 'fingerprint',
+          title: t('IQ Test'),
+          url: '/fingerprint',
+          icon: Bike,
+        },
+        {
           id: 'keys',
           title: t('API Keys'),
           url: '/keys',
@@ -318,19 +325,6 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
             { resource: 'settings_operations', action: 'read' },
           ],
           badge: badges.modelPricing,
-        },
-      ],
-    },
-    {
-      // 站内「模型指纹」：纯 API 对接指纹检测，服务端排队执行，记录公开、测试人匿名。
-      id: 'tools',
-      title: t('Tools'),
-      items: [
-        {
-          id: 'fingerprint',
-          title: t('Detection Center'),
-          url: '/fingerprint',
-          icon: Fingerprint,
         },
       ],
     },

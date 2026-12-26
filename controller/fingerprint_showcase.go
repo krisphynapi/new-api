@@ -11,8 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// ListFingerprintShowcaseJobs 检测中心展示区统一列表：把 probe 四类测试与指纹检测合并分页。
-// personal 看当前用户全部状态；all 仅看已完成的公开结果，且不暴露测试人。
+// ListFingerprintShowcaseJobs 指纹测试展示区：个人信息看全部状态，全站只看已完成结果。
 // 点赞数公开；点踩数只返回给管理员，且只在全站视图返回。
 func ListFingerprintShowcaseJobs(c *gin.Context) {
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
@@ -26,7 +25,7 @@ func ListFingerprintShowcaseJobs(c *gin.Context) {
 	scope := strings.TrimSpace(c.DefaultQuery("scope", "personal"))
 	personal := scope != "all"
 	testType := strings.TrimSpace(c.Query("test_type"))
-	if testType != "" && testType != "fingerprint" && !isProbeTestType(testType) {
+	if testType != "" && testType != "fingerprint" {
 		common.ApiErrorMsg(c, "invalid test_type")
 		return
 	}
@@ -35,59 +34,26 @@ func ListFingerprintShowcaseJobs(c *gin.Context) {
 	userId := c.GetInt("id")
 	isAdmin := c.GetInt("role") >= 10
 
-	refs, total, err := model.ListShowcaseJobRefs(userId, personal, testType, group, modelName, limit, offset)
+	jobs, total, err := model.ListFingerprintShowcaseJobs(userId, personal, group, modelName, limit, offset)
 	if err != nil {
 		common.ApiError(c, err)
 		return
 	}
-
-	probeIds := make([]int64, 0, len(refs))
-	fingerprintIds := make([]int64, 0, len(refs))
-	for _, ref := range refs {
-		if ref.Source == "fingerprint" {
-			fingerprintIds = append(fingerprintIds, ref.Id)
-		} else {
-			probeIds = append(probeIds, ref.Id)
-		}
+	ids := make([]int64, 0, len(jobs))
+	for i := range jobs {
+		ids = append(ids, jobs[i].Id)
 	}
-	probeJobs, err := model.GetFingerprintProbeJobsByIDs(probeIds)
+	votes, err := model.GetFingerprintJobVoteCounts(ids)
 	if err != nil {
 		common.ApiError(c, err)
 		return
 	}
-	fingerprintJobs, err := model.GetFingerprintJobsByIDs(fingerprintIds)
-	if err != nil {
-		common.ApiError(c, err)
-		return
-	}
-	fpVotes, err := model.GetFingerprintJobVoteCounts(fingerprintIds)
-	if err != nil {
-		common.ApiError(c, err)
-		return
-	}
-
-	items := make([]gin.H, 0, len(refs))
-	for _, ref := range refs {
-		if ref.Source == "fingerprint" {
-			job, ok := fingerprintJobs[ref.Id]
-			if !ok {
-				continue
-			}
-			counts := fpVotes[ref.Id]
-			items = append(items, fingerprintShowcaseSummary(job, counts, isAdmin && !personal))
-			continue
-		}
-		job, ok := probeJobs[ref.Id]
-		if !ok {
-			continue
-		}
-		privateCopy := *job
+	items := make([]gin.H, 0, len(jobs))
+	for i := range jobs {
+		privateCopy := jobs[i]
 		privateCopy.UserId = 0
 		privateCopy.Username = ""
-		privateCopy.Email = ""
-		item := probeJobSummary(&privateCopy, isAdmin && !personal, personal)
-		item["source"] = "probe"
-		items = append(items, item)
+		items = append(items, fingerprintShowcaseSummary(&privateCopy, votes[jobs[i].Id], isAdmin && !personal))
 	}
 	common.ApiSuccess(c, gin.H{"jobs": items, "total": total})
 }
@@ -136,7 +102,7 @@ func fingerprintShowcaseSummary(job *model.FingerprintJob, counts model.Showcase
 	return item
 }
 
-// VoteFingerprintJob 给全站指纹检测结果点赞/点踩（与 probe 投票相同的正负 1 语义）。
+// VoteFingerprintJob 给全站指纹检测结果点赞/点踩。
 func VoteFingerprintJob(c *gin.Context) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil || id <= 0 {

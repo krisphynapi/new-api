@@ -42,7 +42,6 @@ var accessTokenExemptRoutes = []string{
 	"GET /api/fingerprint/detector",
 	"GET /api/fingerprint/jobs",
 	"GET /api/fingerprint/jobs/:id",
-	"GET /api/fingerprint/probe/jobs/:id/render",
 	"GET /api/fingerprint/records",
 
 	// Anonymous account entry points.

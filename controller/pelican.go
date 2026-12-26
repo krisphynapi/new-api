@@ -1,0 +1,749 @@
+package controller
+
+import (
+	"bytes"
+	"encoding/base64"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/model"
+
+	"github.com/gin-gonic/gin"
+)
+
+const (
+	pelicanQueueSize      = 256
+	pelicanWorkers        = 2
+	pelicanTimeout        = 240 * time.Second
+	pelicanMaxPromptChars = 8000
+	pelicanMaxTargets     = 200
+)
+
+var (
+	pelicanQueue     chan int64
+	pelicanQueueOnce sync.Once
+
+	pelicanSVGExtractRe    = regexp.MustCompile(`(?is)<svg[\s\S]*?</svg>`)
+	pelicanSVGScriptRe     = regexp.MustCompile(`(?is)<script[\s\S]*?</script>`)
+	pelicanSVGForeignRe    = regexp.MustCompile(`(?is)<foreignObject[\s\S]*?</foreignObject>`)
+	pelicanSVGIframeRe     = regexp.MustCompile(`(?is)<iframe[\s\S]*?</iframe>`)
+	pelicanSVGEventAttrRe  = regexp.MustCompile(`(?is)\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)`)
+	pelicanSVGJavascriptRe = regexp.MustCompile(`(?is)javascript:`)
+)
+
+// StartPelicanWorkers 启动自行车测试的生成队列和后台调度。
+func StartPelicanWorkers() {
+	pelicanQueueOnce.Do(func() {
+		if err := model.EnsurePelicanSeedPrompts(); err != nil {
+			common.SysError("pelican: seed prompts failed: " + err.Error())
+		}
+		if err := model.RecoverInterruptedPelicanDrawings(); err != nil {
+			common.SysError("pelican: recover interrupted drawings failed: " + err.Error())
+		}
+		pelicanQueue = make(chan int64, pelicanQueueSize)
+		for i := range pelicanWorkers {
+			go func(worker int) {
+				for id := range pelicanQueue {
+					runPelicanDrawing(id)
+				}
+				common.SysError(fmt.Sprintf("pelican worker %d exited", worker))
+			}(i)
+		}
+		go pelicanSchedulerLoop()
+		common.SysLog(fmt.Sprintf("pelican workers started: %d", pelicanWorkers))
+	})
+}
+
+func enqueuePelicanDrawing(id int64) error {
+	StartPelicanWorkers()
+	select {
+	case pelicanQueue <- id:
+		return nil
+	default:
+		return fmt.Errorf("生成队列已满，请稍后重试")
+	}
+}
+
+func pelicanSchedulerLoop() {
+	ticker := time.NewTicker(time.Minute)
+	defer ticker.Stop()
+	for range ticker.C {
+		queueScheduledPelicanDrawings()
+	}
+}
+
+func queueScheduledPelicanDrawings() {
+	settings, err := model.GetPelicanSettings()
+	if err != nil || !settings.Enabled || len(settings.Targets) == 0 {
+		return
+	}
+	now := time.Now().Unix()
+	interval := int64(settings.IntervalMinutes) * 60
+	for _, target := range settings.Targets {
+		active, err := model.HasActivePelicanDrawing(target.Group, target.Model)
+		if err != nil || active {
+			continue
+		}
+		last, err := model.LastPelicanDrawingAt(target.Group, target.Model)
+		if err != nil || (last > 0 && now-last < interval) {
+			continue
+		}
+		_, _ = queuePelicanTarget(target, 0, "schedule", settings)
+	}
+}
+
+func queuePelicanTarget(target model.PelicanTarget, preferredPromptID int64, trigger string, settings model.PelicanSettingsPayload) (bool, error) {
+	target.Group = strings.TrimSpace(target.Group)
+	target.Model = strings.TrimSpace(target.Model)
+	if target.Group == "" || target.Model == "" {
+		return false, fmt.Errorf("请先选择分组和模型")
+	}
+	if target.ModelDisplay == "" {
+		target.ModelDisplay = target.Model
+	}
+	active, err := model.HasActivePelicanDrawing(target.Group, target.Model)
+	if err != nil {
+		return false, err
+	}
+	if active {
+		return false, nil
+	}
+	prompt, err := model.PickPelicanPrompt(preferredPromptID)
+	if err != nil {
+		return false, err
+	}
+	maxTokens := settings.MaxTokens
+	if maxTokens <= 0 {
+		maxTokens = model.PelicanDefaultMaxTokens
+	}
+	effort := strings.TrimSpace(settings.Effort)
+	if effort == "" {
+		effort = model.PelicanDefaultEffort
+	}
+	row := &model.PelicanDrawing{
+		Group:        target.Group,
+		Model:        target.Model,
+		ModelDisplay: target.ModelDisplay,
+		PromptId:     prompt.Id,
+		PromptTitle:  prompt.Title,
+		Prompt:       prompt.Prompt,
+		Effort:       effort,
+		MaxTokens:    maxTokens,
+		Status:       "queued",
+		Trigger:      trigger,
+		CreatedAt:    time.Now().Unix(),
+	}
+	if err := model.CreatePelicanDrawing(row); err != nil {
+		return false, err
+	}
+	_ = model.TouchPelicanPrompt(prompt.Id)
+	if err := enqueuePelicanDrawing(row.Id); err != nil {
+		_ = model.UpdatePelicanDrawingFields(row.Id, map[string]any{
+			"status": "failed", "error": err.Error(), "finished_at": time.Now().Unix(),
+		})
+		return false, err
+	}
+	return true, nil
+}
+
+func runPelicanDrawing(id int64) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			common.SysError(fmt.Sprintf("pelican drawing %d panic: %v", id, recovered))
+			_ = model.UpdatePelicanDrawingFields(id, map[string]any{
+				"status": "failed", "error": "生成任务异常", "finished_at": time.Now().Unix(),
+			})
+		}
+	}()
+	row, err := model.GetPelicanDrawing(id)
+	if err != nil || row.Status != "queued" {
+		return
+	}
+	start := time.Now()
+	_ = model.UpdatePelicanDrawingFields(id, map[string]any{
+		"status": "running", "started_at": start.Unix(), "error": "",
+	})
+	text, err := samplePelicanText(row.Group, row.Model, row.Prompt, row.MaxTokens, row.Effort)
+	if err != nil {
+		_ = model.UpdatePelicanDrawingFields(id, map[string]any{
+			"status": "failed", "error": err.Error(), "duration_ms": time.Since(start).Milliseconds(),
+			"finished_at": time.Now().Unix(),
+		})
+		return
+	}
+	svg := extractPelicanSVG(text)
+	if svg == "" {
+		_ = model.UpdatePelicanDrawingFields(id, map[string]any{
+			"status": "failed", "error": "未解析到 SVG 成品", "duration_ms": time.Since(start).Milliseconds(),
+			"finished_at": time.Now().Unix(),
+		})
+		return
+	}
+	_ = model.UpdatePelicanDrawingFields(id, map[string]any{
+		"status": "done", "svg": svg, "error": "", "duration_ms": time.Since(start).Milliseconds(),
+		"finished_at": time.Now().Unix(),
+	})
+}
+
+func extractPelicanSVG(text string) string {
+	raw := text
+	if match := pelicanSVGExtractRe.FindString(text); match != "" {
+		raw = match
+	}
+	if !strings.Contains(strings.ToLower(raw), "<svg") {
+		return ""
+	}
+	raw = pelicanSVGScriptRe.ReplaceAllString(raw, "")
+	raw = pelicanSVGForeignRe.ReplaceAllString(raw, "")
+	raw = pelicanSVGIframeRe.ReplaceAllString(raw, "")
+	raw = pelicanSVGEventAttrRe.ReplaceAllString(raw, "")
+	raw = pelicanSVGJavascriptRe.ReplaceAllString(raw, "")
+	return strings.TrimSpace(raw)
+}
+
+func pelicanChannels(group, modelName string) []*model.Channel {
+	channels := model.GetChannelsByGroupAndModel(group, modelName)
+	if len(channels) == 0 {
+		channel, err := model.GetRandomSatisfiedChannel(group, modelName, 0, nil)
+		if err == nil && channel != nil {
+			channels = []*model.Channel{channel}
+		}
+	}
+	if len(channels) > fingerprintMaxChannels {
+		channels = channels[:fingerprintMaxChannels]
+	}
+	return channels
+}
+
+func samplePelicanText(group, modelName, prompt string, maxTokens int, effort string) (string, error) {
+	channels := pelicanChannels(group, modelName)
+	if len(channels) == 0 {
+		return "", fmt.Errorf("no enabled channel serves this group and model")
+	}
+	if maxTokens <= 0 {
+		maxTokens = model.PelicanDefaultMaxTokens
+	}
+	var lastErr string
+	for _, channel := range channels {
+		text, err := requestPelicanText(channel, modelName, prompt, maxTokens, effort)
+		if err != nil {
+			lastErr = err.Error()
+			continue
+		}
+		return text, nil
+	}
+	if lastErr == "" {
+		lastErr = "no channel could serve the request"
+	}
+	return "", fmt.Errorf("%s", lastErr)
+}
+
+func requestPelicanText(channel *model.Channel, modelName, prompt string, maxTokens int, effort string) (string, error) {
+	keys := channel.GetKeys()
+	if len(keys) == 0 || strings.TrimSpace(keys[0]) == "" {
+		return "", fmt.Errorf("channel %d has no key", channel.Id)
+	}
+	apiKey := strings.TrimSpace(keys[0])
+	upstreamModel := mappedFingerprintModel(channel, modelName)
+	base := strings.TrimRight(channel.GetBaseURL(), "/")
+	if base == "" {
+		return "", fmt.Errorf("channel %d has no base url", channel.Id)
+	}
+	client := &http.Client{
+		Timeout: pelicanTimeout,
+		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	switch channel.Type {
+	case 14:
+		return requestPelicanAnthropicText(client, base, apiKey, upstreamModel, prompt, maxTokens)
+	case 24:
+		return requestPelicanGeminiText(client, base, apiKey, upstreamModel, prompt, maxTokens)
+	default:
+		return requestPelicanOpenAIText(client, base, apiKey, upstreamModel, prompt, maxTokens, effort)
+	}
+}
+
+func pelicanPostJSON(client *http.Client, endpoint string, headers map[string]string, payload any) ([]byte, error) {
+	body, err := common.Marshal(payload)
+	if err != nil {
+		return nil, err
+	}
+	request, err := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	request.Header.Set("Content-Type", "application/json")
+	for key, value := range headers {
+		request.Header.Set(key, value)
+	}
+	response, err := client.Do(request)
+	if err != nil {
+		return nil, fmt.Errorf("upstream request failed: %s", sanitizeFingerprintError(err.Error()))
+	}
+	defer response.Body.Close()
+	raw, readErr := io.ReadAll(io.LimitReader(response.Body, 8<<20))
+	if readErr != nil {
+		return nil, fmt.Errorf("upstream response read failed")
+	}
+	if response.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("upstream HTTP %d: %s", response.StatusCode, sanitizeFingerprintError(extractUpstreamMessage(raw)))
+	}
+	return raw, nil
+}
+
+func requestPelicanOpenAIText(client *http.Client, base, apiKey, modelName, prompt string, maxTokens int, effort string) (string, error) {
+	endpoint := fingerprintEndpoint(base, "/chat/completions")
+	payload := map[string]any{
+		"model":      modelName,
+		"messages":   []map[string]any{{"role": "user", "content": prompt}},
+		"stream":     false,
+		"max_tokens": maxTokens,
+	}
+	if effort != "" && effort != model.PelicanDefaultEffort {
+		payload["reasoning_effort"] = effort
+	}
+	raw, err := pelicanPostJSON(client, endpoint, map[string]string{"Authorization": "Bearer " + apiKey}, payload)
+	if err != nil {
+		return "", err
+	}
+	var parsed struct {
+		Choices []struct {
+			Message struct {
+				Content any `json:"content"`
+			} `json:"message"`
+		} `json:"choices"`
+		Error *struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if err := common.Unmarshal(raw, &parsed); err != nil {
+		return "", fmt.Errorf("upstream returned a non-JSON body")
+	}
+	if parsed.Error != nil && parsed.Error.Message != "" {
+		return "", fmt.Errorf("upstream error: %s", sanitizeFingerprintError(parsed.Error.Message))
+	}
+	if len(parsed.Choices) == 0 {
+		return "", fmt.Errorf("upstream returned no choices")
+	}
+	text := contentToText(parsed.Choices[0].Message.Content)
+	if strings.TrimSpace(text) == "" {
+		return "", fmt.Errorf("upstream returned empty text")
+	}
+	return text, nil
+}
+
+func requestPelicanAnthropicText(client *http.Client, base, apiKey, modelName, prompt string, maxTokens int) (string, error) {
+	endpoint := fingerprintEndpoint(base, "/messages")
+	payload := map[string]any{
+		"model":      modelName,
+		"max_tokens": maxTokens,
+		"messages":   []map[string]any{{"role": "user", "content": prompt}},
+	}
+	raw, err := pelicanPostJSON(client, endpoint, map[string]string{
+		"x-api-key":         apiKey,
+		"anthropic-version": "2023-06-01",
+	}, payload)
+	if err != nil {
+		return "", err
+	}
+	var parsed struct {
+		Content []struct {
+			Type string `json:"type"`
+			Text string `json:"text"`
+		} `json:"content"`
+		Error *struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if err := common.Unmarshal(raw, &parsed); err != nil {
+		return "", fmt.Errorf("upstream returned a non-JSON body")
+	}
+	if parsed.Error != nil && parsed.Error.Message != "" {
+		return "", fmt.Errorf("upstream error: %s", sanitizeFingerprintError(parsed.Error.Message))
+	}
+	var builder strings.Builder
+	for _, block := range parsed.Content {
+		if block.Type == "text" && block.Text != "" {
+			builder.WriteString(block.Text)
+		}
+	}
+	text := builder.String()
+	if strings.TrimSpace(text) == "" {
+		return "", fmt.Errorf("upstream returned empty text")
+	}
+	return text, nil
+}
+
+func requestPelicanGeminiText(client *http.Client, base, apiKey, modelName, prompt string, maxTokens int) (string, error) {
+	endpoint := base
+	if strings.HasSuffix(base, "/v1beta") {
+		endpoint = base + "/models/" + url.PathEscape(modelName) + ":generateContent"
+	} else {
+		endpoint = base + "/v1beta/models/" + url.PathEscape(modelName) + ":generateContent"
+	}
+	endpoint += "?key=" + url.QueryEscape(apiKey)
+	payload := map[string]any{
+		"contents":         []map[string]any{{"parts": []map[string]any{{"text": prompt}}}},
+		"generationConfig": map[string]any{"maxOutputTokens": maxTokens},
+	}
+	raw, err := pelicanPostJSON(client, endpoint, nil, payload)
+	if err != nil {
+		return "", err
+	}
+	var parsed struct {
+		Candidates []struct {
+			Content struct {
+				Parts []struct {
+					Text string `json:"text"`
+				} `json:"parts"`
+			} `json:"content"`
+		} `json:"candidates"`
+		Error *struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if err := common.Unmarshal(raw, &parsed); err != nil {
+		return "", fmt.Errorf("upstream returned a non-JSON body")
+	}
+	if parsed.Error != nil && parsed.Error.Message != "" {
+		return "", fmt.Errorf("upstream error: %s", sanitizeFingerprintError(parsed.Error.Message))
+	}
+	var builder strings.Builder
+	for _, candidate := range parsed.Candidates {
+		for _, part := range candidate.Content.Parts {
+			builder.WriteString(part.Text)
+		}
+	}
+	text := builder.String()
+	if strings.TrimSpace(text) == "" {
+		return "", fmt.Errorf("upstream returned empty text")
+	}
+	return text, nil
+}
+
+func PelicanGroups(c *gin.Context) {
+	groups, err := model.ListPelicanGroups(model.PelicanGroupPreviewLimit)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, gin.H{"groups": groups})
+}
+
+func PelicanDrawings(c *gin.Context) {
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "24"))
+	offset, _ := strconv.Atoi(c.DefaultQuery("offset", "0"))
+	group := strings.TrimSpace(c.Query("group"))
+	page, err := model.ListPelicanDrawings(group, limit, offset)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, page)
+}
+
+func PelicanDrawingDetail(c *gin.Context) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id <= 0 {
+		common.ApiErrorMsg(c, "invalid drawing id")
+		return
+	}
+	row, err := model.GetPelicanDrawing(id)
+	if err != nil || row.Status != "done" {
+		common.ApiErrorMsg(c, "drawing not found")
+		return
+	}
+	common.ApiSuccess(c, gin.H{"drawing": gin.H{
+		"id": row.Id, "group": row.Group, "model": row.Model, "model_display": row.ModelDisplay,
+		"prompt_title": row.PromptTitle, "prompt": row.Prompt, "effort": row.Effort,
+		"max_tokens": row.MaxTokens, "duration_ms": row.DurationMs, "created_at": row.CreatedAt,
+		"image": base64.StdEncoding.EncodeToString([]byte(row.SVG)),
+	}})
+}
+
+func PelicanAdminPrompts(c *gin.Context) {
+	_ = model.EnsurePelicanSeedPrompts()
+	rows, err := model.ListPelicanPrompts()
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, gin.H{"prompts": rows})
+}
+
+type pelicanPromptRequest struct {
+	Title   *string `json:"title"`
+	Prompt  *string `json:"prompt"`
+	Enabled *bool   `json:"enabled"`
+	Sort    *int    `json:"sort"`
+}
+
+func (req *pelicanPromptRequest) normalizeTitle(value string) string {
+	title := strings.TrimSpace(value)
+	if title == "" {
+		title = "骑单车"
+	}
+	runes := []rune(title)
+	if len(runes) > 40 {
+		title = string(runes[:40])
+	}
+	return title
+}
+
+func PelicanAdminCreatePrompt(c *gin.Context) {
+	var req pelicanPromptRequest
+	if err := common.DecodeJson(c.Request.Body, &req); err != nil || req.Prompt == nil {
+		common.ApiErrorMsg(c, "invalid request body")
+		return
+	}
+	prompt := strings.TrimSpace(*req.Prompt)
+	if prompt == "" || len([]rune(prompt)) > pelicanMaxPromptChars {
+		common.ApiErrorMsg(c, "prompt is required and must be under 8000 characters")
+		return
+	}
+	row := &model.PelicanPrompt{Prompt: prompt, Enabled: true}
+	if req.Title != nil {
+		row.Title = req.normalizeTitle(*req.Title)
+	} else {
+		row.Title = "骑单车"
+	}
+	if req.Enabled != nil {
+		row.Enabled = *req.Enabled
+	}
+	if req.Sort != nil {
+		row.Sort = *req.Sort
+	} else {
+		rows, _ := model.ListPelicanPrompts()
+		maxSort := 0
+		for _, item := range rows {
+			if item.Sort > maxSort {
+				maxSort = item.Sort
+			}
+		}
+		row.Sort = maxSort + 1
+	}
+	if err := model.CreatePelicanPrompt(row); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, gin.H{"prompt": row})
+}
+
+func PelicanAdminUpdatePrompt(c *gin.Context) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id <= 0 {
+		common.ApiErrorMsg(c, "invalid prompt id")
+		return
+	}
+	if _, err := model.GetPelicanPrompt(id); err != nil {
+		common.ApiErrorMsg(c, "prompt not found")
+		return
+	}
+	var req pelicanPromptRequest
+	if err := common.DecodeJson(c.Request.Body, &req); err != nil {
+		common.ApiErrorMsg(c, "invalid request body")
+		return
+	}
+	fields := map[string]any{}
+	if req.Title != nil {
+		fields["title"] = req.normalizeTitle(*req.Title)
+	}
+	if req.Prompt != nil {
+		prompt := strings.TrimSpace(*req.Prompt)
+		if prompt == "" || len([]rune(prompt)) > pelicanMaxPromptChars {
+			common.ApiErrorMsg(c, "prompt is required and must be under 8000 characters")
+			return
+		}
+		fields["prompt"] = prompt
+	}
+	if req.Enabled != nil {
+		fields["enabled"] = *req.Enabled
+	}
+	if req.Sort != nil {
+		fields["sort"] = *req.Sort
+	}
+	if len(fields) == 0 {
+		common.ApiErrorMsg(c, "nothing to update")
+		return
+	}
+	if err := model.UpdatePelicanPromptFields(id, fields); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	row, _ := model.GetPelicanPrompt(id)
+	common.ApiSuccess(c, gin.H{"prompt": row})
+}
+
+func PelicanAdminDeletePrompt(c *gin.Context) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id <= 0 {
+		common.ApiErrorMsg(c, "invalid prompt id")
+		return
+	}
+	deleted, err := model.DeletePelicanPrompt(id)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, gin.H{"deleted": deleted})
+}
+
+func PelicanAdminSettings(c *gin.Context) {
+	settings, err := model.GetPelicanSettings()
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, gin.H{"settings": settings})
+}
+
+func PelicanAdminSaveSettings(c *gin.Context) {
+	var payload model.PelicanSettingsPayload
+	if err := common.DecodeJson(c.Request.Body, &payload); err != nil {
+		common.ApiErrorMsg(c, "invalid request body")
+		return
+	}
+	if payload.IntervalMinutes < 1 || payload.IntervalMinutes > 1440 {
+		common.ApiErrorMsg(c, "interval_minutes must be between 1 and 1440")
+		return
+	}
+	if payload.MaxTokens < 512 || payload.MaxTokens > 32768 {
+		common.ApiErrorMsg(c, "max_tokens must be between 512 and 32768")
+		return
+	}
+	effort := strings.ToLower(strings.TrimSpace(payload.Effort))
+	switch effort {
+	case "", "default", "low", "medium", "high", "xhigh":
+	default:
+		common.ApiErrorMsg(c, "invalid effort")
+		return
+	}
+	if effort == "" {
+		effort = model.PelicanDefaultEffort
+	}
+	seen := map[string]bool{}
+	targets := make([]model.PelicanTarget, 0, len(payload.Targets))
+	for _, target := range payload.Targets {
+		target.Group = strings.TrimSpace(target.Group)
+		target.Model = strings.TrimSpace(target.Model)
+		if target.Group == "" || target.Model == "" {
+			continue
+		}
+		key := target.Group + "\x00" + target.Model
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		if target.ModelDisplay == "" {
+			target.ModelDisplay = target.Model
+		}
+		targets = append(targets, target)
+		if len(targets) >= pelicanMaxTargets {
+			break
+		}
+	}
+	payload.Effort = effort
+	payload.Targets = targets
+	if err := model.SavePelicanSettings(payload); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, gin.H{"settings": payload})
+}
+
+func PelicanAdminRun(c *gin.Context) {
+	var req struct {
+		PromptId *int64 `json:"prompt_id"`
+		Group    string `json:"group"`
+		Model    string `json:"model"`
+	}
+	_ = common.DecodeJson(c.Request.Body, &req)
+	settings, err := model.GetPelicanSettings()
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	targets := settings.Targets
+	if strings.TrimSpace(req.Group) != "" || strings.TrimSpace(req.Model) != "" {
+		targets = []model.PelicanTarget{{Group: strings.TrimSpace(req.Group), Model: strings.TrimSpace(req.Model)}}
+	}
+	if len(targets) == 0 {
+		common.ApiErrorMsg(c, "请先在生成设置里添加目标分组和模型")
+		return
+	}
+	var preferred int64
+	if req.PromptId != nil {
+		preferred = *req.PromptId
+	}
+	queued := 0
+	for _, target := range targets {
+		ok, err := queuePelicanTarget(target, preferred, "manual", settings)
+		if err != nil {
+			common.ApiError(c, err)
+			return
+		}
+		if ok {
+			queued++
+		}
+	}
+	common.ApiSuccess(c, gin.H{"queued": queued})
+}
+
+func PelicanAdminDrawings(c *gin.Context) {
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "50"))
+	rows, err := model.ListPelicanAdminDrawings(limit)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, gin.H{"drawings": rows})
+}
+
+func PelicanAdminRetryDrawing(c *gin.Context) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id <= 0 {
+		common.ApiErrorMsg(c, "invalid drawing id")
+		return
+	}
+	row, err := model.GetPelicanDrawing(id)
+	if err != nil || row.Status != "failed" {
+		common.ApiErrorMsg(c, "only failed drawings can be retried")
+		return
+	}
+	if err := model.UpdatePelicanDrawingFields(id, map[string]any{
+		"status": "queued", "error": "", "duration_ms": 0, "started_at": 0, "finished_at": 0,
+		"created_at": time.Now().Unix(), "trigger": "retry", "svg": "",
+	}); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	if err := enqueuePelicanDrawing(id); err != nil {
+		common.ApiErrorMsg(c, err.Error())
+		return
+	}
+	common.ApiSuccess(c, gin.H{"id": id})
+}
+
+func PelicanAdminDeleteDrawing(c *gin.Context) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id <= 0 {
+		common.ApiErrorMsg(c, "invalid drawing id")
+		return
+	}
+	deleted, err := model.DeletePelicanDrawing(id)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, gin.H{"deleted": deleted})
+}
