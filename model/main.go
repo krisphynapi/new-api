@@ -457,9 +457,12 @@ func migrateDB() error {
 		// 模型指纹检测：公开结果台账 + 服务端任务队列（测试人只入库不对外）。
 		&FingerprintRecord{},
 		&FingerprintJob{},
-		// 检测中心：连通性 / 工具调用 / 长上下文 / 智商（SVG 校验码）测试任务与点赞。
-		&FingerprintProbeJob{},
+		// 指纹测试展示区点赞记录（历史表名保留兼容）。
 		&FingerprintProbeVote{},
+		// 智商测试 · 自行车测试：提示词池、作品/任务记录与生成配置。
+		&PelicanPrompt{},
+		&PelicanDrawing{},
+		&PelicanSetting{},
 	)
 	if err != nil {
 		return err

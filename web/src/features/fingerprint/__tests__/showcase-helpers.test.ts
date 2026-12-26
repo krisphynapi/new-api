@@ -20,15 +20,12 @@ import { describe, expect, test } from 'vitest'
 
 import type { FingerprintJob } from '../api'
 import { testTypeTitle } from '../components/test-meta'
-import type { ProbeJob, ProbeTestCost } from '../probe-api'
 import {
   asFingerprintShowcaseJob,
-  asProbeShowcaseJob,
   PERSONAL_STATUS_LIMIT,
   prependStatusJob,
   type ShowcaseJob,
 } from '../showcase-api'
-import { formatTestCost } from '../test-cost'
 
 const t = (key: string, options?: Record<string, unknown>) => {
   if (!options) return key
@@ -36,26 +33,6 @@ const t = (key: string, options?: Record<string, unknown>) => {
     (text, [name, value]) => text.replace(`{{${name}}}`, String(value)),
     key
   )
-}
-
-function probeJob(overrides: Partial<ProbeJob> = {}): ProbeJob {
-  return {
-    id: 1,
-    group: 'vip',
-    model: 'gpt-test',
-    model_display: 'GPT Test',
-    test_type: 'connectivity',
-    test_label: '连通性测试',
-    status: 'queued',
-    cost_display: '极低',
-    result: null,
-    error: '',
-    like_count: 0,
-    created_at: 100,
-    started_at: 0,
-    finished_at: 0,
-    ...overrides,
-  }
 }
 
 function fingerprintJob(
@@ -78,108 +55,52 @@ function fingerprintJob(
   }
 }
 
-describe('showcase helpers', () => {
-  test('new submissions are prepended, deduplicated and capped', () => {
+describe('fingerprint showcase helpers', () => {
+  test('new submissions are prepended and deduplicated', () => {
     const initialJobs: ShowcaseJob[] = Array.from(
       { length: PERSONAL_STATUS_LIMIT },
-      (_, index) => asProbeShowcaseJob(probeJob({ id: index + 1 }))
+      (_, index) => asFingerprintShowcaseJob(fingerprintJob({ id: index + 1 }))
     )
-    const fingerprint = asFingerprintShowcaseJob(fingerprintJob({ id: 1 }))
+    const latest = asFingerprintShowcaseJob(fingerprintJob({ id: 99 }))
 
-    const withFingerprint = prependStatusJob(
+    const withLatest = prependStatusJob(
       { jobs: initialJobs, total: PERSONAL_STATUS_LIMIT },
-      fingerprint
+      latest
     )
-    expect(withFingerprint.jobs).toHaveLength(PERSONAL_STATUS_LIMIT)
-    expect(withFingerprint.jobs[0]).toEqual(fingerprint)
-    expect(withFingerprint.total).toBe(PERSONAL_STATUS_LIMIT + 1)
-    // 指纹与 probe 的 ID 命名空间独立，同 ID 不应互相覆盖。
-    expect(
-      withFingerprint.jobs.some((job) => job.source === 'probe' && job.id === 1)
-    ).toBe(true)
+    expect(withLatest.jobs).toHaveLength(PERSONAL_STATUS_LIMIT)
+    expect(withLatest.jobs[0]).toEqual(latest)
+    expect(withLatest.total).toBe(PERSONAL_STATUS_LIMIT + 1)
 
     const replacement = asFingerprintShowcaseJob(
-      fingerprintJob({ id: 1, status: 'running', progress: 40 })
+      fingerprintJob({ id: 99, status: 'running', progress: 40 })
     )
-    const replaced = prependStatusJob(withFingerprint, replacement)
-    expect(
-      replaced.jobs.filter((job) => job.source === 'fingerprint')
-    ).toHaveLength(1)
+    const replaced = prependStatusJob(withLatest, replacement)
+    expect(replaced.jobs.filter((job) => job.id === 99)).toHaveLength(1)
     expect(replaced.jobs[0]).toMatchObject({
       source: 'fingerprint',
-      id: 1,
+      id: 99,
       status: 'running',
       progress: 40,
     })
     expect(replaced.total).toBe(PERSONAL_STATUS_LIMIT + 2)
   })
 
-  test('created responses become valid showcase jobs', () => {
-    const probe = asProbeShowcaseJob(probeJob({ id: 7, status: 'queued' }))
-    expect(probe.source).toBe('probe')
-    expect(probe.test_type).toBe('connectivity')
-
+  test('created responses become valid fingerprint showcase jobs', () => {
     const fingerprint = asFingerprintShowcaseJob(
       fingerprintJob({ id: 7, status: 'queued' })
     )
     expect(fingerprint).toMatchObject({
       source: 'fingerprint',
       test_type: 'fingerprint',
-      test_label: 'Fingerprint detection',
+      test_label: 'Fingerprint test',
       like_count: 0,
       decision: '',
       used_outputs: 0,
     })
   })
 
-  test('test type titles are localized through meta and tolerate unknown types', () => {
-    expect(testTypeTitle(t, 'fingerprint')).toBe('Fingerprint detection')
-    expect(testTypeTitle(t, 'connectivity')).toBe('Connectivity test')
+  test('fingerprint test title is localized and unknown types are tolerated', () => {
+    expect(testTypeTitle(t, 'fingerprint')).toBe('Fingerprint test')
     expect(testTypeTitle(t, 'unknown')).toBe('unknown')
-  })
-})
-
-describe('formatTestCost', () => {
-  const contextCost: ProbeTestCost = {
-    test_type: 'context',
-    kind: 'estimated',
-    text: 'backend text',
-    cost_clover: 1.23456,
-    input_tokens: 250000,
-    output_tokens: 6250,
-    cache_hit_ratio: 0.95,
-  }
-
-  test('context estimate explains the 40:1 input/output ratio and 95% cache', () => {
-    const text = formatTestCost(t, 'context', contextCost)
-    expect(text).toContain('1.2346')
-    expect(text).toContain('250,000')
-    expect(text).toContain('6,250')
-    expect(text).toContain('40:1')
-    expect(text).toContain('95%')
-  })
-
-  test('negligible, token-based and fingerprint estimates are localized', () => {
-    expect(
-      formatTestCost(t, 'connectivity', {
-        test_type: 'connectivity',
-        kind: 'negligible',
-        text: 'backend text',
-      })
-    ).toBe('This test costs very little and is negligible.')
-    expect(
-      formatTestCost(t, 'iq', {
-        test_type: 'iq',
-        kind: 'tokens',
-        text: 'backend text',
-      })
-    ).toBe('This test is expected to use 5,000–20,000 tokens.')
-    expect(
-      formatTestCost(t, 'fingerprint', {
-        test_type: 'fingerprint',
-        kind: 'estimated',
-        text: 'backend text',
-      })
-    ).toContain('3 real upstream requests')
   })
 })

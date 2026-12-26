@@ -580,17 +580,11 @@ func SetApiRouter(router *gin.Engine) {
 			fingerprintRoute.GET("/records", controller.ListFingerprintRecords)
 			fingerprintRoute.GET("/jobs", controller.ListFingerprintJobs)
 			fingerprintRoute.GET("/jobs/:id", controller.GetFingerprintJob)
-			fingerprintRoute.GET("/probe/jobs/:id/render", controller.RenderFingerprintProbe)
 			fingerprintAuthRoute := fingerprintRoute.Group("")
 			fingerprintAuthRoute.Use(middleware.UserAuth())
 			{
 				fingerprintAuthRoute.GET("/catalog", controller.FingerprintCatalog)
-				fingerprintAuthRoute.GET("/probe/pricing", controller.FingerprintProbePricing)
 				fingerprintAuthRoute.GET("/showcase", controller.ListFingerprintShowcaseJobs)
-				fingerprintAuthRoute.GET("/probe/jobs", controller.ListFingerprintProbeJobs)
-				fingerprintAuthRoute.GET("/probe/jobs/:id", controller.GetFingerprintProbeJob)
-				fingerprintAuthRoute.POST("/probe/jobs", middleware.CriticalRateLimit(), controller.CreateFingerprintProbeJob)
-				fingerprintAuthRoute.POST("/probe/jobs/:id/vote", controller.VoteFingerprintProbeJob)
 				fingerprintAuthRoute.POST("/sample", middleware.CriticalRateLimit(), controller.FingerprintSample)
 				fingerprintAuthRoute.POST("/records", middleware.CriticalRateLimit(), controller.CreateFingerprintRecord)
 				fingerprintAuthRoute.POST("/jobs", middleware.CriticalRateLimit(), controller.CreateFingerprintJob)
@@ -602,8 +596,30 @@ func SetApiRouter(router *gin.Engine) {
 			{
 				fingerprintAdminRoute.DELETE("/jobs/:id", controller.DeleteFingerprintJob)
 				fingerprintAdminRoute.POST("/jobs/delete", controller.DeleteFingerprintJobs)
-				fingerprintAdminRoute.DELETE("/probe/jobs/:id", controller.DeleteFingerprintProbeJob)
 			}
+		}
+
+		// 智商测试 · 自行车测试：登录可看模型画作分组；管理接口走 AdminAuth。
+		pelicanRoute := apiRouter.Group("/pelican")
+		pelicanRoute.Use(middleware.UserAuth())
+		{
+			pelicanRoute.GET("/groups", controller.PelicanGroups)
+			pelicanRoute.GET("/drawings", controller.PelicanDrawings)
+			pelicanRoute.GET("/drawings/:id", controller.PelicanDrawingDetail)
+		}
+		pelicanAdminRoute := apiRouter.Group("/pelican/admin")
+		pelicanAdminRoute.Use(middleware.AdminAuth())
+		{
+			pelicanAdminRoute.GET("/prompts", controller.PelicanAdminPrompts)
+			pelicanAdminRoute.POST("/prompts", controller.PelicanAdminCreatePrompt)
+			pelicanAdminRoute.PUT("/prompts/:id", controller.PelicanAdminUpdatePrompt)
+			pelicanAdminRoute.DELETE("/prompts/:id", controller.PelicanAdminDeletePrompt)
+			pelicanAdminRoute.GET("/settings", controller.PelicanAdminSettings)
+			pelicanAdminRoute.PUT("/settings", controller.PelicanAdminSaveSettings)
+			pelicanAdminRoute.POST("/run", controller.PelicanAdminRun)
+			pelicanAdminRoute.GET("/drawings", controller.PelicanAdminDrawings)
+			pelicanAdminRoute.POST("/drawings/:id/retry", controller.PelicanAdminRetryDrawing)
+			pelicanAdminRoute.DELETE("/drawings/:id", controller.PelicanAdminDeleteDrawing)
 		}
 		// Market（卡密市场）：用户拿站内额度买内容，付款即发货。
 		// 用户端只读自己的数据；管理端三档权限分开（read / write / content_read）。

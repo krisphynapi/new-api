@@ -2,18 +2,8 @@ import { api } from '@/lib/api'
 import { requireServerSuccess } from '@/lib/server-error-message'
 
 import type { FingerprintJob, FingerprintJobSummary } from './api'
-import type {
-  ComprehensiveTestType,
-  ProbeJob,
-  ProbeTestType,
-} from './probe-api'
 
 export type ShowcaseScope = 'personal' | 'all'
-
-export type ProbeShowcaseJob = ProbeJob & {
-  source: 'probe'
-  test_type: ProbeTestType
-}
 
 export type FingerprintShowcaseJob = FingerprintJobSummary & {
   source: 'fingerprint'
@@ -23,7 +13,7 @@ export type FingerprintShowcaseJob = FingerprintJobSummary & {
   dislike_count?: number
 }
 
-export type ShowcaseJob = ProbeShowcaseJob | FingerprintShowcaseJob
+export type ShowcaseJob = FingerprintShowcaseJob
 
 export const SHOWCASE_QUERY_KEY = ['fingerprint', 'showcase'] as const
 export const PERSONAL_STATUS_QUERY_KEY = [
@@ -38,10 +28,6 @@ export function isActiveShowcaseJob(job: ShowcaseJob): boolean {
   return job.status === 'queued' || job.status === 'running'
 }
 
-export function asProbeShowcaseJob(job: ProbeJob): ProbeShowcaseJob {
-  return { ...job, source: 'probe' }
-}
-
 export function asFingerprintShowcaseJob(
   job: FingerprintJob
 ): FingerprintShowcaseJob {
@@ -49,7 +35,7 @@ export function asFingerprintShowcaseJob(
     ...job,
     source: 'fingerprint',
     test_type: 'fingerprint',
-    test_label: 'Fingerprint detection',
+    test_label: 'Fingerprint test',
     like_count: 0,
     decision: '',
     prediction: '',
@@ -75,7 +61,7 @@ export function prependStatusJob(
 
 export async function listShowcaseJobs(params: {
   scope: ShowcaseScope
-  test_type?: ComprehensiveTestType
+  test_type?: string
   group?: string
   model?: string
   limit?: number
@@ -96,11 +82,11 @@ export async function voteShowcaseJob(
   job: ShowcaseJob,
   value: 1 | -1
 ): Promise<{ like_count: number; dislike_count?: number }> {
-  const url =
-    job.source === 'fingerprint'
-      ? `/api/fingerprint/jobs/${job.id}/vote`
-      : `/api/fingerprint/probe/jobs/${job.id}/vote`
-  const res = await api.post(url, { value }, { skipErrorHandler: true })
+  const res = await api.post(
+    `/api/fingerprint/jobs/${job.id}/vote`,
+    { value },
+    { skipErrorHandler: true }
+  )
   return (
     requireServerSuccess(res.data) as {
       data: { like_count: number; dislike_count?: number }
@@ -112,11 +98,9 @@ export async function deleteShowcaseJob(job: {
   source: ShowcaseJob['source']
   id: number
 }): Promise<number> {
-  const url =
-    job.source === 'fingerprint'
-      ? `/api/fingerprint/jobs/${job.id}`
-      : `/api/fingerprint/probe/jobs/${job.id}`
-  const res = await api.delete(url, { skipErrorHandler: true })
+  const res = await api.delete(`/api/fingerprint/jobs/${job.id}`, {
+    skipErrorHandler: true,
+  })
   return (requireServerSuccess(res.data) as { data: { deleted: number } }).data
     .deleted
 }

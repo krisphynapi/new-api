@@ -222,6 +222,9 @@ func main() {
 	service.StartSubscriptionQuotaResetTask()
 	service.StartEmptyOutputRefundTask()
 	service.StartWeeklyUsageGrantTask()
+	if common.IsMasterNode {
+		controller.StartPelicanWorkers()
+	}
 
 	// Restore models removed by the channel model failure guard once the
 	// cooldown expires.

@@ -26,7 +26,7 @@ import { api } from '@/lib/api'
 import { ROLE } from '@/lib/roles'
 import { useAuthStore } from '@/stores/auth-store'
 
-import { ProbeGallery } from '../components/probe-gallery'
+import { FingerprintGallery } from '../components/fingerprint-gallery'
 import { TestStatusPanel } from '../components/test-status-panel'
 import { PERSONAL_STATUS_QUERY_KEY } from '../showcase-api'
 
@@ -37,24 +37,6 @@ const catalog = {
   groups: [{ group: 'vip', models: ['gpt-a', 'fp-a'] }],
 }
 
-const probeShowcaseJob = {
-  source: 'probe',
-  id: 2,
-  group: 'vip',
-  model: 'gpt-a',
-  model_display: 'GPT A',
-  test_type: 'connectivity',
-  test_label: '连通性测试',
-  status: 'done',
-  cost_display: '极低',
-  result: { passed: true, summary: 'Returned a reply.' },
-  error: '',
-  like_count: 5,
-  created_at: 1_700_000_100,
-  started_at: 1_700_000_101,
-  finished_at: 1_700_000_102,
-}
-
 const fingerprintShowcaseJob = {
   source: 'fingerprint',
   id: 1,
@@ -62,7 +44,7 @@ const fingerprintShowcaseJob = {
   model: 'fp-a',
   model_display: 'FP A',
   test_type: 'fingerprint',
-  test_label: '指纹测试',
+  test_label: 'Fingerprint test',
   status: 'done',
   stage: 'finished',
   progress: 100,
@@ -91,7 +73,7 @@ function setUser(role: number) {
 function renderGallery() {
   return render(
     <QueryClientProvider client={client}>
-      <ProbeGallery />
+      <FingerprintGallery />
     </QueryClientProvider>
   )
 }
@@ -109,14 +91,16 @@ beforeEach(() => {
       const isAdmin =
         (useAuthStore.getState().auth.user?.role ?? 0) >= ROLE.ADMIN
       const voteFields = isAdmin ? { dislike_count: 3 } : {}
-      const jobs =
-        scope === 'all'
-          ? [
-              { ...probeShowcaseJob, ...voteFields },
-              { ...fingerprintShowcaseJob, ...voteFields },
-            ]
-          : [probeShowcaseJob, fingerprintShowcaseJob]
-      return { data: { success: true, data: { jobs, total: jobs.length } } }
+      const jobs = [fingerprintShowcaseJob, { ...fingerprintShowcaseJob, id: 2 }]
+      return {
+        data: {
+          success: true,
+          data:
+            scope === 'all'
+              ? { jobs: jobs.map((job) => ({ ...job, ...voteFields })), total: jobs.length }
+              : { jobs, total: jobs.length },
+        },
+      }
     }
     throw new Error(`Unexpected GET ${url}`)
   })
@@ -129,27 +113,23 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-test('personal showcase merges probe and fingerprint records without vote chrome', async () => {
+test('personal showcase lists fingerprint records without vote chrome', async () => {
   setUser(ROLE.USER)
   renderGallery()
 
-  expect(await screen.findByText('Connectivity test')).toBeInTheDocument()
-  expect(screen.getByText('Fingerprint detection')).toBeInTheDocument()
-  expect(screen.getByText('Passed')).toBeInTheDocument()
-  expect(screen.getByText('Scored')).toBeInTheDocument()
-  expect(screen.getAllByRole('button', { name: 'View details' })).toHaveLength(
-    2
-  )
+  expect(await screen.findAllByText('Fingerprint test')).toHaveLength(2)
+  expect(screen.getAllByText('Scored')).toHaveLength(2)
+  expect(screen.getAllByRole('button', { name: 'View details' })).toHaveLength(2)
   expect(screen.queryByRole('button', { name: 'Like' })).not.toBeInTheDocument()
 })
 
-test('all-site showcase hides dislike counts and delete action from normal users', async () => {
+test('all-site showcase hides dislike counts and admin actions from normal users', async () => {
   setUser(ROLE.USER)
   const user = userEvent.setup()
   renderGallery()
-  await screen.findByText('Connectivity test')
+  await screen.findAllByText('Fingerprint test')
 
-  await user.click(screen.getByRole('tab', { name: /All-site tests/i }))
+  await user.click(screen.getByRole('tab', { name: /All results/i }))
 
   await waitFor(() =>
     expect(screen.getAllByRole('button', { name: 'Like' })).toHaveLength(2)
@@ -166,18 +146,17 @@ test('all-site showcase hides dislike counts and delete action from normal users
   ).not.toBeInTheDocument()
 })
 
-test('administrators can see dislike counts and delete entries only in all-site view', async () => {
+test('administrators see dislike counts and delete entries only in all-site view', async () => {
   setUser(ROLE.ADMIN)
   const user = userEvent.setup()
   renderGallery()
-  await screen.findByText('Connectivity test')
+  await screen.findAllByText('Fingerprint test')
 
-  // 个人区域不展示管理员的删除入口，也不展示赞踩按钮。
   expect(
     screen.queryByRole('button', { name: 'Delete this record' })
   ).not.toBeInTheDocument()
 
-  await user.click(screen.getByRole('tab', { name: /All-site tests/i }))
+  await user.click(screen.getByRole('tab', { name: /All results/i }))
 
   await waitFor(() =>
     expect(
@@ -227,9 +206,8 @@ test('test status panel shows testing progress and toasts when a test finishes',
   )
 
   expect(await screen.findByText('Testing')).toBeInTheDocument()
-  expect(screen.getByText('Fingerprint detection')).toBeInTheDocument()
+  expect(screen.getByText('Fingerprint test')).toBeInTheDocument()
   expect(screen.getByText(/35%/)).toBeInTheDocument()
-  // 状态面板不提前展示结果内容。
   expect(screen.queryByText('Scored')).not.toBeInTheDocument()
 
   await act(async () => {
@@ -240,7 +218,7 @@ test('test status panel shows testing progress and toasts when a test finishes',
 
   await waitFor(() =>
     expect(success).toHaveBeenCalledWith(
-      'Fingerprint detection · test completed',
+      'Fingerprint test · test completed',
       expect.objectContaining({ description: expect.stringContaining('FP A') })
     )
   )

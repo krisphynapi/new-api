@@ -658,13 +658,20 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	"POST /api/fingerprint/jobs/:id/vote": accessTokenSessionRule,
 	"DELETE /api/fingerprint/jobs/:id":    accessTokenSessionRule,
 	"POST /api/fingerprint/jobs/delete":   accessTokenSessionRule,
-	// 检测中心测试区：提交测试、查看列表与投票都走浏览器会话。
-	"GET /api/fingerprint/probe/pricing":        accessTokenSessionRule,
-	"GET /api/fingerprint/probe/jobs":           accessTokenSessionRule,
-	"GET /api/fingerprint/probe/jobs/:id":       accessTokenSessionRule,
-	"POST /api/fingerprint/probe/jobs":          accessTokenSessionRule,
-	"POST /api/fingerprint/probe/jobs/:id/vote": accessTokenSessionRule,
-	"DELETE /api/fingerprint/probe/jobs/:id":    accessTokenSessionRule,
+	// 智商测试 · 自行车测试：画廊浏览与管理员维护都仅接受浏览器会话。
+	"GET /api/pelican/groups":                    accessTokenSessionRule,
+	"GET /api/pelican/drawings":                  accessTokenSessionRule,
+	"GET /api/pelican/drawings/:id":              accessTokenSessionRule,
+	"GET /api/pelican/admin/prompts":             accessTokenSessionRule,
+	"POST /api/pelican/admin/prompts":            accessTokenSessionRule,
+	"PUT /api/pelican/admin/prompts/:id":         accessTokenSessionRule,
+	"DELETE /api/pelican/admin/prompts/:id":      accessTokenSessionRule,
+	"GET /api/pelican/admin/settings":            accessTokenSessionRule,
+	"PUT /api/pelican/admin/settings":            accessTokenSessionRule,
+	"POST /api/pelican/admin/run":                accessTokenSessionRule,
+	"GET /api/pelican/admin/drawings":            accessTokenSessionRule,
+	"POST /api/pelican/admin/drawings/:id/retry": accessTokenSessionRule,
+	"DELETE /api/pelican/admin/drawings/:id":     accessTokenSessionRule,
 
 	// 补货、售后和卖家上传。保持用户端只接受浏览器会话。
 	"GET /api/market/admin/restock-requests":              accessTokenSessionRule,

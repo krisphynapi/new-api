@@ -1,157 +1,71 @@
 package model
 
 import (
-	"sort"
-
 	"github.com/QuantumNous/new-api/common"
 	"gorm.io/gorm"
 )
 
-// 检测中心展示区把「综合测试（probe）」与「指纹检测（fingerprint）」合并展示。
-// 两张表各自维护排序与分页，再由这里按 created_at DESC, id DESC 做归并，避免引入第三张表。
-
-type ShowcaseJobRef struct {
-	Source    string `json:"source"`
-	Id        int64  `json:"id"`
-	CreatedAt int64  `json:"created_at"`
-}
-
+// ShowcaseVoteCounts 是展示区一条指纹测试结果的赞/踩汇总。
 type ShowcaseVoteCounts struct {
 	Like    int
 	Dislike int
 }
 
-// ListShowcaseJobRefs 根据筛选条件取合并后的任务引用（只含来源、ID、时间）。
-// personal=true 看本人全部状态；全站只看 done，且不区分测试人。
-func ListShowcaseJobRefs(userId int, personal bool, testType, group, modelName string, limit, offset int) ([]ShowcaseJobRef, int64, error) {
+// FingerprintProbeVote 是历史通用投票表：现在只有指纹测试结果使用它，
+// 通过给 fingerprint_jobs.id 取负数作为独立命名空间，避免和其他记录冲突。
+type FingerprintProbeVote struct {
+	Id        int64 `json:"-" gorm:"primaryKey"`
+	JobId     int64 `json:"-" gorm:"uniqueIndex:idx_probe_vote_job_user"`
+	UserId    int   `json:"-" gorm:"uniqueIndex:idx_probe_vote_job_user;index"`
+	Value     int   `json:"-"`
+	CreatedAt int64 `json:"-"`
+	UpdatedAt int64 `json:"-"`
+}
+
+func (FingerprintProbeVote) TableName() string {
+	return "fingerprint_probe_votes"
+}
+
+// ListFingerprintShowcaseJobs 返回指纹测试展示区列表。
+// personal=true 看本人全部状态；全站只看已完成结果，且不暴露测试人。
+func ListFingerprintShowcaseJobs(userId int, personal bool, group, modelName string, limit, offset int) ([]FingerprintJob, int64, error) {
 	if limit <= 0 || limit > 100 {
 		limit = 20
 	}
 	if offset < 0 {
 		offset = 0
 	}
-	wantProbe := testType != "fingerprint"
-	wantFingerprint := testType == "" || testType == "fingerprint"
-
-	need := offset + limit
-	refs := make([]ShowcaseJobRef, 0, need*2)
+	query := DB.Model(&FingerprintJob{})
+	if personal {
+		query = query.Where("user_id = ?", userId)
+	} else {
+		query = query.Where("status = ?", "done")
+	}
+	if group != "" {
+		query = query.Where(commonGroupCol+" = ?", group)
+	}
+	if modelName != "" {
+		query = query.Where("model = ?", modelName)
+	}
 	var total int64
-
-	if wantProbe {
-		query := DB.Model(&FingerprintProbeJob{})
-		if personal {
-			query = query.Where("user_id = ?", userId)
-		} else {
-			query = query.Where("status = ?", "done")
-		}
-		if testType != "" && testType != "fingerprint" {
-			query = query.Where("test_type = ?", testType)
-		}
-		if group != "" {
-			query = query.Where(commonGroupCol+" = ?", group)
-		}
-		if modelName != "" {
-			query = query.Where("model = ?", modelName)
-		}
-		var count int64
-		if err := query.Count(&count).Error; err != nil {
-			return nil, 0, err
-		}
-		total += count
-		var rows []FingerprintProbeJob
-		if err := query.Select("id", "created_at").Order("created_at DESC, id DESC").Limit(need).Offset(0).Find(&rows).Error; err != nil {
-			return nil, 0, err
-		}
-		for _, row := range rows {
-			refs = append(refs, ShowcaseJobRef{Source: "probe", Id: row.Id, CreatedAt: row.CreatedAt})
-		}
+	if err := query.Count(&total).Error; err != nil {
+		return nil, 0, err
 	}
-
-	if wantFingerprint {
-		query := DB.Model(&FingerprintJob{})
-		if personal {
-			query = query.Where("user_id = ?", userId)
-		} else {
-			query = query.Where("status = ?", "done")
-		}
-		if group != "" {
-			query = query.Where(commonGroupCol+" = ?", group)
-		}
-		if modelName != "" {
-			query = query.Where("model = ?", modelName)
-		}
-		var count int64
-		if err := query.Count(&count).Error; err != nil {
-			return nil, 0, err
-		}
-		total += count
-		var rows []FingerprintJob
-		if err := query.Select("id", "created_at").Order("created_at DESC, id DESC").Limit(need).Offset(0).Find(&rows).Error; err != nil {
-			return nil, 0, err
-		}
-		for _, row := range rows {
-			refs = append(refs, ShowcaseJobRef{Source: "fingerprint", Id: row.Id, CreatedAt: row.CreatedAt})
-		}
+	var jobs []FingerprintJob
+	if err := query.Order("created_at DESC, id DESC").Limit(limit).Offset(offset).Find(&jobs).Error; err != nil {
+		return nil, 0, err
 	}
-
-	sort.SliceStable(refs, func(i, j int) bool {
-		if refs[i].CreatedAt != refs[j].CreatedAt {
-			return refs[i].CreatedAt > refs[j].CreatedAt
-		}
-		if refs[i].Id != refs[j].Id {
-			return refs[i].Id > refs[j].Id
-		}
-		return refs[i].Source < refs[j].Source
-	})
-	if offset >= len(refs) {
-		return []ShowcaseJobRef{}, total, nil
-	}
-	end := offset + limit
-	if end > len(refs) {
-		end = len(refs)
-	}
-	return refs[offset:end], total, nil
-}
-
-func GetFingerprintProbeJobsByIDs(ids []int64) (map[int64]*FingerprintProbeJob, error) {
-	result := make(map[int64]*FingerprintProbeJob, len(ids))
-	if len(ids) == 0 {
-		return result, nil
-	}
-	var rows []FingerprintProbeJob
-	if err := DB.Where("id IN ?", ids).Find(&rows).Error; err != nil {
-		return nil, err
-	}
-	for i := range rows {
-		result[rows[i].Id] = &rows[i]
-	}
-	return result, nil
-}
-
-func GetFingerprintJobsByIDs(ids []int64) (map[int64]*FingerprintJob, error) {
-	result := make(map[int64]*FingerprintJob, len(ids))
-	if len(ids) == 0 {
-		return result, nil
-	}
-	var rows []FingerprintJob
-	if err := DB.Where("id IN ?", ids).Find(&rows).Error; err != nil {
-		return nil, err
-	}
-	for i := range rows {
-		result[rows[i].Id] = &rows[i]
-	}
-	return result, nil
+	return jobs, total, nil
 }
 
 // 指纹检测任务表本身没有点赞/点踩列，为了不改表结构，投票记录复用
 // fingerprint_probe_votes，并给指纹任务的 job_id 取负数作为独立命名空间。
-// 表上唯一索引 (job_id, user_id) 依然成立，与正数 probe 投票互不冲突。
 func fingerprintJobVoteKey(jobId int64) int64 {
 	return -jobId
 }
 
 // VoteFingerprintJob 记录/切换当前用户对一条已完成的指纹检测记录的赞或踩。
-// 与 probe 投票语义一致：再点同方向取消，点另一方向切换。
+// 再点同方向取消，点另一方向切换。
 func VoteFingerprintJob(jobId int64, userId int, value int) (ShowcaseVoteCounts, error) {
 	key := fingerprintJobVoteKey(jobId)
 	var counts ShowcaseVoteCounts
