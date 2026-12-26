@@ -50,9 +50,6 @@ export type RawTraceSummary = {
   request_started_at: string
   created_at: string
   duration_ms: number
-  user_id?: number
-  username?: string
-  group?: string
   protocol?: string
   upstream_protocol?: string
   model?: string
@@ -64,6 +61,7 @@ export type RawTraceSummary = {
   retry_index?: number
   stream: boolean
   status_code: number
+  usage?: unknown
   session_id?: string
   prompt_cache_key?: string
   size: number
@@ -74,6 +72,8 @@ export type RawTraceSummary = {
 export type RawTraceRecord = RawTraceSummary & {
   version: number
   content_type?: string
+  request_content_encoding?: string
+  response_content_encoding?: string
   usage?: unknown
   usage_events?: unknown[]
   request_method?: string

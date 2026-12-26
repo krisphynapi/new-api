@@ -11624,6 +11624,7 @@
     "Failed to access raw gateway logs": "生のゲートウェイログへのアクセスに失敗しました",
     "Raw gateway log not found": "生のゲートウェイログが見つかりません",
     "Failed to delete raw gateway logs": "生のゲートウェイログの削除に失敗しました",
-    "Invalid status code": "無効なステータスコード"
+    "Invalid status code": "無効なステータスコード",
+    "Prompt cache key": "プロンプトキャッシュキー"
   }
 }

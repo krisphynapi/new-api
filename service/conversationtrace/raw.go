@@ -26,44 +26,36 @@ const (
 // RawRecord is one gateway-to-upstream call. Request and Response keep the
 // original upstream fields; only site hosts and credentials are redacted.
 type RawRecord struct {
-	Version           int                 `json:"version"`
-	ID                string              `json:"id"`
-	RequestID         string              `json:"request_id,omitempty"`
-	UpstreamRequestID string              `json:"upstream_request_id,omitempty"`
-	ResponseID        string              `json:"response_id,omitempty"`
-	RequestStartedAt  time.Time           `json:"request_started_at"`
-	CreatedAt         time.Time           `json:"created_at"`
-	DurationMS        int64               `json:"duration_ms"`
-	UserID            int                 `json:"user_id,omitempty"`
-	Username          string              `json:"username,omitempty"`
-	Group             string              `json:"group,omitempty"`
-	Protocol          string              `json:"protocol,omitempty"`
-	UpstreamProtocol  string              `json:"upstream_protocol,omitempty"`
-	Model             string              `json:"model,omitempty"`
-	UpstreamModel     string              `json:"upstream_model,omitempty"`
-	ResponseModel     string              `json:"response_model,omitempty"`
-	ChannelID         int                 `json:"channel_id,omitempty"`
-	ChannelName       string              `json:"channel_name,omitempty"`
-	ChannelType       int                 `json:"channel_type,omitempty"`
-	RetryIndex        int                 `json:"retry_index,omitempty"`
-	Stream            bool                `json:"stream"`
-	StatusCode        int                 `json:"status_code"`
-	ContentType       string              `json:"content_type,omitempty"`
-	SessionID         string              `json:"session_id,omitempty"`
-	PromptCacheKey    string              `json:"prompt_cache_key,omitempty"`
-	Usage             json.RawMessage     `json:"usage,omitempty"`
-	UsageEvents       []json.RawMessage   `json:"usage_events,omitempty"`
-	RequestMethod     string              `json:"request_method,omitempty"`
-	UpstreamURL       string              `json:"upstream_url,omitempty"`
-	RequestHeaders    map[string][]string `json:"request_headers,omitempty"`
-	ResponseHeaders   map[string][]string `json:"response_headers,omitempty"`
-	Request           any                 `json:"request,omitempty"`
-	Response          any                 `json:"response,omitempty"`
-	StreamEvents      []string            `json:"stream_events,omitempty"`
-	RequestEncoding   string              `json:"request_encoding,omitempty"`
-	ResponseEncoding  string              `json:"response_encoding,omitempty"`
-	Truncated         bool                `json:"truncated,omitempty"`
-	Error             string              `json:"error,omitempty"`
+	Version                 int               `json:"version"`
+	ID                      string            `json:"id"`
+	RequestID               string            `json:"request_id,omitempty"`
+	UpstreamRequestID       string            `json:"upstream_request_id,omitempty"`
+	ResponseID              string            `json:"response_id,omitempty"`
+	RequestStartedAt        time.Time         `json:"request_started_at"`
+	CreatedAt               time.Time         `json:"created_at"`
+	DurationMS              int64             `json:"duration_ms"`
+	Protocol                string            `json:"protocol,omitempty"`
+	UpstreamProtocol        string            `json:"upstream_protocol,omitempty"`
+	Model                   string            `json:"model,omitempty"`
+	UpstreamModel           string            `json:"upstream_model,omitempty"`
+	ResponseModel           string            `json:"response_model,omitempty"`
+	RetryIndex              int               `json:"retry_index,omitempty"`
+	Stream                  bool              `json:"stream"`
+	StatusCode              int               `json:"status_code"`
+	ContentType             string            `json:"content_type,omitempty"`
+	RequestContentEncoding  string            `json:"request_content_encoding,omitempty"`
+	ResponseContentEncoding string            `json:"response_content_encoding,omitempty"`
+	SessionID               string            `json:"session_id,omitempty"`
+	PromptCacheKey          string            `json:"prompt_cache_key,omitempty"`
+	Usage                   json.RawMessage   `json:"usage,omitempty"`
+	UsageEvents             []json.RawMessage `json:"usage_events,omitempty"`
+	Request                 any               `json:"request,omitempty"`
+	Response                any               `json:"response,omitempty"`
+	StreamEvents            []string          `json:"stream_events,omitempty"`
+	RequestEncoding         string            `json:"request_encoding,omitempty"`
+	ResponseEncoding        string            `json:"response_encoding,omitempty"`
+	Truncated               bool              `json:"truncated,omitempty"`
+	Error                   string            `json:"error,omitempty"`
 }
 
 type RawSummary struct {
@@ -74,20 +66,15 @@ type RawSummary struct {
 	RequestStartedAt  time.Time `json:"request_started_at"`
 	CreatedAt         time.Time `json:"created_at"`
 	DurationMS        int64     `json:"duration_ms"`
-	UserID            int       `json:"user_id,omitempty"`
-	Username          string    `json:"username,omitempty"`
-	Group             string    `json:"group,omitempty"`
 	Protocol          string    `json:"protocol,omitempty"`
 	UpstreamProtocol  string    `json:"upstream_protocol,omitempty"`
 	Model             string    `json:"model,omitempty"`
 	UpstreamModel     string    `json:"upstream_model,omitempty"`
 	ResponseModel     string    `json:"response_model,omitempty"`
-	ChannelID         int       `json:"channel_id,omitempty"`
-	ChannelName       string    `json:"channel_name,omitempty"`
-	ChannelType       int       `json:"channel_type,omitempty"`
 	RetryIndex        int       `json:"retry_index,omitempty"`
 	Stream            bool      `json:"stream"`
-	StatusCode        int       `json:"status_code"`
+	StatusCode        int               `json:"status_code"`
+	Usage             json.RawMessage   `json:"usage,omitempty"`
 	SessionID         string    `json:"session_id,omitempty"`
 	PromptCacheKey    string    `json:"prompt_cache_key,omitempty"`
 	Size              int64     `json:"size"`
@@ -98,8 +85,6 @@ type RawSummary struct {
 type RawQuery struct {
 	Page       int
 	PageSize   int
-	UserID     int
-	Group      string
 	Protocol   string
 	Model      string
 	StatusCode int
@@ -166,10 +151,11 @@ func rawSummaryFromRecord(record *RawRecord, size int64) RawSummary {
 	return RawSummary{
 		ID: record.ID, RequestID: record.RequestID, UpstreamRequestID: record.UpstreamRequestID, ResponseID: record.ResponseID,
 		RequestStartedAt: record.RequestStartedAt, CreatedAt: record.CreatedAt, DurationMS: record.DurationMS,
-		UserID: record.UserID, Username: record.Username, Group: record.Group, Protocol: record.Protocol, UpstreamProtocol: record.UpstreamProtocol,
+		Protocol: record.Protocol, UpstreamProtocol: record.UpstreamProtocol,
 		Model: record.Model, UpstreamModel: record.UpstreamModel, ResponseModel: record.ResponseModel,
-		ChannelID: record.ChannelID, ChannelName: record.ChannelName, ChannelType: record.ChannelType, RetryIndex: record.RetryIndex,
-		Stream: record.Stream, StatusCode: record.StatusCode, SessionID: record.SessionID, PromptCacheKey: record.PromptCacheKey,
+		RetryIndex: record.RetryIndex,
+		Stream: record.Stream, StatusCode: record.StatusCode, Usage: append(json.RawMessage(nil), record.Usage...),
+		SessionID: record.SessionID, PromptCacheKey: record.PromptCacheKey,
 		Size: size, Truncated: record.Truncated, Error: record.Error,
 	}
 }
@@ -232,9 +218,7 @@ func ListRaw(q RawQuery) ([]RawSummary, int, error) {
 	}
 	items := make([]RawSummary, 0, len(rawStore.summaries))
 	for _, item := range rawStore.summaries {
-		if q.UserID > 0 && item.UserID != q.UserID ||
-			q.Group != "" && item.Group != q.Group ||
-			q.Protocol != "" && item.Protocol != q.Protocol ||
+		if q.Protocol != "" && item.Protocol != q.Protocol ||
 			q.Model != "" && item.Model != q.Model ||
 			q.StatusCode > 0 && item.StatusCode != q.StatusCode {
 			continue
@@ -268,26 +252,18 @@ func RawFilters() (RawFilterOptions, error) {
 		return RawFilterOptions{}, err
 	}
 	models := make(map[string]struct{})
-	groups := make(map[string]struct{})
 	protocols := make(map[string]struct{})
-	users := make(map[int]UserOption)
 	for _, item := range rawStore.summaries {
 		if value := strings.TrimSpace(item.Model); value != "" {
 			models[value] = struct{}{}
 		}
-		if value := strings.TrimSpace(item.Group); value != "" {
-			groups[value] = struct{}{}
-		}
 		if value := strings.TrimSpace(item.Protocol); value != "" {
 			protocols[value] = struct{}{}
-		}
-		if item.UserID > 0 {
-			users[item.UserID] = UserOption{ID: item.UserID, Username: strings.TrimSpace(item.Username)}
 		}
 	}
 	rawStore.Unlock()
 	return RawFilterOptions{
-		Models: sortedSetValues(models), Groups: sortedSetValues(groups), Protocols: sortedSetValues(protocols), Users: sortedUserOptions(users),
+		Models: sortedSetValues(models), Groups: []string{}, Protocols: sortedSetValues(protocols), Users: []UserOption{},
 	}, nil
 }
 
@@ -298,19 +274,6 @@ func sortedSetValues(values map[string]struct{}) []string {
 		result = append(result, value)
 	}
 	sort.Strings(result)
-	return result
-}
-
-func sortedUserOptions(users map[int]UserOption) []UserOption {
-	ids := make([]int, 0, len(users))
-	for id := range users {
-		ids = append(ids, id)
-	}
-	sort.Ints(ids)
-	result := make([]UserOption, 0, len(ids))
-	for _, id := range ids {
-		result = append(result, users[id])
-	}
 	return result
 }
 

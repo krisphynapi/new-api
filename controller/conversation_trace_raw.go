@@ -30,14 +30,6 @@ func ListRawTraces(c *gin.Context) {
 	if pageSize <= 0 || pageSize > conversationtrace.MaxPageSize {
 		pageSize = conversationtrace.DefaultPageSize
 	}
-	var userID int
-	if value := strings.TrimSpace(c.Query("user_id")); value != "" {
-		var err error
-		if userID, err = strconv.Atoi(value); err != nil || userID <= 0 {
-			common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid user ID"))
-			return
-		}
-	}
 	statusCode := 0
 	if value := strings.TrimSpace(c.Query("status_code")); value != "" {
 		parsed, err := strconv.Atoi(value)
@@ -48,8 +40,7 @@ func ListRawTraces(c *gin.Context) {
 		statusCode = parsed
 	}
 	items, total, err := conversationtrace.ListRaw(conversationtrace.RawQuery{
-		Page: page, PageSize: pageSize, UserID: userID,
-		Group: strings.TrimSpace(c.Query("group")), Protocol: strings.TrimSpace(c.Query("protocol")),
+		Page: page, PageSize: pageSize, Protocol: strings.TrimSpace(c.Query("protocol")),
 		Model: strings.TrimSpace(c.Query("model")), StatusCode: statusCode,
 	})
 	if err != nil {

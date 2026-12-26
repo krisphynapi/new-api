@@ -108,12 +108,6 @@ export function RawTraceList() {
         ),
       },
       {
-        accessorKey: 'username',
-        header: t('User'),
-        cell: ({ row }) =>
-          row.original.username || `#${row.original.user_id ?? '—'}`,
-      },
-      {
         accessorKey: 'model',
         header: t('Model'),
         cell: ({ row }) => (
@@ -133,6 +127,33 @@ export function RawTraceList() {
         accessorKey: 'status_code',
         header: t('HTTP status'),
         cell: ({ row }) => row.original.status_code || '—',
+      },
+      {
+        accessorKey: 'usage',
+        header: t('Usage'),
+        cell: ({ row }) => {
+          const usage = row.original.usage
+          return (
+            <div
+              className='max-w-[180px] truncate font-mono text-xs'
+              title={usage == null ? undefined : JSON.stringify(usage)}
+            >
+              {usage == null ? '—' : JSON.stringify(usage)}
+            </div>
+          )
+        },
+      },
+      {
+        accessorKey: 'prompt_cache_key',
+        header: t('Prompt cache key'),
+        cell: ({ row }) => (
+          <div
+            className='max-w-[160px] truncate font-mono text-xs'
+            title={row.original.prompt_cache_key}
+          >
+            {row.original.prompt_cache_key || '—'}
+          </div>
+        ),
       },
       {
         accessorKey: 'session_id',

@@ -11624,6 +11624,7 @@
     "Failed to access raw gateway logs": "Không thể truy cập nhật ký thô của cổng",
     "Raw gateway log not found": "Không tìm thấy nhật ký thô của cổng",
     "Failed to delete raw gateway logs": "Không thể xóa nhật ký thô của cổng",
-    "Invalid status code": "Mã trạng thái không hợp lệ"
+    "Invalid status code": "Mã trạng thái không hợp lệ",
+    "Prompt cache key": "Khóa bộ nhớ đệm lời nhắc"
   }
 }

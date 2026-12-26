@@ -294,5 +294,7 @@ func TestDoRequestCapturesRawGatewayRecordInRawMode(t *testing.T) {
 	assert.Equal(t, "cache-1", record.PromptCacheKey)
 	assert.Equal(t, http.StatusOK, record.StatusCode)
 	assert.JSONEq(t, `{"input_tokens":2,"output_tokens":3}`, string(record.Usage))
-	assert.NotContains(t, string(record.RequestHeaders["Authorization"][0]), "sk-secret")
+	encoded, err := common.Marshal(record)
+	require.NoError(t, err)
+	assert.NotContains(t, string(encoded), "sk-secret")
 }

@@ -11624,6 +11624,7 @@
     "Failed to access raw gateway logs": "访问原始网关日志失败",
     "Raw gateway log not found": "未找到原始网关日志",
     "Failed to delete raw gateway logs": "删除原始网关日志失败",
-    "Invalid status code": "无效的状态码"
+    "Invalid status code": "无效的状态码",
+    "Prompt cache key": "提示缓存键"
   }
 }

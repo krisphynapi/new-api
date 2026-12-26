@@ -11624,6 +11624,7 @@
     "Failed to access raw gateway logs": "Не удалось получить доступ к исходным журналам шлюза",
     "Raw gateway log not found": "Исходный журнал шлюза не найден",
     "Failed to delete raw gateway logs": "Не удалось удалить исходные журналы шлюза",
-    "Invalid status code": "Недопустимый код статуса"
+    "Invalid status code": "Недопустимый код статуса",
+    "Prompt cache key": "Ключ кэша промпта"
   }
 }

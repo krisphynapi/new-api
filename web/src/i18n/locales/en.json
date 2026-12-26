@@ -11624,6 +11624,7 @@
     "Failed to access raw gateway logs": "Failed to access raw gateway logs",
     "Raw gateway log not found": "Raw gateway log not found",
     "Failed to delete raw gateway logs": "Failed to delete raw gateway logs",
-    "Invalid status code": "Invalid status code"
+    "Invalid status code": "Invalid status code",
+    "Prompt cache key": "Prompt cache key"
   }
 }

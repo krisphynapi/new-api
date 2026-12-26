@@ -11624,6 +11624,7 @@
     "Failed to access raw gateway logs": "存取原始閘道日誌失敗",
     "Raw gateway log not found": "找不到原始閘道日誌",
     "Failed to delete raw gateway logs": "刪除原始閘道日誌失敗",
-    "Invalid status code": "無效的狀態碼"
+    "Invalid status code": "無效的狀態碼",
+    "Prompt cache key": "提示快取金鑰"
   }
 }

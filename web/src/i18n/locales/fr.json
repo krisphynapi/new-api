@@ -11624,6 +11624,7 @@
     "Failed to access raw gateway logs": "Échec de l’accès aux journaux bruts",
     "Raw gateway log not found": "Journal brut introuvable",
     "Failed to delete raw gateway logs": "Échec de la suppression des journaux bruts",
-    "Invalid status code": "Code de statut invalide"
+    "Invalid status code": "Code de statut invalide",
+    "Prompt cache key": "Clé de cache du prompt"
   }
 }

@@ -1,6 +1,8 @@
 package conversationtrace
 
 import (
+	"bytes"
+	"compress/gzip"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -113,13 +115,13 @@ func TestRawCaptureKeepsUpstreamFieldsAndRedactsSiteAndSecrets(t *testing.T) {
 	assert.NotContains(t, string(responseJSON), "sk-secret123456")
 	assert.NotContains(t, string(responseJSON), "site.example")
 	assert.Contains(t, string(responseJSON), "[redacted]")
-	assert.Equal(t, []string{"[redacted]"}, record.RequestHeaders["Authorization"])
-	assert.Equal(t, []string{"[redacted]"}, record.ResponseHeaders["Set-Cookie"])
-	assert.NotContains(t, record.UpstreamURL, "secret")
 	encoded, err := common.Marshal(record)
 	require.NoError(t, err)
 	for _, field := range []string{`"request_id":"req-123"`, `"request_started_at":`, `"model":"gpt-requested"`, `"upstream_model":"gpt-real"`, `"usage":{"input_tokens":5,"output_tokens":7}`, `"status_code":200`, `"session_id":"sess-1"`, `"prompt_cache_key":"cache-1"`, `"request":{`, `"response":{`} {
 		assert.Contains(t, string(encoded), field)
+	}
+	for _, field := range []string{`"user_id"`, `"username"`, `"group"`, `"channel_id"`, `"channel_name"`, `"channel_type"`, `"upstream_url"`, `"request_headers"`, `"response_headers"`} {
+		assert.NotContains(t, string(encoded), field)
 	}
 }
 
@@ -164,4 +166,20 @@ func TestSaveModeSelectsConversationOrRawCapture(t *testing.T) {
 	setRawSettings(t, ModeBoth)
 	assert.True(t, ShouldCaptureConversation(1, "default", "m"))
 	assert.True(t, ShouldCaptureRaw(1, "default", "m"))
+}
+
+func TestRawWireBodyDecodesTransportCompressionForCredentialRedaction(t *testing.T) {
+	var compressed bytes.Buffer
+	writer := gzip.NewWriter(&compressed)
+	_, err := writer.Write([]byte(`{"model":"real","api_key":"sk-wire-secret-123456","prompt":"hello"}`))
+	require.NoError(t, err)
+	require.NoError(t, writer.Close())
+	decoded, encoding, truncated := decodeRawWireBody(compressed.Bytes(), "gzip")
+	assert.Empty(t, encoding)
+	assert.False(t, truncated)
+	redactor := newRawRedactor(nil, []string{"sk-wire-secret-123456"})
+	value, _ := redactRawBody(decoded, "application/json", redactor)
+	data, err := common.Marshal(value)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"model":"real","api_key":"[redacted]","prompt":"hello"}`, string(data))
 }
