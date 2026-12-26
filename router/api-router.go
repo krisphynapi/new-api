@@ -842,6 +842,7 @@ func SetApiRouter(router *gin.Engine) {
 			rawRoute.GET("/:id/export", controller.DownloadRawTrace)
 			rawRoute.POST("/export", controller.DownloadRawTraces)
 			rawRoute.POST("/delete", controller.DeleteRawTraces)
+			rawRoute.POST("/reconcile", controller.ReconcileRawTraces)
 			conversationTraceRoute.GET("/:id", controller.GetConversationTrace)
 			conversationTraceRoute.GET("/:id/export", controller.DownloadConversationTrace)
 			conversationTraceRoute.POST("/export", controller.DownloadConversationTraces)

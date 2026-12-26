@@ -1823,7 +1823,7 @@
     "Clean up inactive cache": "Nettoyer le cache inactif",
     "Clean Up Log Files": "Nettoyer les fichiers journaux",
     "Cleaned up {{count}} log files, freed {{size}}": "{{count}} fichiers journaux nettoyés, {{size}} libérés",
-    "Cleaning...": "Nettoyage en cours...",
+    "Cleaning...": "Nettoyage...",
     "Cleanup failed": "Échec du nettoyage",
     "Cleanup Mode": "Mode de nettoyage",
     "Clear": "Effacer",
@@ -11625,6 +11625,14 @@
     "Raw gateway log not found": "Journal brut introuvable",
     "Failed to delete raw gateway logs": "Échec de la suppression des journaux bruts",
     "Invalid status code": "Code de statut invalide",
-    "Prompt cache key": "Clé de cache du prompt"
+    "Prompt cache key": "Clé de cache du prompt",
+    "Filter raw gateway logs": "Filtrer les journaux bruts",
+    "Enter a valid HTTP status code": "Saisissez un code HTTP valide",
+    "Clean up raw logs": "Nettoyer les journaux bruts",
+    "Checked {{scanned}} raw logs and updated {{updated}}.": "{{scanned}} journaux bruts vérifiés, {{updated}} mis à jour.",
+    "Raw log cleanup had {{failed}} failed, {{skipped}} skipped and {{remaining}} remaining.": "Nettoyage : {{failed}} échecs, {{skipped}} ignorés, {{remaining}} restants.",
+    "Failed to reconcile raw gateway logs": "Échec du nettoyage des journaux bruts",
+    "Clean up saved raw logs?": "Nettoyer les journaux bruts enregistrés ?",
+    "Scan all existing raw log files. Remove legacy user, group, channel, URL and header metadata, and redact site domains and known keys in saved request, response and usage fields. No call record will be deleted.": "Analyser tous les journaux bruts, retirer les anciennes métadonnées utilisateur, groupe, canal, URL et en-têtes, puis masquer les domaines du site et clés connues dans les requêtes, réponses et usages. Aucun appel ne sera supprimé."
   }
 }

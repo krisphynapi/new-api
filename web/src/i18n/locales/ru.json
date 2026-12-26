@@ -11625,6 +11625,14 @@
     "Raw gateway log not found": "Исходный журнал шлюза не найден",
     "Failed to delete raw gateway logs": "Не удалось удалить исходные журналы шлюза",
     "Invalid status code": "Недопустимый код статуса",
-    "Prompt cache key": "Ключ кэша промпта"
+    "Prompt cache key": "Ключ кэша промпта",
+    "Filter raw gateway logs": "Фильтр исходных журналов шлюза",
+    "Enter a valid HTTP status code": "Введите допустимый HTTP-код состояния",
+    "Clean up raw logs": "Очистить исходные журналы",
+    "Checked {{scanned}} raw logs and updated {{updated}}.": "Проверено журналов: {{scanned}}, обновлено: {{updated}}.",
+    "Raw log cleanup had {{failed}} failed, {{skipped}} skipped and {{remaining}} remaining.": "Очистка: ошибок {{failed}}, пропущено {{skipped}}, осталось {{remaining}}.",
+    "Failed to reconcile raw gateway logs": "Не удалось очистить исходные журналы шлюза",
+    "Clean up saved raw logs?": "Очистить сохранённые исходные журналы?",
+    "Scan all existing raw log files. Remove legacy user, group, channel, URL and header metadata, and redact site domains and known keys in saved request, response and usage fields. No call record will be deleted.": "Проверить все журналы, удалить из старых записей метаданные пользователя, группы, канала, URL и заголовков, замаскировать домены сайта и известные ключи в запросах, ответах и usage. Записи вызовов не удаляются."
   }
 }

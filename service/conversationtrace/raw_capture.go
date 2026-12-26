@@ -714,6 +714,14 @@ func (capture *RawCapture) write() error {
 	responseBody, responseEncoding, responseDecodeTruncated := decodeRawWireBody(responseBody, responseContentEncoding)
 	requestValue, requestValueEncoding := redactRawBody(requestBody, requestContentType, redactor)
 	responseValue, responseValueEncoding := redactRawBody(responseBody, responseContent, redactor)
+	requestJSON, err := common.Marshal(requestValue)
+	if err != nil {
+		return err
+	}
+	responseJSON, err := common.Marshal(responseValue)
+	if err != nil {
+		return err
+	}
 	if requestValueEncoding != "" {
 		requestEncoding = requestValueEncoding
 	}
@@ -744,7 +752,7 @@ func (capture *RawCapture) write() error {
 		RequestContentEncoding: requestContentEncoding, ResponseContentEncoding: responseContentEncoding,
 		SessionID: redactor.text(meta.SessionID), PromptCacheKey: redactor.text(meta.PromptCacheKey),
 		Usage: usage, UsageEvents: usageEvents,
-		Request: requestValue, Response: responseValue, StreamEvents: streamEvents,
+		Request: requestJSON, Response: responseJSON, StreamEvents: streamEvents,
 		RequestEncoding: requestEncoding, ResponseEncoding: responseEncoding,
 		Truncated: requestTruncated || responseTruncated || requestDecodeTruncated || responseDecodeTruncated, Error: errorText,
 	}

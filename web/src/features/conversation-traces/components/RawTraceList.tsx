@@ -3,14 +3,25 @@ import {
   getCoreRowModel,
   useReactTable,
   type ColumnDef,
+  type RowSelectionState,
 } from '@tanstack/react-table'
-import { Download, RefreshCw, Trash2 } from 'lucide-react'
+import {
+  Archive,
+  BrushCleaning,
+  Download,
+  RefreshCw,
+  Trash2,
+} from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
-import { DataTablePagination, DataTableView } from '@/components/data-table'
+import {
+  DataTableBulkActions,
+  DataTablePagination,
+  DataTableView,
+} from '@/components/data-table'
 import { ErrorState } from '@/components/error-state'
 import { Button } from '@/components/ui/button'
 import {
@@ -20,6 +31,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
 import { toIntlLocale } from '@/i18n/languages'
 import { formatBytes } from '@/lib/format'
 import { handleServerError } from '@/lib/handle-server-error'
@@ -28,10 +40,14 @@ import { getServerErrorMessage } from '@/lib/server-error-message'
 import {
   deleteRawTraces,
   downloadRawTrace,
+  exportRawTraces,
   getRawTraces,
+  reconcileRawTraces,
+  type RawTraceFilters,
   type RawTraceSummary,
 } from '../api'
 import { RawTraceDetail } from './RawTraceDetail'
+import { RawTraceFilterForm } from './RawTraceFilterForm'
 
 const EMPTY_RAW: RawTraceSummary[] = []
 const RAW_QUERY_KEY = ['raw-traces'] as const
@@ -51,11 +67,14 @@ export function RawTraceList() {
   const queryClient = useQueryClient()
   const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 20 })
   const [detailID, setDetailID] = useState<string | null>(null)
-  const [deleteID, setDeleteID] = useState<string | null>(null)
+  const [deleteIDs, setDeleteIDs] = useState<string[]>([])
+  const [confirmReconcile, setConfirmReconcile] = useState(false)
+  const [filters, setFilters] = useState<RawTraceFilters>({})
+  const [rowSelection, setRowSelection] = useState<RowSelectionState>({})
   const traces = useQuery({
-    queryKey: [...RAW_QUERY_KEY, pagination],
+    queryKey: [...RAW_QUERY_KEY, filters, pagination],
     queryFn: () =>
-      getRawTraces(pagination.pageIndex + 1, {}, pagination.pageSize),
+      getRawTraces(pagination.pageIndex + 1, filters, pagination.pageSize),
     retry: false,
     meta: { errorToast: false },
   })
@@ -65,6 +84,40 @@ export function RawTraceList() {
     onError: (error) =>
       handleServerError(error, t('Failed to download raw gateway log')),
   })
+  const batchExport = useMutation({
+    mutationFn: exportRawTraces,
+    onSuccess: (blob) => downloadBlob(blob, 'rawdata-traces.zip'),
+    onError: (error) =>
+      handleServerError(error, t('Failed to export raw gateway logs')),
+  })
+  const reconcile = useMutation({
+    mutationFn: reconcileRawTraces,
+    retry: false,
+    onSuccess: (result) => {
+      setConfirmReconcile(false)
+      toast.success(
+        t('Checked {{scanned}} raw logs and updated {{updated}}.', {
+          scanned: result.scanned,
+          updated: result.updated,
+        })
+      )
+      if (result.failed || result.skipped || result.remaining) {
+        toast.warning(
+          t(
+            'Raw log cleanup had {{failed}} failed, {{skipped}} skipped and {{remaining}} remaining.',
+            {
+              failed: result.failed,
+              skipped: result.skipped,
+              remaining: result.remaining,
+            }
+          )
+        )
+      }
+      return queryClient.invalidateQueries({ queryKey: RAW_QUERY_KEY })
+    },
+    onError: (error) =>
+      handleServerError(error, t('Failed to reconcile raw gateway logs')),
+  })
   const deletion = useMutation({
     mutationFn: deleteRawTraces,
     onSuccess: (result) => {
@@ -72,16 +125,69 @@ export function RawTraceList() {
       const failed = result.failed ?? []
       if (deleted.length) toast.success(t('Raw gateway log deleted'))
       if (failed.length) toast.error(t('Failed to delete raw gateway log'))
-      if (deleteID && deleted.includes(deleteID)) setDetailID(null)
-      setDeleteID(null)
+      if (detailID && deleted.includes(detailID)) setDetailID(null)
+      setDeleteIDs([])
+      const deletedIDs = new Set(deleted)
+      setRowSelection((selected) =>
+        Object.fromEntries(
+          Object.entries(selected).filter(([id]) => !deletedIDs.has(id))
+        )
+      )
       return queryClient.invalidateQueries({ queryKey: RAW_QUERY_KEY })
     },
     onError: (error) =>
       handleServerError(error, t('Failed to delete raw gateway log')),
   })
-  const busy = download.isPending || deletion.isPending
+  const busy =
+    download.isPending ||
+    batchExport.isPending ||
+    deletion.isPending ||
+    reconcile.isPending
+  const selectedIDs = useMemo(
+    () => Object.keys(rowSelection).filter((id) => rowSelection[id]),
+    [rowSelection]
+  )
+  const selectionTable = useReactTable({
+    data: selectedIDs,
+    columns: [],
+    getRowId: (id) => id,
+    getCoreRowModel: getCoreRowModel(),
+    state: { rowSelection },
+    onRowSelectionChange: setRowSelection,
+  })
   const columns = useMemo<ColumnDef<RawTraceSummary>[]>(
     () => [
+      {
+        id: 'selection',
+        header: ({ table }) => {
+          const rows = table.getRowModel().rows
+          const unchecked = rows.filter((row) => !row.getIsSelected()).length
+          const selectedCount = Object.keys(
+            table.getState().rowSelection
+          ).length
+          return (
+            <Checkbox
+              aria-label={t('Select all raw logs on this page')}
+              checked={rows.length > 0 && unchecked === 0}
+              indeterminate={unchecked > 0 && unchecked < rows.length}
+              disabled={busy || !rows.length || selectedCount + unchecked > 50}
+              onCheckedChange={(checked) =>
+                table.toggleAllPageRowsSelected(checked === true)
+              }
+            />
+          )
+        },
+        cell: ({ row }) => (
+          <Checkbox
+            aria-label={t('Select raw gateway log {{id}}', { id: row.id })}
+            checked={row.getIsSelected()}
+            disabled={
+              busy || (!row.getIsSelected() && selectedIDs.length >= 50)
+            }
+            onCheckedChange={(checked) => row.toggleSelected(checked === true)}
+          />
+        ),
+      },
       {
         accessorKey: 'created_at',
         header: t('Request time'),
@@ -199,7 +305,7 @@ export function RawTraceList() {
               variant='ghost'
               disabled={busy}
               aria-label={t('Delete raw gateway log')}
-              onClick={() => setDeleteID(row.original.id)}
+              onClick={() => setDeleteIDs([row.original.id])}
             >
               <Trash2 aria-hidden='true' />
             </Button>
@@ -207,7 +313,7 @@ export function RawTraceList() {
         ),
       },
     ],
-    [t, locale, busy, download]
+    [t, locale, busy, download, selectedIDs.length]
   )
   const table = useReactTable({
     columns,
@@ -216,8 +322,11 @@ export function RawTraceList() {
     getCoreRowModel: getCoreRowModel(),
     manualPagination: true,
     rowCount: traces.data?.total ?? 0,
-    state: { pagination },
+    enableRowSelection: (row) =>
+      !busy && (row.getIsSelected() || selectedIDs.length < 50),
+    state: { pagination, rowSelection },
     onPaginationChange: setPagination,
+    onRowSelectionChange: setRowSelection,
   })
 
   return (
@@ -227,17 +336,28 @@ export function RawTraceList() {
           <CardTitle className='text-lg'>
             {t('Collected raw gateway logs')}
           </CardTitle>
-          <Button
-            size='sm'
-            variant='outline'
-            disabled={traces.isFetching || busy}
-            onClick={() =>
-              void queryClient.invalidateQueries({ queryKey: RAW_QUERY_KEY })
-            }
-          >
-            <RefreshCw aria-hidden='true' />
-            {t('Refresh list')}
-          </Button>
+          <div className='flex flex-wrap gap-2'>
+            <Button
+              size='sm'
+              variant='outline'
+              disabled={traces.isFetching || busy}
+              onClick={() =>
+                void queryClient.invalidateQueries({ queryKey: RAW_QUERY_KEY })
+              }
+            >
+              <RefreshCw aria-hidden='true' />
+              {t('Refresh list')}
+            </Button>
+            <Button
+              size='sm'
+              variant='outline'
+              disabled={busy}
+              onClick={() => setConfirmReconcile(true)}
+            >
+              <BrushCleaning aria-hidden='true' />
+              {t('Clean up raw logs')}
+            </Button>
+          </div>
         </div>
         <CardDescription>
           {t(
@@ -246,6 +366,40 @@ export function RawTraceList() {
         </CardDescription>
       </CardHeader>
       <CardContent className='space-y-4'>
+        <RawTraceFilterForm
+          onApply={(next) => {
+            setFilters(next)
+            setPagination((current) => ({ ...current, pageIndex: 0 }))
+            setRowSelection({})
+          }}
+        />
+        <DataTableBulkActions
+          table={selectionTable}
+          entityName={t('raw gateway log')}
+          placement='inline'
+        >
+          <Button
+            size='sm'
+            variant='outline'
+            disabled={busy}
+            onClick={() => batchExport.mutate(selectedIDs)}
+          >
+            <Archive aria-hidden='true' />
+            {t('Export selected as ZIP')}
+          </Button>
+          <Button
+            size='sm'
+            variant='destructive'
+            disabled={busy}
+            onClick={() => setDeleteIDs(selectedIDs)}
+          >
+            <Trash2 aria-hidden='true' />
+            {t('Delete selected')}
+          </Button>
+          <p className='text-muted-foreground text-sm'>
+            {t('Select between 1 and 50 raw logs')}
+          </p>
+        </DataTableBulkActions>
         {traces.isError ? (
           <ErrorState
             description={getServerErrorMessage(
@@ -279,17 +433,34 @@ export function RawTraceList() {
         />
       )}
       <ConfirmDialog
-        destructive
-        open={deleteID !== null}
+        open={confirmReconcile}
         onOpenChange={(open) => {
-          if (!open && !deletion.isPending) setDeleteID(null)
+          if (!reconcile.isPending) setConfirmReconcile(open)
         }}
-        title={t('Delete raw gateway log?')}
+        title={t('Clean up saved raw logs?')}
+        desc={t(
+          'Scan all existing raw log files. Remove legacy user, group, channel, URL and header metadata, and redact site domains and known keys in saved request, response and usage fields. No call record will be deleted.'
+        )}
+        confirmText={
+          reconcile.isPending ? t('Cleaning...') : t('Clean up raw logs')
+        }
+        isLoading={reconcile.isPending}
+        handleConfirm={() => reconcile.mutate()}
+      />
+      <ConfirmDialog
+        destructive
+        open={deleteIDs.length > 0}
+        onOpenChange={(open) => {
+          if (!open && !deletion.isPending) setDeleteIDs([])
+        }}
+        title={t('Delete raw gateway logs ({{count}})?', {
+          count: deleteIDs.length,
+        })}
         desc={t('This action cannot be undone.')}
         confirmText={deletion.isPending ? t('Deleting...') : t('Delete')}
         isLoading={deletion.isPending}
         handleConfirm={() => {
-          if (deleteID) deletion.mutate([deleteID])
+          if (deleteIDs.length) deletion.mutate(deleteIDs)
         }}
       />
     </Card>

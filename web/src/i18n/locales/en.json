@@ -11625,6 +11625,14 @@
     "Raw gateway log not found": "Raw gateway log not found",
     "Failed to delete raw gateway logs": "Failed to delete raw gateway logs",
     "Invalid status code": "Invalid status code",
-    "Prompt cache key": "Prompt cache key"
+    "Prompt cache key": "Prompt cache key",
+    "Filter raw gateway logs": "Filter raw gateway logs",
+    "Enter a valid HTTP status code": "Enter a valid HTTP status code",
+    "Clean up raw logs": "Clean up raw logs",
+    "Checked {{scanned}} raw logs and updated {{updated}}.": "Checked {{scanned}} raw logs and updated {{updated}}.",
+    "Raw log cleanup had {{failed}} failed, {{skipped}} skipped and {{remaining}} remaining.": "Raw log cleanup had {{failed}} failed, {{skipped}} skipped and {{remaining}} remaining.",
+    "Failed to reconcile raw gateway logs": "Failed to reconcile raw gateway logs",
+    "Clean up saved raw logs?": "Clean up saved raw logs?",
+    "Scan all existing raw log files. Remove legacy user, group, channel, URL and header metadata, and redact site domains and known keys in saved request, response and usage fields. No call record will be deleted.": "Scan all existing raw log files. Remove legacy user, group, channel, URL and header metadata, and redact site domains and known keys in saved request, response and usage fields. No call record will be deleted."
   }
 }

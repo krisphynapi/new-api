@@ -14,6 +14,15 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+func ReconcileRawTraces(c *gin.Context) {
+	result, err := conversationtrace.ReconcileRaw(c.Request.Context(), conversationtrace.SiteHosts(c.Request.Host))
+	if err != nil {
+		common.ApiErrorStatus(c, http.StatusInternalServerError, common.NewMessage("Failed to reconcile raw gateway logs"))
+		return
+	}
+	common.ApiSuccess(c, result)
+}
+
 func GetRawTraceFilters(c *gin.Context) {
 	options, err := conversationtrace.RawFilters()
 	if err != nil {

@@ -6,6 +6,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -104,17 +106,13 @@ func TestRawCaptureKeepsUpstreamFieldsAndRedactsSiteAndSecrets(t *testing.T) {
 	assert.False(t, record.Stream)
 	assert.JSONEq(t, `{"input_tokens":5,"output_tokens":7}`, string(record.Usage))
 	assert.NotContains(t, string(record.Usage), "sk-secret")
-	requestJSON, err := common.Marshal(record.Request)
-	require.NoError(t, err)
-	assert.Contains(t, string(requestJSON), `"model":"gpt-real"`)
-	assert.Contains(t, string(requestJSON), `"keep":true`)
-	assert.NotContains(t, string(requestJSON), "site.example")
-	assert.Contains(t, string(requestJSON), "[site]")
-	responseJSON, err := common.Marshal(record.Response)
-	require.NoError(t, err)
-	assert.NotContains(t, string(responseJSON), "sk-secret123456")
-	assert.NotContains(t, string(responseJSON), "site.example")
-	assert.Contains(t, string(responseJSON), "[redacted]")
+	assert.Contains(t, string(record.Request), `"model":"gpt-real"`)
+	assert.Contains(t, string(record.Request), `"keep":true`)
+	assert.NotContains(t, string(record.Request), "site.example")
+	assert.Contains(t, string(record.Request), "[site]")
+	assert.NotContains(t, string(record.Response), "sk-secret123456")
+	assert.NotContains(t, string(record.Response), "site.example")
+	assert.Contains(t, string(record.Response), "[redacted]")
 	encoded, err := common.Marshal(record)
 	require.NoError(t, err)
 	for _, field := range []string{`"request_id":"req-123"`, `"request_started_at":`, `"model":"gpt-requested"`, `"upstream_model":"gpt-real"`, `"usage":{"input_tokens":5,"output_tokens":7}`, `"status_code":200`, `"session_id":"sess-1"`, `"prompt_cache_key":"cache-1"`, `"request":{`, `"response":{`} {
@@ -152,7 +150,7 @@ func TestRawCaptureRecordsStreamEventsAndUsage(t *testing.T) {
 	assert.JSONEq(t, `{"prompt_tokens":2,"completion_tokens":1,"total_tokens":3}`, string(record.Usage))
 	require.Len(t, record.StreamEvents, 3)
 	assert.Contains(t, record.StreamEvents[0], "data:")
-	assert.Contains(t, string(record.Response.(string)), "[DONE]")
+	assert.Contains(t, string(record.Response), "[DONE]")
 }
 
 func TestSaveModeSelectsConversationOrRawCapture(t *testing.T) {
@@ -182,4 +180,43 @@ func TestRawWireBodyDecodesTransportCompressionForCredentialRedaction(t *testing
 	data, err := common.Marshal(value)
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"model":"real","api_key":"[redacted]","prompt":"hello"}`, string(data))
+}
+
+func TestReconcileRawRedactsLegacyIdentityWithoutDeletingCalls(t *testing.T) {
+	resetRawStore(t)
+	t.Setenv("CONVERSATION_TRACE_SITE_HOSTS", "gateway.example")
+	id := "20000000-0000-4000-8000-000000000001"
+	created := time.Now().UTC()
+	legacy := `{"version":1,"id":"` + id + `","user_id":7,"username":"alice","group":"team","channel_id":9,"channel_name":"upstream","upstream_url":"https://gateway.example/api?key=sk-oldsecret-12345","request_id":"req-1","created_at":"` + created.Format(time.RFC3339Nano) + `","request_started_at":"` + created.Format(time.RFC3339Nano) + `","duration_ms":10,"protocol":"openai","model":"gpt-real","status_code":200,"request_headers":{"Authorization":["Bearer sk-oldsecret-12345"]},"request":{"model":"gpt-real","url":"https://gateway.example/path","api_key":"sk-oldsecret-12345","prompt":"keep"},"response":{"id":"resp-1","model":"gpt-real","usage":{"total_tokens":3},"output":"https://gateway.example/out"}}`
+	require.NoError(t, ensureRawDir())
+	require.NoError(t, os.WriteFile(filepath.Join(RawDirectory(), id+".json"), []byte(legacy), 0600))
+	index := map[string]RawSummary{id: {ID: id, RequestID: "req-1", CreatedAt: created, RequestStartedAt: created, Model: "gpt-real", Protocol: "openai", Size: int64(len(legacy))}}
+	encodedIndex, err := common.Marshal(index)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(RawDirectory(), rawIndexName), encodedIndex, 0600))
+
+	result, err := ReconcileRaw(t.Context(), SiteHosts("gateway.example"))
+	require.NoError(t, err)
+	assert.Equal(t, RawReconcileResult{Scanned: 1, Updated: 1}, result)
+	data, err := os.ReadFile(filepath.Join(RawDirectory(), id+".json"))
+	require.NoError(t, err)
+	for _, forbidden := range []string{`"user_id"`, `"username"`, `"group"`, `"channel_id"`, `"channel_name"`, `"upstream_url"`, `"request_headers"`, "gateway.example", "sk-oldsecret-12345"} {
+		assert.NotContains(t, string(data), forbidden)
+	}
+	assert.Contains(t, string(data), `"prompt":"keep"`)
+	assert.Contains(t, string(data), `"total_tokens":3`)
+	indexData, err := os.ReadFile(filepath.Join(RawDirectory(), rawIndexName))
+	require.NoError(t, err)
+	assert.NotContains(t, string(indexData), `"user_id"`)
+	assert.NotContains(t, string(indexData), `"username"`)
+	assert.NotContains(t, string(indexData), `"group"`)
+
+	record, err := GetRaw(id)
+	require.NoError(t, err)
+	assert.Equal(t, "req-1", record.RequestID)
+	assert.Equal(t, "gpt-real", record.Model)
+	assert.Equal(t, http.StatusOK, record.StatusCode)
+	second, err := ReconcileRaw(t.Context(), SiteHosts("gateway.example"))
+	require.NoError(t, err)
+	assert.Equal(t, RawReconcileResult{}, second)
 }

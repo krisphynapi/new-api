@@ -111,7 +111,7 @@ func TestConversationTraceManagement(t *testing.T) {
 		for _, target := range []struct{ method, path string }{
 			{"GET", "/filters"}, {"GET", "/settings"}, {"PUT", "/settings"}, {"GET", "/"}, {"GET", "/" + first}, {"GET", "/" + first + "/export"}, {"POST", "/export"}, {"POST", "/delete"}, {"POST", "/reconcile"}, {"GET", "/" + first + "?view=stream"},
 			{"POST", "/cleanup/preview"}, {"POST", "/cleanup"},
-			{"GET", "/raw"}, {"GET", "/raw/filters"}, {"GET", "/raw/" + first}, {"GET", "/raw/" + first + "/export"}, {"POST", "/raw/export"}, {"POST", "/raw/delete"},
+			{"GET", "/raw"}, {"GET", "/raw/filters"}, {"GET", "/raw/" + first}, {"GET", "/raw/" + first + "/export"}, {"POST", "/raw/export"}, {"POST", "/raw/delete"}, {"POST", "/raw/reconcile"},
 		} {
 			for _, bearer := range []string{"", "invalid", memberSession.AccessToken, expiredToken} {
 				result := call(target.method, base+target.path, bearer, "", "")
@@ -135,7 +135,11 @@ func TestConversationTraceManagement(t *testing.T) {
 			Data common.RawMessage `json:"data"`
 		}
 		require.NoError(t, common.Unmarshal(filters.Body.Bytes(), &envelope))
-		assert.JSONEq(t, `{"models":[],"groups":[],"protocols":[],"users":[]}`, string(envelope.Data))
+		assert.JSONEq(t, `{"models":[],"protocols":[]}`, string(envelope.Data))
+		writeToken := pat("ops:write", 0)
+		updated := call("POST", base+"/raw/reconcile", writeToken, "", "{}")
+		require.Equal(t, http.StatusOK, updated.Code, updated.Body.String())
+		assert.Contains(t, updated.Body.String(), `"scanned":0`)
 	})
 	t.Run("filter options reflect all saved records, including older models", func(t *testing.T) {
 		response := call("GET", base+"/filters", readToken, "", "")

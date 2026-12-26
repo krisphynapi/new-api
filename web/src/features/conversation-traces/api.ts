@@ -89,8 +89,6 @@ export type RawTraceRecord = RawTraceSummary & {
 
 export type RawTraceFilters = {
   model?: string
-  group?: string
-  user_id?: string
   protocol?: string
   status_code?: string
 }
@@ -335,6 +333,19 @@ export async function getRawTraces(
       params: { page, page_size: pageSize, ...filters },
     })
   )
+}
+
+export type RawReconcileResult = {
+  scanned: number
+  updated: number
+  failed: number
+  skipped: number
+  remaining: number
+}
+
+export async function reconcileRawTraces(): Promise<RawReconcileResult> {
+  await getFreshAuthHeaders()
+  return value(await api.post(`${TRACE_API}/raw/reconcile`, {}, TRACE_REQUEST))
 }
 
 export async function getRawTraceFilterOptions(): Promise<TraceFilterOptions> {
