@@ -43,15 +43,17 @@ function formatCompactCount(value: number): string {
 function StatItem(props: {
   label: string
   value: string | number
+  accent: string
   title?: string
 }) {
   return (
     <span
       title={props.title}
-      className='inline-flex items-baseline gap-1 text-xs whitespace-nowrap'
+      className='border-border/60 bg-muted/25 inline-flex h-6 items-center gap-1.5 rounded-md border px-2 text-[11px] leading-none whitespace-nowrap'
     >
+      <span className={cn('h-2.5 w-0.5 rounded-full', props.accent)} />
       <span className='text-muted-foreground'>{props.label}</span>
-      <span className='text-foreground font-mono font-semibold tabular-nums'>
+      <span className='text-foreground/85 font-mono font-semibold tabular-nums'>
         {props.value}
       </span>
     </span>
@@ -117,9 +119,10 @@ export function CommonLogsStats(props: {
         <Skeleton className='h-7 w-[120px] rounded-md' />
       </div>
     ) : (
-      <div className='flex items-center gap-3 py-0.5'>
-        <Skeleton className='h-3.5 w-40 rounded-sm' />
-        <Skeleton className='h-3.5 w-24 rounded-sm' />
+      <div className='flex items-center gap-1.5'>
+        <Skeleton className='h-6 w-24 rounded-md' />
+        <Skeleton className='h-6 w-20 rounded-md' />
+        <Skeleton className='h-6 w-20 rounded-md' />
       </div>
     )
   }
@@ -189,24 +192,28 @@ export function CommonLogsStats(props: {
   }
 
   return (
-    <div className='flex flex-wrap items-center gap-x-3 gap-y-0.5'>
+    <div className='flex flex-wrap items-center gap-1.5'>
       <StatItem
         label={t('Total')}
         value={(stats?.total || 0).toLocaleString('en-US')}
+        accent='bg-emerald-500'
       />
       <StatItem
         label={t('Usage')}
         value={sensitiveVisible ? formatLogQuota(stats?.quota || 0) : '••••'}
+        accent='bg-sky-500'
       />
-      <StatItem label={t('RPM')} value={stats?.rpm || 0} />
+      <StatItem label={t('RPM')} value={stats?.rpm || 0} accent='bg-rose-500' />
       <StatItem
         label={t('TPM')}
         value={formatCompactCount(stats?.tpm || 0)}
+        accent='bg-violet-500'
         title={String(stats?.tpm || 0)}
       />
       <StatItem
         label={t('Quota per minute')}
         value={sensitiveVisible ? formatLogQuota(stats?.qpm || 0) : '••••'}
+        accent='bg-amber-500'
       />
       {props.showSearch !== false && (
         <Button
