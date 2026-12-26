@@ -88,11 +88,22 @@ describe('MonitorAdmin simplified settings', () => {
     useAuthStore.getState().auth.reset()
   })
 
-  it('shows only the live status-page settings and hides removed legacy sections', async () => {
+  it('shows only flat essential settings without rounded cards or decorative colors', async () => {
     const { getSpy } = mockApiResponses()
     renderMonitorAdmin({ model: { read: true } })
 
-    await screen.findByRole('button', { name: 'Groups shown in model status' })
+    const thresholdHeading = await screen.findByRole('heading', {
+      name: 'Thresholds',
+    })
+    const root = thresholdHeading.closest('.divide-y') as HTMLElement | null
+    expect(root).not.toBeNull()
+    expect(root).not.toHaveClass('rounded-lg')
+    expect(
+      root?.querySelector('.rounded-lg, .rounded-xl, .rounded-full')
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { name: 'Number colors' })
+    ).not.toBeInTheDocument()
     for (const removed of [
       'Ping',
       'Default frequency',
@@ -113,21 +124,15 @@ describe('MonitorAdmin simplified settings', () => {
 
   it('keeps controls read-only without settings_models:write', async () => {
     const { putSpy } = mockApiResponses()
-    const user = userEvent.setup()
     renderMonitorAdmin({ model: { read: true } })
 
     expect(
       screen.queryByRole('button', { name: 'Save' })
     ).not.toBeInTheDocument()
-    await user.click(
-      screen.getByRole('button', { name: 'Groups shown in model status' })
-    )
     expect(
       await screen.findByRole('checkbox', { name: 'vip' })
     ).toHaveAttribute('aria-disabled', 'true')
-    await user.click(screen.getByRole('button', { name: 'Thresholds' }))
     expect(await screen.findByLabelText(/Green threshold/)).toBeDisabled()
-    await user.click(screen.getByRole('button', { name: 'Group probe' }))
     expect(
       await screen.findByLabelText('Group probe height (px)')
     ).toBeDisabled()
@@ -143,11 +148,9 @@ describe('MonitorAdmin simplified settings', () => {
     })
 
     const saveButton = await screen.findByRole('button', { name: 'Save' })
-    await user.click(screen.getByRole('button', { name: 'Thresholds' }))
     const greenInput = await screen.findByLabelText(/Green threshold/)
     await user.clear(greenInput)
     await user.type(greenInput, '90')
-    await user.click(screen.getByRole('button', { name: 'Group probe' }))
     const countInput = await screen.findByLabelText('Group probe count')
     await user.clear(countInput)
     await user.type(countInput, '180')
@@ -164,6 +167,7 @@ describe('MonitorAdmin simplified settings', () => {
     expect(saved.thresholds.green).toBe(90)
     expect(saved.groupProbe?.count).toBe(180)
     expect(saved.rankConfigs).toEqual(MONITOR_CONFIG_FIXTURE.rankConfigs)
+    expect(saved.tones).toEqual(MONITOR_CONFIG_FIXTURE.tones)
   })
 
   it('hides all settings when the user cannot read models', async () => {

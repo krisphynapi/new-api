@@ -16,17 +16,14 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Gauge } from 'lucide-react'
 // ----------------------------------------------------------------------------
-// 状态管理（管理员 / root）：模型状态页的分组显示、阈值、颜色与分组探针外观。
+// 状态管理（管理员 / root）：模型状态页的分组显示、阈值与分组探针外观。
 // 侧边栏「模型管理 → 状态管理」进入本页。
-// 保存按钮通过 SettingsPageProvider 注入到页面右上角，与原始项目页面一致。
 // ----------------------------------------------------------------------------
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { SectionPageLayout } from '@/components/layout'
-import { IconBadge } from '@/components/ui/icon-badge'
 import { SettingsPageProvider } from '@/features/system-settings/components/settings-page-context'
 import { ModelMonitorSettingsSection } from '@/features/system-settings/operations/model-monitor-settings-section'
 import { hasPermission } from '@/lib/admin-permissions'
@@ -49,12 +46,7 @@ export function MonitorAdmin() {
     >
       <SectionPageLayout>
         <SectionPageLayout.Title>
-          <div className='flex items-center gap-2'>
-            <IconBadge tone='chart-1' size='sm'>
-              <Gauge />
-            </IconBadge>
-            <span>{t('Status Management')}</span>
-          </div>
+          <span>{t('Status Management')}</span>
         </SectionPageLayout.Title>
         <SectionPageLayout.Actions>
           <div
