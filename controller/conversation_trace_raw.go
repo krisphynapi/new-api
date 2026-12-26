@@ -159,9 +159,9 @@ func rawTraceSelection(c *gin.Context) (rawTraceBatchSelection, bool) {
 			StatusCode string `json:"status_code"`
 		} `json:"filters"`
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, 8<<10))
+	body, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, traceBatchBodyLimit))
 	if err != nil || common.Unmarshal(body, &payload) != nil {
-		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Select between 1 and 50 raw logs"))
+		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Select at least 1 raw log"))
 		return rawTraceBatchSelection{}, false
 	}
 	if payload.All {
@@ -182,7 +182,7 @@ func rawTraceSelection(c *gin.Context) (rawTraceBatchSelection, bool) {
 	}
 	ids, err := conversationtrace.ValidateBatch(payload.IDs)
 	if err != nil {
-		message := "Select between 1 and 50 raw logs"
+		message := "Select at least 1 raw log"
 		if errors.Is(err, conversationtrace.ErrInvalidID) {
 			message = "Invalid raw log ID"
 		}

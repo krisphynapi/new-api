@@ -11481,7 +11481,6 @@
     "Models to collect": "Mô hình cần thu thập",
     "Protocol": "Giao thức",
     "Select all conversations on this page": "Chọn tất cả hội thoại trên trang này",
-    "Select between 1 and 50 conversations": "Chọn từ 1 đến 50 hội thoại",
     "Select conversation {{id}}": "Chọn hội thoại {{id}}",
     "All conversations": "Tất cả hội thoại",
     "Conversation JSON fragment": "Đoạn JSON của hội thoại",
@@ -11619,7 +11618,6 @@
     "Failed to load raw gateway logs": "Không thể tải nhật ký thô của cổng",
     "No raw gateway logs found": "Không tìm thấy nhật ký thô của cổng",
     "Delete raw gateway log?": "Xóa nhật ký thô của cổng?",
-    "Select between 1 and 50 raw logs": "Chọn từ 1 đến 50 nhật ký thô",
     "Invalid raw log ID": "ID nhật ký thô không hợp lệ",
     "Failed to access raw gateway logs": "Không thể truy cập nhật ký thô của cổng",
     "Raw gateway log not found": "Không tìm thấy nhật ký thô của cổng",
@@ -11642,6 +11640,8 @@
     "Select all {{count}} matching": "Chọn tất cả {{count}} mục khớp",
     "All {{count}} matching raw logs are selected.": "Đã chọn tất cả {{count}} nhật ký thô khớp.",
     "Select all {{count}} matching conversations": "Chọn tất cả {{count}} cuộc hội thoại khớp",
-    "All {{count}} matching conversations are selected.": "Đã chọn tất cả {{count}} cuộc hội thoại khớp."
+    "All {{count}} matching conversations are selected.": "Đã chọn tất cả {{count}} cuộc hội thoại khớp.",
+    "Select at least 1 conversation": "Chọn ít nhất 1 cuộc hội thoại",
+    "Select at least 1 raw log": "Chọn ít nhất 1 nhật ký thô"
   }
 }

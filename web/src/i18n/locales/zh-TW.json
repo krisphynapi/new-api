@@ -11481,7 +11481,6 @@
     "Models to collect": "要收集的模型",
     "Protocol": "通訊協定",
     "Select all conversations on this page": "選取本頁所有對話",
-    "Select between 1 and 50 conversations": "請選取 1 至 50 筆對話",
     "Select conversation {{id}}": "選取對話 {{id}}",
     "All conversations": "所有對話",
     "Conversation JSON fragment": "對話 JSON 片段",
@@ -11619,7 +11618,6 @@
     "Failed to load raw gateway logs": "載入原始閘道日誌失敗",
     "No raw gateway logs found": "找不到原始閘道日誌",
     "Delete raw gateway log?": "刪除原始閘道日誌？",
-    "Select between 1 and 50 raw logs": "請選擇 1 到 50 筆原始日誌",
     "Invalid raw log ID": "無效的原始日誌 ID",
     "Failed to access raw gateway logs": "存取原始閘道日誌失敗",
     "Raw gateway log not found": "找不到原始閘道日誌",
@@ -11642,6 +11640,8 @@
     "Select all {{count}} matching": "全選篩選結果（{{count}} 筆）",
     "All {{count}} matching raw logs are selected.": "已全選篩選結果中的 {{count}} 筆原始日誌。",
     "Select all {{count}} matching conversations": "全選篩選結果（{{count}} 個對話）",
-    "All {{count}} matching conversations are selected.": "已全選篩選結果中的 {{count}} 個對話。"
+    "All {{count}} matching conversations are selected.": "已全選篩選結果中的 {{count}} 個對話。",
+    "Select at least 1 conversation": "請至少選擇 1 個對話",
+    "Select at least 1 raw log": "請至少選擇 1 筆原始日誌"
   }
 }

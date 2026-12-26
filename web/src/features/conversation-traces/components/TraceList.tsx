@@ -37,7 +37,7 @@ import {
   exportConversationTraces,
   getConversationTraces,
   reconcileConversationTraces,
-  TRACE_BATCH_LIMIT,
+  TRACE_PAGE_SIZE,
   traceListQueryKey,
   type ConversationTraceSummary,
   type TraceFilters,
@@ -72,7 +72,7 @@ export function TraceList() {
   const [filters, setFilters] = useState<TraceFilters>({})
   const [pagination, setPagination] = useState({
     pageIndex: 0,
-    pageSize: TRACE_BATCH_LIMIT,
+    pageSize: TRACE_PAGE_SIZE,
   })
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({})
   const [detailID, setDetailID] = useState<string | null>(null)
@@ -242,16 +242,13 @@ export function TraceList() {
     (id: string) => setDeleteTarget({ selection: { ids: [id] }, count: 1 }),
     []
   )
-  const atLimit = selectedIDs.length >= TRACE_BATCH_LIMIT
   const columns = useTraceColumns({
-    atLimit,
     onView: setDetailID,
     onDownload: download.mutate,
     onDelete: openSingleDelete,
     onClearSelection: clearSelection,
     busy,
     allSelected,
-    matchingCount,
   })
   const table = useReactTable({
     columns,
@@ -259,8 +256,7 @@ export function TraceList() {
     getRowId: (trace) => trace.id,
     getCoreRowModel: getCoreRowModel(),
     manualPagination: true,
-    enableRowSelection: (row) =>
-      !busy && (allSelected || !atLimit || row.getIsSelected()),
+    enableRowSelection: () => !busy,
     rowCount: traces.data?.total ?? 0,
     state: { pagination, rowSelection },
     onPaginationChange: setPagination,
@@ -421,7 +417,7 @@ export function TraceList() {
           </Button>
           {!allSelected && (
             <p className='text-muted-foreground text-sm'>
-              {t('Select between 1 and 50 conversations')}
+              {t('Select at least 1 conversation')}
             </p>
           )}
         </DataTableBulkActions>

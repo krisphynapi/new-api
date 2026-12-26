@@ -363,7 +363,7 @@ it('retains the failed selection when cross-page deletion removes the last page'
   expect(screen.getByRole('toolbar', { name: /1 selected/ })).toBeVisible()
 })
 
-it('prevents selecting more than 50 conversations across pages', async () => {
+it('allows selecting more than 50 conversations across pages', async () => {
   const items = Array.from({ length: 50 }, (_, index) => ({
     ...fixture,
     id: `trace-${index}`,
@@ -388,21 +388,16 @@ it('prevents selecting more than 50 conversations across pages', async () => {
     })
   )
   fireEvent.click(screen.getByRole('button', { name: 'Go to next page' }))
-  expect(
-    await screen.findByRole('checkbox', {
-      name: 'Select conversation trace-second',
-    })
-  ).toHaveAttribute('aria-disabled', 'true')
-  expect(
-    screen.getByRole('checkbox', {
-      name: 'Select all conversations on this page',
-    })
-  ).toHaveAttribute('aria-disabled', 'true')
-  expect(screen.getByRole('toolbar', { name: /50 selected/ })).toBeVisible()
+  const secondCheckbox = await screen.findByRole('checkbox', {
+    name: 'Select conversation trace-second',
+  })
+  expect(secondCheckbox).not.toHaveAttribute('aria-disabled', 'true')
+  fireEvent.click(secondCheckbox)
+  expect(screen.getByRole('toolbar', { name: /51 selected/ })).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: 'Clear selection' }))
   expect(
     screen.getByRole('checkbox', { name: 'Select conversation trace-second' })
-  ).not.toHaveAttribute('aria-disabled', 'true')
+  ).not.toBeChecked()
 })
 
 it('loads options when a dropdown opens and distinguishes an empty history from loading', async () => {

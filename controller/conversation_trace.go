@@ -17,6 +17,8 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+const traceBatchBodyLimit = 4 << 20
+
 func GetConversationTraceSettings(c *gin.Context) {
 	common.ApiSuccess(c, conversationtrace.GetSettings())
 }
@@ -237,9 +239,9 @@ func conversationTraceSelection(c *gin.Context) (conversationTraceBatchSelection
 			MaxToolCalls string `json:"max_tool_calls"`
 		} `json:"filters"`
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, 8<<10))
+	body, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, traceBatchBodyLimit))
 	if err != nil || common.Unmarshal(body, &payload) != nil {
-		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Select between 1 and 50 conversations"))
+		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Select at least 1 conversation"))
 		return conversationTraceBatchSelection{}, false
 	}
 	if payload.All {
@@ -288,7 +290,7 @@ func conversationTraceSelection(c *gin.Context) (conversationTraceBatchSelection
 	}
 	ids, err := conversationtrace.ValidateBatch(payload.IDs)
 	if err != nil {
-		message := "Select between 1 and 50 conversations"
+		message := "Select at least 1 conversation"
 		if errors.Is(err, conversationtrace.ErrInvalidID) {
 			message = "Invalid conversation ID"
 		}

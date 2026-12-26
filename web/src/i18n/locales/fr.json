@@ -11481,7 +11481,6 @@
     "Models to collect": "Modèles à enregistrer",
     "Protocol": "Protocole",
     "Select all conversations on this page": "Sélectionner toutes les conversations de cette page",
-    "Select between 1 and 50 conversations": "Sélectionnez entre 1 et 50 conversations",
     "Select conversation {{id}}": "Sélectionner la conversation {{id}}",
     "All conversations": "Toutes les conversations",
     "Conversation JSON fragment": "Fragment JSON de la conversation",
@@ -11619,7 +11618,6 @@
     "Failed to load raw gateway logs": "Échec du chargement des journaux bruts",
     "No raw gateway logs found": "Aucun journal brut trouvé",
     "Delete raw gateway log?": "Supprimer le journal brut ?",
-    "Select between 1 and 50 raw logs": "Sélectionnez entre 1 et 50 journaux bruts",
     "Invalid raw log ID": "ID de journal brut invalide",
     "Failed to access raw gateway logs": "Échec de l’accès aux journaux bruts",
     "Raw gateway log not found": "Journal brut introuvable",
@@ -11642,6 +11640,8 @@
     "Select all {{count}} matching": "Sélectionner les {{count}} correspondants",
     "All {{count}} matching raw logs are selected.": "Les {{count}} journaux bruts correspondants sont sélectionnés.",
     "Select all {{count}} matching conversations": "Sélectionner les {{count}} conversations correspondantes",
-    "All {{count}} matching conversations are selected.": "Les {{count}} conversations correspondantes sont sélectionnées."
+    "All {{count}} matching conversations are selected.": "Les {{count}} conversations correspondantes sont sélectionnées.",
+    "Select at least 1 conversation": "Sélectionnez au moins 1 conversation",
+    "Select at least 1 raw log": "Sélectionnez au moins 1 journal brut"
   }
 }

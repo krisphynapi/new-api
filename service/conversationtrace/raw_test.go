@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"compress/gzip"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -223,6 +224,20 @@ func TestRawStatsSummarizeCallsTokensAndFilters(t *testing.T) {
 	assert.Equal(t, int64(9), streamed.OutputTokens)
 	assert.Equal(t, int64(16), streamed.TotalTokens)
 	assert.True(t, streamed.UsageReported)
+}
+
+func TestValidateBatchAcceptsLargeSelections(t *testing.T) {
+	ids := make([]string, 0, 60)
+	for i := range 60 {
+		ids = append(ids, fmt.Sprintf("32000000-0000-4000-8000-%012d", i))
+	}
+	validated, err := ValidateBatch(ids)
+	require.NoError(t, err)
+	assert.Len(t, validated, 60)
+	_, err = ValidateBatch(nil)
+	assert.ErrorIs(t, err, ErrBatchSize)
+	_, err = ValidateBatch([]string{"not-a-trace-id"})
+	assert.ErrorIs(t, err, ErrInvalidID)
 }
 
 func TestRawBatchSelectionExportsAndDeletesMatchingRecords(t *testing.T) {

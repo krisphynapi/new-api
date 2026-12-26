@@ -6,7 +6,7 @@ import { requireServerSuccess } from '@/lib/server-error-message'
 
 const TRACE_API = '/api/conversation-traces'
 const TRACE_REQUEST = { skipAuthRefresh: true }
-export const TRACE_BATCH_LIMIT = 50
+export const TRACE_PAGE_SIZE = 50
 
 export const traceSettingsQueryKey = ['conversation-trace-settings'] as const
 export const traceListQueryKey = ['conversation-traces'] as const
@@ -286,10 +286,10 @@ export function downloadConversationTrace(id: string): Promise<Blob> {
 }
 
 function validateBatch(ids: string[]): void {
-  if (ids.length === 0 || ids.length > TRACE_BATCH_LIMIT) {
+  if (ids.length === 0) {
     requireServerSuccess({
       success: false,
-      message_key: 'Select between 1 and 50 conversations',
+      message_key: 'Select at least 1 conversation',
     })
   }
 }

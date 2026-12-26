@@ -10,7 +10,7 @@ import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { toIntlLocale } from '@/i18n/languages'
 import { formatBytes, formatNumber } from '@/lib/format'
 
-import { TRACE_BATCH_LIMIT, type ConversationTraceSummary } from '../api'
+import type { ConversationTraceSummary } from '../api'
 
 type TraceActions = {
   onView: (id: string) => void
@@ -18,28 +18,17 @@ type TraceActions = {
   onDelete: (id: string) => void
   onClearSelection: () => void
   busy: boolean
-  atLimit: boolean
   allSelected: boolean
-  matchingCount: number
 }
 
 export function useTraceColumns(
   actions: TraceActions
 ): ColumnDef<ConversationTraceSummary>[] {
   const { t, i18n } = useTranslation()
-  const {
-    onView,
-    onDownload,
-    onDelete,
-    onClearSelection,
-    busy,
-    atLimit,
-    allSelected,
-    matchingCount,
-  } = actions
+  const { onView, onDownload, onDelete, onClearSelection, busy, allSelected } =
+    actions
   const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
 
-  // Preserve checkbox focus when reaching the limit updates the other rows.
   const selectionCell = useCallback(
     ({ row }: CellContext<ConversationTraceSummary, unknown>) => (
       <Checkbox
@@ -59,9 +48,6 @@ export function useTraceColumns(
         header: ({ table }) => {
           const rows = table.getRowModel().rows
           const unchecked = rows.filter((row) => !row.getIsSelected()).length
-          const count = allSelected
-            ? matchingCount
-            : Object.keys(table.getState().rowSelection).length
           return (
             <Checkbox
               aria-label={t('Select all conversations on this page')}
@@ -69,13 +55,7 @@ export function useTraceColumns(
               indeterminate={
                 !allSelected && unchecked > 0 && unchecked < rows.length
               }
-              disabled={
-                busy ||
-                !rows.length ||
-                (!allSelected &&
-                  ((atLimit && unchecked > 0) ||
-                    count + unchecked > TRACE_BATCH_LIMIT))
-              }
+              disabled={busy || !rows.length}
               onCheckedChange={(checked) => {
                 if (allSelected) {
                   if (!checked) onClearSelection()
@@ -191,9 +171,7 @@ export function useTraceColumns(
       locale,
       selectionCell,
       busy,
-      atLimit,
       allSelected,
-      matchingCount,
       onClearSelection,
       onView,
       onDownload,

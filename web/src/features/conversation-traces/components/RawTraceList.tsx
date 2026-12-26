@@ -197,9 +197,6 @@ export function RawTraceList() {
         header: ({ table }) => {
           const rows = table.getRowModel().rows
           const unchecked = rows.filter((row) => !row.getIsSelected()).length
-          const selectedCount = allSelected
-            ? matchingCount
-            : Object.keys(table.getState().rowSelection).length
           return (
             <Checkbox
               aria-label={t('Select all raw logs on this page')}
@@ -207,11 +204,7 @@ export function RawTraceList() {
               indeterminate={
                 !allSelected && unchecked > 0 && unchecked < rows.length
               }
-              disabled={
-                busy ||
-                !rows.length ||
-                (!allSelected && selectedCount + unchecked > 50)
-              }
+              disabled={busy || !rows.length}
               onCheckedChange={(checked) => {
                 if (allSelected) {
                   if (!checked) clearSelection()
@@ -226,11 +219,7 @@ export function RawTraceList() {
           <Checkbox
             aria-label={t('Select raw gateway log {{id}}', { id: row.id })}
             checked={allSelected || row.getIsSelected()}
-            disabled={
-              busy ||
-              allSelected ||
-              (!row.getIsSelected() && selectedIDs.length >= 50)
-            }
+            disabled={busy || allSelected}
             onCheckedChange={(checked) => row.toggleSelected(checked === true)}
           />
         ),
@@ -375,16 +364,7 @@ export function RawTraceList() {
         ),
       },
     ],
-    [
-      t,
-      locale,
-      busy,
-      download,
-      selectedIDs.length,
-      allSelected,
-      matchingCount,
-      clearSelection,
-    ]
+    [t, locale, busy, download, allSelected, clearSelection]
   )
   const table = useReactTable({
     columns,
@@ -393,8 +373,7 @@ export function RawTraceList() {
     getCoreRowModel: getCoreRowModel(),
     manualPagination: true,
     rowCount: traces.data?.total ?? 0,
-    enableRowSelection: (row) =>
-      !busy && (allSelected || row.getIsSelected() || selectedIDs.length < 50),
+    enableRowSelection: () => !busy,
     state: { pagination, rowSelection },
     onPaginationChange: setPagination,
     onRowSelectionChange: setRowSelection,
@@ -514,7 +493,7 @@ export function RawTraceList() {
           </Button>
           {!allSelected && (
             <p className='text-muted-foreground text-sm'>
-              {t('Select between 1 and 50 raw logs')}
+              {t('Select at least 1 raw log')}
             </p>
           )}
         </DataTableBulkActions>

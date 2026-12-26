@@ -160,6 +160,47 @@ it('filters raw logs by model, protocol, channel and HTTP status before paginati
   expect(metric(filtered, 'Total tokens')).toHaveTextContent('500')
 })
 
+it('allows selecting more than 50 raw logs across pages', async () => {
+  const user = userEvent.setup()
+  const pages = [0, 1, 2].map((page) =>
+    Array.from({ length: page === 2 ? 11 : 20 }, (_, index) => ({
+      ...rawTrace,
+      id: `raw-${page * 20 + index}`,
+      request_id: `req-${page * 20 + index}`,
+    }))
+  )
+  vi.spyOn(api, 'get').mockImplementation(async (_url, config) => {
+    const page = Number(
+      (config?.params as { page?: number } | undefined)?.page ?? 1
+    )
+    return {
+      data: {
+        success: true,
+        data: {
+          items: pages[page - 1],
+          total: 51,
+          page,
+          page_size: 20,
+        },
+      },
+    }
+  })
+  renderList()
+  await screen.findByText('req-0')
+  for (let page = 0; page < 3; page++) {
+    const selectPage = screen.getByRole('checkbox', {
+      name: 'Select all raw logs on this page',
+    })
+    expect(selectPage).not.toHaveAttribute('aria-disabled', 'true')
+    await user.click(selectPage)
+    if (page < 2) {
+      await user.click(screen.getByRole('button', { name: 'Go to next page' }))
+      await screen.findByText(`req-${(page + 1) * 20}`)
+    }
+  }
+  expect(screen.getByRole('toolbar', { name: /51 selected/ })).toBeVisible()
+})
+
 it('exports and deletes selected raw logs across pages in batches', async () => {
   const user = userEvent.setup()
   const secondRaw = {
