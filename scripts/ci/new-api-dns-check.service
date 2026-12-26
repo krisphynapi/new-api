@@ -1,0 +1,16 @@
+[Unit]
+Description=New API Cloudflare DNS and HTTPS check
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+EnvironmentFile=/etc/new-api-dns-check/monitor.conf
+LoadCredential=cloudflare-token:/etc/new-api-dns-check/cloudflare-token
+ExecStart=/usr/bin/python3 -I /opt/new-api-dns-check/cloudflare-dns-check.py --expected-ip ${EXPECTED_IPV4} --token-file %d/cloudflare-token
+TimeoutStartSec=90
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes

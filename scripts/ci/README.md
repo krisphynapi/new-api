@@ -1,6 +1,6 @@
 # New API 生产发布
 
-生产主线是单生产节点，`release_role` 为 `standalone`。该节点在本机运行 OpenResty、PostgreSQL、Redis、Web 槽和唯一的后台 worker。旧节点可以保留为冷备，不接收发布流量，也不参与 DNS 权重。需要临时双节点切换时，保留 `primary` 与 `edge` 模式，配置 `edge_ssh` 后仍可走原有扩展节点流程。
+生产发布协调器位于 `38.244.15.18`，配置为 `standalone`。该机承担生产流量并运行唯一的后台 worker。`154.12.50.60` 和 `38.97.254.1` 保留 PostgreSQL、Redis 和用户文件副本，旧 IP 上的 API HTTPS 代理处理 DNS 缓存流量。GitHub Actions 的 `production` 环境指向该协调器。备机接管时按下文单独验证备机镜像和数据连接。
 
 日常发布完全在 GitHub Actions 云端完成，不依赖本地电脑或本地签名密钥。PR 只运行 `CI` 检查。合并后在 GitHub `main` 手动运行 `New API production build`，不需要填写输入参数。该工作流先通过受限 SSH 读取当前生产 revision，再运行 Go、前端和数据库迁移检查，成功后将 `linux/amd64` 镜像发布到私有 `ghcr.io/krisphynapi/new-api`，并上传 `production-build-<attempt>` 凭证。构建成功后，`New API production release` 由 `workflow_run` 自动触发，在 GitHub Actions 内使用 `NEW_API_RELEASE_SIGNING_KEY` 生成 SSH 签名 `prod-*` 标签，再通过受限 SSH 校验签名、CI 凭证和镜像，执行迁移、蓝绿切换、worker 切换和 SSE 冒烟。失败自动回滚。Docker 的 containerd 镜像存储使用清单摘要作为本地 ID，发布门通过清单校验签名绑定的配置摘要。
 
@@ -46,6 +46,23 @@
 数据库备份用于数据事故。恢复演练在隔离数据库执行，记录备份时间、恢复耗时、关键表、索引和约束；生产恢复另行决定。
 
 同一提交重新构建时，重新运行整个构建工作流，确保生成的构建凭证和云端签名标签属于本次运行。
+
+## 备机检查和接管
+
+- 在主库查询 `pg_stat_replication` 和 `pg_replication_slots`。复制槽 `newapi_old1` 和 `newapi_old2` 分别对应 `154.12.50.60` 和 `38.97.254.1`。核对两条连接的 `state=streaming`、`replay_lsn` 和 `pg_wal_lsn_diff(pg_current_wal_lsn(), replay_lsn)`。在备机的 `newapi-pg-standby` 容器核对 `pg_is_in_recovery()`、`pg_stat_wal_receiver` 和 Docker 健康状态。检查主库 `/data` 和两台备机磁盘余量。槽失效时，使用 PostgreSQL 16.15 的 `pg_basebackup` 重建物理副本并通过 `pg_verifybackup` 后再启动。
+- 旧主的 Redis 容器为 `newapi-redis`，原扩展机为 `newapi-redis-standby`。两台都应报告 `role:slave`、`master_host:10.188.0.1`、`master_link_status:up` 和 `master_sync_in_progress:0`。核对 Redis 主节点的复制偏移和两条已连接的副本。
+- 主机 `newapi-prod16-file-mirror.timer` 将 avatars、image-tasks、market-files 和 vendor-icons 镜像到两台备机的 `/opt/newapi-ha/files`。查看对应 service 的日志并检查最近同步时间。备机接管时使用本机文件副本。原扩展机遗留的 NFS 和 TLS 同步配置属于旧拓扑。
+- 整机故障时，先隔离现主的 Web、worker、PostgreSQL 和 Redis 写入。SSH 或健康探针超时本身无法证明已停写。比较两台备机的回放 LSN，选回放位置最新的一台，核对 Redis 偏移与文件同步时间。备用链路断开时，异步复制可能落后。
+- 在选定备机提升 PostgreSQL 和 Redis。使用生产当前经签名验证的镜像，将 Web 槽和唯一 worker 指向该机已提升的 PostgreSQL、Redis 和本地镜像文件，检查容器重启策略。切换本机 OpenResty 指向该 Web 槽，直连验证两个域名的 HTTPS、`/api/status` 和真实 SSE，核对权威委派后，在 Cloudflare 将根域名和 `www`、`api`、`test` 的 DNS-only A 记录切至新主，更新检测程序的 `EXPECTED_IPV4` 并复测。更新 GitHub 的生产 SSH 主机、主机公钥、部署密钥，确认云端发布预检。
+- 恢复的原主机以备机身份重新加入。确认旧数据库时间线已隔离，使用新主的物理副本重建。旧 `newapi-dns.timer` 保持停用。
+
+## Cloudflare DNS 检测
+
+独立监测机使用 [cloudflare-dns-check.py](cloudflare-dns-check.py) 检查 Cloudflare 区域、当前主机的四条 DNS-only A 记录、公网 HTTPS 跳转和 API 状态。启用前核对注册商 NS 委派、Cloudflare 区域的 Active 状态及旧区仍在使用的记录。检测失败由 systemd 记录，生产 DNS 切换按上面的备机接管流程手工执行。
+
+- 创建仅限 `krisphyn.cc` 的 Cloudflare API Token，授予 `Zone Read` 和 `DNS Read`。将 Token 存入监测机的 `/etc/new-api-dns-check/cloudflare-token`，属主为 root，权限为 `0600`。
+- 在 `/etc/new-api-dns-check/monitor.conf` 设置 `EXPECTED_IPV4=38.244.15.18`。把检测脚本安装到 `/opt/new-api-dns-check/`，把 `new-api-dns-check.service` 与 `new-api-dns-check.timer` 安装到 `/etc/systemd/system/`。
+- 运行 `systemctl daemon-reload` 和 `systemctl start new-api-dns-check.service`，用 `journalctl -u new-api-dns-check.service` 核对结果，通过后启用 `new-api-dns-check.timer`。
 
 ## 按请求定位生产故障
 
