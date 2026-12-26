@@ -631,6 +631,7 @@ type RawCapture struct {
 type RawMeta struct {
 	RequestID         string
 	UpstreamRequestID string
+	ListUsername      string
 	Protocol          string
 	UpstreamProtocol  string
 	Model             string
@@ -670,8 +671,8 @@ func StartRawCapture(c *gin.Context, info *relaycommon.RelayInfo, req *http.Requ
 	}
 	channelName := strings.TrimSpace(c.GetString("channel_name"))
 	meta := RawMeta{
-		RequestID: requestID,
-		Protocol:  string(info.RelayFormat), UpstreamProtocol: upstreamFormat,
+		RequestID: requestID, ListUsername: strings.TrimSpace(c.GetString("username")),
+		Protocol: string(info.RelayFormat), UpstreamProtocol: upstreamFormat,
 		Model: info.OriginModelName, UpstreamModel: upstreamModel,
 		ChannelID: channelID, ChannelName: channelName, ChannelType: channelType,
 		RetryIndex: info.RetryIndex, Stream: info.IsStream, StartedAt: requestStarted,
@@ -838,7 +839,7 @@ func (capture *RawCapture) write() error {
 		RequestEncoding: requestEncoding, ResponseEncoding: responseEncoding,
 		Truncated: requestTruncated || responseTruncated || requestDecodeTruncated || responseDecodeTruncated, Error: errorText,
 	}
-	return storeRawRecord(record)
+	return storeRawRecord(record, meta.ListUsername)
 }
 
 type rawCaptureBody struct {

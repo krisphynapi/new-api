@@ -50,6 +50,7 @@ export type RawTraceSummary = {
   request_started_at: string
   created_at: string
   duration_ms: number
+  username?: string
   protocol?: string
   upstream_protocol?: string
   model?: string

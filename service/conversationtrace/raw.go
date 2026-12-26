@@ -74,6 +74,7 @@ type RawSummary struct {
 	RequestStartedAt  time.Time       `json:"request_started_at"`
 	CreatedAt         time.Time       `json:"created_at"`
 	DurationMS        int64           `json:"duration_ms"`
+	Username          string          `json:"username,omitempty"`
 	Protocol          string          `json:"protocol,omitempty"`
 	UpstreamProtocol  string          `json:"upstream_protocol,omitempty"`
 	Model             string          `json:"model,omitempty"`
@@ -177,7 +178,7 @@ func rawSummaryFromRecord(record *RawRecord, size int64) RawSummary {
 	}
 }
 
-func storeRawRecord(record *RawRecord) error {
+func storeRawRecord(record *RawRecord, listUsername string) error {
 	if record == nil || !validTraceID(record.ID) {
 		return errors.New("invalid raw record")
 	}
@@ -196,7 +197,9 @@ func storeRawRecord(record *RawRecord) error {
 	if err := loadRawIndexLocked(); err != nil {
 		return err
 	}
-	rawStore.summaries[record.ID] = rawSummaryFromRecord(record, int64(len(payload)))
+	summary := rawSummaryFromRecord(record, int64(len(payload)))
+	summary.Username = listUsername
+	rawStore.summaries[record.ID] = summary
 	if err := pruneRawLocked(time.Now().UTC()); err != nil {
 		return err
 	}
@@ -417,16 +420,31 @@ func reconcileRawRecord(snapshot RawSummary, siteHosts []string) error {
 		return err
 	}
 	var record RawRecord
-	decodeErr := common.DecodeJsonBody(file, &record)
-	closeErr := file.Close()
-	if decodeErr != nil {
-		return decodeErr
-	}
-	if closeErr != nil {
-		return closeErr
+	if err := common.DecodeJsonBody(file, &record); err != nil {
+		_ = file.Close()
+		return err
 	}
 	if record.ID != snapshot.ID {
+		_ = file.Close()
 		return errors.New("raw record ID mismatch")
+	}
+	legacyUsername := current.Username
+	if legacyUsername == "" {
+		if _, err := file.Seek(0, io.SeekStart); err != nil {
+			_ = file.Close()
+			return err
+		}
+		var legacyIdentity struct {
+			Username string `json:"username"`
+		}
+		if err := common.DecodeJsonBody(file, &legacyIdentity); err != nil {
+			_ = file.Close()
+			return err
+		}
+		legacyUsername = strings.TrimSpace(legacyIdentity.Username)
+	}
+	if err := file.Close(); err != nil {
+		return err
 	}
 
 	redactor := newRawRedactor(siteHosts, nil)
@@ -486,6 +504,7 @@ func reconcileRawRecord(snapshot RawSummary, siteHosts []string) error {
 		return err
 	}
 	current = rawSummaryFromRecord(&record, int64(len(payload)))
+	current.Username = legacyUsername
 	current.Reconciled = true
 	rawStore.summaries[record.ID] = current
 	return saveRawIndexLocked()
