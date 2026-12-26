@@ -19,14 +19,27 @@ For commercial licensing, please contact support@quantumnous.com
 import { useQueryClient, useIsFetching, useQuery } from '@tanstack/react-query'
 import { useNavigate, getRouteApi } from '@tanstack/react-router'
 import type { Table } from '@tanstack/react-table'
-import { Eye, EyeOff } from 'lucide-react'
+import { Eye, EyeOff, MoreHorizontal } from 'lucide-react'
 import { useState, useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { DataTableViewColumnItems } from '@/components/data-table'
 import { MultiSelect } from '@/components/multi-select'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Combobox } from '@/components/ui/combobox'
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import {
   Select,
   SelectContent,
@@ -245,6 +258,7 @@ export function CommonLogsFilterBar<TData>(
     searchParams.type,
   ])
   const [draft, setDraft] = useState<CommonLogDraft>(() => searchState)
+  const [exportOpen, setExportOpen] = useState(false)
   const activeDraft =
     draft.sourceKey === searchState.sourceKey ? draft : searchState
   const filters = activeDraft.filters
@@ -364,6 +378,55 @@ export function CommonLogsFilterBar<TData>(
   )
 
   const statsBar = <CommonLogsStats showSearch={false} />
+  const mobileMoreMenu = (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            type='button'
+            variant='ghost'
+            size='icon'
+            aria-label={t('More')}
+            className='text-muted-foreground hover:text-foreground shrink-0'
+          />
+        }
+      >
+        <MoreHorizontal className='size-4' />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align='end' className='w-44'>
+        <DropdownMenuGroup>
+          <DropdownMenuCheckboxItem
+            checked={filters.includeRetries === true}
+            onCheckedChange={(checked) =>
+              handleApply({
+                ...filters,
+                includeRetries: checked === true ? true : undefined,
+              })
+            }
+          >
+            {t('Show retries')}
+          </DropdownMenuCheckboxItem>
+          <DropdownMenuCheckboxItem
+            checked={sensitiveVisible}
+            onCheckedChange={(checked) => setSensitiveVisible(checked === true)}
+          >
+            {t('Show sensitive data')}
+          </DropdownMenuCheckboxItem>
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>{t('Toggle columns')}</DropdownMenuSubTrigger>
+          <DropdownMenuSubContent className='max-h-72 w-44 overflow-y-auto'>
+            <DataTableViewColumnItems table={props.table} />
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={() => setExportOpen(true)}>
+          {t('Export logs')}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
   const sensitiveToggle = (
     <Tooltip>
       <TooltipTrigger
@@ -587,45 +650,53 @@ export function CommonLogsFilterBar<TData>(
   )
 
   return (
-    <LogsFilterToolbar
-      table={props.table}
-      compactMobile
-      stats={statsBar}
-      actionStart={
-        <div className='flex items-center gap-2'>
-          {retryToggle}
-          {sensitiveToggle}
-        </div>
-      }
-      actionEnd={<ExportLogsDialog />}
-      primaryFilters={
-        <>
-          {dateRangeFilter}
-          {modelFilter}
-          {groupFilter}
-          {typeFilter}
-        </>
-      }
-      advancedFilters={advancedFilters}
-      mobilePinnedFilters={dateRangeFilter}
-      mobileFilters={
-        <>
-          {modelFilter}
-          {groupFilter}
-          {typeFilter}
-          {advancedFilters}
-        </>
-      }
-      mobileFilterCount={
-        [filters.model, filters.group, hasTypeFilter].filter(Boolean).length +
-        expandedFilterCount
-      }
-      hasAdvancedActiveFilters={hasExpandedFilters}
-      advancedFilterCount={expandedFilterCount}
-      hasActiveFilters={hasAdditionalFilters}
-      onSearch={() => handleApply()}
-      searchLoading={fetchingLogs > 0}
-      onReset={handleReset}
-    />
+    <>
+      <LogsFilterToolbar
+        table={props.table}
+        compactMobile
+        stats={statsBar}
+        mobileMoreMenu={mobileMoreMenu}
+        actionStart={
+          <div className='flex items-center gap-2'>
+            {retryToggle}
+            {sensitiveToggle}
+          </div>
+        }
+        actionEnd={<ExportLogsDialog />}
+        primaryFilters={
+          <>
+            {dateRangeFilter}
+            {modelFilter}
+            {groupFilter}
+            {typeFilter}
+          </>
+        }
+        advancedFilters={advancedFilters}
+        mobilePinnedFilters={dateRangeFilter}
+        mobileFilters={
+          <>
+            {modelFilter}
+            {groupFilter}
+            {typeFilter}
+            {advancedFilters}
+          </>
+        }
+        mobileFilterCount={
+          [filters.model, filters.group, hasTypeFilter].filter(Boolean).length +
+          expandedFilterCount
+        }
+        hasAdvancedActiveFilters={hasExpandedFilters}
+        advancedFilterCount={expandedFilterCount}
+        hasActiveFilters={hasAdditionalFilters}
+        onSearch={() => handleApply()}
+        searchLoading={fetchingLogs > 0}
+        onReset={handleReset}
+      />
+      <ExportLogsDialog
+        open={exportOpen}
+        onOpenChange={setExportOpen}
+        hideTrigger
+      />
+    </>
   )
 }

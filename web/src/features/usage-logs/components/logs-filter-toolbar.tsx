@@ -51,6 +51,7 @@ interface LogsFilterToolbarProps<TData> {
   stats?: ReactNode
   actionStart?: ReactNode
   actionEnd?: ReactNode
+  mobileMoreMenu?: ReactNode
   hasActiveFilters: boolean
   hasAdvancedActiveFilters?: boolean
   advancedFilterCount?: number
@@ -140,6 +141,103 @@ export function LogsFilterToolbar<TData>(props: LogsFilterToolbarProps<TData>) {
   ) : null
 
   if (isMobile && props.mobilePinnedFilters != null) {
+    const filterTrigger = (
+      <DrawerTrigger asChild>
+        <Button
+          type='button'
+          variant='ghost'
+          aria-label={t('Filter')}
+          className={cn(
+            'text-muted-foreground hover:text-foreground gap-1 px-2',
+            props.compactMobile && 'min-h-9 gap-1.5',
+            activeMobileFilterCount > 0 && 'text-primary hover:text-primary'
+          )}
+        >
+          {t('Filter')}
+          {activeMobileFilterCount > 0 && (
+            <Badge
+              className={cn(
+                !props.compactMobile &&
+                  'ml-0.5 size-5 justify-center p-0 text-[10px]'
+              )}
+            >
+              {activeMobileFilterCount}
+            </Badge>
+          )}
+        </Button>
+      </DrawerTrigger>
+    )
+    const searchButton = (
+      <Button
+        type='button'
+        onClick={props.onSearch}
+        disabled={props.searchLoading}
+        aria-busy={props.searchLoading}
+      >
+        {props.searchLoading && <Loader2 className='animate-spin' />}
+        {t('Search')}
+      </Button>
+    )
+    if (props.compactMobile && props.mobileMoreMenu != null) {
+      return (
+        <Drawer open={mobileFiltersOpen} onOpenChange={setMobileFiltersOpen}>
+          <div className={cn('flex min-w-0 flex-col gap-2', props.className)}>
+            {props.stats}
+            <div className='border-border/60 border-t' />
+            <div
+              role='group'
+              aria-label={t('Actions')}
+              className='flex min-w-0 items-center gap-1'
+            >
+              <div className='min-w-0 flex-1 [&_button]:h-8 [&_button]:min-h-0 [&_button]:w-auto [&_button]:max-w-full [&_button]:justify-start [&_button]:gap-1 [&_button]:border-0 [&_button]:bg-transparent [&_button]:px-0 [&_button]:text-xs [&_button]:font-normal [&_button]:shadow-none'>
+                {props.mobilePinnedFilters}
+              </div>
+              <div className='flex shrink-0 items-center gap-1 [&_button]:h-8 [&_button]:px-2 [&_button]:text-xs'>
+                {filterTrigger}
+                {searchButton}
+                {props.mobileMoreMenu}
+              </div>
+            </div>
+          </div>
+          <DrawerContent className='max-h-[85dvh] p-0'>
+            <div className='mx-auto flex w-full max-w-md flex-1 flex-col overflow-hidden'>
+              <DrawerHeader className='border-border/70 border-b px-4 py-3 text-left'>
+                <DrawerTitle>{t('Filter')}</DrawerTitle>
+                <DrawerDescription>
+                  {t('Adjust filters, then search to refresh the logs.')}
+                </DrawerDescription>
+              </DrawerHeader>
+              <div className='flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-4 py-3'>
+                {props.mobileFilters ?? (
+                  <>
+                    {props.primaryFilters}
+                    {props.advancedFilters}
+                  </>
+                )}
+              </div>
+              <DrawerFooter className='border-border/70 grid grid-cols-2 gap-2 border-t px-4 py-3'>
+                <Button
+                  type='button'
+                  variant='outline'
+                  onClick={handleMobileReset}
+                  disabled={!props.hasActiveFilters}
+                >
+                  {t('Reset')}
+                </Button>
+                <Button
+                  type='button'
+                  onClick={handleMobileSearch}
+                  disabled={props.searchLoading}
+                >
+                  {props.searchLoading && <Loader2 className='animate-spin' />}
+                  {t('Search')}
+                </Button>
+              </DrawerFooter>
+            </div>
+          </DrawerContent>
+        </Drawer>
+      )
+    }
     return (
       <Drawer open={mobileFiltersOpen} onOpenChange={setMobileFiltersOpen}>
         <DataTableMobileFilterPanel

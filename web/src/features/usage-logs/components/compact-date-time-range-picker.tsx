@@ -66,11 +66,13 @@ export function CompactDateTimeRangePicker({
   }, [end, start, t])
 
   const mobileLabel = useMemo(() => {
-    if (!start || !end) return label
-    if (dayjs(start).isSame(end, 'day')) {
-      return `${dayjs(start).format('MM/DD HH:mm:ss')}–${dayjs(end).format('HH:mm:ss')}`
+    if (!start && !end) return label
+    const startText = start ? dayjs(start).format('MM/DD HH:mm') : '-'
+    if (start && end && dayjs(start).isSame(end, 'day')) {
+      return `${startText}–${dayjs(end).format('HH:mm')}`
     }
-    return label
+    const endText = end ? dayjs(end).format('MM/DD HH:mm') : '-'
+    return `${startText}–${endText}`
   }, [start, end, label])
 
   const handleOpenChange = (nextOpen: boolean) => {
@@ -135,7 +137,7 @@ export function CompactDateTimeRangePicker({
             variant='outline'
             aria-label={label}
             className={cn(
-              'w-full justify-start gap-2 px-2.5 text-sm leading-5 font-normal tabular-nums',
+              'w-full justify-start gap-1.5 px-2.5 text-sm leading-5 font-normal tabular-nums',
               !start && !end && 'text-muted-foreground',
               className
             )}
@@ -144,7 +146,7 @@ export function CompactDateTimeRangePicker({
       >
         <CalendarDays className='text-muted-foreground size-4 shrink-0' />
         <span className='hidden truncate sm:block'>{label}</span>
-        <span className='min-w-0 [overflow-wrap:anywhere] whitespace-normal sm:hidden'>
+        <span className='min-w-0 truncate whitespace-nowrap sm:hidden'>
           {mobileLabel}
         </span>
       </PopoverTrigger>

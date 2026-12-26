@@ -17,6 +17,11 @@ func buildTokenMonitorCacheObservation(ctx *gin.Context, relayInfo *relaycommon.
 	if ctx == nil || relayInfo == nil || originUsage == nil || billingUsage == nil {
 		return false, 0, 0
 	}
+	// Non-stream requests settle without prompt cache usage, so they must not
+	// enter the cache-hit monitoring window as zero-hit samples.
+	if !relayInfo.IsStream {
+		return false, 0, 0
+	}
 	if common.GetContextKeyBool(ctx, constant.ContextKeyLocalCountTokens) {
 		return false, 0, 0
 	}

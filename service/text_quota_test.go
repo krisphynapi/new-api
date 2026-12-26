@@ -951,6 +951,7 @@ func TestPostTextConsumeQuotaBillsOpenAI12hCacheWrites(t *testing.T) {
 				UsingGroup:      "default",
 				StartTime:       time.Now(),
 				RelayFormat:     types.RelayFormatOpenAIResponses,
+				IsStream:        true,
 				ChannelMeta:     &relaycommon.ChannelMeta{ChannelId: channelID},
 				PriceData:       tc.price,
 			}
@@ -970,6 +971,82 @@ func TestPostTextConsumeQuotaBillsOpenAI12hCacheWrites(t *testing.T) {
 			assert.Equal(t, float64(7000), other["cache_write_tokens"])
 			assert.Equal(t, float64(4000), other["cache_creation_tokens_12h"])
 			assert.Equal(t, tc.ratio12h, other["cache_creation_ratio_12h"])
+		})
+	}
+}
+
+func TestPostTextConsumeQuotaDisablesNonStreamCache(t *testing.T) {
+	truncate(t)
+	const userID, channelID = 64, 64
+	seedUser(t, userID, 1_000_000)
+	seedChannel(t, channelID)
+	gin.SetMode(gin.TestMode)
+
+	openAIUsage := func() *dto.Usage {
+		return &dto.Usage{
+			PromptTokens: 1000, CompletionTokens: 10, TotalTokens: 1010,
+			PromptTokensDetails: dto.InputTokenDetails{CachedTokens: 400, CacheWriteTokens: 200},
+		}
+	}
+	claudeUsage := func() *dto.Usage {
+		return &dto.Usage{
+			PromptTokens: 30, CompletionTokens: 5, TotalTokens: 35,
+			UsageSemantic: "anthropic",
+			PromptTokensDetails: dto.InputTokenDetails{
+				CachedTokens: 60, CachedCreationTokens: 8,
+			},
+		}
+	}
+	for _, tc := range []struct {
+		name        string
+		stream      bool
+		relayFormat types.RelayFormat
+		usage       *dto.Usage
+		wantQuota   int
+	}{
+		{"non-stream openai bills cache as input", false, types.RelayFormatOpenAI, openAIUsage(), 1020},
+		{"stream openai keeps cache discount", true, types.RelayFormatOpenAI, openAIUsage(), 710},
+		{"non-stream claude folds cache into input", false, types.RelayFormatClaude, claudeUsage(), 108},
+		{"stream claude keeps cache discount", true, types.RelayFormatClaude, claudeUsage(), 56},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+			ctx.Request = httptest.NewRequest("POST", "/v1/chat/completions", nil)
+			info := &relaycommon.RelayInfo{
+				UserId:          userID,
+				OriginModelName: "cache-test",
+				UsingGroup:      "default",
+				StartTime:       time.Now(),
+				IsStream:        tc.stream,
+				RelayFormat:     tc.relayFormat,
+				ChannelMeta:     &relaycommon.ChannelMeta{ChannelId: channelID},
+				PriceData: hosttypes.PriceData{
+					ModelRatio: 1, CompletionRatio: 2, CacheRatio: 0.1, CacheCreationRatio: 1.25,
+					GroupRatioInfo: hosttypes.GroupRatioInfo{GroupRatio: 1},
+				},
+			}
+			PostTextConsumeQuota(ctx, info, tc.usage, nil)
+
+			log := getLastLog(t)
+			require.NotNil(t, log)
+			assert.Equal(t, tc.stream, log.IsStream)
+			assert.Equal(t, tc.wantQuota, log.Quota)
+			var other map[string]any
+			require.NoError(t, common.UnmarshalJsonStr(log.Other, &other))
+			if tc.stream {
+				assert.Greater(t, other["cache_tokens"], float64(0))
+				return
+			}
+			assert.Equal(t, float64(0), other["cache_tokens"])
+			if creation, ok := other["cache_creation_tokens"]; ok {
+				assert.Equal(t, float64(0), creation)
+			}
+			assert.NotContains(t, other, "cache_write_tokens")
+			if tc.relayFormat == types.RelayFormatClaude {
+				assert.Equal(t, 98, log.PromptTokens)
+			} else {
+				assert.Equal(t, 1000, log.PromptTokens)
+			}
 		})
 	}
 }
