@@ -228,7 +228,7 @@ test('copies the selected API address without submitting the key form', async ()
   expect(screen.getByText('https://edge.example.com/v1')).toBeVisible()
   await user.click(screen.getByRole('button', { name: 'Copy API URL' }))
   expect(await navigator.clipboard.readText()).toBe(
-    'https://edge.example.com/v1',
+    'https://edge.example.com/v1'
   )
   expect(createdPayloads).toEqual([])
 })
