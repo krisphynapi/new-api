@@ -25,11 +25,12 @@ import {
   Trash2,
   WalletCards,
 } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { useForm, type SubmitErrorHandler } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
+import { CopyButton } from '@/components/copy-button'
 import { DateTimePicker } from '@/components/datetime-picker'
 import {
   SideDrawerSection,
@@ -57,6 +58,7 @@ import {
   FormMessage,
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import {
   Select,
   SelectContent,
@@ -75,6 +77,7 @@ import {
 } from '@/components/ui/sheet'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
+import { useApiInfo } from '@/features/dashboard/hooks/use-status-data'
 import { useStatus } from '@/hooks/use-status'
 import { getUserModels, getUserGroups } from '@/lib/api'
 import { getCurrencyDisplay, getCurrencyLabel } from '@/lib/currency'
@@ -120,6 +123,39 @@ type ApiKeyMutateDrawerProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   currentRow?: ApiKey
+}
+
+function CreateKeyApiAddressPicker() {
+  const { t } = useTranslation()
+  const labelId = useId()
+  const { items } = useApiInfo()
+  const [selectedUrl, setSelectedUrl] = useState<string | null>(null)
+  const address = items.find((item) => item.url === selectedUrl) ?? items[0]
+  if (!address) return null
+
+  return (
+    <div className='space-y-2'>
+      <Label id={labelId}>{t('API Addresses')}</Label>
+      <div className='flex items-center gap-2'>
+        <Select value={address.url} onValueChange={setSelectedUrl}>
+          <SelectTrigger aria-labelledby={labelId} className='min-w-0 flex-1'>
+            <SelectValue>{address.route}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {items.map((item) => (
+              <SelectItem key={item.url} value={item.url}>
+                {item.route}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <CopyButton value={address.url} tooltip={t('Copy API URL')} />
+      </div>
+      <code className='text-muted-foreground block text-xs break-all'>
+        {address.url}
+      </code>
+    </div>
+  )
 }
 
 function ProtocolConversionRuleSelect(props: {
@@ -627,6 +663,8 @@ export function ApiKeysMutateDrawer({
                   </FormItem>
                 )}
               />
+
+              {!isUpdate && open && <CreateKeyApiAddressPicker />}
 
               <FormField
                 control={form.control}
