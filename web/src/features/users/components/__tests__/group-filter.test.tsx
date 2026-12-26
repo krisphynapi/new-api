@@ -52,8 +52,11 @@ afterEach(() => {
   useAuthStore.getState().auth.reset()
 })
 
-async function renderUsers(initialEntry = '/users/') {
+async function renderUsers(initialEntry = '/users/', withDisabled = false) {
   const get = vi.spyOn(api, 'get').mockImplementation(async (url) => {
+    if (url === '/api/account-access/audit') {
+      return { data: { success: true, data: [] } }
+    }
     if (url === '/api/group/') {
       return { data: { success: true, data: ['default', 'premium'] } }
     }
@@ -62,6 +65,20 @@ async function renderUsers(initialEntry = '/users/') {
         success: true,
         data: {
           items: [
+            ...(withDisabled
+              ? [
+                  {
+                    id: 3,
+                    username: 'disabled-user',
+                    role: 1,
+                    status: 2,
+                    group: 'default',
+                    quota: 0,
+                    used_quota: 0,
+                    request_count: 0,
+                  },
+                ]
+              : []),
             {
               id: 2,
               username: 'premium-user',
@@ -74,7 +91,7 @@ async function renderUsers(initialEntry = '/users/') {
               group: 'premium',
             },
           ],
-          total: 1,
+          total: withDisabled ? 2 : 1,
         },
       },
     }
@@ -151,4 +168,22 @@ it('restores the user group filter from the page URL on load', async () => {
   expect(get).toHaveBeenCalledWith(premiumSearchUrl)
   expect(get).not.toHaveBeenCalledWith('/api/user/', expect.anything())
   expect(getGroupFilterTrigger()).toHaveTextContent('premium')
+})
+
+it('skips access audits when the page only contains enabled users', async () => {
+  const { get } = await renderUsers()
+  await screen.findByText('premium-user')
+  expect(get.mock.calls.map(([url]) => url)).not.toContain(
+    '/api/account-access/audit'
+  )
+})
+
+it('requests only disabled account IDs on a mixed page', async () => {
+  const { get } = await renderUsers('/users/', true)
+  await screen.findByText('disabled-user')
+  await waitFor(() =>
+    expect(get).toHaveBeenCalledWith('/api/account-access/audit', {
+      params: { ids: '3' },
+    })
+  )
 })

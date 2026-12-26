@@ -31,7 +31,7 @@ func SaveGroupSettings(c *gin.Context) {
 			return
 		}
 		switch key {
-		case "GroupRatio", "TopupGroupRatio", "UserUsableGroups", "GroupGroupRatio", "AutoGroups", "MaxTokenAutoGroups", "DefaultUseAutoGroup", "group_ratio_setting.group_special_usable_group", "group_ratio_setting.group_media_tags", "group_ratio_setting.monitor_excluded_groups", "declaration_setting.overseas_groups", "declaration_setting.enabled":
+		case "GroupRatio", "TopupGroupRatio", "UserUsableGroups", "GroupGroupRatio", "AutoGroups", "MaxTokenAutoGroups", "DefaultUseAutoGroup", "group_ratio_setting.group_special_usable_group", "group_ratio_setting.group_media_tags", "group_ratio_setting.group_categories", "group_ratio_setting.monitor_excluded_groups", "declaration_setting.overseas_groups", "declaration_setting.enabled":
 		default:
 			common.ApiErrorMsg(c, "unsupported group setting")
 			return
@@ -126,9 +126,19 @@ func GetUserGroups(c *gin.Context) {
 			"desc":  setting.GetUsableGroupDescription("auto"),
 		}
 	}
+	visibleUsableGroups := make(map[string]string, len(usableGroups))
+	for group := range usableGroups {
+		visibleUsableGroups[group] = group
+	}
+	groupCategories := filterGroupCategoriesByUsableGroups(
+		ratio_setting.GetGroupCategoriesCopy(),
+		visibleUsableGroups,
+	)
+
 	c.JSON(http.StatusOK, gin.H{
-		"success": true,
-		"message": "",
-		"data":    usableGroups,
+		"success":          true,
+		"message":          "",
+		"data":             usableGroups,
+		"group_categories": groupCategories,
 	})
 }

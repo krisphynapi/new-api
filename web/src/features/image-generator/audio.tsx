@@ -97,6 +97,12 @@ export function AudioProcessingPanel() {
     }
   }, [groups, group])
 
+  // 切换分组后旧密钥可能不再覆盖新分组，清掉选择并自动选中第一个可用密钥。
+  useEffect(() => {
+    if (groupTokens.some((token) => token.id === tokenId)) return
+    setTokenId(groupTokens[0]?.id ?? 0)
+  }, [groupTokens, tokenId])
+
   const tasksQuery = useQuery({
     queryKey: ['image-generator', 'tasks'],
     queryFn: () => getImageTasks(),

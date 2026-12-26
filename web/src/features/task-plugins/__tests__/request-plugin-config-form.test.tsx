@@ -22,12 +22,14 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 import type { TaskPluginOption } from '@/features/channels/api'
+import { api } from '@/lib/api'
 
 import { RequestPluginInstanceEditor } from '../components/request-plugin-instance-editor'
 import type { RequestPluginInstance } from '../types'
@@ -90,6 +92,50 @@ const filterPlugin: TaskPluginOption = {
   configSchema: {
     type: 'object',
     properties: {
+      userIds: {
+        type: 'array',
+        format: 'users',
+        title: 'Apply only to users',
+        default: [],
+        maxItems: 100,
+        uniqueItems: true,
+        items: {
+          type: 'string',
+          title: 'User',
+          pattern: '^[1-9][0-9]{0,15}$',
+        },
+      },
+      exemptUserIds: {
+        type: 'array',
+        format: 'users',
+        title: 'Exempt users',
+        default: [],
+        maxItems: 100,
+        uniqueItems: true,
+        items: {
+          type: 'string',
+          title: 'User',
+          pattern: '^[1-9][0-9]{0,15}$',
+        },
+      },
+      groups: {
+        type: 'array',
+        format: 'groups',
+        title: 'Apply only to groups',
+        default: [],
+        maxItems: 100,
+        uniqueItems: true,
+        items: { type: 'string', title: 'Group' },
+      },
+      exemptGroups: {
+        type: 'array',
+        format: 'groups',
+        title: 'Exempt groups',
+        default: [],
+        maxItems: 100,
+        uniqueItems: true,
+        items: { type: 'string', title: 'Group' },
+      },
       keywords: {
         type: 'string',
         title: 'Keywords',
@@ -161,7 +207,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-async function openEditor(pluginName: string) {
+async function openEditor(pluginName: string, groups: string[] = []) {
   const user = userEvent.setup()
   const onSave = vi.fn<(instance: RequestPluginInstance) => void>()
   render(
@@ -171,7 +217,7 @@ async function openEditor(pluginName: string) {
         instance={null}
         plugins={[imagePlugin, filterPlugin, moderationPlugin]}
         instanceCounts={{}}
-        groups={[]}
+        groups={groups}
         models={[]}
         saving={false}
         onOpenChange={() => {}}
@@ -430,4 +476,85 @@ test('a keyword list is edited like a multi-line text and saved as typed', async
   await user.click(within(dialog).getByRole('button', { name: 'Save' }))
 
   expect(onSave.mock.calls[0][0].config.blocked).toBe('spam\n\nscam')
+})
+
+test('a users field searches users and saves the picked or typed IDs', async () => {
+  vi.spyOn(api, 'get').mockImplementation(async (url) => {
+    if (url.startsWith('/api/user/search')) {
+      return {
+        data: {
+          success: true,
+          data: {
+            items: [
+              {
+                id: 42,
+                username: 'alice',
+                display_name: 'Alice',
+                group: 'vip',
+              },
+            ],
+            total: 1,
+            page: 1,
+            page_size: 20,
+          },
+        },
+      }
+    }
+    if (url === '/api/user/77') {
+      return {
+        data: {
+          success: true,
+          data: {
+            id: 77,
+            username: 'bob',
+            display_name: 'Bob',
+            group: 'default',
+          },
+        },
+      }
+    }
+    throw new Error(`Unexpected GET ${url}`)
+  })
+  const { user, dialog, onSave } = await openEditor('Request filter')
+  const users = within(dialog).getByRole('combobox', {
+    name: 'Apply only to users',
+  })
+  await user.click(users)
+  await user.type(users, 'ali')
+  await user.click(await screen.findByRole('option', { name: /alice/ }))
+  expect(within(dialog).getByText('alice (#42)')).toBeVisible()
+
+  const exempt = within(dialog).getByRole('combobox', {
+    name: 'Exempt users',
+  })
+  await user.click(exempt)
+  await user.type(exempt, '77')
+  await user.click(
+    await screen.findByRole('option', { name: 'Add user ID "77"' })
+  )
+  await waitFor(() =>
+    expect(within(dialog).getByText('bob (#77)')).toBeVisible()
+  )
+  await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+
+  expect(onSave.mock.calls[0][0].config).toMatchObject({
+    userIds: ['42'],
+    exemptUserIds: ['77'],
+  })
+})
+
+test('a groups field offers the instance groups and saves the picked names', async () => {
+  const { user, dialog, onSave } = await openEditor('Request filter', [
+    'default',
+    'vip',
+  ])
+  const groups = within(dialog).getByRole('combobox', {
+    name: 'Apply only to groups',
+  })
+  await user.click(groups)
+  await user.click(await screen.findByRole('option', { name: 'vip' }))
+  await user.keyboard('{Escape}')
+  await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+
+  expect(onSave.mock.calls[0][0].config.groups).toEqual(['vip'])
 })

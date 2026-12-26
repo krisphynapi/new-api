@@ -17,33 +17,23 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 // ----------------------------------------------------------------------------
-// 状态管理（管理员 / root，spec 176/190/191）：模型监控的阈值、颜色、筛选规则、
-// 测活开关与频率、分组显示开关，以及并发与优先级（付费高优先）。
+// 状态管理（管理员 / root）：模型状态页的分组显示、阈值与分组探针外观。
 // 侧边栏「模型管理 → 状态管理」进入本页。
-// 保存按钮通过 SettingsPageProvider 注入到页面右上角，与原始项目页面一致。
 // ----------------------------------------------------------------------------
 import { useState } from 'react'
-import { Gauge } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { SectionPageLayout } from '@/components/layout'
+import { SettingsPageProvider } from '@/features/system-settings/components/settings-page-context'
+import { ModelMonitorSettingsSection } from '@/features/system-settings/operations/model-monitor-settings-section'
 import { hasPermission } from '@/lib/admin-permissions'
 import { useAuthStore } from '@/stores/auth-store'
-import { IconBadge } from '@/components/ui/icon-badge'
-import { ModelMonitorSettingsSection } from '@/features/system-settings/operations/model-monitor-settings-section'
-import { PriorityQueueCard } from './priority-queue-card'
-import { SettingsPageProvider } from '@/features/system-settings/components/settings-page-context'
 
 export function MonitorAdmin() {
   const { t } = useTranslation()
   const currentUser = useAuthStore((state) => state.auth.user)
   const canReadModels = hasPermission(currentUser, 'model', 'read')
   const canWriteModels = hasPermission(currentUser, 'settings_models', 'write')
-  const canReadPriorityQueue = hasPermission(
-    currentUser,
-    'priority_queue',
-    'read'
-  )
   const [actionsContainer, setActionsContainer] =
     useState<HTMLDivElement | null>(null)
 
@@ -56,12 +46,7 @@ export function MonitorAdmin() {
     >
       <SectionPageLayout>
         <SectionPageLayout.Title>
-          <div className='flex items-center gap-2'>
-            <IconBadge tone='chart-1' size='sm'>
-              <Gauge />
-            </IconBadge>
-            <span>{t('Status Management')}</span>
-          </div>
+          <span>{t('Status Management')}</span>
         </SectionPageLayout.Title>
         <SectionPageLayout.Actions>
           <div
@@ -73,7 +58,6 @@ export function MonitorAdmin() {
           {canReadModels && (
             <ModelMonitorSettingsSection readOnly={!canWriteModels} />
           )}
-          {canReadPriorityQueue && <PriorityQueueCard />}
         </SectionPageLayout.Content>
       </SectionPageLayout>
     </SettingsPageProvider>

@@ -23,6 +23,7 @@ const (
 	ContextKeyTokenCrossGroupRetry    ContextKey = "token_cross_group_retry"
 	ContextKeyTokenAutoGroups         ContextKey = "token_auto_groups"
 	ContextKeyTokenProtocolConversion ContextKey = "token_protocol_conversion"
+	ContextKeyTokenMonitorConfig      ContextKey = "token_monitor_config"
 
 	/* channel related keys */
 	ContextKeyChannelId                ContextKey = "channel_id"
@@ -95,4 +96,11 @@ const (
 	ContextKeyTokenAuditParams ContextKey = "token_audit_params"
 	// ContextKeyTokenAuditSucceeded disambiguates token responses that exceed the audit buffer.
 	ContextKeyTokenAuditSucceeded ContextKey = "token_audit_succeeded"
+
+	// ContextKeyImageLogURLs stores the self-hosted preview URLs of images
+	// produced by the current relay request, so the consume log can link them.
+	ContextKeyImageLogURLs ContextKey = "image_log_urls"
+	// ContextKeyImageLogPrompt stores the drawing prompt of the current image
+	// relay request so both consume and error logs can project it to drawing logs.
+	ContextKeyImageLogPrompt ContextKey = "image_log_prompt"
 )

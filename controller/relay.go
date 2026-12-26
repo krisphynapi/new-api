@@ -26,6 +26,7 @@ import (
 	"github.com/QuantumNous/new-api/relay/requestplugin"
 	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/service/conversationtrace"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 
 	"github.com/gin-gonic/gin"
@@ -91,7 +92,17 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 	}
 
 	var relayInfo *relaycommon.RelayInfo
+	var traceCapture *conversationtrace.Capture
 	var ingressRecord []relaycommon.RequestPluginRecord
+	defer func() {
+		if traceCapture == nil {
+			return
+		}
+		if relayInfo != nil {
+			traceCapture.SetMetadata(relayInfo.UsingGroup, relayInfo.OriginModelName)
+		}
+		conversationtrace.Finalize(c, traceCapture)
+	}()
 	// Registered first so that it runs last: the request plugins' report
 	// hooks receive the request once the client has the whole response and
 	// the request has settled.
@@ -161,6 +172,23 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		return
 	}
 	relayInfo.SetRequestPluginIngress(ingressSteps, ingressRecord)
+	if relayFormat != types.RelayFormatOpenAIRealtime {
+		bodyStorage, bodyErr := common.GetBodyStorage(c)
+		if bodyErr == nil {
+			if body, readErr := bodyStorage.Bytes(); readErr == nil {
+				traceCapture = conversationtrace.Start(c, relayInfo.UserId, c.GetString("username"), relayInfo.UsingGroup, string(relayFormat), relayInfo.OriginModelName, body)
+			}
+		}
+	}
+
+	// The client-facing body must name the requested model just like the
+	// usage log does. Wrapping here covers every relay helper (JSON and SSE,
+	// including the ones under the request-plugin capture/reply writers)
+	// without exposing the real upstream model. Realtime uses WebSocket
+	// frames and is handled separately.
+	if relayFormat != types.RelayFormatOpenAIRealtime {
+		relaycommon.WrapResponseModelWriter(c, relayInfo.OriginModelName)
+	}
 
 	defer func() {
 		recovered := recover()

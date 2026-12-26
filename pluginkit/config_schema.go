@@ -54,7 +54,7 @@ var configKeywordTypes = map[string][]string{
 	"minLength":   {"string"},
 	"maxLength":   {"string"},
 	"pattern":     {"string"},
-	"format":      {"string", "object"},
+	"format":      {"string", "array", "object"},
 	"items":       {"array"},
 	"minItems":    {"array"},
 	"maxItems":    {"array"},
@@ -72,8 +72,14 @@ var configKeywordTypes = map[string][]string{
 // hints, except url and keywords: a non-empty url value must be an absolute
 // http(s) URL, and its host is one utils.fetch may address (ConfigURLHosts);
 // a keywords value is a list of keywords, one per line, that hooks match
-// with utils.keywords and never read themselves (KeywordFields).
-var configFormats = map[string][]string{"string": {"textarea", "regex", "url", "password", "keywords"}, "object": {"json"}}
+// with utils.keywords and never read themselves (KeywordFields). users and
+// groups on an array of strings ask the form for a user or group picker; the
+// config still holds the listed IDs or names.
+var configFormats = map[string][]string{
+	"string": {"textarea", "regex", "url", "password", "keywords"},
+	"array":  {"users", "groups"},
+	"object": {"json"},
+}
 
 // configUnits are the units unit may give a number or integer field; the UI
 // shows its value in them.
@@ -601,6 +607,9 @@ func decodeConfigField(value gjson.Result, subject string, depth int, channel bo
 		if member.Get("visibleWhen").Exists() {
 			return nil, fmt.Errorf("%s.items.visibleWhen applies only to a property", subject)
 		}
+	}
+	if (field.Format == "users" || field.Format == "groups") && (field.Items == nil || field.Items.Type != "string") {
+		return nil, fmt.Errorf("%s.format %s applies only to an array of strings", subject, field.Format)
 	}
 	if member, exists := members["properties"]; exists {
 		if !member.IsObject() {

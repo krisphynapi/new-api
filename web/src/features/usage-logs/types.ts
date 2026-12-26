@@ -58,6 +58,7 @@ export interface CommonLogFilters extends CommonFilters {
   username?: string
   requestId?: string
   upstreamRequestId?: string
+  includeRetries?: boolean
 }
 
 /**
@@ -408,6 +409,9 @@ export interface MidjourneyLog {
   properties?: string
   image_url?: string
   status: string // NOT_START, SUBMITTED, IN_PROGRESS, SUCCESS, FAILURE, MODAL
+  model_name?: string
+  request_id?: string
+  source?: string
   other?: string
   created_at?: number
   updated_at?: number
@@ -538,6 +542,7 @@ export interface GetLogsParams {
   exclude_type?: number[]
   request_id?: string
   upstream_request_id?: string
+  include_retries?: boolean
 }
 
 export interface GetLogsResponse {
@@ -564,6 +569,7 @@ export interface GetLogStatsParams {
   exclude_type?: number[]
   request_id?: string
   upstream_request_id?: string
+  include_retries?: boolean
 }
 
 export interface GetLogStatsResponse {

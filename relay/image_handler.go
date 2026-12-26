@@ -18,6 +18,7 @@ import (
 	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting/model_setting"
+	"github.com/QuantumNous/new-api/tokenkit"
 
 	"github.com/gin-gonic/gin"
 )
@@ -29,6 +30,37 @@ type outboundImageCounter interface {
 	OutboundImageCount(body []byte) (*uint, error)
 }
 
+const imageResponseCaptureLimit = 48 << 20
+
+type imageResponseCaptureWriter struct {
+	gin.ResponseWriter
+	buf      bytes.Buffer
+	limit    int
+	overflow bool
+}
+
+func (w *imageResponseCaptureWriter) Write(p []byte) (int, error) {
+	w.capture(p)
+	return w.ResponseWriter.Write(p)
+}
+
+func (w *imageResponseCaptureWriter) WriteString(s string) (int, error) {
+	w.capture([]byte(s))
+	return w.ResponseWriter.WriteString(s)
+}
+
+func (w *imageResponseCaptureWriter) capture(p []byte) {
+	if w.overflow {
+		return
+	}
+	if w.buf.Len()+len(p) > w.limit {
+		w.overflow = true
+		w.buf.Reset()
+		return
+	}
+	_, _ = w.buf.Write(p)
+}
+
 func ImageHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types.NewAPIError) {
 	info.InitChannelMeta(c)
 	info.BillingImageCount = nil
@@ -37,6 +69,9 @@ func ImageHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *type
 	imageReq, ok := info.Request.(*dto.ImageRequest)
 	if !ok {
 		return types.NewErrorWithStatusCode(fmt.Errorf("invalid request type, expected dto.ImageRequest, got %T", info.Request), types.ErrorCodeInvalidRequest, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
+	}
+	if prompt := strings.TrimSpace(imageReq.Prompt); prompt != "" {
+		common.SetContextKey(c, constant.ContextKeyImageLogPrompt, prompt)
 	}
 
 	request, err := common.DeepCopy(imageReq)
@@ -216,11 +251,23 @@ func ImageHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *type
 		}
 	}
 
+	originalWriter := c.Writer
+	var capture *imageResponseCaptureWriter
+	if !info.IsStream && httpResp != nil {
+		capture = &imageResponseCaptureWriter{ResponseWriter: originalWriter, limit: imageResponseCaptureLimit}
+		c.Writer = capture
+	}
 	usage, newAPIError := adaptor.DoResponse(c, httpResp, info)
+	if capture != nil {
+		c.Writer = originalWriter
+	}
 	if newAPIError != nil {
 		// reset status code 重置状态码
 		service.ResetStatusCode(newAPIError, statusCodeMappingStr)
 		return newAPIError
+	}
+	if capture != nil && !capture.overflow && capture.buf.Len() > 0 {
+		service.CaptureImageLogPreviews(c, capture.buf.Bytes())
 	}
 
 	// The log content shows the settled count: the count the handler derived
@@ -232,11 +279,29 @@ func ImageHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *type
 		imageN = common.QuotaRound(count)
 	}
 
-	if usage.(*dto.Usage).TotalTokens == 0 {
-		usage.(*dto.Usage).TotalTokens = 1
+	usageObj, ok := usage.(*dto.Usage)
+	if !ok || usageObj == nil {
+		usageObj = &dto.Usage{}
 	}
-	if usage.(*dto.Usage).PromptTokens == 0 {
-		usage.(*dto.Usage).PromptTokens = 1
+	// Image gateways that omit token usage still need a meaningful prompt
+	// estimate so logs and fixed-price accounting do not see a zero-usage
+	// request. Never fabricate a placeholder 1/0 pair: real upstream usage
+	// (for example GPT-Image token reports) is kept untouched.
+	if usageObj.PromptTokens == 0 && usageObj.CompletionTokens == 0 && usageObj.TotalTokens == 0 {
+		estimated := info.GetEstimatePromptTokens()
+		if estimated <= 0 && strings.TrimSpace(request.Prompt) != "" {
+			estimated = tokenkit.Estimate(info.UpstreamModelName, request.Prompt)
+		}
+		if estimated > 0 {
+			usageObj.PromptTokens = estimated
+			usageObj.TotalTokens = estimated
+		} else if info.PriceData.UsePrice {
+			// Legacy fixed-price image billing treats token usage as the
+			// billable signal; keep that path charging without exposing a
+			// placeholder token count to request-billed logs.
+			usageObj.PromptTokens = 1
+			usageObj.TotalTokens = 1
+		}
 	}
 
 	quality := request.Quality
@@ -256,6 +321,6 @@ func ImageHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *type
 		logContent = append(logContent, common.NewMessage("Image count {{count}}", map[string]any{"count": imageN}))
 	}
 
-	service.PostTextConsumeQuota(c, info, usage.(*dto.Usage), logContent)
+	service.PostTextConsumeQuota(c, info, usageObj, logContent)
 	return nil
 }

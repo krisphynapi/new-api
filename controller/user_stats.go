@@ -50,9 +50,11 @@ package controller
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -482,6 +484,7 @@ const userStatsActiveWindowHours = 30 * 24
 // 查询参数：
 //
 //	range=1d|1w|1m|1y        时间段（默认 1m）
+//	summary=1 只返回用户增长与活跃趋势，不计算完整报表
 //	granularity=hour|day|week|month  粒度（默认 day）
 //
 // 只读、无副作用。同一 (range, granularity) 的响应缓存 60 秒，
@@ -495,6 +498,10 @@ func GetUserStats(c *gin.Context) {
 	r := normalizeUserStatsRange(c.DefaultQuery("range", userStatsDefaultRange))
 	requested := normalizeUserStatsGranularity(c.DefaultQuery("granularity", "day"))
 	cacheKey := r.Id + "|" + requested.Id
+	summary := c.Query("summary") == "1"
+	if summary {
+		cacheKey += "|summary"
+	}
 	if cached, ok := getUserStatsCached(cacheKey); ok {
 		c.Data(http.StatusOK, "application/json; charset=utf-8", cached)
 		return
@@ -514,6 +521,45 @@ func GetUserStats(c *gin.Context) {
 		Granularity:          g.Id,
 		RequestedGranularity: requested.Id,
 		GeneratedAt:          common.GetTimestamp(),
+	}
+
+	// ---- 建骨架（从 windowStart 起，含空桶，点数恒定）----
+	// 注意：第一个桶可能早于 windowStart 时长边界（桶是对齐的），
+	// 这样首桶与其余桶等宽，曲线不会被截断成「半格」。
+	firstBucket := g.BucketStart(windowStart)
+	series := make([]userStatsSeriesPoint, 0, userStatsMaxBuckets)
+	indexOf := make(map[int64]int, userStatsMaxBuckets)
+	cursor := firstBucket
+	for range userStatsMaxBuckets * 4 {
+		if cursor.After(now) {
+			break
+		}
+		series = append(series, userStatsSeriesPoint{
+			Label: g.Label(cursor),
+			Ts:    cursor.Unix(),
+		})
+		indexOf[cursor.Unix()] = len(series) - 1
+		cursor = g.Next(cursor)
+	}
+	resp.Buckets = len(series)
+
+	if summary {
+		resp.Series = series
+		if err := loadUserGrowth(c, &resp, windowStart.Unix(), cursor.Unix()); err != nil {
+			common.ApiError(c, err)
+			return
+		}
+		writeUserStats(c, cacheKey, gin.H{
+			"overview": gin.H{
+				"total_users":  resp.Overview.TotalUsers,
+				"new_users":    resp.Overview.NewUsers,
+				"active_users": resp.Overview.ActiveUsers,
+				"active_rate":  resp.Overview.ActiveRate,
+			},
+			"series":      series,
+			"granularity": g.Id,
+		})
+		return
 	}
 
 	// ---- 1) 总览：一条 SQL 聚合 ----
@@ -548,26 +594,6 @@ WHERE deleted_at IS NULL`
 		common.ApiError(c, err)
 		return
 	}
-
-	// ---- 3) 建骨架（从 windowStart 起，含空桶，点数恒定）----
-	// 注意：第一个桶可能早于 windowStart 时长边界（桶是对齐的），
-	// 这样首桶与其余桶等宽，曲线不会被截断成「半格」。
-	firstBucket := g.BucketStart(windowStart)
-	series := make([]userStatsSeriesPoint, 0, userStatsMaxBuckets)
-	indexOf := make(map[int64]int, userStatsMaxBuckets)
-	cursor := firstBucket
-	for i := 0; i < userStatsMaxBuckets*4; i++ {
-		if cursor.After(now) {
-			break
-		}
-		series = append(series, userStatsSeriesPoint{
-			Label: g.Label(cursor),
-			Ts:    cursor.Unix(),
-		})
-		indexOf[cursor.Unix()] = len(series) - 1
-		cursor = g.Next(cursor)
-	}
-	resp.Buckets = len(series)
 
 	// 桶内活跃用户去重集合
 	activeSets := make([]map[int]struct{}, len(series))
@@ -764,6 +790,81 @@ LIMIT 2000`
 		resp.InviteGraph = []userStatsInviteNode{}
 	}
 
+	writeUserStats(c, cacheKey, resp)
+}
+
+// 用户管理页只展示注册和活跃趋势。按 Go 计算的本地日历边界分桶，
+// 每个用户每桶最多返回一行，跨桶再去重得到整个窗口的活跃人数。
+func loadUserGrowth(c *gin.Context, resp *userStatsResponse, start, end int64) error {
+	ctx := c.Request.Context()
+	if err := model.DB.WithContext(ctx).Model(&model.User{}).Count(&resp.Overview.TotalUsers).Error; err != nil {
+		return err
+	}
+	var registrations []int64
+	if err := model.DB.WithContext(ctx).Model(&model.User{}).Where("created_at >= ? AND created_at < ?", start, end).Pluck("created_at", &registrations).Error; err != nil {
+		return err
+	}
+	resp.Overview.NewUsers = int64(len(registrations))
+	for _, ts := range registrations {
+		i := sort.Search(len(resp.Series), func(i int) bool { return resp.Series[i].Ts > ts })
+		resp.Series[i-1].NewUsers++
+	}
+	// 等长桶用整数时间差；月份和夏令时切换日使用真实边界。
+	width := end - resp.Series[len(resp.Series)-1].Ts
+	bucket := "(created_at - ?) / ?"
+	// MySQL / 会在桶末尾把小数舍入进下一个桶。
+	if common.UsingLogDatabase(common.DatabaseTypeMySQL) {
+		bucket = "(created_at - ?) DIV ?"
+	} else if common.UsingLogDatabase(common.DatabaseTypeClickHouse) {
+		bucket = "intDiv(created_at - ?, ?)"
+	}
+	args := []any{resp.Series[0].Ts, width}
+	for i, point := range resp.Series {
+		if point.Ts == resp.Series[0].Ts+int64(i)*width {
+			continue
+		}
+		var expr strings.Builder
+		expr.WriteString("CASE ")
+		args = nil
+		for j, next := range resp.Series[1:] {
+			fmt.Fprintf(&expr, "WHEN created_at < ? THEN %d ", j)
+			args = append(args, next.Ts)
+		}
+		fmt.Fprintf(&expr, "ELSE %d END", len(resp.Series)-1)
+		bucket = expr.String()
+		break
+	}
+	rows, err := model.LOG_DB.WithContext(ctx).Model(&model.Log{}).
+		Select("DISTINCT user_id, "+bucket+" AS bucket_idx", args...).
+		Where("type = ? AND created_at >= ? AND created_at < ?", model.LogTypeConsume, start, end).Rows()
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	seen := make(map[int]struct{})
+	for rows.Next() {
+		var userID int
+		var idx int
+		if err := rows.Scan(&userID, &idx); err != nil {
+			return err
+		}
+		if idx < 0 || idx >= len(resp.Series) {
+			return fmt.Errorf("user stats: invalid bucket %d", idx)
+		}
+		resp.Series[idx].ActiveUsers++
+		seen[userID] = struct{}{}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	resp.Overview.ActiveUsers = int64(len(seen))
+	if resp.Overview.TotalUsers > 0 {
+		resp.Overview.ActiveRate = round4(float64(len(seen)) / float64(resp.Overview.TotalUsers))
+	}
+	return nil
+}
+
+func writeUserStats(c *gin.Context, cacheKey string, resp any) {
 	raw, marshalErr := common.Marshal(gin.H{
 		"success": true,
 		"message": "",

@@ -17,22 +17,16 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { t } from 'i18next'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 
 import { handleServerError } from '@/lib/handle-server-error'
 import { usePlaygroundStore } from '@/stores/playground-store'
 
-import {
-  searchPlaygroundWeb,
-  sendChatCompletion,
-  type PlaygroundWebSearchResult,
-} from '../api'
+import { sendChatCompletion } from '../api'
 import { ERROR_MESSAGES } from '../constants'
 import {
   applyStreamingChunk,
   buildChatCompletionPayload,
-  getCurrentVersion,
-  injectWebSearchResults,
   updateAssistantMessageWithError,
   updateLastAssistantMessage,
   parseRequestErrorDetails,
@@ -175,13 +169,13 @@ export function useChatHandler({
   parameterEnabled,
 }: UseChatHandlerOptions) {
   const isStreaming = usePlaygroundStore((state) => state.stream !== null)
-  const [isRequesting, setIsRequesting] = useState(false)
+  const isRequesting = usePlaygroundStore((state) => state.requestPending)
   const abortControllerRef = useRef<AbortController | null>(null)
 
-  // Only non-streaming requests are scoped to the mounted page.
+  // The store owns non-streaming requests across route changes; only the page
+  // component goes away. Explicit stop and logout still cancel the request.
   useEffect(
     () => () => {
-      abortControllerRef.current?.abort()
       abortControllerRef.current = null
     },
     []
@@ -194,99 +188,49 @@ export function useChatHandler({
       if (
         session.isLoadingMessages ||
         session.stream ||
+        session.requestPending ||
         abortControllerRef.current
       ) {
         return
       }
 
-      let displayMessages = messages
-      let requestMessages = messages
-
-      if (config.webSearch) {
-        const lastUserMessage = [...messages]
-          .reverse()
-          .find((m) => m.from === 'user')
-        const searchQuery = lastUserMessage
-          ? getCurrentVersion(lastUserMessage).content.trim()
-          : ''
-        if (searchQuery) {
-          setIsRequesting(true)
-          session.updateMessages(messages)
-          try {
-            const results: PlaygroundWebSearchResult[] =
-              await searchPlaygroundWeb(searchQuery)
-            if (results.length > 0) {
-              requestMessages = injectWebSearchResults(messages, results)
-              displayMessages = updateLastAssistantMessage(
-                messages,
-                (message) => ({
-                  ...message,
-                  sources: results.map((r) => ({
-                    href: r.url,
-                    title: r.title,
-                  })),
-                })
-              )
-            }
-          } catch (error: unknown) {
-            setIsRequesting(false)
-            const { errorCode, errorMessage } = parseRequestErrorDetails(error)
-            session.updateMessages((prev) =>
-              reportChatError(
-                prev,
-                errorMessage || ERROR_MESSAGES.WEB_SEARCH_FAILED,
-                errorCode
-              )
-            )
-            return
-          } finally {
-            setIsRequesting(false)
-          }
-        }
-      }
-
       const payload = buildChatCompletionPayload(
-        requestMessages,
+        messages,
         config,
         parameterEnabled
       )
       if (config.stream) {
-        startStreamingChat(displayMessages, payload)
+        startStreamingChat(messages, payload)
         return
       }
 
       const controller = new AbortController()
       abortControllerRef.current = controller
-      setIsRequesting(true)
-      session.updateMessages(displayMessages)
+      session.updateMessages(messages)
+      session.setRequestPending(true)
 
       try {
         const response = await sendChatCompletion(payload, controller.signal)
         if (controller.signal.aborted) return
-        if (!hasChatCompletionChoice(response)) {
-          session.updateMessages((prev) =>
-            reportChatError(prev, ERROR_MESSAGES.API_REQUEST_ERROR)
-          )
-          return
-        }
-
-        session.updateMessages((prev) =>
-          updateLastAssistantMessage(
-            prev,
-            (message) =>
-              applyChatCompletionResponse(message, response) ?? message
-          )
+        session.settleRequest((messages) =>
+          !hasChatCompletionChoice(response)
+            ? reportChatError(messages, ERROR_MESSAGES.API_REQUEST_ERROR)
+            : updateLastAssistantMessage(
+                messages,
+                (message) =>
+                  applyChatCompletionResponse(message, response) ?? message
+              )
         )
       } catch (error: unknown) {
         if (controller.signal.aborted) return
         const { errorCode, errorMessage } = parseRequestErrorDetails(error)
-        session.updateMessages((prev) =>
-          reportChatError(prev, errorMessage, errorCode)
+        session.settleRequest((messages) =>
+          reportChatError(messages, errorMessage, errorCode)
         )
       } finally {
         if (abortControllerRef.current === controller) {
           abortControllerRef.current = null
-          setIsRequesting(false)
+          session.setRequestPending(false)
         }
       }
     },
@@ -301,7 +245,7 @@ export function useChatHandler({
     }
     abortControllerRef.current?.abort()
     abortControllerRef.current = null
-    setIsRequesting(false)
+    session.setRequestPending(false)
     session.updateMessages(completePendingMessage)
   }, [])
 

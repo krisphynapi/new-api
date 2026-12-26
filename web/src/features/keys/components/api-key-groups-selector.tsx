@@ -16,24 +16,33 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { ArrowDown, ArrowUp } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { GroupCategoryCards } from '@/components/group-category-cards'
 import { MultiSelect } from '@/components/multi-select'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { api } from '@/lib/api'
+import type { GroupCategorySetting } from '@/lib/group-categories'
+import {
+  buildGroupCategorySections,
+  UNCATEGORIZED_SECTION_ID,
+} from '@/lib/group-category-sections'
 import { cn } from '@/lib/utils'
 
 import type { ApiKeyGroupOption } from './api-key-group-combobox'
 import { GroupRatioBadge } from './auto-group-visuals'
+
+const VENDOR_PAGE_SIZE = 4
 
 interface ApiKeyGroupsSelectorProps {
   options: ApiKeyGroupOption[]
   /** 选择顺序即优先级顺序，靠前的分组优先被使用。 */
   value: string[]
   maxCount: number
+  groupCategories?: GroupCategorySetting
   onChange: (groups: string[]) => void
   className?: string
   id?: string
@@ -94,14 +103,93 @@ export function ApiKeyGroupsSelector(props: ApiKeyGroupsSelectorProps) {
     () =>
       props.options
         .filter((option) => option.value !== 'auto')
-        .map((option) => ({
+        .map((option) => {
           // 主标签始终是分组名本身；描述作为副文本，避免把「说明」当成分组名。
-          label: option.label,
-          value: option.value,
-          hint: option.desc,
-        })),
+          // 没配置描述时上游会回退成分组名，这里不再重复显示一遍。
+          const desc = option.desc?.trim()
+          const hint =
+            desc && desc !== option.label && desc !== option.value
+              ? desc
+              : undefined
+          return {
+            label: option.label,
+            value: option.value,
+            hint,
+          }
+        }),
     [props.options]
   )
+
+  const sections = useMemo(
+    () =>
+      buildGroupCategorySections(
+        selectableOptions.map((option) => option.value),
+        props.groupCategories,
+        t('Uncategorized')
+      ),
+    [props.groupCategories, selectableOptions, t]
+  )
+  const showCategories = useMemo(
+    () => sections.some((section) => section.id !== UNCATEGORIZED_SECTION_ID),
+    [sections]
+  )
+  const [activeCategory, setActiveCategory] = useState('')
+  useEffect(() => {
+    if (!showCategories || sections.length === 0) return
+    if (sections.some((section) => section.id === activeCategory)) return
+    const selectedSection = sections.find((section) =>
+      props.value.some((group) => section.groups.includes(group))
+    )
+    setActiveCategory(selectedSection?.id ?? sections[0].id)
+  }, [activeCategory, props.value, sections, showCategories])
+
+  const activeSection =
+    sections.find((section) => section.id === activeCategory) ?? sections[0]
+
+  const [vendorPage, setVendorPage] = useState(0)
+  const totalVendorPages = Math.max(
+    1,
+    Math.ceil(sections.length / VENDOR_PAGE_SIZE)
+  )
+  const safeVendorPage = Math.min(vendorPage, totalVendorPages - 1)
+  const pagedSections = useMemo(
+    () =>
+      sections.slice(
+        safeVendorPage * VENDOR_PAGE_SIZE,
+        (safeVendorPage + 1) * VENDOR_PAGE_SIZE
+      ),
+    [safeVendorPage, sections]
+  )
+  const lastActiveCategoryRef = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    if (vendorPage !== safeVendorPage) setVendorPage(safeVendorPage)
+  }, [safeVendorPage, vendorPage])
+  // Keep the selected vendor visible when edit mode pre-selects a group on a
+  // later page. Deliberately keyed on the category id so manually flipping
+  // pages while keeping the same active vendor does not snap back.
+  useEffect(() => {
+    if (!activeSection) return
+    if (lastActiveCategoryRef.current === activeSection.id) return
+    lastActiveCategoryRef.current = activeSection.id
+    const index = sections.findIndex(
+      (section) => section.id === activeSection.id
+    )
+    if (index < 0) return
+    const targetPage = Math.floor(index / VENDOR_PAGE_SIZE)
+    if (targetPage !== vendorPage) setVendorPage(targetPage)
+  }, [activeSection, sections, vendorPage])
+
+  const visibleOptions = useMemo(() => {
+    if (!showCategories || !activeSection) return selectableOptions
+    const byValue = new Map(
+      selectableOptions.map((option) => [option.value, option])
+    )
+    return activeSection.groups
+      .map((group) => byValue.get(group))
+      .filter((option): option is (typeof selectableOptions)[number] =>
+        Boolean(option)
+      )
+  }, [activeSection, selectableOptions, showCategories])
 
   const labelOf = (group: string) => {
     const option = props.options.find((item) => item.value === group)
@@ -120,24 +208,118 @@ export function ApiKeyGroupsSelector(props: ApiKeyGroupsSelectorProps) {
     props.onChange(next)
   }
 
+  const renderGroupSelect = (
+    options: typeof selectableOptions,
+    placeholder: string
+  ) => (
+    <MultiSelect
+      options={options}
+      selected={props.value}
+      onChange={(values) => props.onChange(values.slice(0, maxCount))}
+      placeholder={placeholder}
+      emptyText={t('No matching groups')}
+      maxVisibleChips={6}
+      optionLayout='detailed'
+      renderOptionSuffix={(group) => {
+        const option = props.options.find((entry) => entry.value === group)
+        return (
+          <span className='flex shrink-0 items-center gap-2'>
+            <GroupRatioBadge ratio={option?.ratio} />
+          </span>
+        )
+      }}
+    />
+  )
+
   return (
     <div className={cn('flex flex-col gap-2', props.className)} id={props.id}>
-      <MultiSelect
-        options={selectableOptions}
-        selected={props.value}
-        onChange={(values) => props.onChange(values.slice(0, maxCount))}
-        placeholder={t('Select one or more groups')}
-        emptyText={t('No matching groups')}
-        maxVisibleChips={6}
-        renderOptionSuffix={(group) => {
-          const option = props.options.find((entry) => entry.value === group)
-          return (
-            <span className='flex shrink-0 items-center gap-2'>
-              <GroupRatioBadge ratio={option?.ratio} />
-            </span>
-          )
-        }}
-      />
+      {showCategories && activeSection ? (
+        <div className='space-y-1.5'>
+          <div
+            key={safeVendorPage}
+            className='animate-in fade-in-0 zoom-in-95 duration-200 ease-out motion-reduce:animate-none'
+          >
+            <GroupCategoryCards
+              sections={pagedSections}
+              value={activeSection.id}
+              onChange={setActiveCategory}
+              ariaLabel={t('Vendors')}
+              compact
+            />
+          </div>
+          {sections.length > VENDOR_PAGE_SIZE && (
+            <div className='flex items-center justify-between gap-1.5'>
+              <Button
+                type='button'
+                variant='outline'
+                size='sm'
+                className='border-border/60 text-muted-foreground hover:text-foreground h-7 gap-0.5 rounded-md bg-transparent px-2 text-[11px] font-normal shadow-none'
+                disabled={safeVendorPage === 0}
+                onClick={() => setVendorPage(Math.max(0, safeVendorPage - 1))}
+              >
+                <ChevronLeft className='size-3' aria-hidden='true' />
+                {t('Previous')}
+              </Button>
+              <div
+                className='flex min-w-0 items-baseline gap-1 leading-none tabular-nums'
+                aria-live='polite'
+              >
+                <span className='sr-only'>
+                  {t('Page {{current}} of {{total}}', {
+                    current: safeVendorPage + 1,
+                    total: totalVendorPages,
+                  })}
+                </span>
+                <span
+                  aria-hidden='true'
+                  className='text-foreground text-[11px] font-semibold'
+                >
+                  {safeVendorPage + 1} / {totalVendorPages}
+                </span>
+                <span
+                  aria-hidden='true'
+                  className='text-muted-foreground text-[10px]'
+                >
+                  · {t('{{count}} vendors', { count: sections.length })}
+                </span>
+              </div>
+              <Button
+                type='button'
+                variant='outline'
+                size='sm'
+                className='border-border/60 text-muted-foreground hover:text-foreground h-7 gap-0.5 rounded-md bg-transparent px-2 text-[11px] font-normal shadow-none'
+                disabled={safeVendorPage >= totalVendorPages - 1}
+                onClick={() =>
+                  setVendorPage(
+                    Math.min(totalVendorPages - 1, safeVendorPage + 1)
+                  )
+                }
+              >
+                {t('Next')}
+                <ChevronRight className='size-3' aria-hidden='true' />
+              </Button>
+            </div>
+          )}
+          <div className='space-y-1.5'>
+            <div className='text-muted-foreground px-0.5 text-xs font-medium'>
+              {t('Groups')}
+            </div>
+            <div
+              key={activeSection.id}
+              className='animate-in fade-in-0 slide-in-from-top-1 duration-200 motion-reduce:animate-none'
+            >
+              {renderGroupSelect(
+                visibleOptions,
+                t('Select groups in {{vendor}}', {
+                  vendor: activeSection.name,
+                })
+              )}
+            </div>
+          </div>
+        </div>
+      ) : (
+        renderGroupSelect(selectableOptions, t('Select one or more groups'))
+      )}
       <p className='text-muted-foreground text-xs'>
         {t(
           'Select multiple groups to let this key fall back in order: the first group with an available channel wins.'
@@ -161,8 +343,8 @@ export function ApiKeyGroupsSelector(props: ApiKeyGroupsSelectorProps) {
         </p>
       )}
 
-      {props.value.length > 1 ? (
-        <div className='border-border/60 bg-muted/30 space-y-1 rounded-md border p-2'>
+      {props.value.length > 0 ? (
+        <div className='border-border/60 bg-muted/30 space-y-1.5 rounded-md border p-2'>
           <p className='text-muted-foreground text-[11px] font-medium'>
             {t('Fallback order ({{count}} / {{max}})', {
               count: props.value.length,
@@ -178,6 +360,12 @@ export function ApiKeyGroupsSelector(props: ApiKeyGroupsSelectorProps) {
                 >
                   {index + 1}
                 </Badge>
+                <Badge
+                  variant='outline'
+                  className='h-5 shrink-0 px-1 text-[10px] font-normal'
+                >
+                  {index === 0 ? t('Primary group') : t('Fallback group')}
+                </Badge>
                 <span className='min-w-0 flex-1 truncate text-xs'>
                   {labelOf(group)}
                   {descOf(group) ? (
@@ -186,31 +374,40 @@ export function ApiKeyGroupsSelector(props: ApiKeyGroupsSelectorProps) {
                     </span>
                   ) : null}
                 </span>
-                <Button
-                  type='button'
-                  variant='ghost'
-                  size='icon'
-                  className='size-6'
-                  disabled={index === 0}
-                  aria-label={t('Move up')}
-                  onClick={() => move(index, -1)}
-                >
-                  <ArrowUp className='size-3.5' />
-                </Button>
-                <Button
-                  type='button'
-                  variant='ghost'
-                  size='icon'
-                  className='size-6'
-                  disabled={index === props.value.length - 1}
-                  aria-label={t('Move down')}
-                  onClick={() => move(index, 1)}
-                >
-                  <ArrowDown className='size-3.5' />
-                </Button>
+                {props.value.length > 1 ? (
+                  <>
+                    <Button
+                      type='button'
+                      variant='ghost'
+                      size='icon'
+                      className='size-6'
+                      disabled={index === 0}
+                      aria-label={t('Move up')}
+                      onClick={() => move(index, -1)}
+                    >
+                      <ArrowUp className='size-3.5' />
+                    </Button>
+                    <Button
+                      type='button'
+                      variant='ghost'
+                      size='icon'
+                      className='size-6'
+                      disabled={index === props.value.length - 1}
+                      aria-label={t('Move down')}
+                      onClick={() => move(index, 1)}
+                    >
+                      <ArrowDown className='size-3.5' />
+                    </Button>
+                  </>
+                ) : null}
               </li>
             ))}
           </ol>
+          {props.value.length === 1 ? (
+            <p className='text-muted-foreground text-[11px]'>
+              {t('Pick another group from the same vendor as a fallback')}
+            </p>
+          ) : null}
         </div>
       ) : null}
     </div>

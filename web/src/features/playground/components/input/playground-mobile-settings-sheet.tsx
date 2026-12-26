@@ -16,12 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import {
-  GlobeIcon,
-  SlidersHorizontalIcon,
-  Trash2Icon,
-  WrenchIcon,
-} from 'lucide-react'
+import { SlidersHorizontalIcon, Trash2Icon, WrenchIcon } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -41,9 +36,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 
-import {
-  ATTACHMENT_ACTIONS,
-} from '../../lib'
+import { ATTACHMENT_ACTIONS } from '../../lib'
 import type { ParameterEnabled, PlaygroundConfig } from '../../types'
 import { PlaygroundParameterContent } from './playground-parameter-panel'
 import { usePlaygroundAttachmentActions } from './use-playground-attachment-actions'
@@ -91,7 +84,7 @@ export function PlaygroundMobileSettingsSheet(
   const trigger = (
     <PromptInputButton
       aria-label={label}
-      className='text-muted-foreground hover:text-foreground hover:bg-muted/70 font-medium'
+      className='text-muted-foreground hover:text-foreground hover:bg-muted/70 size-7 font-medium'
       disabled={props.disabled && (isParameters || !canClear)}
       variant='ghost'
     >
@@ -146,21 +139,7 @@ export function PlaygroundMobileSettingsSheet(
                 </PromptInputButton>
               ))}
               <PromptInputButton
-                aria-label={t('Search')}
-                aria-pressed={props.config.webSearch}
-                className='h-auto w-full justify-start gap-2 px-2.5 py-2 text-left text-[13px]'
-                disabled={props.disabled}
-                onClick={() =>
-                  props.onConfigChange('webSearch', !props.config.webSearch)
-                }
-                type='button'
-                variant={props.config.webSearch ? 'secondary' : 'ghost'}
-              >
-                <GlobeIcon className='text-muted-foreground size-4 shrink-0' />
-                <span className='truncate font-medium'>{t('Search')}</span>
-              </PromptInputButton>
-              <PromptInputButton
-                className='h-auto w-full justify-start gap-2 px-2.5 py-2 text-left text-[13px] text-destructive hover:bg-destructive/10'
+                className='text-destructive hover:bg-destructive/10 h-auto w-full justify-start gap-2 px-2.5 py-2 text-left text-[13px]'
                 disabled={!canClear}
                 onClick={() => setClearConfirmOpen(true)}
                 type='button'

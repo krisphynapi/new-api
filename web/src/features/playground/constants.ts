@@ -44,7 +44,6 @@ export const API_ENDPOINTS = {
   IMAGES_GENERATIONS: '/pg/images/generations',
   AUDIO_SPEECH: '/pg/audio/speech',
   VIDEOS: '/pg/videos',
-  WEB_SEARCH: '/pg/web-search',
 } as const
 
 // Default group — uses 'default' as the safe fallback; auto-group is
@@ -68,13 +67,6 @@ export const PLAYGROUND_MODES: PlaygroundMode[] = [
   'video',
 ]
 
-export const IMAGE_SIZE_OPTIONS = [
-  '1024x1024',
-  '1024x1536',
-  '1536x1024',
-  'auto',
-] as const
-
 // 单次请求生成张数（n）。主流图像模型上限 4 张。
 export const IMAGE_COUNT_OPTIONS = [1, 2, 3, 4] as const
 
@@ -91,7 +83,6 @@ export const DEFAULT_CONFIG: PlaygroundConfig = {
   presence_penalty: 0,
   seed: null,
   stream: true,
-  webSearch: false,
   reasoning_effort: null,
   mode: 'chat',
   imageSize: '1024x1024',
@@ -125,7 +116,6 @@ export const ERROR_MESSAGES = {
   CONNECTION_CLOSED: 'Connection closed',
   INTERRUPTED: 'Generation was interrupted',
   MEDIA_FAILED: 'Media generation failed',
-  WEB_SEARCH_FAILED: 'Web search failed',
 } as const
 
 // Media generation polling

@@ -53,7 +53,18 @@ export type PerformanceMetricsData = {
   }
 }
 
-export type SuccessRatePoint = { ts: number; success_rate: number }
+export type SuccessRatePoint = {
+  ts: number
+  success_rate: number
+  /** Unique recent-sample id used for incremental merge / dedupe. */
+  id?: number
+  /** Recent-sample probes only: request count represented by this bar. */
+  request_count?: number
+  /** Recent-sample probes only: successful requests represented by this bar. */
+  success_count?: number
+  /** Recent-sample probes only: average latency represented by this bar. */
+  avg_latency_ms?: number
+}
 
 /** spec 181：分组口径的模型切片（只统计该分组内的调用）。 */
 export type PerfGroupModelSummary = {
@@ -97,9 +108,25 @@ export type PerfSummaryAllData = {
     summary?: PerformanceSummary | null
     window_start?: number
     window_end?: number
+    /** 按最近 N 条请求统计时：每个分组取样的请求条数。 */
+    sample_limit?: number
+    /** 按最近 N 条请求统计时：每个分组输出的探针根数。 */
+    probe_count?: number
+    /** 本次已加载样本中的最大样本 ID，供增量轮询接续。 */
+    recent_cursor?: number
     models: PerfModelSummary[]
     recent_success_series?: Record<string, SuccessRatePoint[]>
     /** spec 181：后端按 (分组, 模型) 归纳的分组口径数据。 */
     groups?: PerfGroupSummary[]
+  }
+}
+
+/** Incremental recent-sample update response. */
+export type PerfRecentUpdatesData = {
+  success: boolean
+  message?: string
+  data: {
+    cursor: number
+    groups?: Record<string, SuccessRatePoint[]>
   }
 }

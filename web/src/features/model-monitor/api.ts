@@ -16,7 +16,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 */
 import {
   getPerfMetrics,
-  getPerfMetricsSummary,
+  getPerfMetricsRecentUpdates,
+  getPerfMetricsSampleSummary,
 } from '@/features/performance-metrics/api'
 import { api } from '@/lib/http-client'
 import { requireServerSuccess } from '@/lib/server-error-message'
@@ -27,6 +28,7 @@ import {
   type MonitorData,
   type MonitorMetricKey,
   type MonitorRankRow,
+  type MonitorRecentUpdates,
   type MonitorTimeWindow,
 } from './types'
 
@@ -95,10 +97,11 @@ export async function getMonitorExcludedGroups(): Promise<string[]> {
 }
 
 export async function getModelMonitor(
-  window: MonitorTimeWindow
+  samples: number,
+  probeCount: number
 ): Promise<MonitorData> {
   const payload = await requireServerSuccess(
-    await getPerfMetricsSummary(window)
+    await getPerfMetricsSampleSummary(samples, probeCount)
   )
 
   const models = payload.data.models ?? []
@@ -129,9 +132,9 @@ export async function getModelMonitor(
   const backendSummary = payload.data.summary
 
   return {
-    window_hours: window,
-    window_start: payload.data.window_start ?? 0,
-    window_end: payload.data.window_end ?? 0,
+    sample_limit: payload.data.sample_limit ?? samples,
+    probe_count: payload.data.probe_count ?? probeCount,
+    recent_cursor: payload.data.recent_cursor ?? 0,
     fetched_at: Date.now(),
     summary: {
       total_models: n,
@@ -150,6 +153,20 @@ export async function getModelMonitor(
     group_summaries: Array.isArray(payload.data.groups)
       ? payload.data.groups
       : [],
+  }
+}
+
+/** 拉取最近样本增量：游标之后的新请求，用于探针实时向左推进。 */
+export async function getRecentUpdates(
+  samples: number,
+  since: number
+): Promise<MonitorRecentUpdates> {
+  const payload = await requireServerSuccess(
+    await getPerfMetricsRecentUpdates(samples, since)
+  )
+  return {
+    cursor: payload.data.cursor ?? since,
+    groups: payload.data.groups ?? {},
   }
 }
 

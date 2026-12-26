@@ -87,7 +87,11 @@ export function ImageUploadButton(props: {
         className={cn('gap-1.5', props.className)}
         onClick={() => inputRef.current?.click()}
       >
-        {uploading ? <Loader2 className='size-3.5 animate-spin' /> : <ImagePlus className='size-3.5' />}
+        {uploading ? (
+          <Loader2 className='size-3.5 animate-spin' />
+        ) : (
+          <ImagePlus className='size-3.5' />
+        )}
         {props.label ?? t('Upload image')}
       </Button>
       <ImageCropDialog
@@ -123,7 +127,7 @@ export function CoverPicker(props: {
             <img src={props.value} alt='' className='size-full object-cover' />
             <button
               type='button'
-              className='bg-background/80 hover:bg-background absolute top-1 right-1 rounded p-0.5'
+              className='bg-background/80 hover:bg-background absolute top-1 right-1 rounded-sm p-0.5'
               onClick={() => props.onChange('')}
             >
               <X className='size-3' />
@@ -135,7 +139,10 @@ export function CoverPicker(props: {
           </div>
         )}
       </div>
-      <ImageUploadButton onUploaded={props.onChange} sellerMode={props.sellerMode} />
+      <ImageUploadButton
+        onUploaded={props.onChange}
+        sellerMode={props.sellerMode}
+      />
     </div>
   )
 }
@@ -160,20 +167,33 @@ export function GalleryEditor(props: {
     <div className='flex flex-col gap-2'>
       <div className='flex flex-wrap gap-2'>
         {props.value.map((item, index) => (
-          <div key={`${item.url}-${index}`} className='flex w-28 flex-col gap-1'>
+          <div
+            key={`${item.url}-${index}`}
+            className='flex w-28 flex-col gap-1'
+          >
             <div className='bg-muted relative aspect-[4/3] overflow-hidden rounded-md border'>
               <img src={item.url} alt='' className='size-full object-cover' />
               <div className='bg-background/70 absolute inset-x-0 bottom-0 flex items-center justify-between px-0.5 py-0.5'>
-                <button type='button' className='rounded p-0.5' onClick={() => move(index, -1)}>
+                <button
+                  type='button'
+                  className='rounded-sm p-0.5'
+                  onClick={() => move(index, -1)}
+                >
                   <ChevronLeft className='size-3' />
                 </button>
-                <button type='button' className='rounded p-0.5' onClick={() => move(index, 1)}>
+                <button
+                  type='button'
+                  className='rounded-sm p-0.5'
+                  onClick={() => move(index, 1)}
+                >
                   <ChevronRight className='size-3' />
                 </button>
                 <button
                   type='button'
-                  className='rounded p-0.5'
-                  onClick={() => props.onChange(props.value.filter((_, i) => i !== index))}
+                  className='rounded-sm p-0.5'
+                  onClick={() =>
+                    props.onChange(props.value.filter((_, i) => i !== index))
+                  }
                 >
                   <X className='size-3' />
                 </button>
@@ -187,21 +207,25 @@ export function GalleryEditor(props: {
                 props.onChange(next)
               }}
               placeholder={t('Caption')}
-              className='border-input bg-background h-6 rounded border px-1.5 text-[10px]'
+              className='border-input bg-background h-6 rounded-sm border px-1.5 text-[10px]'
             />
           </div>
         ))}
         {props.value.length < 9 ? (
           <div className='flex w-28 flex-col justify-center'>
             <ImageUploadButton
-              onUploaded={(url) => props.onChange([...props.value, { url, caption: '' }])}
+              onUploaded={(url) =>
+                props.onChange([...props.value, { url, caption: '' }])
+              }
               label={t('Add image')}
               sellerMode={props.sellerMode}
             />
           </div>
         ) : null}
       </div>
-      <span className='text-muted-foreground text-[10px]'>{t('Up to 9 images')}</span>
+      <span className='text-muted-foreground text-[10px]'>
+        {t('Up to 9 images')}
+      </span>
     </div>
   )
 }

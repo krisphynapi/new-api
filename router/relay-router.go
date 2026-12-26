@@ -108,14 +108,6 @@ func SetRelayRouter(router *gin.Engine) {
 		playgroundRouter.POST("/audio/speech", controller.PlaygroundAudio)
 	}
 
-	playgroundUtilityRouter := router.Group("/pg")
-	playgroundUtilityRouter.Use(middleware.RouteTag("relay"))
-	playgroundUtilityRouter.Use(middleware.SystemPerformanceCheck())
-	playgroundUtilityRouter.Use(middleware.UserAuth())
-	{
-		playgroundUtilityRouter.POST("/web-search", controller.PlaygroundWebSearch)
-	}
-
 	// 游乐场视频：与会话鉴权共用 openai_video 协议链（提交 + 进度查询）。
 	playgroundVideoRouter := router.Group("/pg/videos")
 	playgroundVideoRouter.Use(middleware.RouteTag("relay"))
@@ -324,7 +316,7 @@ func SetRelayRouter(router *gin.Engine) {
 
 func registerMjRouterGroup(relayMjRouter *gin.RouterGroup) {
 	// spec 067 批次 E（#15）：原实现漏挂 TokenAuth → 任何人凭 mj id 即可读图。
-	relayMjRouter.GET("/image/:id", middleware.TokenAuth(), relay.RelayMidjourneyImage)
+	relayMjRouter.GET("/image/:id", middleware.TokenOrUserAuth(), relay.RelayMidjourneyImage)
 	relayMjRouter.Use(middleware.TokenAuth(), middleware.Distribute())
 	{
 		relayMjRouter.POST("/submit/action", controller.RelayMidjourney)

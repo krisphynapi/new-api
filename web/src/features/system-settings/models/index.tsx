@@ -16,6 +16,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { DEFAULT_GROUP_CATEGORIES_JSON } from '@/lib/group-categories'
+
 import { SettingsPage } from '../components/settings-page'
 import type { ModelSettings } from '../types'
 import {
@@ -67,6 +69,7 @@ const defaultModelSettings: ModelSettings = {
   DefaultUseAutoGroup: false,
   'group_ratio_setting.group_special_usable_group': '{}',
   'group_ratio_setting.group_media_tags': '{}',
+  'group_ratio_setting.group_categories': DEFAULT_GROUP_CATEGORIES_JSON,
   'group_ratio_setting.monitor_excluded_groups': '[]',
   'model_deployment.ionet.api_key': '',
   'model_deployment.ionet.enabled': false,

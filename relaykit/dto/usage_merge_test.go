@@ -426,3 +426,21 @@ func TestMergeUsageNonZeroCacheCreationInputTokensReplacesWithoutAdding(t *testi
 	assert.Equal(t, 300, overlaid.InputTokensDetails.CacheCreationTokensTotal())
 	assert.Zero(t, overlaid.PromptTokensDetails.CacheCreationTokensTotal())
 }
+
+func TestUsageMergePreservesCacheTelemetryProvenance(t *testing.T) {
+	t.Parallel()
+
+	openAICurrent := &Usage{PromptTokens: 10}
+	openAIIncoming := &Usage{PromptTokens: 10, PromptCacheHitTokens: 0, CacheTelemetryReported: true}
+	assert.True(t, MergeUsageNonZero(openAICurrent, openAIIncoming).CacheTelemetryReported)
+
+	openAIKept := MergeUsageNonZero(&Usage{CacheTelemetryReported: true}, &Usage{PromptTokens: 20})
+	assert.True(t, openAIKept.CacheTelemetryReported)
+
+	claudeCurrent := &ClaudeUsage{InputTokens: 10}
+	claudeIncoming := &ClaudeUsage{InputTokens: 10, CacheTelemetryReported: true}
+	assert.True(t, MergeClaudeUsageNonZero(claudeCurrent, claudeIncoming).CacheTelemetryReported)
+
+	claudeKept := MergeClaudeUsageNonZero(&ClaudeUsage{CacheTelemetryReported: true}, &ClaudeUsage{InputTokens: 20})
+	assert.True(t, claudeKept.CacheTelemetryReported)
+}

@@ -116,7 +116,7 @@ describe('applySidebarStructure', () => {
                 {
                   id: 'media-image',
                   title: 'Image',
-                  url: '/image-generator/image',
+                  url: '/custom-media/image',
                 },
               ],
             },
@@ -238,5 +238,54 @@ describe('saved sidebar structure', () => {
       '/system-settings/billing/sponsor',
       '/redemption',
     ])
+  })
+
+  it('removes retired injection center and media processing entries from saved layouts', () => {
+    const groups = applySidebarStructure(
+      [{ id: 'general', title: 'General', items: [] }],
+      {
+        sections: [
+          {
+            id: 'general',
+            items: [
+              { id: 'keys', title: 'API Keys', url: '/keys' },
+              {
+                id: 'wild-monkey',
+                title: 'Injection Center',
+                url: '/inject-center',
+              },
+              {
+                id: 'legacy-inject-admin',
+                title: 'Injection admin',
+                url: '/wild-monkey/admin',
+              },
+              {
+                id: 'media-processing',
+                title: 'Media Processing',
+                items: [
+                  {
+                    id: 'media-workbench',
+                    title: 'Image Workbench',
+                    url: '/image-generator/workbench',
+                  },
+                  {
+                    id: 'legacy-media',
+                    title: 'Legacy video',
+                    url: '/image-generator/video',
+                  },
+                  {
+                    id: 'logs-child',
+                    title: 'Usage Logs',
+                    url: '/usage-logs/common',
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }
+    )
+
+    expect(groups[0].items.map((item) => item.id)).toEqual(['keys'])
   })
 })

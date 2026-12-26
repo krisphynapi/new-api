@@ -3,6 +3,7 @@ package perfmetrics
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"fmt"
 	"math"
 	"sort"
@@ -122,12 +123,13 @@ func isImageModel(model string) bool {
 		"-image", "_image", "image-", "dalle", "flux", "sdxl", "stable-diffusion",
 		"midjourney", "mj-", "sd-", "imagen", "gpt-image", "agnes-image",
 		"ideogram", "recraft", "seedream", "t2i-", "text2image", "text-to-image",
+		"gemini-nano-banana", "nano-banana", "grok-imagine-image",
 	} {
 		if strings.Contains(lower, frag) {
 			return true
 		}
 	}
-	return false
+	return strings.Contains(lower, "gemini") && strings.Contains(lower, "image")
 }
 
 // isVideoModel 判断模型名是否为视频生成类模型。视频模型此前会被误判成 chat，
@@ -183,20 +185,23 @@ func classifyModelType(model string) string {
 	return "chat"
 }
 
-// Immediate failures are submit failures, which are not health samples.
+// RecordImmediateTaskResult samples an immediate terminal task outcome.
 func RecordImmediateTaskResult(info *relaycommon.RelayInfo, result *relaycommon.TaskInfo) {
-	if result == nil || result.Status != model.TaskStatusSuccess {
+	if result == nil || (result.Status != model.TaskStatusSuccess && result.Status != model.TaskStatusFailure) {
 		return
 	}
+	success := result.Status == model.TaskStatusSuccess
 	sample := Sample{
 		Model:     info.OriginModelName,
 		Group:     info.UsingGroup,
 		LatencyMs: time.Since(info.StartTime).Milliseconds(),
-		Success:   true,
+		Success:   success,
 	}
-	if tokens := int64(cmp.Or(result.TotalTokens, result.CompletionTokens)); tokens > 0 {
-		sample.OutputTokens = tokens
-		sample.GenerationMs = sample.LatencyMs
+	if success {
+		if tokens := int64(cmp.Or(result.TotalTokens, result.CompletionTokens)); tokens > 0 {
+			sample.OutputTokens = tokens
+			sample.GenerationMs = sample.LatencyMs
+		}
 	}
 	Record(sample)
 }
@@ -225,8 +230,10 @@ func Record(sample Sample) {
 	}
 	actual, _ := hotBuckets.LoadOrStore(key, &atomicBucket{})
 	actual.(*atomicBucket).add(sample)
+	recent := makeRecentSample(sample, time.Now().Unix())
+	appendRecentSampleMemory(sample.Group, recent)
 	gopool.Go(func() {
-		recordRedis(key, sample)
+		recordRedis(key, sample, recent)
 	})
 }
 
@@ -784,7 +791,7 @@ func avgTps(value counters) float64 {
 	return float64(value.outputTokens) / (float64(value.generationMs) / 1000)
 }
 
-func recordRedis(key bucketKey, sample Sample) {
+func recordRedis(key bucketKey, sample Sample, recent recentSample) {
 	if !common.RedisEnabled || common.RDB == nil {
 		return
 	}
@@ -809,6 +816,12 @@ func recordRedis(key bucketKey, sample Sample) {
 		pipe.HIncrBy(ctx, redisKey, "gen_ms", sample.GenerationMs)
 	}
 	pipe.Expire(ctx, redisKey, time.Hour)
+	if raw, err := json.Marshal(recent); err == nil {
+		recentKey := recentRedisKey(key.group)
+		pipe.LPush(ctx, recentKey, raw)
+		pipe.LTrim(ctx, recentKey, 0, maxRecentSamples-1)
+		pipe.Expire(ctx, recentKey, recentSampleRedisTTL)
+	}
 	_, _ = pipe.Exec(ctx)
 }
 

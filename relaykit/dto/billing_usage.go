@@ -296,6 +296,10 @@ func (usage *BillingUsage) canonicalOpenAIUsage() *Usage {
 	canonical.UsageSemantic = BillingUsageSemanticOpenAI
 	canonical.UsageSource = usage.Source
 	canonical.BillingUsage = CloneBillingUsage(usage)
+	canonical.CacheTelemetryReported = canonical.CacheTelemetryReported ||
+		canonical.PromptTokensDetails.CachedTokens > 0 ||
+		canonical.PromptTokensDetails.CacheCreationTokensTotal() > 0 ||
+		canonical.PromptCacheHitTokens > 0
 	return canonical
 }
 
@@ -327,6 +331,9 @@ func (usage *BillingUsage) canonicalClaudeUsage() *Usage {
 	}
 	canonical.PromptTokensDetails.CachedTokens = claudeUsage.CacheReadInputTokens
 	canonical.PromptTokensDetails.CachedCreationTokens = claudeUsage.CacheCreationInputTokens
+	canonical.CacheTelemetryReported = claudeUsage.CacheTelemetryReported ||
+		claudeUsage.CacheReadInputTokens > 0 ||
+		claudeUsage.CacheCreationInputTokens > 0
 	return canonical
 }
 
@@ -343,6 +350,7 @@ func (usage *BillingUsage) canonicalGeminiUsage() *Usage {
 	}
 	canonical.CompletionTokenDetails.ReasoningTokens = metadata.ThoughtsTokenCount
 	canonical.PromptTokensDetails.CachedTokens = metadata.CachedContentTokenCount
+	canonical.CacheTelemetryReported = metadata.CacheTelemetryReported || metadata.CachedContentTokenCount > 0
 
 	for _, detail := range metadata.PromptTokensDetails {
 		addGeminiInputTokenDetail(&canonical.PromptTokensDetails, detail)

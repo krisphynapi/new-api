@@ -22,6 +22,52 @@ import { z } from 'zod'
 // API Key Schema & Types
 // ============================================================================
 
+export const tokenMonitorConfigSchema = z.object({
+  enabled: z.boolean(),
+  billing_enabled: z.boolean(),
+  billing_window_n: z.number(),
+  billing_max_high: z.number(),
+  billing_threshold_usd: z.number(),
+  cache_enabled: z.boolean(),
+  cache_window_n: z.number(),
+  cache_consecutive_low: z.number().optional(),
+  cache_max_low: z.number(),
+  cache_hit_threshold_percent: z.number(),
+})
+
+export type TokenMonitorConfig = z.infer<typeof tokenMonitorConfigSchema>
+
+export const DEFAULT_TOKEN_MONITOR_CONFIG = {
+  enabled: false,
+  billing_enabled: false,
+  billing_window_n: 10,
+  billing_max_high: 4,
+  billing_threshold_usd: 1.5,
+  cache_enabled: false,
+  cache_window_n: 10,
+  cache_consecutive_low: 5,
+  cache_max_low: 4,
+  cache_hit_threshold_percent: 65,
+} satisfies TokenMonitorConfig
+
+export const tokenMonitorCacheSampleSchema = z.object({
+  rate: z.number(),
+  at: z.number().optional(),
+})
+
+export type TokenMonitorCacheSample = z.infer<
+  typeof tokenMonitorCacheSampleSchema
+>
+
+export const tokenMonitorRuntimeSchema = z.object({
+  cache_samples: z
+    .array(tokenMonitorCacheSampleSchema)
+    .nullish()
+    .transform((samples) => samples ?? []),
+})
+
+export type TokenMonitorRuntime = z.infer<typeof tokenMonitorRuntimeSchema>
+
 export const apiKeySchema = z.object({
   id: z.number(),
   name: z.string(),
@@ -49,6 +95,11 @@ export const apiKeySchema = z.object({
   allow_ips: z.string().nullish().default(''),
   allow_user_quota_query: z.boolean().optional().default(false),
   protocol_conversion: z.string().nullish().default(''),
+  monitor_config: tokenMonitorConfigSchema.optional(),
+  monitor_started_at: z.number().optional(),
+  monitor_runtime: tokenMonitorRuntimeSchema.optional(),
+  monitor_triggered_rule: z.string().nullish(),
+  monitor_triggered_at: z.number().optional(),
 })
 
 export type ApiKey = z.infer<typeof apiKeySchema>
@@ -100,6 +151,7 @@ export interface ApiKeyFormData {
   auto_groups: string[]
   cross_group_retry: boolean
   allow_rice_fallback: boolean
+  monitor_config: TokenMonitorConfig
 }
 
 export interface TokenAutoGroupsConfig {

@@ -52,6 +52,13 @@ func TestNormalizeResponsesUsagePreservesImageCacheDetails(t *testing.T) {
 	}
 }
 
+func TestNormalizeResponsesUsagePreservesExplicitZeroCacheTelemetry(t *testing.T) {
+	source := &dto.Usage{InputTokens: 100, OutputTokens: 10, CacheTelemetryReported: true}
+	usage := NormalizeResponsesUsage(source)
+	assert.True(t, usage.CacheTelemetryReported)
+	assert.True(t, UsageFromResponsesUsage(source).CacheTelemetryReported)
+}
+
 func TestResponsesResponseToChatCompletionsPreservesTextAndToolCalls(t *testing.T) {
 	resp := &dto.OpenAIResponsesResponse{
 		ID:        "resp_1",

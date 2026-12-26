@@ -6,8 +6,8 @@ it under the terms of the GNU Affero General Public License as
 published by the Free Software Foundation, either version 3 of the
 License, or (at your option) any later version.
 
-This program is distributed in the hope that it will be useful, but
-WITHOUT ANY WARRANTY; without even the implied warranty of
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 GNU Affero General Public License for more details.
 
@@ -16,17 +16,16 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { useNavigate } from '@tanstack/react-router'
 import { ReceiptText, Settings, Store, Tag } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate } from '@tanstack/react-router'
 
 import { SectionPageLayout } from '@/components/layout'
+import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { hasPermission } from '@/lib/admin-permissions'
 import { useAuthStore } from '@/stores/auth-store'
-
-import './market.css'
 
 import { useMarketInboxSummary } from './api'
 import { AdminPanel } from './components/admin-panel'
@@ -35,6 +34,15 @@ import { ProductGrid } from './components/product-grid'
 import { SellerPanel } from './components/seller-panel'
 
 type MarketTab = 'browse' | 'orders' | 'sell' | 'admin'
+
+function TabCount(props: { value: number }) {
+  if (props.value <= 0) return null
+  return (
+    <Badge className='h-4 min-w-4 px-1 text-[10px] tabular-nums'>
+      {props.value > 99 ? '99+' : props.value}
+    </Badge>
+  )
+}
 
 export function MarketPage() {
   const { t } = useTranslation()
@@ -53,47 +61,46 @@ export function MarketPage() {
         <Tabs
           value={tab}
           onValueChange={(value) => setTab(value as MarketTab)}
-          className='gap-3'
+          className='gap-4'
         >
-          <TabsList className='group-data-horizontal/tabs:h-auto max-w-full flex-wrap justify-start'>
-            <TabsTrigger value='browse' className='gap-1.5 px-3'>
-              <Store className='size-4' />
-              {t('Market')}
-              {unread > 0 ? (
-                <span className='ml-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 font-mono text-[9px] leading-none text-white'>
-                  {unread > 99 ? '99+' : unread}
-                </span>
-              ) : null}
+          <TabsList
+            aria-label={t('Market')}
+            className='max-w-full flex-wrap justify-start group-data-horizontal/tabs:h-auto'
+          >
+            <TabsTrigger value='browse' className='sm:px-3'>
+              <Store aria-hidden='true' className='hidden sm:block' />
+              {t('All products')}
+              <TabCount value={unread} />
             </TabsTrigger>
-            <TabsTrigger value='orders' className='gap-1.5 px-3'>
-              <ReceiptText className='size-4' />
+            <TabsTrigger value='orders' className='sm:px-3'>
+              <ReceiptText aria-hidden='true' className='hidden sm:block' />
               {t('My orders')}
             </TabsTrigger>
-            <TabsTrigger value='sell' className='gap-1.5 px-3'>
-              <Tag className='size-4' />
-              {t('Sell here')}
+            <TabsTrigger value='sell' className='sm:px-3'>
+              <Tag aria-hidden='true' className='hidden sm:block' />
+              {t('Sell')}
             </TabsTrigger>
             {canAdmin ? (
-              <TabsTrigger value='admin' className='gap-1.5 px-3'>
-                <Settings className='size-4' />
+              <TabsTrigger value='admin' className='sm:px-3'>
+                <Settings aria-hidden='true' className='hidden sm:block' />
                 {t('Admin')}
-                {adminUnread > 0 ? (
-                  <span className='ml-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 font-mono text-[9px] leading-none text-white'>
-                    {adminUnread > 99 ? '99+' : adminUnread}
-                  </span>
-                ) : null}
+                <TabCount value={adminUnread} />
               </TabsTrigger>
             ) : null}
           </TabsList>
 
           <TabsContent value='browse'>
-            <ProductGrid onOpen={(id) => void navigate({ to: `/market/p/${id}` })} />
+            <ProductGrid
+              onOpen={(id) => void navigate({ to: `/market/p/${id}` })}
+            />
           </TabsContent>
           <TabsContent value='orders'>
             <OrdersPanel />
           </TabsContent>
           <TabsContent value='sell'>
-            <SellerPanel onOpenAdmin={canAdmin ? () => setTab('admin') : undefined} />
+            <SellerPanel
+              onOpenAdmin={canAdmin ? () => setTab('admin') : undefined}
+            />
           </TabsContent>
           {canAdmin ? (
             <TabsContent value='admin'>

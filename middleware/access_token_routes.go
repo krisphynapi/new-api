@@ -102,6 +102,7 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	"GET /api/status/test":                  accessTokenScopeRule("log:read"),
 	"GET /api/pricing":                      accessTokenAnyRule,
 	"GET /api/perf-metrics/summary":         accessTokenAnyRule,
+	"GET /api/perf-metrics/recent-updates":  accessTokenAnyRule,
 	"GET /api/perf-metrics/cache-hit-rates": accessTokenAnyRule,
 	"GET /api/perf-metrics":                 accessTokenAnyRule,
 	"GET /api/rankings":                     accessTokenAnyRule,
@@ -295,6 +296,25 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	"GET /api/option/email-pool":           accessTokenAnyRule,
 	"PUT /api/option/email-pool":           accessTokenAnyRule,
 	"GET /api/option/referral_declaration": accessTokenAnyRule,
+
+	// router/api-router.go: /api/conversation-traces (root only; trace content is sensitive)
+	"GET /api/conversation-traces/settings":         accessTokenScopeRule("ops:read"),
+	"GET /api/conversation-traces/filters":          accessTokenScopeRule("ops:read"),
+	"PUT /api/conversation-traces/settings":         accessTokenScopeRule("ops:write"),
+	"GET /api/conversation-traces/":                 accessTokenScopeRule("ops:read"),
+	"GET /api/conversation-traces/raw":              accessTokenScopeRule("ops:read"),
+	"GET /api/conversation-traces/raw/filters":      accessTokenScopeRule("ops:read"),
+	"GET /api/conversation-traces/raw/:id":          accessTokenScopeRule("ops:read"),
+	"GET /api/conversation-traces/raw/:id/export":   accessTokenScopeRule("ops:read"),
+	"POST /api/conversation-traces/raw/export":      accessTokenScopeRule("ops:read"),
+	"POST /api/conversation-traces/raw/delete":      accessTokenScopeRule("ops:write"),
+	"GET /api/conversation-traces/:id":              accessTokenScopeRule("ops:read"),
+	"GET /api/conversation-traces/:id/export":       accessTokenScopeRule("ops:read"),
+	"POST /api/conversation-traces/export":          accessTokenScopeRule("ops:read"),
+	"POST /api/conversation-traces/delete":          accessTokenScopeRule("ops:write"),
+	"POST /api/conversation-traces/cleanup/preview": accessTokenScopeRule("ops:write"),
+	"POST /api/conversation-traces/cleanup":         accessTokenScopeRule("ops:write"),
+	"POST /api/conversation-traces/reconcile":       accessTokenScopeRule("ops:write"),
 
 	// router/api-router.go: /api/custom-oauth-provider, /api/ratio_sync
 	"POST /api/custom-oauth-provider/discovery": accessTokenAnyRule,
@@ -496,6 +516,8 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	"POST /api/image-tasks/prompt-assets/:id/use": accessTokenScopeRule("usage:write"),
 	// 生图结果文件按文件名公开读取（无鉴权）。
 	"GET /api/image-tasks/file/:name": accessTokenAnyRule,
+	// 绘图日志预览图按内容哈希公开读取（无鉴权）。
+	"GET /api/image-logs/file/:name": accessTokenAnyRule,
 
 	// router/api-router.go: /api/model-monitor（测活，仅 root）
 	"GET /api/model-monitor/models":     accessTokenScopeRule("model:read"),
@@ -543,7 +565,6 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 
 	// router/relay-router.go
 	"POST /pg/chat/completions": accessTokenSessionRule,
-	"POST /pg/web-search":       accessTokenSessionRule,
 
 	// Fork public & session-only & user & Casbin admin routes
 	"GET /api/ticket-attachment/:name": accessTokenAnyRule,

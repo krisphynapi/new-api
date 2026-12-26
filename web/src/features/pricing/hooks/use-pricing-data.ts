@@ -20,6 +20,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
 
 import { useStatus } from '@/hooks/use-status'
+import { defaultGroupCategorySetting } from '@/lib/group-categories'
 import { requireServerSuccess } from '@/lib/server-error-message'
 
 import { getPricing } from '../api'
@@ -68,6 +69,7 @@ export function usePricingData(enabled = true) {
     models,
     vendors: data?.vendors ?? [],
     groupRatio: data?.group_ratio ?? {},
+    groupCategories: data?.group_categories ?? defaultGroupCategorySetting(),
     usableGroup: data?.usable_group ?? {},
     endpointMap: data?.supported_endpoint ?? {},
     autoGroups: data?.auto_groups ?? [],

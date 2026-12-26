@@ -47,6 +47,7 @@ export function Pricing() {
     models,
     vendors,
     groupRatio,
+    groupCategories,
     usableGroup,
     endpointMap,
     autoGroups,
@@ -225,6 +226,7 @@ export function Pricing() {
               vendors={vendors || []}
               groups={availableGroups}
               groupRatios={groupRatio}
+              groupCategories={groupCategories}
               tags={availableTags}
               models={models || []}
               hasActiveFilters={hasActiveFilters}
@@ -257,6 +259,7 @@ export function Pricing() {
                 vendors={vendors || []}
                 groups={availableGroups}
                 groupRatios={groupRatio}
+                groupCategories={groupCategories}
                 tags={availableTags}
                 models={models || []}
                 hasActiveFilters={hasActiveFilters}

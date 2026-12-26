@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"crypto/hmac"
 	"errors"
 	"fmt"
 	"net/http"
@@ -252,6 +253,35 @@ func advanceCurrentSessionToVersion(identity AuthIdentity, nextUserAuthVersion i
 		return nil, err
 	}
 	return issueAuthBundle(session, "", true)
+}
+
+// ValidateLoginPageSession authorizes a read-only document navigation using
+// a refresh cookie already scoped to /api/user/auth. It neither rotates the
+// credential nor issues access tokens; management APIs still use bearer auth.
+func ValidateLoginPageSession(rawRefreshToken string) (*model.User, error) {
+	sid, secret, ok := splitRefreshToken(rawRefreshToken)
+	if !ok {
+		return nil, ErrRefreshTokenInvalid
+	}
+	session, err := model.GetUserSessionBySID(sid)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now().Unix()
+	if session.Status != model.UserSessionStatusActive || session.RevokedAt != 0 || session.ExpiresAt <= now {
+		return nil, ErrLoginSessionRevoked
+	}
+	if !hmac.Equal([]byte(session.RefreshHash), []byte(hashRefreshSecret(secret))) {
+		return nil, ErrRefreshTokenInvalid
+	}
+	user, err := model.GetSelfUserById(session.UserID)
+	if err != nil {
+		return nil, err
+	}
+	if user.Status != common.UserStatusEnabled || user.AuthVersion != session.UserAuthVersion {
+		return nil, ErrLoginSessionRevoked
+	}
+	return user, nil
 }
 
 func RefreshLoginSession(rawRefreshToken, expectedSID, ip, userAgent string) (*AuthBundle, *model.User, error) {

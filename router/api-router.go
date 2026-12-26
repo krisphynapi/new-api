@@ -17,7 +17,15 @@ import (
 func SetApiRouter(router *gin.Engine) {
 	apiRouter := router.Group("/api")
 	apiRouter.Use(middleware.RouteTag("api"))
-	apiRouter.Use(gzip.Gzip(gzip.DefaultCompression))
+	compress := gzip.Gzip(gzip.DefaultCompression, gzip.WithExcludedPaths([]string{"/api/conversation-traces/export"}))
+	apiRouter.Use(func(c *gin.Context) {
+		// The streaming handler flushes its own gzip writer at each chunk boundary.
+		if c.FullPath() == "/api/conversation-traces/:id" && c.Query("view") == "stream" {
+			c.Next()
+			return
+		}
+		compress(c)
+	})
 	apiRouter.Use(middleware.AccessTokenAudit())
 	apiRouter.Use(middleware.BodyStorageCleanup()) // 清理请求体存储
 	apiRouter.Use(middleware.GlobalAPIRateLimit())
@@ -53,6 +61,7 @@ func SetApiRouter(router *gin.Engine) {
 		perfMetricsRoute.Use(middleware.DisableCache(), middleware.HeaderNavModulePublicOrUserAuth("pricing"))
 		{
 			perfMetricsRoute.GET("/summary", controller.GetPerfMetricsSummary)
+			perfMetricsRoute.GET("/recent-updates", controller.GetPerfMetricsRecentUpdates)
 			perfMetricsRoute.GET("/cache-hit-rates", controller.GetCacheHitRates)
 			perfMetricsRoute.GET("", controller.GetPerfMetrics)
 		}
@@ -355,6 +364,7 @@ func SetApiRouter(router *gin.Engine) {
 
 		// 生图结果本地落盘（公开读取，图片经 <img> 直接展示）
 		apiRouter.GET("/image-tasks/file/:name", controller.GetImageTaskFile)
+		apiRouter.GET("/image-logs/file/:name", controller.GetImageLogFile)
 
 		userRoute := apiRouter.Group("/user")
 		{
@@ -818,6 +828,28 @@ func SetApiRouter(router *gin.Engine) {
 		}
 		handlePermissionRoute(apiRouter.Group("", middleware.DisableCache(), middleware.AdminAuth()), http.MethodGet, "/audit", authz.AuditRead, controller.GetAuditLogs)
 		apiRouter.GET("/audit/self", middleware.DisableCache(), middleware.UserAuth(), controller.GetAuditLogs)
+		conversationTraceRoute := apiRouter.Group("/conversation-traces")
+		conversationTraceRoute.Use(middleware.DisableCache(), middleware.RootAuthOrNotFound())
+		{
+			conversationTraceRoute.GET("/settings", controller.GetConversationTraceSettings)
+			conversationTraceRoute.GET("/filters", controller.GetConversationTraceFilters)
+			conversationTraceRoute.PUT("/settings", controller.UpdateConversationTraceSettings)
+			conversationTraceRoute.GET("/", controller.ListConversationTraces)
+			rawRoute := conversationTraceRoute.Group("/raw")
+			rawRoute.GET("", controller.ListRawTraces)
+			rawRoute.GET("/filters", controller.GetRawTraceFilters)
+			rawRoute.GET("/:id", controller.GetRawTrace)
+			rawRoute.GET("/:id/export", controller.DownloadRawTrace)
+			rawRoute.POST("/export", controller.DownloadRawTraces)
+			rawRoute.POST("/delete", controller.DeleteRawTraces)
+			conversationTraceRoute.GET("/:id", controller.GetConversationTrace)
+			conversationTraceRoute.GET("/:id/export", controller.DownloadConversationTrace)
+			conversationTraceRoute.POST("/export", controller.DownloadConversationTraces)
+			conversationTraceRoute.POST("/delete", controller.DeleteConversationTraces)
+			conversationTraceRoute.POST("/cleanup/preview", controller.PreviewConversationTraceCleanup)
+			conversationTraceRoute.POST("/cleanup", controller.CleanupConversationTraces)
+			conversationTraceRoute.POST("/reconcile", controller.ReconcileConversationTraces)
+		}
 		logRoute := apiRouter.Group("/log")
 		logRoute.GET("/", middleware.AdminAuth(), middleware.RequirePermission(authz.LogRead), controller.GetAllLogs)
 		logRoute.GET("/export", middleware.AdminAuth(), middleware.RequirePermission(authz.LogRead), middleware.DisableCache(), controller.ExportAllLogs)

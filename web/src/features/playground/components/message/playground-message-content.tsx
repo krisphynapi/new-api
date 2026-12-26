@@ -33,12 +33,6 @@ import {
 } from '@/components/ai-elements/reasoning'
 import { Response } from '@/components/ai-elements/response'
 import { Shimmer } from '@/components/ai-elements/shimmer'
-import {
-  Source,
-  Sources,
-  SourcesContent,
-  SourcesTrigger,
-} from '@/components/ai-elements/sources'
 import { cn } from '@/lib/utils'
 
 import { MESSAGE_STATUS } from '../../constants'
@@ -75,11 +69,9 @@ export function PlaygroundMessageContent({
   const {
     displayContent,
     hasReasoning,
-    hasSources,
     reasoningContent,
     showLoader,
     showMessageContent,
-    sources,
   } = getMessageContentState(message, versionContent)
   const isError = isErrorMessage(message)
   const isMessageFinal =
@@ -93,21 +85,6 @@ export function PlaygroundMessageContent({
         getMessageAlignmentClass(alignment)
       )}
     >
-      {hasSources && (
-        <Sources>
-          <SourcesTrigger count={sources.length} />
-          <SourcesContent>
-            {sources.map((source) => (
-              <Source
-                href={source.href}
-                key={`${source.href}-${source.title}`}
-                title={source.title}
-              />
-            ))}
-          </SourcesContent>
-        </Sources>
-      )}
-
       {hasReasoning && (
         <Reasoning
           defaultOpen
@@ -122,14 +99,14 @@ export function PlaygroundMessageContent({
       {message.media && message.media.status !== 'error' && (
         // 媒体容器必须撑满可用宽度：<audio>/<video> 没有固有宽度，
         // 只有 min-w-0 的 flex 子项会被压成 0 宽（合成成功却看不见）。
-        <div className='w-full min-w-0 max-w-full'>
+        <div className='w-full max-w-full min-w-0'>
           <MediaMessage media={message.media} />
         </div>
       )}
 
       {message.attachments && message.attachments.length > 0 && (
         <div className='flex max-w-full flex-wrap gap-2'>
-          {message.attachments.map((attachment, index) => {
+          {message.attachments.map((attachment) => {
             const filename = attachment.filename || t('Attachment')
             if (attachment.mediaType?.startsWith('image/')) {
               return (
@@ -137,7 +114,7 @@ export function PlaygroundMessageContent({
                   className='border-border block max-w-full overflow-hidden rounded-md border'
                   download={attachment.filename}
                   href={attachment.url}
-                  key={`${attachment.filename}-${index}`}
+                  key={attachment.url}
                   rel='noreferrer'
                   target='_blank'
                 >
@@ -154,7 +131,7 @@ export function PlaygroundMessageContent({
                 className='border-border bg-muted/40 hover:bg-muted flex max-w-full items-center gap-2 rounded-md border px-3 py-2 text-sm'
                 download={attachment.filename}
                 href={attachment.url}
-                key={`${attachment.filename}-${index}`}
+                key={attachment.url}
               >
                 <PaperclipIcon aria-hidden='true' className='size-4 shrink-0' />
                 <span className='truncate'>{filename}</span>

@@ -102,7 +102,10 @@ export function PlaygroundParameterContent({
         'grid gap-3',
         embedded
           ? 'p-0'
-          : [PLAYGROUND_PARAMETER_PANEL_SCROLL_CLASS, compact ? 'px-4 pb-4' : 'p-1']
+          : [
+              PLAYGROUND_PARAMETER_PANEL_SCROLL_CLASS,
+              compact ? 'px-4 pb-4' : 'p-1',
+            ]
       )}
     >
       {PLAYGROUND_PARAMETER_CONTROLS.map((control) => {

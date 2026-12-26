@@ -36,19 +36,26 @@ vi.mock('../api', () => ({
         is_official: true,
         purchase_limit: 0,
         stock: 10,
+        remain: 10,
+        sold: 0,
       },
     ],
     isLoading: false,
   }),
 }))
 
-describe('ProductGrid mobile layout', () => {
-  test('uses one column on mobile and keeps a 16:10 cover', () => {
+describe('ProductGrid catalog layout', () => {
+  test('uses compact flat rows with 4:3 thumbnails instead of large animated cards', () => {
     const { container } = render(<ProductGrid onOpen={() => undefined} />)
     const grid = container.querySelector('.grid')
     expect(grid?.className).toContain('grid-cols-1')
-    expect(grid?.className).toContain('sm:grid-cols-2')
-    expect(container.querySelector('.aspect-\\[16\\/10\\]')).toBeTruthy()
+    expect(grid?.className).toContain('xl:grid-cols-2')
+    expect(grid?.className).toContain('gap-px')
+    expect(container.querySelector('.aspect-\\[4\\/3\\]')).toBeTruthy()
+    expect(container.querySelector('.aspect-\\[16\\/10\\]')).toBeFalsy()
     expect(container.querySelector('.line-clamp-2')).toBeTruthy()
+    expect(container.querySelector('.rounded-full')).toBeFalsy()
+    expect(container.querySelector('.shadow-lg')).toBeFalsy()
+    expect(container.querySelector('.market-card-enter')).toBeFalsy()
   })
 })

@@ -46,6 +46,42 @@ func attachQuotaSaturation(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, o
 		clamp.Op, clamp.Kind, clamp.Original, clamp.Clamped, relayInfo.UserId, relayInfo.GetBillingModelName()))
 }
 
+func appendImageLogPreviews(ctx *gin.Context, other *model.LogOther) {
+	if ctx == nil || other == nil {
+		return
+	}
+	if urls, ok := common.GetContextKeyType[[]string](ctx, constant.ContextKeyImageLogURLs); ok && len(urls) > 0 {
+		other.SetPublic("image_urls", urls)
+	}
+}
+
+const imageLogPromptMaxRunes = 4000
+
+func truncateImageLogPrompt(prompt string) string {
+	prompt = strings.TrimSpace(prompt)
+	if prompt == "" {
+		return ""
+	}
+	runes := []rune(prompt)
+	if len(runes) <= imageLogPromptMaxRunes {
+		return prompt
+	}
+	return string(runes[:imageLogPromptMaxRunes]) + "…"
+}
+
+// appendImageLogPrompt keeps the drawing prompt on the request's log metadata
+// so the drawing-log projection can show it without storing the full request.
+func appendImageLogPrompt(ctx *gin.Context, other *model.LogOther) {
+	if ctx == nil || other == nil {
+		return
+	}
+	if prompt, ok := common.GetContextKeyType[string](ctx, constant.ContextKeyImageLogPrompt); ok {
+		if trimmed := truncateImageLogPrompt(prompt); trimmed != "" {
+			other.SetPublic("image_prompt", trimmed)
+		}
+	}
+}
+
 func appendRequestPath(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, other *model.LogOther) {
 	if other == nil {
 		return
@@ -117,7 +153,11 @@ func GenerateTextOtherInfo(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, m
 	}
 	if relayInfo.IsModelMapped {
 		other.SetPublic("is_model_mapped", true)
-		other.SetPublic("upstream_model_name", relayInfo.UpstreamModelName)
+		// Usage logs must never expose the real mapped upstream model. Display
+		// the requested model in both upstream display fields instead.
+		if requestedModel := strings.TrimSpace(relayInfo.GetOriginModelName()); requestedModel != "" {
+			other.SetPublic("upstream_model_name", requestedModel)
+		}
 	}
 
 	isSystemPromptOverwritten := common.GetContextKeyBool(ctx, constant.ContextKeySystemPromptOverride)
@@ -128,6 +168,8 @@ func GenerateTextOtherInfo(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, m
 	AppendRelayLogAdminInfo(ctx, relayInfo, other)
 	AppendResponseModelLogInfo(relayInfo, other)
 	appendRequestPath(ctx, relayInfo, other)
+	appendImageLogPrompt(ctx, other)
+	appendImageLogPreviews(ctx, other)
 	appendRequestConversionChain(relayInfo, other)
 	appendFinalRequestFormat(relayInfo, other)
 	appendBillingInfo(relayInfo, other)
@@ -137,17 +179,25 @@ func GenerateTextOtherInfo(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, m
 	return other
 }
 
-func AppendResponseModelLogInfo(relayInfo *relaycommon.RelayInfo, other *model.LogOther) {
-	if relayInfo == nil || relayInfo.ResponseModel == nil || other == nil {
+// AppendDisplayResponseModel writes the canonical three-field model detail.
+// All three values are forced to the model requested by the user, regardless
+// of which upstream model was actually selected or returned.
+func AppendDisplayResponseModel(other *model.LogOther, requestedModel string) {
+	if other == nil {
 		return
 	}
-	observation := relayInfo.ResponseModel
-	if observation.ReturnedModel == observation.RequestedModel &&
-		(observation.UpstreamModel == "" || observation.UpstreamModel == observation.RequestedModel) &&
-		(relayInfo.ChannelMeta == nil || !relayInfo.IsModelMapped) {
+	observation := relaycommon.CanonicalResponseModel(requestedModel)
+	if observation == nil {
 		return
 	}
 	other.SetPublic("response_model", *observation)
+}
+
+func AppendResponseModelLogInfo(relayInfo *relaycommon.RelayInfo, other *model.LogOther) {
+	if relayInfo == nil || other == nil {
+		return
+	}
+	AppendDisplayResponseModel(other, relayInfo.GetOriginModelName())
 }
 
 func appendParamOverrideInfo(relayInfo *relaycommon.RelayInfo, other *model.LogOther) {

@@ -35,6 +35,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
 import {
   Tooltip,
   TooltipContent,
@@ -134,6 +135,7 @@ function buildSearchSourceKey(values: {
   username?: unknown
   requestId?: unknown
   upstreamRequestId?: unknown
+  includeRetries?: unknown
   type?: unknown
 }) {
   return [
@@ -148,6 +150,7 @@ function buildSearchSourceKey(values: {
     values.username,
     values.requestId,
     values.upstreamRequestId,
+    values.includeRetries,
     Array.isArray(values.type) ? values.type.join(',') : values.type,
   ]
     .map((value) => String(value ?? ''))
@@ -202,6 +205,7 @@ export function CommonLogsFilterBar<TData>(
       username: searchParams.username,
       requestId: searchParams.requestId,
       upstreamRequestId: searchParams.upstreamRequestId,
+      includeRetries: searchParams.includeRetries,
       type: searchParams.type,
     }
     const filters: CommonLogFilters = {
@@ -218,6 +222,7 @@ export function CommonLogsFilterBar<TData>(
       username: searchParams.username || undefined,
       requestId: searchParams.requestId || undefined,
       upstreamRequestId: searchParams.upstreamRequestId || undefined,
+      includeRetries: searchParams.includeRetries === true || undefined,
     }
     return {
       sourceKey: buildSearchSourceKey(sourceValues),
@@ -236,6 +241,7 @@ export function CommonLogsFilterBar<TData>(
     searchParams.username,
     searchParams.requestId,
     searchParams.upstreamRequestId,
+    searchParams.includeRetries,
     searchParams.type,
   ])
   const [draft, setDraft] = useState<CommonLogDraft>(() => searchState)
@@ -377,6 +383,22 @@ export function CommonLogsFilterBar<TData>(
         {sensitiveVisible ? t('Hide') : t('Show')}
       </TooltipContent>
     </Tooltip>
+  )
+
+  const retryToggle = (
+    <label className='text-muted-foreground hover:text-foreground flex cursor-pointer items-center gap-1.5 text-xs'>
+      <Switch
+        size='sm'
+        checked={filters.includeRetries === true}
+        onCheckedChange={(checked) =>
+          handleApply({
+            ...filters,
+            includeRetries: checked === true ? true : undefined,
+          })
+        }
+      />
+      <span className='whitespace-nowrap'>{t('Show retries')}</span>
+    </label>
   )
 
   const dateRangeFilter = (
@@ -569,7 +591,12 @@ export function CommonLogsFilterBar<TData>(
       table={props.table}
       compactMobile
       stats={statsBar}
-      actionStart={sensitiveToggle}
+      actionStart={
+        <div className='flex items-center gap-2'>
+          {retryToggle}
+          {sensitiveToggle}
+        </div>
+      }
       actionEnd={<ExportLogsDialog />}
       primaryFilters={
         <>

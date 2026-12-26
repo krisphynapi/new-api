@@ -1,3 +1,4 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 /*
 Copyright (C) 2023-2026 QuantumNous
 
@@ -17,7 +18,6 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import type { AxiosResponse } from 'axios'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api } from '@/lib/api'
 
@@ -145,7 +145,12 @@ export interface MarketStats {
   manual_income_all: number
   manual_expense_all: number
   daily: Array<{ date: string; orders: number; quota: number }>
-  top_products: Array<{ id: number; name: string; quantity: number; amount: number }>
+  top_products: Array<{
+    id: number
+    name: string
+    quantity: number
+    amount: number
+  }>
 }
 
 export interface MarketLedgerEntry {
@@ -255,13 +260,19 @@ export interface MarketAdminLog {
 // 用户端
 // ---------------------------------------------------------------------------
 
-export function useMarketProducts(params: { keyword?: string; category?: string }) {
+export function useMarketProducts(params: {
+  keyword?: string
+  category?: string
+}) {
   return useQuery({
     queryKey: ['market-products', params],
     queryFn: async () => {
-      const res = await api.get<Envelope<{ items: MarketProduct[] }>>('/api/market/products', {
-        params,
-      })
+      const res = await api.get<Envelope<{ items: MarketProduct[] }>>(
+        '/api/market/products',
+        {
+          params,
+        }
+      )
       return unwrap(res).items
     },
     staleTime: 15_000,
@@ -272,7 +283,9 @@ export function useMarketProduct(id: number, enabled = true) {
   return useQuery({
     queryKey: ['market-product', id],
     queryFn: async () => {
-      const res = await api.get<Envelope<MarketProduct>>(`/api/market/products/${id}`)
+      const res = await api.get<Envelope<MarketProduct>>(
+        `/api/market/products/${id}`
+      )
       return unwrap(res)
     },
     enabled: enabled && id > 0,
@@ -291,7 +304,10 @@ export async function purchaseMarketProduct(payload: {
   quantity: number
   idempotency_key: string
 }): Promise<PurchaseResult> {
-  const res = await api.post<Envelope<PurchaseResult>>('/api/market/orders', payload)
+  const res = await api.post<Envelope<PurchaseResult>>(
+    '/api/market/orders',
+    payload
+  )
   return unwrap(res)
 }
 
@@ -300,7 +316,12 @@ export function useMyMarketOrders(page: number, status?: number) {
     queryKey: ['market-orders', page, status],
     queryFn: async () => {
       const res = await api.get<
-        Envelope<{ items: MarketOrder[]; total: number; page: number; page_size: number }>
+        Envelope<{
+          items: MarketOrder[]
+          total: number
+          page: number
+          page_size: number
+        }>
       >('/api/market/orders', { params: { page, page_size: 20, status } })
       return unwrap(res)
     },
@@ -308,13 +329,17 @@ export function useMyMarketOrders(page: number, status?: number) {
   })
 }
 
+export async function getMyMarketOrder(id: number): Promise<MarketOrderDetail> {
+  const res = await api.get<Envelope<MarketOrderDetail>>(
+    `/api/market/orders/${id}`
+  )
+  return unwrap(res)
+}
+
 export function useMyMarketOrderDetail(id: number | null) {
   return useQuery({
     queryKey: ['market-order-detail', id],
-    queryFn: async () => {
-      const res = await api.get<Envelope<MarketOrderDetail>>(`/api/market/orders/${id}`)
-      return unwrap(res)
-    },
+    queryFn: () => getMyMarketOrder(id ?? 0),
     enabled: (id ?? 0) > 0,
     staleTime: 0,
   })
@@ -348,7 +373,12 @@ export function useMarketAdminOrders(params: {
     queryKey: ['market-admin-orders', params],
     queryFn: async () => {
       const res = await api.get<
-        Envelope<{ items: MarketOrder[]; total: number; page: number; page_size: number }>
+        Envelope<{
+          items: MarketOrder[]
+          total: number
+          page: number
+          page_size: number
+        }>
       >('/api/market/admin/orders', {
         params: {
           page: params.page,
@@ -382,7 +412,9 @@ export function useMarketStats(enabled: boolean) {
   return useQuery({
     queryKey: ['market-stats'],
     queryFn: async () => {
-      const res = await api.get<Envelope<MarketStats>>('/api/market/admin/stats')
+      const res = await api.get<Envelope<MarketStats>>(
+        '/api/market/admin/stats'
+      )
       return unwrap(res)
     },
     enabled,
@@ -394,7 +426,9 @@ export function useMarketLogs(enabled: boolean) {
   return useQuery({
     queryKey: ['market-logs'],
     queryFn: async () => {
-      const res = await api.get<Envelope<{ items: MarketAdminLog[] }>>('/api/market/admin/logs')
+      const res = await api.get<Envelope<{ items: MarketAdminLog[] }>>(
+        '/api/market/admin/logs'
+      )
       return unwrap(res).items
     },
     enabled,
@@ -431,11 +465,17 @@ export interface MarketProductPayload {
 }
 
 export async function createMarketProduct(payload: MarketProductPayload) {
-  const res = await api.post<Envelope<MarketAdminProduct>>('/api/market/admin/products', payload)
+  const res = await api.post<Envelope<MarketAdminProduct>>(
+    '/api/market/admin/products',
+    payload
+  )
   return unwrap(res)
 }
 
-export async function updateMarketProduct(id: number, payload: MarketProductPayload) {
+export async function updateMarketProduct(
+  id: number,
+  payload: MarketProductPayload
+) {
   const res = await api.put<Envelope<MarketAdminProduct>>(
     `/api/market/admin/products/${id}`,
     payload
@@ -452,20 +492,23 @@ export async function setMarketProductStatus(id: number, status: number) {
 }
 
 export async function deleteMarketProduct(id: number) {
-  const res = await api.delete<Envelope<{ id: number }>>(`/api/market/admin/products/${id}`)
-  return unwrap(res)
-}
-
-export async function importMarketStock(productId: number, text: string) {
-  const res = await api.post<Envelope<{ imported: number; duplicated: number; empty: number }>>(
-    `/api/market/admin/products/${productId}/stock`,
-    { text }
+  const res = await api.delete<Envelope<{ id: number }>>(
+    `/api/market/admin/products/${id}`
   )
   return unwrap(res)
 }
 
+export async function importMarketStock(productId: number, text: string) {
+  const res = await api.post<
+    Envelope<{ imported: number; duplicated: number; empty: number }>
+  >(`/api/market/admin/products/${productId}/stock`, { text })
+  return unwrap(res)
+}
+
 export async function voidMarketStock(itemId: number) {
-  const res = await api.delete<Envelope<{ id: number }>>(`/api/market/admin/stock/${itemId}`)
+  const res = await api.delete<Envelope<{ id: number }>>(
+    `/api/market/admin/stock/${itemId}`
+  )
   return unwrap(res)
 }
 
@@ -505,10 +548,9 @@ export async function uploadMarketImage(file: File, sellerMode = false) {
 export async function uploadMarketFile(file: File, sellerMode = false) {
   const form = new FormData()
   form.append('file', file)
-  const res = await api.post<Envelope<{ key: string; name: string; size: number; sha256: string }>>(
-    sellerMode ? '/api/market/seller/file' : '/api/market/admin/file',
-    form
-  )
+  const res = await api.post<
+    Envelope<{ key: string; name: string; size: number; sha256: string }>
+  >(sellerMode ? '/api/market/seller/file' : '/api/market/admin/file', form)
   return unwrap(res)
 }
 
@@ -520,9 +562,9 @@ export function useMarketSellerProducts(enabled: boolean) {
   return useQuery({
     queryKey: ['market-seller-products'],
     queryFn: async () => {
-      const res = await api.get<Envelope<{ items: MarketSellerProduct[]; limit: number }>>(
-        '/api/market/seller/products'
-      )
+      const res = await api.get<
+        Envelope<{ items: MarketSellerProduct[]; limit: number }>
+      >('/api/market/seller/products')
       return unwrap(res)
     },
     enabled,
@@ -534,7 +576,9 @@ export function useMarketSellerStats(enabled: boolean) {
   return useQuery({
     queryKey: ['market-seller-stats'],
     queryFn: async () => {
-      const res = await api.get<Envelope<MarketSellerStats>>('/api/market/seller/stats')
+      const res = await api.get<Envelope<MarketSellerStats>>(
+        '/api/market/seller/stats'
+      )
       return unwrap(res)
     },
     enabled,
@@ -548,7 +592,9 @@ export interface MarketAdminDeposit {
 }
 
 export async function getAdminProductDetail(id: number) {
-  const res = await api.get<Envelope<MarketAdminProduct>>(`/api/market/admin/products/${id}`)
+  const res = await api.get<Envelope<MarketAdminProduct>>(
+    `/api/market/admin/products/${id}`
+  )
   return unwrap(res)
 }
 
@@ -556,7 +602,9 @@ export function useMarketAdminDeposit(enabled: boolean) {
   return useQuery({
     queryKey: ['market-admin-deposit'],
     queryFn: async () => {
-      const res = await api.get<Envelope<MarketAdminDeposit>>('/api/market/admin/deposit')
+      const res = await api.get<Envelope<MarketAdminDeposit>>(
+        '/api/market/admin/deposit'
+      )
       return unwrap(res)
     },
     enabled,
@@ -565,9 +613,12 @@ export function useMarketAdminDeposit(enabled: boolean) {
 }
 
 export async function setMarketDeposit(amount: number) {
-  const res = await api.patch<Envelope<{ amount: number }>>('/api/market/admin/deposit', {
-    amount,
-  })
+  const res = await api.patch<Envelope<{ amount: number }>>(
+    '/api/market/admin/deposit',
+    {
+      amount,
+    }
+  )
   return unwrap(res)
 }
 
@@ -575,7 +626,9 @@ export function useMarketSellerDeposit(enabled: boolean) {
   return useQuery({
     queryKey: ['market-seller-deposit'],
     queryFn: async () => {
-      const res = await api.get<Envelope<MarketSellerDeposit>>('/api/market/seller/deposit')
+      const res = await api.get<Envelope<MarketSellerDeposit>>(
+        '/api/market/seller/deposit'
+      )
       return unwrap(res)
     },
     enabled,
@@ -584,16 +637,25 @@ export function useMarketSellerDeposit(enabled: boolean) {
 }
 
 export async function paySellerDeposit() {
-  const res = await api.post<Envelope<MarketSellerDeposit>>('/api/market/seller/deposit', {})
+  const res = await api.post<Envelope<MarketSellerDeposit>>(
+    '/api/market/seller/deposit',
+    {}
+  )
   return unwrap(res)
 }
 
 export async function createSellerProduct(payload: MarketProductPayload) {
-  const res = await api.post<Envelope<MarketAdminProduct>>('/api/market/seller/products', payload)
+  const res = await api.post<Envelope<MarketAdminProduct>>(
+    '/api/market/seller/products',
+    payload
+  )
   return unwrap(res)
 }
 
-export async function updateSellerProduct(id: number, payload: MarketProductPayload) {
+export async function updateSellerProduct(
+  id: number,
+  payload: MarketProductPayload
+) {
   const res = await api.put<Envelope<MarketAdminProduct>>(
     `/api/market/seller/products/${id}`,
     payload
@@ -610,15 +672,16 @@ export async function setSellerProductStatus(id: number, status: number) {
 }
 
 export async function deleteSellerProduct(id: number) {
-  const res = await api.delete<Envelope<{ id: number }>>(`/api/market/seller/products/${id}`)
+  const res = await api.delete<Envelope<{ id: number }>>(
+    `/api/market/seller/products/${id}`
+  )
   return unwrap(res)
 }
 
 export async function importSellerStock(id: number, text: string) {
-  const res = await api.post<Envelope<{ imported: number; duplicated: number; empty: number }>>(
-    `/api/market/seller/products/${id}/stock`,
-    { text }
-  )
+  const res = await api.post<
+    Envelope<{ imported: number; duplicated: number; empty: number }>
+  >(`/api/market/seller/products/${id}/stock`, { text })
   return unwrap(res)
 }
 
@@ -676,15 +739,20 @@ export interface MarketInboxSummary {
 }
 
 export async function createMarketAfterSale(orderId: number, reason: string) {
-  const res = await api.post<Envelope<MarketAfterSale>>('/api/market/after-sales', {
-    order_id: orderId,
-    reason,
-  })
+  const res = await api.post<Envelope<MarketAfterSale>>(
+    '/api/market/after-sales',
+    {
+      order_id: orderId,
+      reason,
+    }
+  )
   return unwrap(res)
 }
 
 export async function listMyMarketAfterSales(): Promise<MarketAfterSale[]> {
-  const res = await api.get<Envelope<{ items: MarketAfterSale[] }>>('/api/market/after-sales')
+  const res = await api.get<Envelope<{ items: MarketAfterSale[] }>>(
+    '/api/market/after-sales'
+  )
   return unwrap(res).items ?? []
 }
 
@@ -696,7 +764,9 @@ export async function listSellerMarketAfterSales(): Promise<MarketAfterSale[]> {
 }
 
 export async function getMarketAfterSale(id: number): Promise<MarketAfterSale> {
-  const res = await api.get<Envelope<MarketAfterSale>>(`/api/market/after-sales/${id}`)
+  const res = await api.get<Envelope<MarketAfterSale>>(
+    `/api/market/after-sales/${id}`
+  )
   return unwrap(res)
 }
 
@@ -708,34 +778,48 @@ export async function postMarketAfterSaleMessage(id: number, content: string) {
   return unwrap(res)
 }
 
-export async function listAdminMarketAfterSales(status = -1): Promise<MarketAfterSale[]> {
-  const res = await api.get<Envelope<{ items: MarketAfterSale[] }>>('/api/market/admin/after-sales', {
-    params: { status },
-  })
+export async function listAdminMarketAfterSales(
+  status = -1
+): Promise<MarketAfterSale[]> {
+  const res = await api.get<Envelope<{ items: MarketAfterSale[] }>>(
+    '/api/market/admin/after-sales',
+    {
+      params: { status },
+    }
+  )
   return unwrap(res).items ?? []
 }
 
 export async function replyMarketAfterSale(id: number, reply: string) {
-  const res = await api.post<Envelope<{ id: number }>>(`/api/market/admin/after-sales/${id}/reply`, {
-    reply,
-  })
-  return unwrap(res)
-}
-
-export async function closeMarketAfterSale(id: number) {
-  const res = await api.post<Envelope<{ id: number }>>(`/api/market/admin/after-sales/${id}/close`)
-  return unwrap(res)
-}
-
-export async function createMarketRestockRequest(productId: number, note: string) {
-  const res = await api.post<Envelope<MarketRestockRequest | { id: number; duplicate: boolean }>>(
-    `/api/market/products/${productId}/restock-requests`,
-    { note }
+  const res = await api.post<Envelope<{ id: number }>>(
+    `/api/market/admin/after-sales/${id}/reply`,
+    {
+      reply,
+    }
   )
   return unwrap(res)
 }
 
-export async function listMyMarketRestockRequests(): Promise<MarketRestockRequest[]> {
+export async function closeMarketAfterSale(id: number) {
+  const res = await api.post<Envelope<{ id: number }>>(
+    `/api/market/admin/after-sales/${id}/close`
+  )
+  return unwrap(res)
+}
+
+export async function createMarketRestockRequest(
+  productId: number,
+  note: string
+) {
+  const res = await api.post<
+    Envelope<MarketRestockRequest | { id: number; duplicate: boolean }>
+  >(`/api/market/products/${productId}/restock-requests`, { note })
+  return unwrap(res)
+}
+
+export async function listMyMarketRestockRequests(): Promise<
+  MarketRestockRequest[]
+> {
   const res = await api.get<Envelope<{ items: MarketRestockRequest[] }>>(
     '/api/market/restock-requests'
   )
@@ -759,7 +843,9 @@ export async function handleAdminMarketRestockRequest(id: number) {
   return unwrap(res)
 }
 
-export async function listSellerMarketRestockRequests(): Promise<MarketRestockRequest[]> {
+export async function listSellerMarketRestockRequests(): Promise<
+  MarketRestockRequest[]
+> {
   const res = await api.get<Envelope<{ items: MarketRestockRequest[] }>>(
     '/api/market/seller/restock-requests'
   )
@@ -777,7 +863,9 @@ export function useMarketInboxSummary(enabled = true) {
   return useQuery({
     queryKey: ['market-inbox-summary'],
     queryFn: async () => {
-      const res = await api.get<Envelope<MarketInboxSummary>>('/api/market/inbox-summary')
+      const res = await api.get<Envelope<MarketInboxSummary>>(
+        '/api/market/inbox-summary'
+      )
       return unwrap(res)
     },
     enabled,
@@ -786,18 +874,30 @@ export function useMarketInboxSummary(enabled = true) {
   })
 }
 
-export async function getAdminPreviewProduct(id: number): Promise<MarketProduct> {
-  const res = await api.get<Envelope<MarketProduct>>(`/api/market/admin/products/${id}/preview`)
+export async function getAdminPreviewProduct(
+  id: number
+): Promise<MarketProduct> {
+  const res = await api.get<Envelope<MarketProduct>>(
+    `/api/market/admin/products/${id}/preview`
+  )
   return unwrap(res)
 }
 
-export async function getSellerPreviewProduct(id: number): Promise<MarketProduct> {
-  const res = await api.get<Envelope<MarketProduct>>(`/api/market/seller/products/${id}/preview`)
+export async function getSellerPreviewProduct(
+  id: number
+): Promise<MarketProduct> {
+  const res = await api.get<Envelope<MarketProduct>>(
+    `/api/market/seller/products/${id}/preview`
+  )
   return unwrap(res)
 }
 
-export async function getSellerProductDetail(id: number): Promise<MarketAdminProduct> {
-  const res = await api.get<Envelope<MarketAdminProduct>>(`/api/market/seller/products/${id}`)
+export async function getSellerProductDetail(
+  id: number
+): Promise<MarketAdminProduct> {
+  const res = await api.get<Envelope<MarketAdminProduct>>(
+    `/api/market/seller/products/${id}`
+  )
   return unwrap(res)
 }
 
@@ -827,7 +927,11 @@ export function useMarketAudits(status: number, enabled: boolean) {
   })
 }
 
-export async function auditMarketProduct(id: number, action: 'approve' | 'reject', note: string) {
+export async function auditMarketProduct(
+  id: number,
+  action: 'approve' | 'reject',
+  note: string
+) {
   const res = await api.post<Envelope<MarketAdminProduct>>(
     `/api/market/admin/products/${id}/audit`,
     { action, note }
@@ -843,9 +947,12 @@ export async function getAdminTestContent(id: number) {
 }
 
 export async function setMarketCommission(percent: number) {
-  const res = await api.patch<Envelope<{ percent: number }>>('/api/market/admin/commission', {
-    percent,
-  })
+  const res = await api.patch<Envelope<{ percent: number }>>(
+    '/api/market/admin/commission',
+    {
+      percent,
+    }
+  )
   return unwrap(res)
 }
 
@@ -863,17 +970,26 @@ export function useMarketLedger(enabled: boolean, page: number) {
   })
 }
 
-export async function createMarketLedgerEntry(direction: number, amount: number, note: string) {
-  const res = await api.post<Envelope<{ id: number }>>('/api/market/admin/ledger', {
-    direction,
-    amount,
-    note,
-  })
+export async function createMarketLedgerEntry(
+  direction: number,
+  amount: number,
+  note: string
+) {
+  const res = await api.post<Envelope<{ id: number }>>(
+    '/api/market/admin/ledger',
+    {
+      direction,
+      amount,
+      note,
+    }
+  )
   return unwrap(res)
 }
 
 export async function deleteMarketLedgerEntry(id: number) {
-  const res = await api.delete<Envelope<{ ok: boolean }>>(`/api/market/admin/ledger/${id}`)
+  const res = await api.delete<Envelope<{ ok: boolean }>>(
+    `/api/market/admin/ledger/${id}`
+  )
   return unwrap(res)
 }
 

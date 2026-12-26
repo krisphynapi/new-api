@@ -724,6 +724,17 @@ func TestConfigSchemaContract(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(encoded), `"configSchema":{"type":"object","properties":{"rules":`)
 
+	// users and groups are form hints on arrays of strings: the strings are
+	// saved as written.
+	scoped, err := compileConfigPlugin(`{type: "object", properties: {
+  users: {type: "array", title: "Users", format: "users", items: {type: "string", title: "User"}},
+  groups: {type: "array", title: "Groups", format: "groups", items: {type: "string", title: "Group"}},
+}}`)
+	require.NoError(t, err)
+	saved, err := scoped.ValidateConfig(json.RawMessage(`{"users":["42"],"groups":["vip"]}`))
+	require.NoError(t, err)
+	assert.Equal(t, `{"groups":["vip"],"users":["42"]}`, string(saved))
+
 	// unit and visibleWhen are display hints: the normalized schema writes
 	// every visibleWhen value as a list, and a hidden property is still
 	// checked and gets its default.
@@ -766,6 +777,8 @@ func TestConfigSchemaContract(t *testing.T) {
 		"enum of another type":               {`{type: "object", properties: {a: {type: "integer", title: "A", enum: [1, 1.5]}}}`, "enum values must be of type integer"},
 		"bad pattern":                        {`{type: "object", properties: {a: {type: "string", title: "A", pattern: "(?<=a)b"}}}`, "pattern is not a valid RE2 regular expression"},
 		"bad format":                         {`{type: "object", properties: {a: {type: "string", title: "A", format: "json"}}}`, "format must be one of textarea, regex, url, password, keywords for a field of type string"},
+		"bad array format":                   {`{type: "object", properties: {a: {type: "array", title: "A", format: "json"}}}`, "format must be one of users, groups for a field of type array"},
+		"users format without string items":  {`{type: "object", properties: {a: {type: "array", title: "A", format: "users", items: {type: "integer", title: "B"}}}}`, "properties.a.format users applies only to an array of strings"},
 		"url default":                        {`{type: "object", properties: {a: {type: "string", title: "A", format: "url", default: "api.example.com/v1"}}}`, "properties.a.default must be an absolute http or https URL without credentials or fragment"},
 		"invalid default":                    {`{type: "object", properties: {a: {type: "integer", title: "A", minimum: 1, default: 0}}}`, "properties.a.default must be at least 1"},
 		"required not declared":              {`{type: "object", properties: {a: {type: "string", title: "A"}}, required: ["b"]}`, "required must be an array of declared property names"},

@@ -97,7 +97,23 @@ export function applySidebarStructure(
         })
       }
     }
-    const items = custom
+    // 历史默认结构里的「模型管理 / 状态管理」已从内置菜单移除（状态设置
+    // 改由模型状态页齿轮进入），但旧的自定义侧栏可能仍保存着这两个 id。
+    // 保留它们的权限映射，避免自定义侧栏里的旧入口绕过权限校验。
+    if (group.id === 'admin') {
+      const legacyAdminPermissions: NavPermissionMeta = {
+        requiredAnyPermission: [
+          { resource: 'model', action: 'read' },
+          { resource: 'priority_queue', action: 'read' },
+        ],
+      }
+      for (const legacyId of ['model-management', 'status-management']) {
+        if (!permissionsById.has(legacyId)) {
+          permissionsById.set(legacyId, legacyAdminPermissions)
+        }
+      }
+    }
+    const items = normalizeSidebarItems(custom, translate)
       .map((item) => toNavItem(item, translate, permissionsById))
       .filter((item): item is NavItem => item !== null)
     // 配置存在但没有任何合法条目时保留默认，避免配置写错导致整组消失
@@ -110,6 +126,108 @@ export function applySidebarStructure(
   })
 }
 
+/**
+ * 清理早期默认结构留下的导航噪音：
+ *   - 仅含一个子项的默认父级直接提升为子项（少一次展开/点击）；
+ *   - 模型状态设置移入模型状态页右上角齿轮，不再占管理端侧栏；
+ *   - 默认遗留标题统一到现存术语（管理员工单、玩法管理、模型调用分析）。
+ *
+ * 仅对仍使用默认 id + 默认标题的条目生效，管理员自定义改名或增加子项的结构原样保留。
+ */
+function titleMatches(
+  title: string,
+  key: string,
+  translate?: (key: string) => string
+): boolean {
+  if (title === key) return true
+  return !!translate && translate(key) === title
+}
+
+function normalizeSidebarItems(
+  items: SidebarStructureItem[],
+  translate?: (key: string) => string
+): SidebarStructureItem[] {
+  const out: SidebarStructureItem[] = []
+  for (const item of items) {
+    if (
+      item.id === 'model-monitoring' &&
+      item.items?.length === 1 &&
+      item.items[0]?.id === 'model-status' &&
+      titleMatches(item.title, 'Model Monitoring', translate)
+    ) {
+      const child = item.items[0]
+      out.push({
+        ...child,
+        required_role:
+          child.required_role || item.required_role
+            ? Math.max(child.required_role ?? 0, item.required_role ?? 0)
+            : undefined,
+      })
+      continue
+    }
+
+    if (
+      item.id === 'system-activity' &&
+      item.items?.length === 1 &&
+      item.items[0]?.id === 'questionnaires' &&
+      titleMatches(item.title, 'System Activity', translate)
+    ) {
+      const child = item.items[0]
+      out.push({
+        ...child,
+        required_role:
+          child.required_role || item.required_role
+            ? Math.max(child.required_role ?? 0, item.required_role ?? 0)
+            : undefined,
+      })
+      continue
+    }
+
+    if (
+      item.id === 'model-management' &&
+      item.items?.length === 1 &&
+      item.items[0]?.id === 'status-management' &&
+      titleMatches(item.title, 'Model Management', translate) &&
+      titleMatches(item.items[0].title, 'Status Management', translate)
+    ) {
+      // 状态设置入口已移到「模型状态」页右上角齿轮。
+      continue
+    }
+
+    let title = item.title
+    if (
+      item.id === 'ticket-admin' &&
+      titleMatches(item.title, 'Support tickets', translate)
+    ) {
+      title = translate ? translate('Ticket Management') : 'Ticket Management'
+    } else if (
+      item.id === 'lucky-wheel-admin' &&
+      (item.title === '玩法管理' ||
+        titleMatches(item.title, 'Game Management', translate))
+    ) {
+      title = translate ? translate('Game Management') : 'Game Management'
+    } else if (
+      item.id === 'dashboard' &&
+      titleMatches(item.title, 'Dashboard', translate)
+    ) {
+      title = translate
+        ? translate('Model Call Analytics')
+        : 'Model Call Analytics'
+    }
+
+    out.push(
+      item.items?.length
+        ? {
+            ...item,
+            title,
+            items: normalizeSidebarItems(item.items, translate),
+          }
+        : { ...item, title }
+    )
+  }
+  return out
+}
+
 function toNavItem(
   item: SidebarStructureItem,
   translate?: (key: string) => string,
@@ -120,23 +238,20 @@ function toNavItem(
   if (
     /^(?:ads|ads-review|coupons|checkin-activation)$/.test(item.id) ||
     /^(?:wild-monkey-ops|wild_monkey_ops)$/.test(item.id) ||
+    /^(?:wild-monkey|inject-center|media-processing|media-workbench|media-audio|media-video)$/.test(
+      item.id
+    ) ||
     /^\/checkin-activation(?:[/?#]|$)/.test(url) ||
-    /^\/(?:ads|coupons)(?:[/?#]|$)/.test(url) ||
+    /^\/(?:ads|coupons|inject-center|wild-monkey|image-generator)(?:[/?#]|$)/.test(
+      url
+    ) ||
     /^\/system-settings\/billing\/coupons(?:[/?#]|$)/.test(url)
   ) {
     return null
   }
   // title 可能是 i18n key（内置默认结构），也可能是管理员改过的字面量。
   // t() 找不到 key 时会原样返回，因此两种写法都能正确显示。
-  //
-  // spec 340 遗留迁移：早期版本把「注入中心」保存成「野生猴子」字面量。
-  // 服务端保存的 sidebar_structure 会覆盖内置标题；这里按稳定 id 归一化旧名，
-  // 避免已保存配置把旧文案继续带到界面上。
-  const legacyInjectionTitle =
-    /^(?:野生猴子|野猴|Wild Monkey|WildMonkey)$/i.test(item.title.trim()) ||
-    item.title.trim() === 'wild_monkey'
-  const titleKey = legacyInjectionTitle ? 'Injection Center' : item.title
-  const title = translate ? translate(titleKey) : titleKey
+  const title = translate ? translate(item.title) : item.title
 
   const icon = resolveSidebarIcon(item.icon)
   const requiredRole = item.required_role

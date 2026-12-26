@@ -236,6 +236,7 @@ export function buildApiParams(config: {
     ...(searchParams.upstreamRequestId
       ? { upstream_request_id: String(searchParams.upstreamRequestId) }
       : {}),
+    ...(searchParams.includeRetries === true ? { include_retries: true } : {}),
     ...buildTimeRangeParams(searchParams, false),
   }
 

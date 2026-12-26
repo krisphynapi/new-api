@@ -18,7 +18,11 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { api } from '@/lib/api'
 
-import type { PerformanceMetricsData, PerfSummaryAllData } from './types'
+import type {
+  PerformanceMetricsData,
+  PerfRecentUpdatesData,
+  PerfSummaryAllData,
+} from './types'
 
 export async function getDashboardPerfMetricsSummary(
   hours = 24
@@ -40,6 +44,27 @@ export async function getPerfMetricsSummary(
     params: { hours, recent_model: recentModels },
     paramsSerializer: { indexes: null },
   })
+  return res.data
+}
+
+export async function getPerfMetricsSampleSummary(
+  samples: number,
+  probeCount: number
+): Promise<PerfSummaryAllData> {
+  const res = await api.get<PerfSummaryAllData>('/api/perf-metrics/summary', {
+    params: { samples, probe_count: probeCount },
+  })
+  return res.data
+}
+
+export async function getPerfMetricsRecentUpdates(
+  samples: number,
+  since: number
+): Promise<PerfRecentUpdatesData> {
+  const res = await api.get<PerfRecentUpdatesData>(
+    '/api/perf-metrics/recent-updates',
+    { params: { samples, since } }
+  )
   return res.data
 }
 

@@ -33,13 +33,6 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
 import { Combobox } from '@/components/ui/combobox'
 import {
   Empty,
@@ -308,35 +301,100 @@ export function ProbeGallery() {
 
   return (
     <>
-      <Card className='overflow-hidden'>
-        <CardHeader className='bg-muted/20 space-y-4 border-b'>
-          <div className='flex flex-wrap items-start justify-between gap-3'>
-            <div className='space-y-1'>
-              <CardTitle className='flex items-center gap-2'>
-                <span className='bg-primary/10 text-primary flex size-8 items-center justify-center rounded-lg'>
-                  <GalleryHorizontalEnd className='size-4' />
-                </span>
-                {t('Showcase')}
-              </CardTitle>
-              <CardDescription>
-                {scope === 'all'
-                  ? t(
-                      'All-site results only show completed tests and do not represent every test result. The user who ran a test is never shown.'
-                    )
-                  : t(
-                      'Tests you submit are queued and executed on the server; refresh or come back later to see results.'
-                    )}
-              </CardDescription>
-            </div>
+      <section className='bg-card overflow-hidden rounded-lg border'>
+        <div className='border-b px-4 py-3 sm:px-5'>
+          <div className='mb-2.5 flex min-w-0 items-center gap-2'>
+            <GalleryHorizontalEnd className='text-muted-foreground size-4 shrink-0' />
+            <span className='shrink-0 text-sm font-semibold'>
+              {t('Showcase')}
+            </span>
+            <span className='text-muted-foreground truncate text-xs'>
+              {scope === 'all'
+                ? t(
+                    'All-site results only show completed tests and do not represent every test result. The user who ran a test is never shown.'
+                  )
+                : t(
+                    'Tests you submit are queued and executed on the server; refresh or come back later to see results.'
+                  )}
+            </span>
+          </div>
+
+          <div className='flex flex-wrap items-center gap-2'>
+            <Tabs
+              value={scope}
+              onValueChange={(value) => switchScope(value as ShowcaseScope)}
+              className='w-full sm:w-auto'
+            >
+              <TabsList className='grid h-8 w-full grid-cols-2 rounded-md p-0.5 sm:inline-flex sm:w-fit'>
+                <TabsTrigger value='personal' className='px-3'>
+                  <UserRound className='size-3.5' />
+                  {t('My tests')}
+                </TabsTrigger>
+                <TabsTrigger value='all' className='px-3'>
+                  <Globe2 className='size-3.5' />
+                  {t('All-site tests')}
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+            <Combobox
+              options={typeOptions}
+              aria-label={t('Test type')}
+              placeholder={t('Test type')}
+              className='h-8 w-[calc(50%-0.25rem)] text-sm sm:w-40'
+              value={testType}
+              onValueChange={(value) => {
+                setTestType(value ?? ALL)
+                setOffset(0)
+              }}
+            />
+            <Combobox
+              options={groupOptions}
+              aria-label={t('Group')}
+              placeholder={t('Group')}
+              className='h-8 w-[calc(50%-0.25rem)] text-sm sm:w-40'
+              value={group}
+              onValueChange={(value) => {
+                setGroup(value ?? ALL)
+                setModel(ALL)
+                setOffset(0)
+              }}
+            />
+            <Combobox
+              options={modelOptions}
+              aria-label={t('Model')}
+              placeholder={t('Model')}
+              className='h-8 w-[calc(50%-0.25rem)] text-sm sm:w-52'
+              value={model}
+              onValueChange={(value) => {
+                setModel(value ?? ALL)
+                setOffset(0)
+              }}
+            />
+            {hasFilters ? (
+              <Button
+                variant='ghost'
+                size='sm'
+                className='h-8'
+                onClick={() => {
+                  setTestType(ALL)
+                  setGroup(ALL)
+                  setModel(ALL)
+                  setOffset(0)
+                }}
+              >
+                {t('Clear filters')}
+              </Button>
+            ) : null}
             <Button
               variant='outline'
               size='sm'
+              className='h-8 sm:ml-auto'
               onClick={() => void listQuery.refetch()}
               disabled={listQuery.isFetching}
             >
               <RefreshCw
                 className={cn(
-                  'mr-1 size-4',
+                  'mr-1 size-3.5',
                   listQuery.isFetching && 'animate-spin'
                 )}
               />
@@ -344,97 +402,28 @@ export function ProbeGallery() {
             </Button>
           </div>
 
-          <div className='flex flex-col gap-3'>
-            <Tabs
-              value={scope}
-              onValueChange={(value) => switchScope(value as ShowcaseScope)}
-            >
-              <TabsList className='grid w-full grid-cols-2 sm:w-fit'>
-                <TabsTrigger value='personal' className='px-3'>
-                  <UserRound />
-                  {t('My tests')}
-                </TabsTrigger>
-                <TabsTrigger value='all' className='px-3'>
-                  <Globe2 />
-                  {t('All-site tests')}
-                </TabsTrigger>
-              </TabsList>
-            </Tabs>
+          {scope === 'all' ? (
+            <p className='text-muted-foreground mt-2 flex items-start gap-1.5 text-[11px]'>
+              <Info className='mt-0.5 size-3 shrink-0' />
+              <span>
+                {t(
+                  'Only completed tests are listed. Tests run in a server-side queue, so new results may take a moment to appear.'
+                )}
+              </span>
+            </p>
+          ) : null}
+        </div>
 
-            <div className='flex flex-wrap items-center gap-2'>
-              <Combobox
-                options={typeOptions}
-                aria-label={t('Test type')}
-                placeholder={t('Test type')}
-                className='h-8 w-full text-sm sm:w-44'
-                value={testType}
-                onValueChange={(value) => {
-                  setTestType(value ?? ALL)
-                  setOffset(0)
-                }}
-              />
-              <Combobox
-                options={groupOptions}
-                aria-label={t('Group')}
-                placeholder={t('Group')}
-                className='h-8 w-full text-sm sm:w-44'
-                value={group}
-                onValueChange={(value) => {
-                  setGroup(value ?? ALL)
-                  setModel(ALL)
-                  setOffset(0)
-                }}
-              />
-              <Combobox
-                options={modelOptions}
-                aria-label={t('Model')}
-                placeholder={t('Model')}
-                className='h-8 w-full text-sm sm:w-56'
-                value={model}
-                onValueChange={(value) => {
-                  setModel(value ?? ALL)
-                  setOffset(0)
-                }}
-              />
-              {hasFilters ? (
-                <Button
-                  variant='ghost'
-                  size='sm'
-                  onClick={() => {
-                    setTestType(ALL)
-                    setGroup(ALL)
-                    setModel(ALL)
-                    setOffset(0)
-                  }}
-                >
-                  {t('Clear filters')}
-                </Button>
-              ) : null}
-            </div>
-
-            {scope === 'all' ? (
-              <div className='text-muted-foreground bg-background/70 flex items-start gap-2 rounded-lg border px-3 py-2 text-xs'>
-                <Info className='mt-0.5 size-3.5 shrink-0' />
-                <span>
-                  {t(
-                    'Only completed tests are listed. Tests run in a server-side queue, so new results may take a moment to appear.'
-                  )}
-                </span>
-              </div>
-            ) : null}
-          </div>
-        </CardHeader>
-
-        <CardContent className='space-y-4'>
+        <div className='space-y-3 p-4 sm:p-5'>
           {listQuery.isLoading ? (
             <div className='grid gap-3 lg:grid-cols-2'>
-              <Skeleton className='h-44 w-full rounded-xl' />
-              <Skeleton className='h-44 w-full rounded-xl' />
-              <Skeleton className='h-44 w-full rounded-xl' />
-              <Skeleton className='h-44 w-full rounded-xl' />
+              <Skeleton className='h-40 w-full rounded-md' />
+              <Skeleton className='h-40 w-full rounded-md' />
+              <Skeleton className='h-40 w-full rounded-md' />
+              <Skeleton className='h-40 w-full rounded-md' />
             </div>
           ) : listQuery.isError ? (
-            <div className='border-destructive/30 bg-destructive/5 flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-sm'>
+            <div className='border-destructive/30 bg-destructive/5 flex flex-wrap items-center justify-between gap-2 rounded-md border p-3 text-sm'>
               <span className='text-destructive'>
                 {listQuery.error instanceof Error
                   ? listQuery.error.message
@@ -449,7 +438,7 @@ export function ProbeGallery() {
               </Button>
             </div>
           ) : jobs.length === 0 ? (
-            <Empty className='bg-muted/10 min-h-[220px] border'>
+            <Empty className='bg-muted/10 min-h-[200px] rounded-md border'>
               <EmptyMedia variant='icon'>
                 <GalleryHorizontalEnd />
               </EmptyMedia>
@@ -473,12 +462,12 @@ export function ProbeGallery() {
                 return (
                   <article
                     key={`${job.source}-${job.id}`}
-                    className='bg-background flex flex-col rounded-xl border p-4 transition-shadow hover:shadow-xs'
+                    className='bg-background flex flex-col rounded-md border p-4'
                   >
                     <div className='flex items-start gap-3'>
                       <span
                         className={cn(
-                          'flex size-9 shrink-0 items-center justify-center rounded-lg',
+                          'flex size-7 shrink-0 items-center justify-center rounded-md',
                           meta?.tone ?? 'bg-muted text-muted-foreground'
                         )}
                       >
@@ -516,7 +505,7 @@ export function ProbeGallery() {
                     ) : null}
 
                     {job.source === 'fingerprint' ? (
-                      <div className='bg-muted/20 mt-3 flex items-center gap-3 rounded-lg border p-2.5'>
+                      <div className='bg-muted/20 mt-3 flex items-center gap-3 rounded-md border p-2.5'>
                         {job.palette && job.palette.length > 0 ? (
                           <FingerprintPalette
                             cells={job.palette}
@@ -544,7 +533,7 @@ export function ProbeGallery() {
                         {job.test_type === 'iq' &&
                         job.status === 'done' &&
                         job.render_url ? (
-                          <div className='mt-3 max-w-md overflow-hidden rounded-lg border bg-white'>
+                          <div className='mt-3 max-w-md overflow-hidden rounded-md border bg-white'>
                             <iframe
                               title={`${t('IQ test')} #${job.id}`}
                               src={job.render_url}
@@ -664,8 +653,8 @@ export function ProbeGallery() {
               </Button>
             </div>
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      </section>
 
       <Dialog
         open={detailProbe !== null}

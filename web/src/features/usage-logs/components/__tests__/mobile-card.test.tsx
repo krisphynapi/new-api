@@ -27,7 +27,9 @@ import userEvent from '@testing-library/user-event'
 import { expect, it, vi } from 'vitest'
 
 import { usageLogSchema, type UsageLog } from '../../data/schema'
+import type { MidjourneyLog } from '../../types'
 import { useCommonLogsColumns } from '../columns/common-logs-columns'
+import { useDrawingLogsColumns } from '../columns/drawing-logs-columns'
 import { UsageLogsMobileList } from '../usage-logs-mobile-card'
 import { UsageLogsProvider, useUsageLogsContext } from '../usage-logs-provider'
 
@@ -336,4 +338,40 @@ it('shows loading placeholders without displaying stale log fields', () => {
   expect(
     screen.queryByRole('button', { name: /^Model:/ })
   ).not.toBeInTheDocument()
+})
+
+function DrawingFixture(props: { logs: MidjourneyLog[] }) {
+  const columns = useDrawingLogsColumns(true)
+  const table = useReactTable({
+    data: props.logs,
+    columns,
+    getCoreRowModel: getCoreRowModel(),
+  })
+  return <UsageLogsMobileList table={table} logCategory='drawing' />
+}
+
+it('shows prompt and failure reason in a compact drawing log mobile card', () => {
+  const drawingLog: MidjourneyLog = {
+    id: 1,
+    user_id: 2,
+    channel_id: 3,
+    code: 0,
+    mj_id: '202612241045040801248708268d9d6MWW3Xt8a',
+    action: 'IMAGINE',
+    submit_time: 1788840000000,
+    finish_time: 1788840301000,
+    status: 'FAILURE',
+    progress: '100%',
+    prompt: 'a red fox in snow',
+    fail_reason: "status_code=504, 生图（直连） didn't answer in 5m0s",
+  }
+  render(<DrawingFixture logs={[drawingLog]} />)
+
+  expect(screen.getByText('a red fox in snow')).toBeVisible()
+  expect(
+    screen.getByText("status_code=504, 生图（直连） didn't answer in 5m0s")
+  ).toBeVisible()
+  expect(screen.getByText('Failed')).toBeVisible()
+  expect(screen.getByText('Prompt')).toBeVisible()
+  expect(screen.getByText('Fail Reason')).toBeVisible()
 })

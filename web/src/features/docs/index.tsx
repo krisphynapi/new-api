@@ -22,6 +22,8 @@ import {
   ChevronRight,
   Gauge,
   HelpCircle,
+  Image as ImageIcon,
+  Clapperboard,
   KeyRound,
   Rocket,
   Search,
@@ -54,6 +56,8 @@ const SECTION_ICONS: Record<DocIconName, typeof Rocket> = {
   bug: Bug,
   wallet: Wallet,
   gauge: Gauge,
+  image: ImageIcon,
+  video: Clapperboard,
   help: HelpCircle,
 }
 

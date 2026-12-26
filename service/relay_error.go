@@ -96,9 +96,14 @@ func RecordRelayErrorLog(c *gin.Context, channelId int, err *types.NewAPIError, 
 	other.SetPublic("error_type", err.GetErrorType())
 	other.SetPublic("error_code", err.GetErrorCode())
 	other.SetPublic("status_code", err.StatusCode)
+	appendImageLogPrompt(c, other)
 	AppendRelayLogAdminInfo(c, relayInfo, other)
 	appendRequestPluginRecord(relayInfo, other)
-	AppendResponseModelLogInfo(relayInfo, other)
+	requestedModel := modelName
+	if requestedModel == "" && relayInfo != nil {
+		requestedModel = relayInfo.GetOriginModelName()
+	}
+	AppendDisplayResponseModel(other, requestedModel)
 	AppendTaskPluginContextAuditInfo(c, other)
 	startTime := common.GetContextKeyTime(c, constant.ContextKeyRequestStartTime)
 	if startTime.IsZero() {

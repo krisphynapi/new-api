@@ -691,6 +691,30 @@ type ClaudeUsage struct {
 	// subset of output_tokens, which stays the billed total.
 	OutputTokensDetails *ClaudeOutputTokensDetails `json:"output_tokens_details,omitempty"`
 	BillingUsage        *BillingUsage              `json:"billing_usage,omitempty"`
+
+	// CacheTelemetryReported records whether the raw response explicitly
+	// contained cache usage fields (including explicit zero).
+	CacheTelemetryReported bool `json:"-"`
+}
+
+func (u *ClaudeUsage) UnmarshalJSON(data []byte) error {
+	type alias ClaudeUsage
+	var aux alias
+	if err := json.Unmarshal(data, &aux); err != nil {
+		return err
+	}
+	*u = ClaudeUsage(aux)
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return nil
+	}
+	for _, key := range []string{"cache_read_input_tokens", "cache_creation_input_tokens", "cache_creation", "claude_cache_creation_5_m_tokens", "claude_cache_creation_1_h_tokens"} {
+		if hasJSONValue(raw, key) {
+			u.CacheTelemetryReported = true
+			break
+		}
+	}
+	return nil
 }
 
 type ClaudeOutputTokensDetails struct {

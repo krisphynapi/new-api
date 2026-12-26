@@ -75,6 +75,7 @@ const drawingTypeIconMap: Record<string, LucideIcon> = {
   [MJ_TASK_TYPES.SWAP_FACE]: UserRound,
   [MJ_TASK_TYPES.ZOOM]: ZoomIn,
   [MJ_TASK_TYPES.CUSTOM_ZOOM]: ZoomIn,
+  [MJ_TASK_TYPES.RELAY_IMAGE]: ImageIcon,
 }
 
 function getDrawingTypeIcon(action: string): LucideIcon {
@@ -134,6 +135,27 @@ export function useDrawingLogsColumns(
           />
         )
       },
+    })
+
+    columns.push({
+      accessorKey: 'model_name',
+      header: t('Model'),
+      cell: ({ row }) => {
+        const modelName = row.original.model_name
+        if (!modelName) {
+          return <span className='text-muted-foreground/60 text-xs'>-</span>
+        }
+        return (
+          <span
+            className='block max-w-[220px] truncate font-mono text-xs'
+            title={modelName}
+          >
+            {modelName}
+          </span>
+        )
+      },
+      size: 180,
+      meta: { mobileTitle: true },
     })
 
     columns.push({

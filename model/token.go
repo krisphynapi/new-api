@@ -1,6 +1,7 @@
 package model
 
 import (
+	"crypto/subtle"
 	"errors"
 	"fmt"
 	"strings"
@@ -36,8 +37,16 @@ type Token struct {
 	// 该令牌发来的 /v1/chat/completions 请求会被转成 /v1/responses 上游请求。
 	// 只作用于这一个令牌，不影响全局策略与其他令牌。
 	ProtocolConversion string `json:"protocol_conversion" gorm:"default:''"`
-	CacheExpiresAt     int64  `json:"-" gorm:"-"`
-	CacheMAC           string `json:"-" gorm:"-"`
+	// MonitorConfig stores the token auto-disable monitoring rules as JSON.
+	// It is serialized through the API as a parsed monitor_config object.
+	MonitorConfig        string `json:"-" gorm:"type:text"`
+	MonitorTriggeredRule string `json:"monitor_triggered_rule,omitempty" gorm:"type:varchar(64);default:''"`
+	MonitorTriggeredAt   int64  `json:"monitor_triggered_at,omitempty" gorm:"bigint;default:0"`
+	// MonitorStartedAt records when the key's monitoring was last switched on.
+	// The key detail page uses it to show how long the guardian has been active.
+	MonitorStartedAt int64  `json:"monitor_started_at,omitempty" gorm:"bigint;default:0"`
+	CacheExpiresAt   int64  `json:"-" gorm:"-"`
+	CacheMAC         string `json:"-" gorm:"-"`
 }
 
 type tokenAutoGroupSettings struct {
@@ -373,9 +382,11 @@ func ValidateUserToken(key string) (token *Token, err error) {
 	}
 	token, err = GetTokenByKey(key, false)
 	if err == nil {
-		// 令牌被**显式停用**（管理员/用户手动关，或封号时连带停用）时直接拒绝。
-		// 这一条是硬性的：状态是人明确表达过的意图，不能被自动逻辑推翻。
+		// Disabled keys never participate in automatic recovery.
 		if token.Status == common.TokenStatusDisabled {
+			if token.MonitorTriggeredRule == TokenMonitorRuleCacheHit || token.MonitorTriggeredRule == TokenMonitorRuleBoth {
+				return token, ErrTokenMonitorDisabled
+			}
 			return token, ErrTokenInvalid
 		}
 
@@ -463,6 +474,11 @@ func GetTokenByKey(key string, fromDB bool) (token *Token, err error) {
 	if err = DB.Where(commonKeyCol+" = ?", key).First(token).Error; err != nil {
 		return nil, err
 	}
+	// Some database collations compare keys case-insensitively. Require
+	// the exact credential before authorizing or caching its metadata.
+	if subtle.ConstantTimeCompare([]byte(key), []byte(token.Key)) != 1 {
+		return nil, gorm.ErrRecordNotFound
+	}
 	if common.RedisEnabled {
 		// 用数据库快照初始化或修复元数据，Lua 保留正在使用的额度计数。
 		// 初始化失败不影响本次读取。
@@ -479,30 +495,96 @@ func (token *Token) Insert() error {
 	return err
 }
 
-// Update Make sure your token's fields is completed, because this will update non-zero values
-func (token *Token) Update() (err error) {
+func (token *Token) invalidateCacheBeforeMutation(action string) {
 	// 写库前失效缓存并设置 fence，防止并发读者把过期快照重新写回缓存。
 	if cacheErr := invalidateTokenCacheForMutation(token.Key); cacheErr != nil {
-		common.SysLog(common.LogText("failed to invalidate token cache before update: %s", cacheErr.Error()))
+		common.SysLog(common.LogText("failed to invalidate token cache before %s: %s", action, cacheErr.Error()))
 	}
-	return DB.Model(token).Select("name", "status", "expired_time", "remain_quota", "unlimited_quota",
-		"model_limits_enabled", "model_limits", "allow_ips", "group", "cross_group_retry", "auto_groups",
-		"allow_user_quota_query", "protocol_conversion").Updates(token).Error
+}
+
+func (token *Token) updateSettings(db *gorm.DB, monitorChanged bool) error {
+	fields := []string{"name", "expired_time", "remain_quota", "unlimited_quota", "model_limits_enabled",
+		"model_limits", "allow_ips", "group", "cross_group_retry", "auto_groups", "allow_user_quota_query", "protocol_conversion"}
+	if monitorChanged {
+		fields = append(fields, "monitor_config", "monitor_started_at")
+	}
+	return db.Model(token).Select(fields).Updates(token).Error
+}
+
+// Update saves key settings without writing stale status or monitor state.
+func (token *Token) Update() error {
+	token.invalidateCacheBeforeMutation("update")
+	return token.updateSettings(DB, false)
+}
+
+// UpdateWithMonitorReset applies edited rules and restarts sampling without
+// re-enabling a stopped key or deleting its recorded reason for stopping.
+func (token *Token) UpdateWithMonitorReset() error {
+	token.invalidateCacheBeforeMutation("update monitor settings")
+	return DB.Transaction(func(tx *gorm.DB) error {
+		if err := token.updateSettings(tx, true); err != nil {
+			return err
+		}
+		return ResetTokenMonitorStateTx(tx, token.Id)
+	})
+}
+
+// UpdateStatus changes only status and, on re-enable, clears the monitor's
+// trigger and samples using the current locked row rather than a form snapshot.
+func (token *Token) UpdateStatus(status int) (int, error) {
+	if status != common.TokenStatusEnabled && status != common.TokenStatusDisabled {
+		return 0, common.NewMessage("Invalid request")
+	}
+	var current Token
+	var previous int
+	err := DB.Transaction(func(tx *gorm.DB) error {
+		if err := lockForUpdate(tx).First(&current, "id = ? AND user_id = ?", token.Id, token.UserId).Error; err != nil {
+			return err
+		}
+		previous = current.Status
+		if status == common.TokenStatusEnabled {
+			if previous == common.TokenStatusExpired && current.ExpiredTime != -1 && current.ExpiredTime <= common.GetTimestamp() {
+				return common.NewMessage("Token has expired and cannot be enabled. Please modify the expiration time or set it to never expire")
+			}
+			if previous == common.TokenStatusExhausted && !current.UnlimitedQuota && current.RemainQuota <= 0 {
+				return common.NewMessage("Token quota is exhausted and cannot be enabled. Please modify the remaining quota or set it to unlimited")
+			}
+		}
+		if status == previous {
+			return nil
+		}
+		current.invalidateCacheBeforeMutation("status update")
+		current.Status = status
+		if status == common.TokenStatusDisabled {
+			return tx.Model(&current).Update("status", status).Error
+		}
+		current.MonitorTriggeredRule = ""
+		current.MonitorTriggeredAt = 0
+		if err := tx.Model(&current).Select("status", "monitor_triggered_rule", "monitor_triggered_at").Updates(&current).Error; err != nil {
+			return err
+		}
+		return ResetTokenMonitorStateTx(tx, current.Id)
+	})
+	if err == nil {
+		*token = current
+	}
+	return previous, err
 }
 
 func (token *Token) SelectUpdate() (err error) {
-	if cacheErr := invalidateTokenCacheForMutation(token.Key); cacheErr != nil {
-		common.SysLog(common.LogText("failed to invalidate token cache before status update: %s", cacheErr.Error()))
-	}
+	token.invalidateCacheBeforeMutation("status update")
 	// This can update zero values
 	return DB.Model(token).Select("accessed_time", "status").Updates(token).Error
 }
 
 func (token *Token) Delete() (err error) {
-	if cacheErr := invalidateTokenCacheForMutation(token.Key); cacheErr != nil {
-		common.SysLog(common.LogText("failed to invalidate token cache before delete: %s", cacheErr.Error()))
-	}
-	return DB.Delete(token).Error
+	token.invalidateCacheBeforeMutation("delete")
+	return DB.Transaction(func(tx *gorm.DB) error {
+		if err = tx.Delete(token).Error; err != nil {
+			return err
+		}
+		return ResetTokenMonitorStateTx(tx, token.Id)
+	})
 }
 
 func (token *Token) IsModelLimitsEnabled() bool {

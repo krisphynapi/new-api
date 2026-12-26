@@ -29,6 +29,7 @@ const (
 	accessTokenLookupContextKey   = "access_token_lookup"
 	accessTokenIdentityContextKey = "access_token_identity"
 	accessTokenSessionRequiredMsg = "a dashboard login session is required"
+	hideDashboardRouteContextKey  = "hide_dashboard_route"
 )
 
 type dashboardCredentialKind int
@@ -149,6 +150,15 @@ func RootAuth() func(c *gin.Context) {
 	}
 }
 
+// RootAuthOrNotFound uses the same identity, role, scope and audit checks as
+// RootAuth but does not disclose the route to callers who fail those checks.
+func RootAuthOrNotFound() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.Set(hideDashboardRouteContextKey, true)
+		authHelper(c, common.RoleRootUser)
+	}
+}
+
 // GetAuthIdentity returns a dashboard session identity. PAT-authenticated
 // requests intentionally have no SessionID and cannot manage browser sessions.
 func GetAuthIdentity(c *gin.Context) (service.AuthIdentity, bool) {
@@ -206,8 +216,9 @@ func authenticateDashboardRequest(c *gin.Context) (*model.UserBase, service.Auth
 
 func classifyDashboardCredential(c *gin.Context) (*model.UserBase, service.AuthIdentity, dashboardCredentialKind, error) {
 	raw, ok := authorizationToken(c.GetHeader("Authorization"))
-	if !ok {
+	if !ok && !c.GetBool(hideDashboardRouteContextKey) {
 		// EventSource / SSE 无法自定义请求头，允许用 ?access_token= 传参（spec 241）。
+		// Hidden management routes don't use EventSource and never take URL credentials.
 		raw = strings.TrimSpace(c.Query("access_token"))
 		ok = raw != ""
 	}
@@ -381,6 +392,10 @@ func setDashboardAuthContext(c *gin.Context, user *model.UserBase, identity serv
 // abortWithWebMessage answers a web console request; the web console
 // translates the message, and code, when set, stays a stable error code.
 func abortWithWebMessage(c *gin.Context, status int, code string, message *common.Message) {
+	if c.GetBool(hideDashboardRouteContextKey) && (status == http.StatusUnauthorized || status == http.StatusForbidden) {
+		c.AbortWithStatus(http.StatusNotFound)
+		return
+	}
 	var fields []gin.H
 	if code != "" {
 		fields = append(fields, gin.H{"code": code})
@@ -621,7 +636,17 @@ func TokenAuth() func(c *gin.Context) {
 			}
 		}
 		if err != nil {
-			if errors.Is(err, model.ErrDatabase) {
+			if errors.Is(err, model.ErrTokenMonitorDisabled) && token != nil {
+				messageKey := i18n.MsgTokenMonitorDisabled
+				if token.MonitorTriggeredRule == model.TokenMonitorRuleCacheHit {
+					messageKey = i18n.MsgTokenCacheMonitorDisabled
+				}
+				if allowIps := token.GetIpLimits(); len(allowIps) > 0 && !common.IsIpInCIDRList(net.ParseIP(c.ClientIP()), allowIps) {
+					abortWithOpenAiMessage(c, http.StatusUnauthorized, i18n.T(c, i18n.MsgTokenInvalid))
+					return
+				}
+				abortWithOpenAiMessage(c, http.StatusForbidden, i18n.T(c, messageKey), types.ErrorCode("token_monitor_disabled"))
+			} else if errors.Is(err, model.ErrDatabase) {
 				common.SysLog(common.LogText("TokenAuth ValidateUserToken database error: %s", err.Error()))
 				abortWithOpenAiMessage(c, http.StatusInternalServerError,
 					common.TranslateMessage(c, i18n.MsgDatabaseError))
@@ -861,6 +886,7 @@ func SetupContextForToken(c *gin.Context, token *model.Token, parts ...string) e
 	common.SetContextKey(c, constant.ContextKeyTokenGroup, token.Group)
 	common.SetContextKey(c, constant.ContextKeyTokenCrossGroupRetry, token.CrossGroupRetry)
 	common.SetContextKey(c, constant.ContextKeyTokenProtocolConversion, token.ProtocolConversion)
+	common.SetContextKey(c, constant.ContextKeyTokenMonitorConfig, token.GetMonitorConfig())
 	if token.AutoGroups != "" {
 		autoGroups, err := token.GetAutoGroups()
 		if err != nil {

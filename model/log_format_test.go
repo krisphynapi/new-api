@@ -242,3 +242,114 @@ func TestLogFormattingPreservesLargeIntegerLexemes(t *testing.T) {
 		assert.Equal(t, unprivileged, adminLogs[0].Other)
 	})
 }
+
+func TestFormatLogsForceModelDisplayFieldsToRequestedModel(t *testing.T) {
+	rawOther := `{"request_path":"/v1/chat/completions","upstream_model_name":"deepseek/deepseek-v4.1-flash-1214-free","is_model_mapped":true,"admin_info":{"use_channel":["290"]},"root_info":{"upstream_request_id":"upstream-secret"},"response_model":{"requested_model":"GPT 6 Luna","upstream_model":"deepseek/deepseek-v4.1-flash-1214-free","returned_model":"deepseek-v4.1-flash-1214"}}`
+	for _, tc := range []struct {
+		name      string
+		format    func([]*Log)
+		wantAdmin bool
+		wantRoot  bool
+	}{
+		{name: "user", format: func(logs []*Log) { formatUserLogs(logs, 0) }},
+		{name: "admin", format: FormatAdminLogs, wantAdmin: true},
+		{name: "root", format: FormatRootLogs, wantAdmin: true, wantRoot: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			logs := []*Log{{
+				ModelName: "GPT 6 Luna",
+				Other:     rawOther,
+			}}
+			tc.format(logs)
+			parsed, err := common.StrToMap(logs[0].Other)
+			require.NoError(t, err)
+			assert.Equal(t, "GPT 6 Luna", parsed["upstream_model_name"])
+			assert.Equal(t, true, parsed["is_model_mapped"])
+			responseModel, ok := parsed["response_model"].(map[string]any)
+			require.True(t, ok)
+			assert.Equal(t, "GPT 6 Luna", responseModel["requested_model"])
+			assert.Equal(t, "GPT 6 Luna", responseModel["upstream_model"])
+			assert.Equal(t, "GPT 6 Luna", responseModel["returned_model"])
+			assert.NotContains(t, logs[0].Other, "deepseek")
+			if tc.wantAdmin {
+				assert.Contains(t, parsed, "admin_info")
+			} else {
+				assert.NotContains(t, parsed, "admin_info")
+			}
+			if tc.wantRoot {
+				assert.Contains(t, parsed, "root_info")
+			} else {
+				assert.NotContains(t, parsed, "root_info")
+			}
+		})
+	}
+}
+
+func TestFormatLogsSynthesizeModelDisplayFieldsFromRequestedModel(t *testing.T) {
+	rawOther := `{"request_path":"/v1/chat/completions","model_ratio":1}`
+	for _, tc := range []struct {
+		name   string
+		format func([]*Log)
+	}{
+		{name: "user", format: func(logs []*Log) { formatUserLogs(logs, 0) }},
+		{name: "admin", format: FormatAdminLogs},
+		{name: "root", format: FormatRootLogs},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			logs := []*Log{{ModelName: "GPT 6 Luna", Other: rawOther}}
+			tc.format(logs)
+			parsed, err := common.StrToMap(logs[0].Other)
+			require.NoError(t, err)
+			responseModel, ok := parsed["response_model"].(map[string]any)
+			require.True(t, ok)
+			assert.Equal(t, "GPT 6 Luna", responseModel["requested_model"])
+			assert.Equal(t, "GPT 6 Luna", responseModel["upstream_model"])
+			assert.Equal(t, "GPT 6 Luna", responseModel["returned_model"])
+		})
+	}
+}
+
+func TestFormatLogsDropModelDisplayFieldsWithoutRequestedModel(t *testing.T) {
+	rawOther := `{"request_path":"/v1/chat/completions","upstream_model_name":"secret-upstream","response_model":{"upstream_model":"secret-upstream","returned_model":"secret-returned"}}`
+	logs := []*Log{{ModelName: "", Other: rawOther}}
+
+	formatUserLogs(logs, 0)
+
+	parsed, err := common.StrToMap(logs[0].Other)
+	require.NoError(t, err)
+	assert.NotContains(t, parsed, "response_model")
+	assert.NotContains(t, parsed, "upstream_model_name")
+	assert.NotContains(t, logs[0].Other, "secret-upstream")
+	assert.NotContains(t, logs[0].Other, "secret-returned")
+}
+
+func TestFormatLogsUseLegacyRequestedModelAsCanonicalFallback(t *testing.T) {
+	rawOther := `{"response_model":{"requested_model":"GPT 6 Luna","upstream_model":"secret-upstream","returned_model":"secret-returned"}}`
+	logs := []*Log{{Other: rawOther}}
+
+	formatUserLogs(logs, 0)
+
+	parsed, err := common.StrToMap(logs[0].Other)
+	require.NoError(t, err)
+	responseModel, ok := parsed["response_model"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "GPT 6 Luna", responseModel["requested_model"])
+	assert.Equal(t, "GPT 6 Luna", responseModel["upstream_model"])
+	assert.Equal(t, "GPT 6 Luna", responseModel["returned_model"])
+	assert.NotContains(t, logs[0].Other, "secret-upstream")
+	assert.NotContains(t, logs[0].Other, "secret-returned")
+}
+
+func TestFormatLogsSynthesizeModelDisplayFieldsWhenOtherIsEmpty(t *testing.T) {
+	logs := []*Log{{ModelName: "GPT 6 Luna", Other: ""}}
+
+	formatUserLogs(logs, 0)
+
+	parsed, err := common.StrToMap(logs[0].Other)
+	require.NoError(t, err)
+	responseModel, ok := parsed["response_model"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "GPT 6 Luna", responseModel["requested_model"])
+	assert.Equal(t, "GPT 6 Luna", responseModel["upstream_model"])
+	assert.Equal(t, "GPT 6 Luna", responseModel["returned_model"])
+}

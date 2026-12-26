@@ -53,6 +53,7 @@ const getGroupDefaults = (settings: BillingSettings) => ({
     settings['group_ratio_setting.group_special_usable_group'],
   // spec 174：分组媒体类型标签（图像/音频/视频）
   GroupMediaTags: settings['group_ratio_setting.group_media_tags'],
+  GroupCategories: settings['group_ratio_setting.group_categories'],
   MonitorExcludedGroups:
     settings['group_ratio_setting.monitor_excluded_groups'],
   // spec 039：需身份声明的分组（JSON 数组字符串）

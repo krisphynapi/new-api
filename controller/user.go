@@ -875,7 +875,7 @@ func GetUserModels(c *gin.Context) {
 			if _, ok := seen[m]; ok {
 				continue
 			}
-			if modelType != "" && perfmetrics.ClassifyModelType(m) != modelType {
+			if !modelMatchesType(g, m, modelType) {
 				continue
 			}
 			seen[m] = struct{}{}
@@ -893,6 +893,30 @@ func GetUserModels(c *gin.Context) {
 		"data":    models,
 	})
 	return
+}
+
+// modelMatchesType applies the optional ?type= filter. Media kinds with a
+// structural capability (image/video) are decided by what an enabled channel in
+// that group can actually serve, so a video model named without a media word
+// (MiniMax-H3) never reaches the chat picker. Audio keeps the name classifier
+// the TTS pages already use.
+func modelMatchesType(group, modelName, modelType string) bool {
+	if modelType == "" {
+		return true
+	}
+	switch modelType {
+	case string(model.MediaKindImage), string(model.MediaKindVideo):
+		return model.GroupServesMediaKind(group, modelName, model.MediaKind(modelType))
+	}
+	classified := perfmetrics.ClassifyModelType(modelName)
+	if modelType == "chat" {
+		if classified != "chat" {
+			return false
+		}
+		return !model.GroupServesMediaKind(group, modelName, model.MediaKindImage) &&
+			!model.GroupServesMediaKind(group, modelName, model.MediaKindVideo)
+	}
+	return classified == modelType
 }
 
 func UpdateUser(c *gin.Context) {

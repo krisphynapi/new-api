@@ -18,25 +18,19 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import {
   Activity,
-  AudioLines,
   Box,
-  Clapperboard,
   ClipboardList,
   ShoppingBag,
   FileText,
   Fingerprint,
   Globe,
   FlaskConical,
-  Gauge,
   HeartPulse,
-  Image as ImageIcon,
   Key,
   LayoutDashboard,
   ListChecks,
   ListTodo,
   MessageSquare,
-  MonitorCog,
-  Syringe,
   PlugZap,
   Radio,
   ServerCog,
@@ -45,7 +39,6 @@ import {
   User,
   Users,
   Wallet,
-  WandSparkles,
   Wheat,
   Store,
   Workflow,
@@ -53,18 +46,34 @@ import {
 import { useTranslation } from 'react-i18next'
 
 import { normalizeHref } from '@/components/layout/lib/url-utils'
-import type { NavLink, SidebarBadges, SidebarData } from '@/components/layout/types'
+import type {
+  NavLink,
+  SidebarBadges,
+  SidebarData,
+} from '@/components/layout/types'
 import { applySidebarStructure } from '@/features/sidebar-customization/structure'
 import { useSidebarStructure } from '@/features/sidebar-customization/use-sidebar-structure'
 import { useStatus } from '@/hooks/use-status'
 import { ROLE } from '@/lib/roles'
 
 const UPSTREAM_ACCOUNTS_URL = '/upstream-accounts'
+const REQUEST_PROCESSING_URL = '/request-processing'
 
 function isUpstreamAccountsLink(item: { url?: unknown }): boolean {
   return (
     typeof item.url === 'string' &&
     normalizeHref(item.url.split('#')[0]) === UPSTREAM_ACCOUNTS_URL
+  )
+}
+
+function isRequestProcessingLink(item: {
+  id?: unknown
+  url?: unknown
+}): boolean {
+  return (
+    item.id === 'request-processing' ||
+    (typeof item.url === 'string' &&
+      normalizeHref(item.url.split('#')[0]) === REQUEST_PROCESSING_URL)
   )
 }
 
@@ -132,6 +141,13 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
     icon: Globe,
     requiredRole: ROLE.SUPER_ADMIN,
   }
+  const requestProcessing: NavLink = {
+    id: 'request-processing',
+    title: t('Request processing'),
+    url: REQUEST_PROCESSING_URL,
+    icon: Workflow,
+    requiredPermission: { resource: 'task_plugin', action: 'bind' },
+  }
 
   const navGroups: SidebarData['navGroups'] = [
     {
@@ -164,24 +180,16 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
         },
         {
           id: 'dashboard',
-          title: t('Dashboard'),
+          title: t('Model Call Analytics'),
           url: '/dashboard/models',
           icon: LayoutDashboard,
         },
         {
-          // spec 192：「模型能力」从管理员栏移到「模型监控」下。
-          // 页面仍只对 root 开放，因此条目保留 requiredRole，普通用户看不到。
-          id: 'model-monitoring',
-          title: t('Model Monitoring'),
-          icon: MonitorCog,
-          items: [
-            {
-              id: 'model-status',
-              title: t('Model Status'),
-              url: '/model-monitor',
-              icon: HeartPulse,
-            },
-          ],
+          // 单页入口直接平铺，不再套一层只有单个子项的父菜单。
+          id: 'model-status',
+          title: t('Model Status'),
+          url: '/model-monitor',
+          icon: HeartPulse,
         },
         {
           id: 'keys',
@@ -204,47 +212,7 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
           url: '/rice',
           icon: Wheat,
         },
-        {
-          // spec 340：注入中心（原名野生猴子）—— 用户自配上游、按流量计费，
-          // 请求抵达上游前可被看清与改写。
-          // 放在「常规」分组 —— 它是所有用户都能用的自助业务，跟 API 密钥同级，
-          // 不属于「个人」设置类。
-          // 注意 id 保持 'wild-monkey' 不变：用户已保存的侧边栏自定义配置按 id 索引，
-          // 改 id 会让他们的配置静默丢失。
-          id: 'wild-monkey',
-          title: t('Injection Center'),
-          url: '/inject-center',
-          icon: Syringe,
-        },
         ...logNavItems,
-        {
-          // 媒体处理：与「日志」一致的可展开母项，包含图像处理与音频处理。
-          id: 'media-processing',
-          title: t('Media Processing'),
-          icon: ImageIcon,
-          items: [
-            {
-              // spec 250：图像工作台（合并原「图像处理」与「生图工作台」）
-              id: 'media-workbench',
-              title: t('Image Workbench'),
-              url: '/image-generator/workbench',
-              icon: WandSparkles,
-            },
-            {
-              id: 'media-audio',
-              title: t('Audio Processing'),
-              url: '/image-generator/audio',
-              icon: AudioLines,
-            },
-            {
-              // spec 174：视频处理（异步视频生成任务）
-              id: 'media-video',
-              title: t('Video Processing'),
-              url: '/image-generator/video',
-              icon: Clapperboard,
-            },
-          ],
-        },
       ],
     },
     {
@@ -270,19 +238,11 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
           icon: ShieldCheck,
         },
         {
-          // spec 096：系统活动母按钮（个人分组底部，可展开收起）。
-          id: 'system-activity',
-          title: t('System Activity'),
-          icon: Activity,
-          items: [
-            {
-              // spec 251：问卷调查（用户填写，管理员可管理）。
-              id: 'questionnaires',
-              title: t('Questionnaires'),
-              url: '/questionnaires',
-              icon: ListChecks,
-            },
-          ],
+          // spec 251：问卷调查（用户填写，管理员可管理）。
+          id: 'questionnaires',
+          title: t('Questionnaires'),
+          url: '/questionnaires',
+          icon: ListChecks,
         },
       ],
     },
@@ -314,30 +274,6 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
           requiredPermission: { resource: 'user', action: 'read' },
         },
         {
-          // spec 176：原「监控管理」改名「模型管理」并升为母项，
-          // 与「日志」「媒体处理」同级，子项为性能管理 / 能力管理。
-          id: 'model-management',
-          title: t('Model Management'),
-          icon: HeartPulse,
-          requiredAnyPermission: [
-            { resource: 'model', action: 'read' },
-            { resource: 'priority_queue', action: 'read' },
-          ],
-          items: [
-            {
-              // spec 190：「性能管理」改名「状态管理」（对应模型状态页的调整项）
-              id: 'status-management',
-              title: t('Status Management'),
-              url: '/monitor-admin',
-              icon: Gauge,
-              requiredAnyPermission: [
-                { resource: 'model', action: 'read' },
-                { resource: 'priority_queue', action: 'read' },
-              ],
-            },
-          ],
-        },
-        {
           // spec 289：兑换码 / 订阅套餐 / 订单流水合并为「商品与支付」单页。
           id: 'commerce',
           title: t('Commerce & Payments'),
@@ -365,13 +301,7 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
           icon: PlugZap,
           requiredPermission: { resource: 'ops', action: 'read' },
         },
-        {
-          id: 'request-processing',
-          title: t('Request processing'),
-          url: '/request-processing',
-          icon: Workflow,
-          requiredPermission: { resource: 'task_plugin', action: 'bind' },
-        },
+        requestProcessing,
         {
           id: 'system-settings',
           title: t('System Settings'),
@@ -417,28 +347,72 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
         isUpstreamAccountsLink(item) || item.items?.some(isUpstreamAccountsLink)
     )
   )
-  const protectUpstreamLink = <T extends { url?: unknown; requiredRole?: number }>(
+  const adminGroup = structuredGroups.find((group) => group.id === 'admin')
+  const hasRequestProcessing =
+    adminGroup?.items.some(
+      (item) =>
+        isRequestProcessingLink(item) ||
+        item.items?.some(isRequestProcessingLink)
+    ) ?? false
+  const protectBuiltinLink = <
+    T extends {
+      id?: unknown
+      url?: unknown
+      requiredRole?: number
+      requiredPermission?: { resource: string; action: string }
+    },
+  >(
     item: T
-  ): T =>
-    isUpstreamAccountsLink(item)
-      ? {
-          ...item,
-          requiredRole: Math.max(item.requiredRole ?? 0, ROLE.SUPER_ADMIN),
-          configUrls: [UPSTREAM_ACCOUNTS_URL],
-        }
-      : item
+  ): T => {
+    if (isUpstreamAccountsLink(item)) {
+      return {
+        ...item,
+        requiredRole: Math.max(item.requiredRole ?? 0, ROLE.SUPER_ADMIN),
+        configUrls: [UPSTREAM_ACCOUNTS_URL],
+      }
+    }
+    if (isRequestProcessingLink(item)) {
+      return {
+        ...item,
+        requiredPermission: requestProcessing.requiredPermission,
+      }
+    }
+    return item
+  }
 
   return {
     navGroups: structuredGroups.map((group) => {
       const items = group.items.map((item) =>
         item.items
-          ? { ...item, items: item.items.map(protectUpstreamLink) }
-          : protectUpstreamLink(item)
+          ? { ...item, items: item.items.map(protectBuiltinLink) }
+          : protectBuiltinLink(item)
       )
       // Older saved admin menus replace the whole group and omit this entry.
       if (group.id === 'admin' && !hasUpstreamAccounts) {
-        const channelsIndex = items.findIndex((item) => item.url === '/channels')
-        items.splice(channelsIndex === -1 ? items.length : channelsIndex + 1, 0, upstreamAccounts)
+        const channelsIndex = items.findIndex(
+          (item) => item.url === '/channels'
+        )
+        items.splice(
+          channelsIndex === -1 ? items.length : channelsIndex + 1,
+          0,
+          upstreamAccounts
+        )
+      }
+      // An admin menu saved before request processing existed has no entry for it.
+      if (group.id === 'admin' && !hasRequestProcessing) {
+        const pluginsIndex = items.findIndex(
+          (item) => item.url === '/task-plugins'
+        )
+        const settingsIndex = items.findIndex(
+          (item) => item.id === 'system-settings'
+        )
+        let insertAt = items.length
+        if (pluginsIndex !== -1) {
+          insertAt = pluginsIndex + 1
+        } else if (settingsIndex !== -1) {
+          insertAt = settingsIndex
+        }
+        items.splice(insertAt, 0, requestProcessing)
       }
       return { ...group, items }
     }),

@@ -20,6 +20,7 @@ import { flexRender, type Cell, type Table } from '@tanstack/react-table'
 import { Database } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
+import { StatusBadge } from '@/components/status-badge'
 import {
   Empty,
   EmptyDescription,
@@ -28,12 +29,14 @@ import {
   EmptyTitle,
 } from '@/components/ui/empty'
 import { Skeleton } from '@/components/ui/skeleton'
+import { formatTimestampToDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 import { LOG_TYPE_ENUM } from '../constants'
 import type { UsageLog } from '../data/schema'
+import { mjStatusMapper } from '../lib/mappers'
 import { TASK_MOBILE_SUMMARY_FIELDS } from '../lib/task-mobile-layout'
-import type { LogCategory } from '../types'
+import type { LogCategory, MidjourneyLog } from '../types'
 import { CommonLogMobileCard } from './common-log-mobile-card'
 
 const logTypeRowTint: Record<number, string> = {
@@ -193,47 +196,115 @@ function TaskLogsCard<TData>({
 
 function DrawingLogsCard<TData>({
   cells,
+  log,
 }: {
   cells: Map<string, Cell<TData, unknown>>
+  log?: MidjourneyLog
 }) {
   const { t } = useTranslation()
 
   const actionCell = cells.get('action')
   const codeCell = cells.get('code')
-  const submitTimeCell = cells.get('submit_time')
+  const durationCell = cells.get('duration')
+  const channelCell = cells.get('channel')
+  const imageCell = cells.get('image_url')
+  const promptCell = cells.get('prompt')
+  const failReasonCell = cells.get('fail_reason')
+  const status = log?.status ?? ''
+  const hasPrompt = !!log?.prompt?.trim()
+  const hasFailReason = !!log?.fail_reason?.trim()
 
   return (
-    <div className='space-y-2.5'>
-      <div className='flex min-w-0 items-start justify-between gap-3'>
-        <CompactCell cell={actionCell} className='flex-1' />
-        <CompactCell cell={codeCell} className='shrink-0 text-right' />
+    <div className='min-w-0 space-y-1.5 text-xs leading-4'>
+      <div className='flex min-w-0 items-center gap-2'>
+        {actionCell && <CompactCell cell={actionCell} className='shrink-0' />}
+        <span
+          className='min-w-0 flex-1 truncate font-mono text-xs font-medium'
+          title={log?.model_name || log?.description || undefined}
+        >
+          {log?.model_name || log?.description || '-'}
+        </span>
+        {status ? (
+          <StatusBadge
+            label={t(mjStatusMapper.getLabel(status))}
+            variant={mjStatusMapper.getVariant(status)}
+            size='sm'
+            copyable={false}
+            className='shrink-0'
+          />
+        ) : null}
       </div>
 
-      <div className='grid grid-cols-2 gap-1.5'>
-        <SummaryField label={t('Submit Time')} cell={submitTimeCell} />
-        <SummaryField
-          label={t('Channel')}
-          cell={cells.get('channel')}
-          primaryOnly
-        />
-        <SummaryField label={t('Task ID')} cell={cells.get('mj_id')} />
-        <SummaryField
-          label={t('Duration')}
-          cell={cells.get('duration')}
-          primaryOnly
-        />
-        <SummaryField label={t('Image')} cell={cells.get('image_url')} />
-        <SummaryField
-          label={t('Prompt')}
-          cell={cells.get('prompt')}
-          primaryOnly
-        />
-        <SummaryField
-          label={t('Fail Reason')}
-          cell={cells.get('fail_reason')}
-          className='col-span-2 bg-transparent px-0 py-0'
-        />
+      {(log?.submit_time || durationCell || channelCell || codeCell) && (
+        <div className='text-muted-foreground flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1'>
+          {log?.submit_time ? (
+            <span className='font-mono tabular-nums'>
+              {formatTimestampToDate(log.submit_time, 'milliseconds')}
+            </span>
+          ) : null}
+          {durationCell && (
+            <CompactCell cell={durationCell} primaryOnly className='shrink-0' />
+          )}
+          {channelCell && (
+            <CompactCell cell={channelCell} primaryOnly className='shrink-0' />
+          )}
+          {codeCell && <CompactCell cell={codeCell} className='shrink-0' />}
+        </div>
+      )}
+
+      <div className='flex min-w-0 items-center gap-1.5'>
+        <span className='text-muted-foreground shrink-0 text-[11px]'>
+          {t('Task ID')}
+        </span>
+        {log?.mj_id ? (
+          <StatusBadge
+            label={log.mj_id}
+            copyText={log.mj_id}
+            variant='neutral'
+            size='sm'
+            className='border-border/60 bg-muted/30 !text-foreground max-w-full min-w-0 truncate rounded-md border px-1.5 py-0.5 font-mono'
+          />
+        ) : (
+          <span className='text-muted-foreground/60'>-</span>
+        )}
+        {imageCell && log?.image_url ? (
+          <span className='ml-auto flex shrink-0 items-center gap-1'>
+            <span className='text-muted-foreground text-[11px]'>
+              {t('Image')}
+            </span>
+            <CompactCell cell={imageCell} />
+          </span>
+        ) : null}
       </div>
+
+      {hasPrompt ? (
+        <div className='flex min-w-0 items-baseline gap-1.5'>
+          <span className='text-muted-foreground shrink-0 text-[11px]'>
+            {t('Prompt')}
+          </span>
+          <CompactCell
+            cell={promptCell}
+            className='min-w-0 flex-1 [&_button]:w-full [&_button]:max-w-full [&_span]:block [&_span]:truncate'
+          />
+        </div>
+      ) : log?.source === 'consume_log' ? (
+        <div className='text-muted-foreground/60 flex min-w-0 items-baseline gap-1.5 text-[11px]'>
+          <span className='shrink-0'>{t('Prompt')}</span>
+          <span className='truncate'>{t('Not recorded')}</span>
+        </div>
+      ) : null}
+
+      {hasFailReason ? (
+        <div className='flex min-w-0 items-baseline gap-1.5'>
+          <span className='text-muted-foreground shrink-0 text-[11px]'>
+            {t('Fail Reason')}
+          </span>
+          <CompactCell
+            cell={failReasonCell}
+            className='min-w-0 flex-1 [&_button]:w-full [&_button]:max-w-full [&_span]:block [&_span]:truncate'
+          />
+        </div>
+      ) : null}
     </div>
   )
 }
@@ -298,7 +369,8 @@ export function UsageLogsMobileList<TData>({
             className={cn(
               logCategory === 'common'
                 ? 'border-border/60 bg-card min-w-0 rounded-xl border p-3.5'
-                : 'border-border/40 border-b border-l-2 border-l-transparent p-3 transition-colors last:border-b-0',
+                : 'border-border/40 border-b border-l-2 border-l-transparent transition-colors last:border-b-0',
+              logCategory === 'drawing' ? 'p-2.5' : 'p-3',
               tintClass
             )}
           >
@@ -309,7 +381,12 @@ export function UsageLogsMobileList<TData>({
               />
             )}
             {logCategory === 'task' && <TaskLogsCard cells={cells} />}
-            {logCategory === 'drawing' && <DrawingLogsCard cells={cells} />}
+            {logCategory === 'drawing' && (
+              <DrawingLogsCard
+                cells={cells}
+                log={row.original as MidjourneyLog}
+              />
+            )}
           </div>
         )
       })}

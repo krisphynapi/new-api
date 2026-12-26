@@ -606,6 +606,28 @@ type GeminiUsageMetadata struct {
 	ToolUsePromptTokensDetails []GeminiPromptTokensDetails `json:"toolUsePromptTokensDetails"`
 	CandidatesTokensDetails    []GeminiPromptTokensDetails `json:"candidatesTokensDetails"`
 	BillingUsage               *BillingUsage               `json:"billing_usage,omitempty"`
+
+	// CacheTelemetryReported records whether cachedContentTokenCount was
+	// explicitly present in the upstream payload (including explicit zero).
+	CacheTelemetryReported bool `json:"-"`
+}
+
+func (m *GeminiUsageMetadata) UnmarshalJSON(data []byte) error {
+	type alias GeminiUsageMetadata
+	var aux alias
+	if err := json.Unmarshal(data, &aux); err != nil {
+		return err
+	}
+	*m = GeminiUsageMetadata(aux)
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return nil
+	}
+	if hasJSONValue(raw, "cachedContentTokenCount") ||
+		hasJSONValue(raw, "cached_content_token_count") {
+		m.CacheTelemetryReported = true
+	}
+	return nil
 }
 
 type GeminiPromptTokensDetails struct {

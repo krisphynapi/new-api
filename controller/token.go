@@ -42,12 +42,17 @@ type tokenRequest struct {
 	AllowUserQuotaQuery *bool `json:"allow_user_quota_query"`
 	// 指针区分“未传”和显式空串：更新时未传则保留原协议转换设置。
 	ProtocolConversion *string `json:"protocol_conversion"`
+	// MonitorConfig is optional for backwards compatibility: omissions keep
+	// the existing config on update and use the disabled default on create.
+	MonitorConfig *model.TokenMonitorConfig `json:"monitor_config"`
 }
 
 type tokenResponse struct {
 	*model.Token
-	AutoGroups        []string `json:"auto_groups"`
-	AllowRiceFallback bool     `json:"allow_rice_fallback"`
+	AutoGroups        []string                   `json:"auto_groups"`
+	AllowRiceFallback bool                       `json:"allow_rice_fallback"`
+	MonitorConfig     model.TokenMonitorConfig   `json:"monitor_config"`
+	MonitorRuntime    *model.TokenMonitorRuntime `json:"monitor_runtime"`
 }
 
 func maxTokenQuota() int {
@@ -64,6 +69,16 @@ func buildMaskedTokenResponse(token *model.Token) *tokenResponse {
 	if token == nil {
 		return nil
 	}
+	return buildMaskedTokenResponseWithRuntime(token, model.GetTokenMonitorRuntime(token.Id))
+}
+
+func buildMaskedTokenResponseWithRuntime(token *model.Token, runtime *model.TokenMonitorRuntime) *tokenResponse {
+	if token == nil {
+		return nil
+	}
+	if runtime == nil {
+		runtime = &model.TokenMonitorRuntime{CacheSamples: []model.TokenMonitorCacheSample{}}
+	}
 	maskedToken := *token
 	maskedToken.Key = token.GetMaskedKey()
 	autoGroups, err := token.GetAutoGroups()
@@ -79,15 +94,41 @@ func buildMaskedTokenResponse(token *model.Token) *tokenResponse {
 		common.SysError(common.LogText("failed to parse Rice fallback setting for token %d: %v", token.Id, err))
 		allowRiceFallback = false
 	}
-	return &tokenResponse{Token: &maskedToken, AutoGroups: autoGroups, AllowRiceFallback: allowRiceFallback}
+	return &tokenResponse{
+		Token:             &maskedToken,
+		AutoGroups:        autoGroups,
+		AllowRiceFallback: allowRiceFallback,
+		MonitorConfig:     token.GetMonitorConfig(),
+		MonitorRuntime:    runtime,
+	}
 }
 
 func buildMaskedTokenResponses(tokens []*model.Token) []*tokenResponse {
+	ids := make([]int, 0, len(tokens))
+	for _, token := range tokens {
+		if token != nil {
+			ids = append(ids, token.Id)
+		}
+	}
+	runtimes := model.GetTokenMonitorRuntimes(ids)
 	maskedTokens := make([]*tokenResponse, 0, len(tokens))
 	for _, token := range tokens {
-		maskedTokens = append(maskedTokens, buildMaskedTokenResponse(token))
+		var runtime *model.TokenMonitorRuntime
+		if token != nil {
+			runtime = runtimes[token.Id]
+		}
+		maskedTokens = append(maskedTokens, buildMaskedTokenResponseWithRuntime(token, runtime))
 	}
 	return maskedTokens
+}
+
+func normalizeAndValidateMonitorConfig(c *gin.Context, input model.TokenMonitorConfig) (model.TokenMonitorConfig, bool) {
+	cfg := model.NormalizeTokenMonitorConfig(input)
+	if err := model.ValidateTokenMonitorConfig(cfg); err != nil {
+		common.ApiError(c, err)
+		return cfg, false
+	}
+	return cfg, true
 }
 
 func getTokenRequestUserGroup(c *gin.Context) (string, error) {
@@ -359,6 +400,14 @@ func AddToken(c *gin.Context) {
 		common.ApiErrorT(c, "Maximum number of tokens reached ({{max}})", map[string]any{"max": maxTokens})
 		return
 	}
+	monitorConfig := model.NewTokenMonitorConfig()
+	if request.MonitorConfig != nil {
+		var ok bool
+		monitorConfig, ok = normalizeAndValidateMonitorConfig(c, *request.MonitorConfig)
+		if !ok {
+			return
+		}
+	}
 	if token.Group == "auto" {
 		if !setTokenAutoGroups(c, &token, request.AutoGroups.Groups) {
 			return
@@ -398,6 +447,13 @@ func AddToken(c *gin.Context) {
 		CrossGroupRetry:    token.CrossGroupRetry,
 		AutoGroups:         token.AutoGroups,
 		ProtocolConversion: protocolConversion,
+	}
+	if err := model.SetTokenMonitorConfig(&cleanToken, monitorConfig); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	if model.TokenMonitorConfigActive(monitorConfig) {
+		cleanToken.MonitorStartedAt = common.GetTimestamp()
 	}
 	cleanToken.AllowUserQuotaQuery = request.AllowUserQuotaQuery == nil || *request.AllowUserQuotaQuery
 	err = cleanToken.Insert()
@@ -482,18 +538,10 @@ func UpdateToken(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
-	if token.Status == common.TokenStatusEnabled {
-		if cleanToken.Status == common.TokenStatusExpired && cleanToken.ExpiredTime <= common.GetTimestamp() && cleanToken.ExpiredTime != -1 {
-			common.ApiErrorT(c, "Token has expired and cannot be enabled. Please modify the expiration time or set it to never expire")
-			return
-		}
-		if cleanToken.Status == common.TokenStatusExhausted && cleanToken.RemainQuota <= 0 && !cleanToken.UnlimitedQuota {
-			common.ApiErrorT(c, "Token quota is exhausted and cannot be enabled. Please modify the remaining quota or set it to unlimited")
-			return
-		}
-	}
+	monitorConfigChanged := false
+	previousMonitor := previous.GetMonitorConfig()
 	if statusOnly != "" {
-		cleanToken.Status = token.Status
+		previous.Status, err = cleanToken.UpdateStatus(token.Status)
 	} else {
 		// If you add more fields, please also update token.Update()
 		cleanToken.Name = token.Name
@@ -533,8 +581,32 @@ func UpdateToken(c *gin.Context) {
 				return
 			}
 		}
+		if request.MonitorConfig != nil {
+			monitorConfig, ok := normalizeAndValidateMonitorConfig(c, *request.MonitorConfig)
+			if !ok {
+				return
+			}
+			if err := model.SetTokenMonitorConfig(cleanToken, monitorConfig); err != nil {
+				common.ApiError(c, err)
+				return
+			}
+			wasActive := model.TokenMonitorConfigActive(previousMonitor)
+			isActive := model.TokenMonitorConfigActive(monitorConfig)
+			if !isActive {
+				cleanToken.MonitorStartedAt = 0
+			} else if !wasActive || cleanToken.MonitorStartedAt <= 0 {
+				cleanToken.MonitorStartedAt = common.GetTimestamp()
+			}
+			if model.TokenMonitorConfigHash(previousMonitor) != model.TokenMonitorConfigHash(monitorConfig) {
+				monitorConfigChanged = true
+			}
+		}
+		if monitorConfigChanged {
+			err = cleanToken.UpdateWithMonitorReset()
+		} else {
+			err = cleanToken.Update()
+		}
 	}
-	err = cleanToken.Update()
 	if err != nil {
 		common.ApiError(c, err)
 		return
@@ -563,6 +635,7 @@ func UpdateToken(c *gin.Context) {
 				(previous.AllowIps != nil && cleanToken.AllowIps != nil && *previous.AllowIps != *cleanToken.AllowIps)},
 			{"allow_user_quota_query", previous.AllowUserQuotaQuery != cleanToken.AllowUserQuotaQuery},
 			{"protocol_conversion", previous.ProtocolConversion != cleanToken.ProtocolConversion},
+			{"monitor_config", monitorConfigChanged},
 			{"group", previous.Group != cleanToken.Group},
 			{"cross_group_retry", previous.CrossGroupRetry != cleanToken.CrossGroupRetry},
 			{"auto_groups", previous.AutoGroups != cleanToken.AutoGroups},
@@ -573,6 +646,14 @@ func UpdateToken(c *gin.Context) {
 			}
 		}
 		params["changed_fields"] = changedFields
+	}
+	// A monitor may have changed the status after the settings snapshot.
+	if statusOnly == "" {
+		cleanToken, err = model.GetTokenByIds(token.Id, userId)
+		if err != nil {
+			common.ApiError(c, err)
+			return
+		}
 	}
 	common.SetContextKey(c, constant.ContextKeyTokenAuditSucceeded, true)
 	c.JSON(http.StatusOK, gin.H{

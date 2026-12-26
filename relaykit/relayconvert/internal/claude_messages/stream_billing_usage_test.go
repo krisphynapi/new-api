@@ -64,3 +64,29 @@ func TestTerminalSidecarRemainsAuthoritativeAgainstFinalize(t *testing.T) {
 	FinalizeClaudeStreamBillingUsage(info)
 	assert.Equal(t, 7, info.Usage.BillingUsage.ClaudeUsage.OutputTokens)
 }
+
+func TestClaudeStreamPreservesExplicitZeroCacheTelemetry(t *testing.T) {
+	t.Parallel()
+
+	info := &ClaudeResponseInfo{Usage: &dto.Usage{}}
+	ok := FormatClaudeResponseInfo(&dto.ClaudeResponse{
+		Type: "message_start",
+		Message: &dto.ClaudeMediaMessage{
+			Id:    "msg_zero_cache",
+			Model: "claude-test",
+			Usage: &dto.ClaudeUsage{
+				InputTokens:              10,
+				CacheReadInputTokens:     0,
+				CacheCreationInputTokens: 0,
+				OutputTokens:             0,
+				CacheTelemetryReported:   true,
+			},
+		},
+	}, nil, info)
+	require.True(t, ok)
+	assert.True(t, info.Usage.CacheTelemetryReported)
+	require.NotNil(t, info.Usage.BillingUsage)
+	canonical, ok := info.Usage.BillingUsage.CanonicalUsage()
+	require.True(t, ok)
+	assert.True(t, canonical.CacheTelemetryReported)
+}

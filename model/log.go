@@ -123,7 +123,7 @@ func assignDisplayLogIds(logs []*Log, startIdx int) {
 func formatUserLogs(logs []*Log, startIdx int) {
 	for i := range logs {
 		logs[i].ChannelName = ""
-		logs[i].Other = formatLogOtherJSON(logs[i].Other, logOtherVisibilityUser)
+		logs[i].Other = formatLogOtherJSON(logs[i].Other, logs[i].ModelName, logOtherVisibilityUser)
 	}
 	assignDisplayLogIds(logs, startIdx)
 }
@@ -179,7 +179,7 @@ func MarkLogsPriorityPass(logs []*Log) {
 // admin_info. Root callers must not pass their results through this formatter.
 func FormatAdminLogs(logs []*Log) {
 	for i := range logs {
-		logs[i].Other = formatLogOtherJSON(logs[i].Other, logOtherVisibilityAdmin)
+		logs[i].Other = formatLogOtherJSON(logs[i].Other, logs[i].ModelName, logOtherVisibilityAdmin)
 	}
 }
 
@@ -187,7 +187,7 @@ func FormatAdminLogs(logs []*Log) {
 // without removing root-only diagnostics.
 func FormatRootLogs(logs []*Log) {
 	for i := range logs {
-		logs[i].Other = formatLogOtherJSON(logs[i].Other, logOtherVisibilityRoot)
+		logs[i].Other = formatLogOtherJSON(logs[i].Other, logs[i].ModelName, logOtherVisibilityRoot)
 	}
 }
 
@@ -404,12 +404,21 @@ type RecordConsumeLogParams struct {
 	IsStream         bool              `json:"is_stream"`
 	Group            string            `json:"group"`
 	Other            *LogOther         `json:"other"`
+
+	// Token monitor observations. Cache values are normalized upstream usage
+	// passed by the text settlement path; non-text paths leave cache telemetry
+	// unavailable so only the billing rule observes them.
+	CacheTelemetryAvailable bool `json:"-"`
+	CacheInputTokens        int  `json:"-"`
+	CacheHitTokens          int  `json:"-"`
+	SkipTokenMonitor        bool `json:"-"`
 }
 
 func RecordConsumeLog(c *gin.Context, userId int, params RecordConsumeLogParams) {
 	// Request plugin report hooks read what the request settled, whether or
 	// not consume logs are kept.
 	common.SetContextKey(c, constant.ContextKeyConsumeLog, &params)
+	observeTokenConsume(c, params)
 	if !common.LogConsumeEnabled {
 		return
 	}
@@ -562,6 +571,7 @@ type LogFilter struct {
 	Group             string
 	RequestId         string
 	UpstreamRequestId string
+	IncludeRetries    bool
 	SkipCount         bool
 }
 
@@ -603,6 +613,12 @@ func (f LogFilter) apply(tx *gorm.DB) (*gorm.DB, error) {
 	}
 	if f.Group != "" {
 		tx = tx.Where("logs."+logGroupCol+" = ?", f.Group)
+	}
+	if !f.IncludeRetries {
+		// A client request has one request_id across channel/key attempts.
+		// Show only the final attempt by default; older rows with an empty
+		// request_id are preserved.
+		tx = tx.Where("(logs.request_id = '' OR logs.request_id IS NULL OR logs.id = (SELECT MAX(retry_latest.id) FROM logs AS retry_latest WHERE retry_latest.request_id = logs.request_id AND retry_latest.user_id = logs.user_id))")
 	}
 	tx = applyLogExclusions(tx, f.ExcludeGroups, f.ExcludeTypes)
 	return tx, nil
@@ -761,7 +777,7 @@ func StreamAllLogs(ctx context.Context, filter LogFilter, role int, fn func(*Log
 			}
 			log.ChannelName = name
 		}
-		log.Other = formatLogOtherJSON(log.Other, visibility)
+		log.Other = formatLogOtherJSON(log.Other, log.ModelName, visibility)
 		return fn(log)
 	})
 }
@@ -778,7 +794,7 @@ func StreamUserLogs(ctx context.Context, userId int, filter LogFilter, fn func(*
 		count++
 		log.Id = count
 		log.ChannelName = ""
-		log.Other = formatLogOtherJSON(log.Other, logOtherVisibilityUser)
+		log.Other = formatLogOtherJSON(log.Other, log.ModelName, logOtherVisibilityUser)
 		return fn(log)
 	})
 }

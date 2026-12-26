@@ -44,6 +44,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import type { GroupCategorySetting } from '@/lib/group-categories'
 import { cn } from '@/lib/utils'
 
 import {
@@ -79,6 +80,7 @@ export interface PricingToolbarProps {
   vendors: PricingVendor[]
   groups: string[]
   groupRatios?: Record<string, number>
+  groupCategories?: GroupCategorySetting
   tags: string[]
   models: PricingModel[]
   hasActiveFilters: boolean
@@ -239,6 +241,7 @@ export function PricingToolbar(props: PricingToolbarProps) {
               vendors={props.vendors}
               groups={props.groups}
               groupRatios={props.groupRatios}
+              groupCategories={props.groupCategories}
               tags={props.tags}
               models={props.models}
               hasActiveFilters={props.hasActiveFilters}

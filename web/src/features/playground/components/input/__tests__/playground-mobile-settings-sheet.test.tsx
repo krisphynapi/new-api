@@ -61,7 +61,6 @@ describe('playground mobile settings sheet (spec255 拆分入口)', () => {
       'Upload photo': 'Upload photo',
       'Take screenshot': 'Take screenshot',
       'Take photo': 'Take photo',
-      Search: 'Search',
       'Clear chat history': 'Clear chat history',
       'Clear chat history?': 'Clear chat history?',
       Clear: 'Clear',
@@ -88,11 +87,13 @@ describe('playground mobile settings sheet (spec255 拆分入口)', () => {
 
     expect(await screen.findByText('Upload file')).toBeVisible()
     expect(screen.getByText('Upload photo')).toBeVisible()
-    expect(screen.getByText('Search')).toBeVisible()
+    expect(
+      screen.queryByRole('button', { name: 'Search' })
+    ).not.toBeInTheDocument()
     expect(screen.queryByText('Temperature')).not.toBeInTheDocument()
   })
 
-  test('does not collect our own thinking selector', async () => {
+  test('keeps thinking effort out of parameter settings', async () => {
     const user = userEvent.setup()
     renderSheet({ section: 'parameters' })
 
@@ -111,17 +112,5 @@ describe('playground mobile settings sheet (spec255 拆分入口)', () => {
     await user.click(await screen.findByRole('button', { name: 'Clear' }))
 
     expect(props.onClearMessages).toHaveBeenCalled()
-  })
-
-  test('search switch reports the selected state change', async () => {
-    const user = userEvent.setup()
-    const props = renderSheet({ section: 'tools' })
-
-    await user.click(screen.getByRole('button', { name: 'Tools' }))
-    const searchButton = await screen.findByRole('button', { name: 'Search' })
-    expect(searchButton).toHaveAttribute('aria-pressed', 'false')
-
-    await user.click(searchButton)
-    expect(props.onConfigChange).toHaveBeenCalledWith('webSearch', true)
   })
 })

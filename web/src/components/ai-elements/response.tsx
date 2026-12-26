@@ -34,6 +34,7 @@ import {
   type FadeState,
 } from './response-fade'
 import { renderChildren, renderFootnotes } from './response-renderer'
+import { renderCodeBlock } from './response-renderer-blocks'
 import type { ResponseProps } from './response-types'
 
 const DEFAULT_PARSER_ID = 'new-api-response'
@@ -58,7 +59,13 @@ export const Response = memo((props: ResponseProps) => {
   const shouldAnimate = !isFinal
   const parserId = props.parserId ?? DEFAULT_PARSER_ID
   const markdown = getCachedMarkdown(parserId)
-  const shouldParseMarkdown = content.length <= MAX_PARSED_MARKDOWN_CHARS
+  // Preserve whole documents across blank lines and the Markdown size limit.
+  const standalone =
+    isFinal &&
+    /^(?:<!doctype\s+html\b[^>]*>\s*)?<(html|svg)\b/i.exec(content.trim())
+  const documentLanguage = standalone ? standalone[1].toLowerCase() : ''
+  const shouldParseMarkdown =
+    !documentLanguage && content.length <= MAX_PARSED_MARKDOWN_CHARS
   const fadeStateRef = useRef<FadeState | null>(null)
   if (fadeStateRef.current == null) {
     fadeStateRef.current = createFadeState()
@@ -80,7 +87,12 @@ export const Response = memo((props: ResponseProps) => {
   let renderedContent
   let footnotes
 
-  if (parsedContent.bodyNodes.length > 0) {
+  if (documentLanguage) {
+    renderedContent = renderCodeBlock(
+      { code: content, language: documentLanguage },
+      'document'
+    )
+  } else if (parsedContent.bodyNodes.length > 0) {
     if (shouldAnimate) {
       const fadeState = fadeStateRef.current
       const suppress =

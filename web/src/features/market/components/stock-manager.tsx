@@ -43,18 +43,14 @@ import {
 function stockStatusBadge(status: number, t: (key: string) => string) {
   if (status === 0)
     return (
-      <Badge variant='outline' className='text-[10px]'>
+      <Badge variant='outline' className='rounded-sm text-[10px]'>
         {t('Available')}
       </Badge>
     )
   if (status === 1)
-    return (
-      <Badge className='text-[10px]'>
-        {t('Sold')}
-      </Badge>
-    )
+    return <Badge className='rounded-sm text-[10px]'>{t('Sold')}</Badge>
   return (
-    <Badge variant='secondary' className='text-[10px]'>
+    <Badge variant='secondary' className='rounded-sm text-[10px]'>
       {t('Void')}
     </Badge>
   )
@@ -113,7 +109,9 @@ export function StockManagerDialog(props: {
       toast.success(t('Voided'))
       void invalidate()
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : t('Operation failed'))
+      toast.error(
+        error instanceof Error ? error.message : t('Operation failed')
+      )
     }
   }
 
@@ -125,7 +123,8 @@ export function StockManagerDialog(props: {
             {product?.name} · {t('Stock')}
           </DialogTitle>
           <DialogDescription className='text-xs'>
-            {t('On hand')}: {product?.remain_stock ?? 0} · {t('Sold')}: {product?.sold ?? 0} ·{' '}
+            {t('On hand')}: {product?.remain_stock ?? 0} · {t('Sold')}:{' '}
+            {product?.sold ?? 0} ·{' '}
             {product?.stock_mode === 'copyable'
               ? t('Same content, sell N copies')
               : product?.deliver_type === 'quota_redemption'
@@ -166,22 +165,33 @@ export function StockManagerDialog(props: {
           ) : (
             <div className='text-muted-foreground shrink-0 rounded-md border border-dashed px-3 py-2 text-[11px]'>
               {product?.deliver_type === 'file'
-                ? t('File products deliver the uploaded file; no stock import needed')
+                ? t(
+                    'File products deliver the uploaded file; no stock import needed'
+                  )
                 : product?.deliver_type === 'quota_redemption'
-                  ? t('Quota codes are generated at purchase time; no stock import needed')
+                  ? t(
+                      'Quota codes are generated at purchase time; no stock import needed'
+                    )
                   : t('This stock mode does not accept imported codes')}
             </div>
           )}
 
           <div className='min-h-0 flex-1 overflow-y-auto rounded-md border'>
             {query.isLoading ? (
-              <div className='text-muted-foreground py-8 text-center text-xs'>{t('Loading...')}</div>
+              <div className='text-muted-foreground py-8 text-center text-xs'>
+                {t('Loading...')}
+              </div>
             ) : rows.length === 0 ? (
-              <div className='text-muted-foreground py-8 text-center text-xs'>{t('No stock yet')}</div>
+              <div className='text-muted-foreground py-8 text-center text-xs'>
+                {t('No stock yet')}
+              </div>
             ) : (
               <div className='divide-y'>
                 {rows.map((row) => (
-                  <div key={row.id} className='flex items-center gap-2 px-2.5 py-1.5'>
+                  <div
+                    key={row.id}
+                    className='flex items-center gap-2 px-2.5 py-1.5'
+                  >
                     <span className='text-muted-foreground w-10 shrink-0 font-mono text-[10px]'>
                       #{row.id}
                     </span>

@@ -17,71 +17,25 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import {
-  cleanup,
-  render,
-  screen,
-  waitFor,
-  within,
-} from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { api } from '@/lib/api'
-import type { AdminPermissionMatrix } from '@/lib/admin-permissions'
-import { ROLE } from '@/lib/roles'
-import { useAuthStore } from '@/stores/auth-store'
 import {
   DEFAULT_CONFIG,
   type MonitorConfig,
 } from '@/features/model-monitor/config'
+import type { AdminPermissionMatrix } from '@/lib/admin-permissions'
+import { api } from '@/lib/api'
+import { ROLE } from '@/lib/roles'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { MonitorAdmin } from '../index'
-import type { PriorityQueueConfig, PriorityQueueStatus } from '../api'
 
 const MONITOR_CONFIG_FIXTURE: MonitorConfig = {
   ...DEFAULT_CONFIG,
-  rankConfigs: {
-    ...DEFAULT_CONFIG.rankConfigs,
-    overall: {
-      ...DEFAULT_CONFIG.rankConfigs.overall,
-      conditions: [
-        {
-          id: 'cond-1',
-          metric: 'success_rate',
-          op: 'gte',
-          value: 95,
-          enabled: true,
-        },
-      ],
-    },
-  },
-}
-
-const PRIORITY_CONFIG_FIXTURE: PriorityQueueConfig = {
-  enabled: true,
-  global_concurrency: 10,
-  default_concurrency: 2,
-  default_queue_timeout_ms: 1000,
-  groups: {
-    vip: {
-      concurrency: 5,
-      priority: 10,
-      queue_timeout_ms: 500,
-    },
-  },
-}
-
-const PRIORITY_STATUS_FIXTURE: PriorityQueueStatus = {
-  in_flight: 1,
-  waiting: 0,
-  global_cap: 10,
-  granted_total: 5,
-  rejected_total: 0,
-  timed_out_total: 0,
-  max_wait_ms: 0,
-  per_group: { vip: 1 },
-  waiting_by_group: {},
+  thresholds: { green: 85, yellow: 65 },
+  groupProbe: { height: 40, width: 3, count: 100 },
 }
 
 function mockApiResponses() {
@@ -94,9 +48,6 @@ function mockApiResponses() {
         },
       }
     }
-    if (url === '/api/model-monitor/models') {
-      return { data: { success: true, data: ['gpt-4o'] } }
-    }
     if (url === '/api/pricing') {
       return {
         data: {
@@ -105,27 +56,10 @@ function mockApiResponses() {
         },
       }
     }
-    if (url === '/api/priority-queue/config') {
-      return {
-        data: {
-          success: true,
-          data: PRIORITY_CONFIG_FIXTURE,
-        },
-      }
-    }
-    if (url === '/api/priority-queue/status') {
-      return {
-        data: {
-          success: true,
-          enabled: true,
-          status: PRIORITY_STATUS_FIXTURE,
-        },
-      }
-    }
     return { data: { success: true, data: null } }
   })
   const putSpy = vi.spyOn(api, 'put').mockResolvedValue({
-    data: { success: true, data: PRIORITY_CONFIG_FIXTURE },
+    data: { success: true, data: null },
   })
   return { getSpy, putSpy }
 }
@@ -135,9 +69,7 @@ function renderMonitorAdmin(adminPermissions: AdminPermissionMatrix) {
     id: 2,
     username: 'sub-admin',
     role: ROLE.ADMIN,
-    permissions: {
-      admin_permissions: adminPermissions,
-    },
+    permissions: { admin_permissions: adminPermissions },
   })
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -149,236 +81,101 @@ function renderMonitorAdmin(adminPermissions: AdminPermissionMatrix) {
   )
 }
 
-function getCardContainer(title: string): HTMLElement {
-  const header = screen.getByRole('button', { name: new RegExp(`^${title}`) })
-  const card = header.closest('[data-slot="card"]')
-  if (!(card instanceof HTMLElement)) {
-    throw new Error(`Card container not found for ${title}`)
-  }
-  return card
-}
-
-describe('MonitorAdmin permissions', () => {
+describe('MonitorAdmin simplified settings', () => {
   afterEach(() => {
     cleanup()
     vi.restoreAllMocks()
     useAuthStore.getState().auth.reset()
   })
 
-  it('renders ModelMonitorSettingsSection read-only without PriorityQueueCard when user only has model:read', async () => {
-    const { getSpy, putSpy } = mockApiResponses()
-    const user = userEvent.setup()
-
+  it('shows only flat essential settings without rounded cards or decorative colors', async () => {
+    const { getSpy } = mockApiResponses()
     renderMonitorAdmin({ model: { read: true } })
 
-    const thresholdsToggle = await screen.findByRole('button', {
+    const thresholdHeading = await screen.findByRole('heading', {
       name: 'Thresholds',
     })
-    expect(screen.queryByText('Concurrency & priority')).not.toBeInTheDocument()
+    const root = thresholdHeading.closest('.divide-y') as HTMLElement | null
+    expect(root).not.toBeNull()
+    expect(root).not.toHaveClass('rounded-lg')
+    expect(
+      root?.querySelector('.rounded-lg, .rounded-xl, .rounded-full')
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { name: 'Number colors' })
+    ).not.toBeInTheDocument()
+    for (const removed of [
+      'Ping',
+      'Default frequency',
+      'Per-model frequency',
+      'Overall ranking',
+      'Success rate ranking',
+      'Latency ranking',
+      'Throughput ranking',
+      'Concurrency & priority',
+    ]) {
+      expect(
+        screen.queryByRole('button', { name: new RegExp(`^${removed}`) })
+      ).not.toBeInTheDocument()
+    }
     expect(getSpy).not.toHaveBeenCalledWith('/api/priority-queue/config')
+    expect(getSpy).not.toHaveBeenCalledWith('/api/model-monitor/models')
+  })
+
+  it('keeps controls read-only without settings_models:write', async () => {
+    const { putSpy } = mockApiResponses()
+    renderMonitorAdmin({ model: { read: true } })
+
     expect(
       screen.queryByRole('button', { name: 'Save' })
     ).not.toBeInTheDocument()
-
-    await user.click(
-      screen.getByRole('button', { name: 'Groups shown in model status' })
-    )
-    const vipCheckbox = await screen.findByRole('checkbox', { name: 'vip' })
-    expect(vipCheckbox).toHaveAttribute('aria-disabled', 'true')
-    await user.click(vipCheckbox)
-    expect(putSpy).not.toHaveBeenCalled()
-
-    await user.click(thresholdsToggle)
+    expect(
+      await screen.findByRole('checkbox', { name: 'vip' })
+    ).toHaveAttribute('aria-disabled', 'true')
     expect(await screen.findByLabelText(/Green threshold/)).toBeDisabled()
-    expect(screen.getByLabelText(/Yellow threshold/)).toBeDisabled()
-
-    await user.click(screen.getByRole('button', { name: 'Probe' }))
-    expect(await screen.findByLabelText('Probe height (px)')).toBeDisabled()
-
-    await user.click(screen.getByRole('button', { name: 'Group probe' }))
     expect(
       await screen.findByLabelText('Group probe height (px)')
     ).toBeDisabled()
-
-    await user.click(screen.getByRole('button', { name: 'Number colors' }))
-    const colorsCard = getCardContainer('Number colors')
-    for (const button of within(colorsCard).getAllByRole('button', {
-      name: 'Emerald',
-    })) {
-      expect(button).toBeDisabled()
-    }
-
-    await user.click(screen.getByRole('button', { name: 'Ping' }))
-    expect(
-      await screen.findByRole('checkbox', { name: 'Enable ping' })
-    ).toBeDisabled()
-    expect(screen.getByRole('checkbox', { name: 'Streaming' })).toBeDisabled()
-    expect(screen.getByRole('checkbox', { name: 'Tool call' })).toBeDisabled()
-    expect(screen.getByLabelText('Random length (chars)')).toBeDisabled()
-
-    await user.click(screen.getByRole('button', { name: 'Default frequency' }))
-    const defaultFreqCard = getCardContainer('Default frequency')
-    for (const input of within(defaultFreqCard).getAllByRole('spinbutton')) {
-      expect(input).toBeDisabled()
-    }
-
-    await user.click(
-      screen.getByRole('button', { name: 'Per-model frequency' })
-    )
-    expect(await screen.findByPlaceholderText('Search models')).toBeEnabled()
-
-    await user.click(screen.getByRole('button', { name: /Overall ranking/ }))
-    const overallCard = getCardContainer('Overall ranking')
-    expect(
-      await within(overallCard).findByRole('button', { name: 'Add condition' })
-    ).toBeDisabled()
-    expect(within(overallCard).getByLabelText('Success rate')).toBeDisabled()
-    expect(within(overallCard).getByRole('checkbox')).toBeDisabled()
-    for (const select of within(overallCard).getAllByRole('combobox')) {
-      expect(select).toBeDisabled()
-    }
-    expect(
-      within(overallCard).getByRole('button', { name: 'Delete' })
-    ).toBeDisabled()
-
-    await user.click(
-      screen.getByRole('button', { name: /Success rate ranking/ })
-    )
-    const successRateCard = getCardContainer('Success rate ranking')
-    expect(
-      await within(successRateCard).findByLabelText('Sort direction')
-    ).toBeDisabled()
+    expect(putSpy).not.toHaveBeenCalled()
   })
 
-  it('renders Save button and enabled inputs when user has model:read and settings_models:write', async () => {
-    mockApiResponses()
+  it('saves thresholds and group probe without dropping legacy config fields', async () => {
+    const { putSpy } = mockApiResponses()
     const user = userEvent.setup()
-
     renderMonitorAdmin({
       model: { read: true },
       settings_models: { write: true },
     })
 
     const saveButton = await screen.findByRole('button', { name: 'Save' })
-    expect(saveButton).toBeEnabled()
-    expect(screen.queryByText('Concurrency & priority')).not.toBeInTheDocument()
+    const greenInput = await screen.findByLabelText(/Green threshold/)
+    await user.clear(greenInput)
+    await user.type(greenInput, '90')
+    const countInput = await screen.findByLabelText('Group probe count')
+    await user.clear(countInput)
+    await user.type(countInput, '180')
+    await user.click(saveButton)
 
-    await user.click(
-      screen.getByRole('button', { name: 'Groups shown in model status' })
-    )
-    const vipCheckbox = await screen.findByRole('checkbox', { name: 'vip' })
-    expect(vipCheckbox).not.toHaveAttribute('aria-disabled', 'true')
-
-    await user.click(screen.getByRole('button', { name: 'Thresholds' }))
-    expect(await screen.findByLabelText(/Green threshold/)).toBeEnabled()
-
-    await user.click(screen.getByRole('button', { name: 'Ping' }))
-    expect(
-      await screen.findByRole('checkbox', { name: 'Enable ping' })
-    ).toBeEnabled()
-
-    await user.click(screen.getByRole('button', { name: /Overall ranking/ }))
-    const overallCard = getCardContainer('Overall ranking')
-    expect(
-      await within(overallCard).findByRole('button', { name: 'Add condition' })
-    ).toBeEnabled()
-    expect(
-      within(overallCard).getByRole('button', { name: 'Delete' })
-    ).toBeEnabled()
-
-    await user.click(
-      screen.getByRole('button', { name: /Success rate ranking/ })
-    )
-    const successRateCard = getCardContainer('Success rate ranking')
-    expect(
-      await within(successRateCard).findByLabelText('Sort direction')
-    ).toBeEnabled()
+    await waitFor(() => expect(putSpy).toHaveBeenCalled())
+    const [url, payload] = putSpy.mock.calls[0] as [
+      string,
+      { key: string; value: string },
+    ]
+    expect(url).toBe('/api/option/')
+    expect(payload.key).toBe('model_monitor_config')
+    const saved = JSON.parse(payload.value) as MonitorConfig
+    expect(saved.thresholds.green).toBe(90)
+    expect(saved.groupProbe?.count).toBe(180)
+    expect(saved.rankConfigs).toEqual(MONITOR_CONFIG_FIXTURE.rankConfigs)
+    expect(saved.tones).toEqual(MONITOR_CONFIG_FIXTURE.tones)
   })
 
-  it('keeps monitor settings read-only when only the old option permission is granted', async () => {
-    mockApiResponses()
-    renderMonitorAdmin({ model: { read: true }, option: { write: true } })
-
-    await screen.findByRole('button', { name: 'Thresholds' })
-    await userEvent
-      .setup()
-      .click(screen.getByRole('button', { name: 'Thresholds' }))
-    expect(await screen.findByLabelText(/Green threshold/)).toBeDisabled()
-  })
-
-  it('renders PriorityQueueCard read-only without ModelMonitorSettingsSection when user only has priority_queue:read', async () => {
+  it('hides all settings when the user cannot read models', async () => {
     const { getSpy } = mockApiResponses()
-
     renderMonitorAdmin({ priority_queue: { read: true } })
-
-    await screen.findByText('vip')
-    expect(screen.queryByText('Thresholds')).not.toBeInTheDocument()
-    expect(getSpy).not.toHaveBeenCalledWith('/api/model-monitor/config')
-
-    expect(screen.getByText('Read only')).toBeVisible()
-    const toggle = screen.getByRole('switch')
-    expect(toggle).toHaveAttribute('aria-disabled', 'true')
-
-    expect(
-      screen.getByLabelText('Global concurrency (0 = unlimited)')
-    ).toBeDisabled()
-    expect(screen.getByLabelText('Default group concurrency')).toBeDisabled()
-    expect(screen.getByLabelText('Default queue timeout (ms)')).toBeDisabled()
-
-    const card = getCardContainer('Concurrency & priority')
-    for (const input of within(card).getAllByRole('spinbutton')) {
-      expect(input).toBeDisabled()
-    }
-    expect(within(card).getByRole('combobox')).toBeDisabled()
-    expect(
-      within(card).getByRole('button', { name: 'Add group' })
-    ).toBeDisabled()
-    expect(within(card).getByRole('button', { name: 'Save' })).toBeDisabled()
-
-    const vipRow = screen.getByText('vip').closest('div')
-    if (!vipRow) throw new Error('Expected vip row')
-    expect(within(vipRow).getByRole('button')).toBeDisabled()
-  })
-
-  it('enables PriorityQueueCard controls and Save when user has priority_queue:read and priority_queue:configure', async () => {
-    mockApiResponses()
-    const user = userEvent.setup()
-
-    renderMonitorAdmin({
-      priority_queue: { read: true, configure: true },
-    })
-
-    await screen.findByText('vip')
     await waitFor(() => {
-      expect(screen.getByRole('combobox')).toHaveDisplayValue('Select group')
+      expect(screen.queryByText('Thresholds')).not.toBeInTheDocument()
     })
-
-    expect(screen.queryByText('Read only')).not.toBeInTheDocument()
-    expect(screen.getByRole('switch')).not.toHaveAttribute(
-      'aria-disabled',
-      'true'
-    )
-    expect(
-      screen.getByLabelText('Global concurrency (0 = unlimited)')
-    ).toBeEnabled()
-    expect(screen.getByLabelText('Default group concurrency')).toBeEnabled()
-    expect(screen.getByLabelText('Default queue timeout (ms)')).toBeEnabled()
-
-    const card = getCardContainer('Concurrency & priority')
-    for (const input of within(card).getAllByRole('spinbutton')) {
-      expect(input).toBeEnabled()
-    }
-    const groupSelect = within(card).getByRole('combobox')
-    expect(groupSelect).toBeEnabled()
-    expect(within(card).getByRole('button', { name: 'Save' })).toBeEnabled()
-
-    const vipRow = screen.getByText('vip').closest('div')
-    if (!vipRow) throw new Error('Expected vip row')
-    expect(within(vipRow).getByRole('button')).toBeEnabled()
-
-    await user.selectOptions(groupSelect, 'default')
-    expect(
-      within(card).getByRole('button', { name: 'Add group' })
-    ).toBeEnabled()
+    expect(getSpy).not.toHaveBeenCalledWith('/api/model-monitor/config')
   })
 })

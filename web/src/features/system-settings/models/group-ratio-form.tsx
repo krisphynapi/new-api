@@ -86,6 +86,8 @@ type GroupFormValues = {
   GroupMediaTags: string
   /** spec 180：不参与模型监控的分组（JSON 数组字符串） */
   MonitorExcludedGroups: string
+  /** 模型广场分组分类（JSON：{categories: [{id,name,icon}], assignments: {group: id}}） */
+  GroupCategories: string
 }
 
 type GroupRatioFormProps = {
@@ -283,6 +285,7 @@ export const GroupRatioForm = memo(function GroupRatioForm({
                 />
               }
               groupSpecialUsableGroup={values.GroupSpecialUsableGroup ?? ''}
+              groupCategories={values.GroupCategories ?? ''}
               onChange={(field, value) =>
                 handleFieldChange(field as keyof GroupFormValues, value)
               }
@@ -482,6 +485,32 @@ export const GroupRatioForm = memo(function GroupRatioForm({
                   <FormDescription>
                     {t(
                       'Nested JSON defining per-group rules for adding (+:), removing (-:), or appending usable groups.'
+                    )}
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name='GroupCategories'
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t('Group categories')}</FormLabel>
+                  <FormControl>
+                    <JsonCodeEditor
+                      value={field.value ?? ''}
+                      onChange={field.onChange}
+                      name={field.name}
+                      onBlur={field.onBlur}
+                      textareaRef={field.ref}
+                      heightClassName='h-56 min-h-56 max-h-56'
+                    />
+                  </FormControl>
+                  <FormDescription>
+                    {t(
+                      'JSON object with an ordered categories list and a group → category assignment map. Unassigned groups appear under Uncategorized.'
                     )}
                   </FormDescription>
                   <FormMessage />

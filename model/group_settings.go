@@ -28,8 +28,11 @@ func SaveGroupSettings(values map[string]string, renames map[string]string, expe
 			delete(renames, old)
 		}
 	}
-	if err := ratio_setting.CheckGroupRatio(values["GroupRatio"]); err != nil {
-		return err
+	groupRatio, savesGroupRatio := values["GroupRatio"]
+	if savesGroupRatio {
+		if err := ratio_setting.CheckGroupRatio(groupRatio); err != nil {
+			return err
+		}
 	}
 	var users []User
 	var tokens []Token
@@ -42,8 +45,15 @@ func SaveGroupSettings(values map[string]string, renames map[string]string, expe
 			return err
 		}
 		var before, after map[string]float64
-		if common.UnmarshalJsonStr(current.Value, &before) != nil || common.UnmarshalJsonStr(values["GroupRatio"], &after) != nil {
+		if common.UnmarshalJsonStr(current.Value, &before) != nil {
 			return errors.New("invalid group ratios")
+		}
+		if savesGroupRatio {
+			if common.UnmarshalJsonStr(groupRatio, &after) != nil {
+				return errors.New("invalid group ratios")
+			}
+		} else {
+			after = maps.Clone(before)
 		}
 		if strings.TrimSpace(expected) != "" {
 			var expectedMap map[string]float64
@@ -137,6 +147,10 @@ func SaveGroupSettings(values map[string]string, renames map[string]string, expe
 				var tags map[string][]string
 				if common.UnmarshalJsonStr(value, &tags) != nil {
 					return errors.New("invalid group media tags")
+				}
+			case "group_ratio_setting.group_categories":
+				if err := ratio_setting.CheckGroupCategoriesJSON(value); err != nil {
+					return err
 				}
 			}
 			if key == "GroupGroupRatio" || key == "group_ratio_setting.group_group_ratio" {
@@ -331,6 +345,25 @@ func renameGroupOption(key string, value any, renames map[string]string) any {
 			return out
 		}
 	}
+	if key == "group_ratio_setting.group_categories" {
+		if data, ok := value.(map[string]any); ok {
+			out := make(map[string]any, len(data))
+			for field, entry := range data {
+				out[field] = entry
+			}
+			if assignments, ok := data["assignments"].(map[string]any); ok {
+				renamed := make(map[string]any, len(assignments))
+				for group, categoryID := range assignments {
+					if name, exists := renames[group]; exists {
+						group = name
+					}
+					renamed[group] = categoryID
+				}
+				out["assignments"] = renamed
+			}
+			return out
+		}
+	}
 	if key == "group_ratio_setting.group_special_usable_group" {
 		if data, ok := value.(map[string]any); ok {
 			out := make(map[string]any, len(data))
@@ -348,7 +381,7 @@ func renameGroupOption(key string, value any, renames map[string]string) any {
 
 func isGroupReferenceOption(key string) bool {
 	switch key {
-	case "GroupRatio", "TopupGroupRatio", "UserUsableGroups", "GroupGroupRatio", "AutoGroups", "ModelRequestRateLimitGroup", "group_ratio_setting.group_ratio", "group_ratio_setting.group_group_ratio", "group_ratio_setting.group_special_usable_group", "group_ratio_setting.group_media_tags", "group_ratio_setting.monitor_excluded_groups", "declaration_setting.overseas_groups":
+	case "GroupRatio", "TopupGroupRatio", "UserUsableGroups", "GroupGroupRatio", "AutoGroups", "ModelRequestRateLimitGroup", "group_ratio_setting.group_ratio", "group_ratio_setting.group_group_ratio", "group_ratio_setting.group_special_usable_group", "group_ratio_setting.group_media_tags", "group_ratio_setting.group_categories", "group_ratio_setting.monitor_excluded_groups", "declaration_setting.overseas_groups":
 		return true
 	}
 	return false

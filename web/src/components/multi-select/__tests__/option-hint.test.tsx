@@ -58,7 +58,11 @@ test('option labels take the flexible column while suffixes and hints stay in fi
     <MultiSelect
       options={[
         { value: 'a', label: 'Short label', hint: 'Description A' },
-        { value: 'b', label: 'A much longer group label', hint: 'Description B' },
+        {
+          value: 'b',
+          label: 'A much longer group label',
+          hint: 'Description B',
+        },
       ]}
       selected={[]}
       onChange={() => undefined}
@@ -81,4 +85,37 @@ test('option labels take the flexible column while suffixes and hints stay in fi
   const secondLabel = within(second).getByText('A much longer group label')
   expect(secondLabel).toHaveClass('flex-1')
   expect(within(second).getByText('Description B')).toHaveClass('w-40')
+})
+test('detailed option layout keeps label, suffix and full wrapping description together', async () => {
+  const user = userEvent.setup()
+  render(
+    <MultiSelect
+      optionLayout='detailed'
+      options={[
+        {
+          value: 'long-group',
+          label: '一个很长但必须完整显示的分组名称',
+          hint: '原生请求 轻微提示词注入',
+        },
+      ]}
+      selected={[]}
+      onChange={() => undefined}
+      renderOptionSuffix={() => <span data-testid='detailed-suffix'>0.9x</span>}
+    />
+  )
+
+  await user.click(screen.getByRole('combobox'))
+  const option = screen.getByRole('option')
+  expect(option).toHaveTextContent('一个很长但必须完整显示的分组名称')
+  expect(option).toHaveTextContent('原生请求 轻微提示词注入')
+  expect(within(option).getByTestId('detailed-suffix')).toHaveTextContent(
+    '0.9x'
+  )
+
+  const label = within(option).getByText('一个很长但必须完整显示的分组名称')
+  const description = within(option).getByText('原生请求 轻微提示词注入')
+  expect(label).toHaveClass('break-words', 'whitespace-normal')
+  expect(description).toHaveClass('break-words', 'whitespace-normal')
+  expect(label).not.toHaveClass('truncate')
+  expect(description).not.toHaveClass('truncate')
 })

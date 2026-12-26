@@ -20,6 +20,8 @@ For commercial licensing, please contact support@quantumnous.com
 // Pricing Types
 // ----------------------------------------------------------------------------
 
+import type { GroupCategorySetting } from '@/lib/group-categories'
+
 export type PricingVendor = {
   id: number
   name: string
@@ -132,6 +134,7 @@ export type PricingData = {
   data: PricingModel[]
   vendors: PricingVendor[]
   group_ratio: Record<string, number>
+  group_categories?: GroupCategorySetting
   usable_group: Record<string, string | { desc: string; ratio: number }>
   supported_endpoint: Record<string, string>
   auto_groups: string[]

@@ -63,8 +63,13 @@ func LogTaskConsumption(c *gin.Context, info *relaycommon.RelayInfo, task *model
 	}
 	if info.IsModelMapped {
 		other.SetPublic("is_model_mapped", true)
-		other.SetPublic("upstream_model_name", info.UpstreamModelName)
+		// Keep the real mapped upstream model out of the log; display the
+		// originally requested model in every model field.
+		if requestedModel := strings.TrimSpace(info.OriginModelName); requestedModel != "" {
+			other.SetPublic("upstream_model_name", requestedModel)
+		}
 	}
+	AppendDisplayResponseModel(other, info.OriginModelName)
 	if snap := info.TieredBillingSnapshot; snap != nil {
 		other.SetPublic("billing_mode", "tiered_expr")
 		other.SetPublic("expr_b64", base64.StdEncoding.EncodeToString([]byte(snap.ExprString)))
@@ -180,10 +185,17 @@ func taskBillingOther(task *model.Task) *model.LogOther {
 		}
 	}
 	props := task.Properties
+	requestedModel := strings.TrimSpace(taskModelName(task))
+	if requestedModel == "" {
+		requestedModel = strings.TrimSpace(props.OriginModelName)
+	}
 	if props.UpstreamModelName != "" && props.UpstreamModelName != props.OriginModelName {
 		other.SetPublic("is_model_mapped", true)
-		other.SetPublic("upstream_model_name", props.UpstreamModelName)
+		if requestedModel != "" {
+			other.SetPublic("upstream_model_name", requestedModel)
+		}
 	}
+	AppendDisplayResponseModel(other, requestedModel)
 	appendTaskLogInfo(task, other)
 	return other
 }

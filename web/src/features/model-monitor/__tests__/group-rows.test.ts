@@ -21,6 +21,7 @@ import { describe, expect, test } from 'vitest'
 import { toneOf } from '../config'
 import {
   groupRows,
+  groupRowsFromBackend,
   groupRowsScoped,
   sortGroups,
   UNGROUPED_KEY,
@@ -379,5 +380,58 @@ describe('groupRowsScoped', () => {
   test('honours excluded groups', () => {
     const groups = groupRowsScoped(scoped, ['Deepseek 低价'])
     expect(groups.map((g) => g.group)).toEqual(['Deepseek 管房'])
+  })
+})
+
+describe('groupRowsFromBackend', () => {
+  test('trusts backend group totals and preserves sample probe series', () => {
+    const groups = groupRowsFromBackend(
+      [
+        {
+          group: 'vip',
+          model_count: 2,
+          request_count: 360,
+          success_rate: 96.5,
+          avg_latency_ms: 1200,
+          avg_ttft_ms: 300,
+          avg_tps: 88.8,
+          spark: [
+            { ts: 1, success_rate: 100 },
+            { ts: 2, success_rate: 0 },
+          ],
+          models: [
+            {
+              model_name: 'a',
+              request_count: 100,
+              success_rate: 50,
+              avg_latency_ms: 100,
+              avg_ttft_ms: 50,
+              avg_tps: 10,
+            },
+          ],
+        },
+        {
+          group: 'hidden',
+          model_count: 1,
+          request_count: 10,
+          success_rate: 100,
+          avg_latency_ms: 100,
+          avg_ttft_ms: 50,
+          avg_tps: 10,
+          models: [],
+        },
+      ],
+      ['hidden']
+    )
+    expect(groups).toHaveLength(1)
+    expect(groups[0]).toMatchObject({
+      group: 'vip',
+      modelCount: 2,
+      requestCount: 360,
+      avgSuccessRate: 96.5,
+      avgLatencyMs: 1200,
+      avgTps: 88.8,
+    })
+    expect(groups[0].spark).toHaveLength(2)
   })
 })

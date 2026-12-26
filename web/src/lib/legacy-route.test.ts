@@ -88,4 +88,15 @@ describe('legacy frontend route migration', () => {
     expect(resolveLegacyRoute('/dashboard')).toBe(null)
     expect(resolveLegacyRoute('/api/status')).toBe(null)
   })
+
+  test('redirects retired injection center and media pages to the dashboard', () => {
+    expect(resolveLegacyRoute('/inject-center')).toBe('/dashboard')
+    expect(resolveLegacyRoute('/inject-center/admin')).toBe('/dashboard')
+    expect(resolveLegacyRoute('/wild-monkey/admin?tab=rules')).toBe(
+      '/dashboard?tab=rules'
+    )
+    expect(resolveLegacyRoute('/image-generator/workbench')).toBe('/dashboard')
+    expect(resolveLegacyRoute('/image-generator/audio')).toBe('/dashboard')
+    expect(resolveLegacyRoute('/image-generator/video')).toBe('/dashboard')
+  })
 })

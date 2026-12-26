@@ -20,6 +20,7 @@ import (
 	"github.com/QuantumNous/new-api/relay/helper"
 	"github.com/QuantumNous/new-api/relaykit/types"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/service/conversationtrace"
 	"github.com/QuantumNous/new-api/setting/model_setting"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 
@@ -590,11 +591,15 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 	}
 
 	common2.SetContextKey(c, appconstant.ContextKeyUpstreamRequestOrigin, req.URL.Scheme+"://"+req.URL.Host)
+	rawCapture := conversationtrace.StartRawCapture(c, info, req)
 	resp, err := relayClient.Do(req)
 	if resp != nil {
 		common2.SetContextKey(c, appconstant.ContextKeyUpstreamDispatched, true)
 	}
 	if err != nil {
+		if rawCapture != nil {
+			rawCapture.Finish(err)
+		}
 		// A url.Error quotes the request URL, whose query may carry a
 		// credential: log its operation, the host and the cause only.
 		reason := err.Error()
@@ -606,7 +611,13 @@ func doRequest(c *gin.Context, req *http.Request, info *common.RelayInfo) (*http
 		return nil, types.NewError(err, types.ErrorCodeDoRequestFailed, types.ErrOptionWithHideErrMsg("upstream error: do request failed"))
 	}
 	if resp == nil {
+		if rawCapture != nil {
+			rawCapture.Finish(errors.New("resp is nil"))
+		}
 		return nil, errors.New("resp is nil")
+	}
+	if rawCapture != nil {
+		rawCapture.WrapResponse(resp)
 	}
 	if common2.DebugEnabled {
 		policy := service.NormalizeHTTPTransportPolicy(info.ChannelSetting)

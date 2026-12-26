@@ -20,6 +20,7 @@ import { useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { JsonCodeEditor } from '@/components/json-code-editor'
+import { MultiSelect } from '@/components/multi-select'
 import { PasswordInput } from '@/components/password-input'
 import {
   Field,
@@ -59,6 +60,7 @@ import {
   type RequestPluginFieldError,
 } from '../lib/request-plugins'
 import type { RequestPluginConfigField as ConfigField } from '../types'
+import { RequestPluginConfigUsers } from './request-plugin-config-users'
 import { RequestPluginFieldHint } from './request-plugin-field-hint'
 
 type RequestPluginConfigFieldProps = {
@@ -69,6 +71,8 @@ type RequestPluginConfigFieldProps = {
   required?: boolean
   error?: RequestPluginFieldError
   disabled?: boolean
+  /** The groups a format "groups" field offers. */
+  groups?: string[]
   /** A control placed beside the label, such as a visual editor button. */
   action?: ReactNode
   /**
@@ -315,6 +319,36 @@ export function RequestPluginConfigField(props: RequestPluginConfigFieldProps) {
         aria-invalid={invalid}
         className='font-mono text-xs break-all whitespace-pre-wrap'
         onChange={(event) => props.onChange(event.target.value)}
+      />
+    )
+  } else if (kind === 'users') {
+    control = (
+      <RequestPluginConfigUsers
+        id={props.id}
+        ariaLabel={title}
+        value={Array.isArray(props.value) ? (props.value as string[]) : []}
+        maxItems={field.maxItems}
+        disabled={props.disabled}
+        invalid={invalid}
+        onChange={props.onChange}
+      />
+    )
+  } else if (kind === 'groups') {
+    const selected = Array.isArray(props.value) ? (props.value as string[]) : []
+    control = (
+      <MultiSelect
+        id={props.id}
+        ariaLabel={title}
+        options={(props.groups ?? []).map((group) => ({
+          value: group,
+          label: group,
+        }))}
+        selected={selected}
+        disabled={props.disabled}
+        placeholder={t('Select groups')}
+        allowCreate
+        maxVisibleChips={8}
+        onChange={props.onChange}
       />
     )
   } else if (kind === 'bytes') {

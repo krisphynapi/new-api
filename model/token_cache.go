@@ -22,7 +22,8 @@ func (token Token) cacheMAC() (string, error) {
 		Token          Token
 		AutoGroups     string
 		CacheExpiresAt int64
-	}{token, token.AutoGroups, token.CacheExpiresAt})
+		MonitorConfig  string `json:",omitempty"`
+	}{token, token.AutoGroups, token.CacheExpiresAt, token.MonitorConfig})
 }
 
 func getTokenCacheKey(key string) string {
@@ -109,7 +110,9 @@ redis.call('HSET', KEYS[1],
   'UnlimitedQuota', ARGV[8], 'ModelLimitsEnabled', ARGV[9], 'ModelLimits', ARGV[10],
   'AllowIps', ARGV[11], 'Group', ARGV[12], 'CrossGroupRetry', ARGV[13],
   'AutoGroups', ARGV[14], 'AllowUserQuotaQuery', ARGV[17],
-  'ProtocolConversion', ARGV[23],
+  'ProtocolConversion', ARGV[23], 'MonitorConfig', ARGV[24],
+  'MonitorTriggeredRule', ARGV[25], 'MonitorTriggeredAt', ARGV[26],
+  'MonitorStartedAt', ARGV[27],
   'CacheExpiresAt', ARGV[19], 'CacheMAC', ARGV[20])
 for _, counter in ipairs({{'AccessedTime', ARGV[6]}, {'RemainQuota', ARGV[15]}, {'UsedQuota', ARGV[16]}}) do
   if not string.match(redis.call('HGET', KEYS[1], counter[1]) or '', '^-?%d+$') then
@@ -133,7 +136,9 @@ return 1`
 		strconv.FormatBool(token.AllowUserQuotaQuery),
 		tokenCacheTTLSeconds(),
 		token.CacheExpiresAt, mac, strconv.FormatBool(repair), existing.CacheMAC,
-		token.ProtocolConversion,
+		token.ProtocolConversion, token.MonitorConfig,
+		token.MonitorTriggeredRule, token.MonitorTriggeredAt,
+		token.MonitorStartedAt,
 	).Int()
 }
 

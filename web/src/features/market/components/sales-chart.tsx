@@ -27,11 +27,14 @@ type Day = { date: string; orders: number; quota: number }
 export function SalesTrendChart(props: { data: Day[] }) {
   const { t } = useTranslation()
   const [hover, setHover] = useState<number | null>(null)
-  const data = props.data.length > 0 ? props.data : Array.from({ length: 7 }, () => ({
-    date: '',
-    orders: 0,
-    quota: 0,
-  }))
+  const data =
+    props.data.length > 0
+      ? props.data
+      : Array.from({ length: 7 }, () => ({
+          date: '',
+          orders: 0,
+          quota: 0,
+        }))
   const width = 640
   const height = 180
   const padX = 28
@@ -43,15 +46,21 @@ export function SalesTrendChart(props: { data: Day[] }) {
     const y = height - padY - (d.quota / max) * (height - padY * 2)
     return { x, y, d }
   })
-  const path = points.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')
+  const path = points
+    .map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`)
+    .join(' ')
   const area = `${path} L${points[points.length - 1].x.toFixed(1)},${height - padY} L${padX},${height - padY} Z`
 
   return (
     <div className='flex flex-col gap-1'>
       <div className='flex items-center justify-between'>
-        <span className='text-muted-foreground text-[10px]'>{t('Last 7 days revenue')}</span>
+        <span className='text-muted-foreground text-[10px]'>
+          {t('Last 7 days revenue')}
+        </span>
         <span className='text-muted-foreground font-mono text-[10px]'>
-          {hover !== null ? `${data[hover].date} · ${grass(data[hover].quota)}` : `max ${grass(max)}`}
+          {hover !== null
+            ? `${data[hover].date} · ${grass(data[hover].quota)}`
+            : `max ${grass(max)}`}
         </span>
       </div>
       <svg
@@ -77,7 +86,11 @@ export function SalesTrendChart(props: { data: Day[] }) {
             strokeDasharray='2 4'
           />
         ))}
-        <path d={area} fill='url(#marketArea)' className='transition-opacity duration-300' />
+        <path
+          d={area}
+          fill='url(#marketArea)'
+          className='transition-opacity duration-300'
+        />
         <path
           d={path}
           fill='none'

@@ -152,6 +152,7 @@ export const MJ_TASK_TYPES = {
   ZOOM: 'ZOOM', // 缩放
   CUSTOM_ZOOM: 'CUSTOM_ZOOM', // 自定义缩放
   MODAL: 'MODAL', // 窗口
+  RELAY_IMAGE: 'relay-image', // 同步生图接口
 } as const
 
 /**
@@ -255,6 +256,7 @@ export const MJ_TASK_TYPE_MAPPINGS: Record<string, StatusMapping> = {
   [MJ_TASK_TYPES.SWAP_FACE]: { label: 'Swap Face', variant: 'purple' },
   [MJ_TASK_TYPES.ZOOM]: { label: 'Zoom', variant: 'green' },
   [MJ_TASK_TYPES.CUSTOM_ZOOM]: { label: 'Custom Zoom', variant: 'green' },
+  [MJ_TASK_TYPES.RELAY_IMAGE]: { label: 'Drawing', variant: 'blue' },
 }
 
 /**

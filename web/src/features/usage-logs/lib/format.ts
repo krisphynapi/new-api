@@ -388,6 +388,24 @@ export function getCacheRatePercent(
   return Math.round((cacheRead / totalInput) * 100 * 1000) / 1000
 }
 
+/**
+ * Request-billed logs (image/video/fixed-price models) have no meaningful
+ * output token count. Older backend builds wrote a placeholder 1/0 pair and
+ * newer ones keep only an estimated prompt count; show "Billed per request"
+ * for those rows instead of pretending they consumed output tokens.
+ */
+export function isRequestBilledWithoutTokenUsage(
+  log: { prompt_tokens?: number; completion_tokens?: number },
+  other: LogOtherData | null | undefined
+): boolean {
+  const completionTokens = log.completion_tokens || 0
+  if (completionTokens > 0) return false
+  if (getCacheReadTokens(other) > 0 || getCacheWriteTokens(other) > 0) {
+    return false
+  }
+  return other?.billing_unit === 'request' || (other?.model_price ?? 0) > 0
+}
+
 export function getTieredBillingSummary(
   other: LogOtherData | null,
   modelName?: string

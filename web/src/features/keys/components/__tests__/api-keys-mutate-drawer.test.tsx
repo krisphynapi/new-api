@@ -154,8 +154,8 @@ function findButton(text: string, required = true): HTMLButtonElement | null {
   return button ?? null
 }
 
-function getControlByLabel(labelText: 'Name' | 'Quantity'): HTMLInputElement
 function getControlByLabel(labelText: 'Groups'): HTMLElement
+function getControlByLabel(labelText: string): HTMLInputElement
 function getControlByLabel(labelText: string): HTMLElement {
   const label = [...document.querySelectorAll<HTMLLabelElement>('label')].find(
     (candidate) => candidate.textContent?.trim() === labelText
@@ -235,9 +235,9 @@ describe('API keys mutate drawer multi-group selection', () => {
     await user.click(crossGroupRetry)
     await user.click(riceWalletFallback)
 
-    expect(
-      document.body.textContent?.includes('Fallback order (2 / 3)')
-    ).toBe(true)
+    expect(document.body.textContent?.includes('Fallback order (2 / 3)')).toBe(
+      true
+    )
 
     changeInput(getControlByLabel('Name'), 'multi')
     fireEvent.click(findButton('Save changes', true))
@@ -417,5 +417,149 @@ describe('API keys mutate drawer user quota query switch', () => {
     fireEvent.click(findButton('Save changes', true))
     await waitFor(() => expect(createdPayloads).toHaveLength(1))
     expect(createdPayloads[0]?.allow_user_quota_query).toBe(false)
+  })
+})
+
+describe('API keys mutate drawer monitor settings', () => {
+  test('starts collapsed and saves the preset without enabling monitoring', async () => {
+    const createdPayloads: Array<Record<string, unknown>> = []
+    installApiFixtures(createdPayloads)
+    await renderCreateDrawer()
+
+    const disclosure = screen.getByRole('button', {
+      name: 'Auto-disable monitoring',
+    })
+    expect(disclosure).toHaveAttribute('aria-expanded', 'false')
+    expect(
+      screen.queryByRole('switch', { name: 'Cache hit-rate monitoring' })
+    ).not.toBeInTheDocument()
+    changeInput(getControlByLabel('Name'), 'monitor-off')
+    fireEvent.click(findButton('Save changes', true))
+    await waitFor(() => expect(createdPayloads).toHaveLength(1))
+    expect(createdPayloads[0]?.monitor_config).toMatchObject({
+      enabled: false,
+      billing_enabled: false,
+      cache_enabled: false,
+      cache_consecutive_low: 5,
+      cache_hit_threshold_percent: 65,
+    })
+  })
+
+  test('opens via keyboard and enables the 65% and five-request preset', async () => {
+    const createdPayloads: Array<Record<string, unknown>> = []
+    installApiFixtures(createdPayloads)
+    const user = userEvent.setup()
+    await renderCreateDrawer()
+
+    const disclosure = screen.getByRole('button', {
+      name: 'Auto-disable monitoring',
+    })
+    disclosure.focus()
+    await user.keyboard('{Enter}')
+    expect(disclosure).toHaveAttribute('aria-expanded', 'true')
+    const cacheSwitch = screen.getByRole('switch', {
+      name: 'Cache hit-rate monitoring',
+    })
+    expect(cacheSwitch).not.toBeChecked()
+    expect(
+      screen.getByRole('switch', { name: 'Abnormal billing monitoring' })
+    ).not.toBeChecked()
+    expect(getControlByLabel('Cache hit-rate threshold (%)')).toHaveValue(65)
+    expect(getControlByLabel('Consecutive low-hit requests')).toHaveValue(5)
+
+    await user.click(cacheSwitch)
+    changeInput(getControlByLabel('Name'), 'monitor-with-defaults')
+    fireEvent.click(findButton('Save changes', true))
+    await waitFor(() => expect(createdPayloads).toHaveLength(1))
+    expect(createdPayloads[0]?.monitor_config).toMatchObject({
+      enabled: true,
+      billing_enabled: false,
+      cache_enabled: true,
+      cache_consecutive_low: 5,
+      cache_hit_threshold_percent: 65,
+    })
+  })
+
+  test('submits enabled monitor thresholds with the formatted config', async () => {
+    const createdPayloads: Array<Record<string, unknown>> = []
+    installApiFixtures(createdPayloads)
+    await renderCreateDrawer()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Auto-disable monitoring' })
+    )
+
+    fireEvent.click(
+      screen.getByRole('switch', { name: 'Abnormal billing monitoring' })
+    )
+    fireEvent.click(
+      screen.getByRole('switch', { name: 'Cache hit-rate monitoring' })
+    )
+    changeInput(getControlByLabel('Recent requests (n)'), '20')
+    changeInput(getControlByLabel('Single-charge threshold (USD)'), '2.25')
+    changeInput(getControlByLabel('Consecutive low-hit requests'), '3')
+    changeInput(getControlByLabel('Cache hit-rate threshold (%)'), '40')
+
+    changeInput(getControlByLabel('Name'), 'monitored')
+    fireEvent.click(findButton('Save changes', true))
+    await waitFor(() => expect(createdPayloads).toHaveLength(1))
+    expect(createdPayloads[0]?.monitor_config).toEqual({
+      enabled: true,
+      billing_enabled: true,
+      billing_window_n: 20,
+      billing_max_high: 4,
+      billing_threshold_usd: 2.25,
+      cache_enabled: true,
+      cache_window_n: 10,
+      cache_consecutive_low: 3,
+      cache_max_low: 4,
+      cache_hit_threshold_percent: 40,
+    })
+  })
+
+  test('shows rolling-window settings only when the consecutive count is zero', async () => {
+    const createdPayloads: Array<Record<string, unknown>> = []
+    installApiFixtures(createdPayloads)
+    await renderCreateDrawer()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Auto-disable monitoring' })
+    )
+
+    fireEvent.click(
+      screen.getByRole('switch', { name: 'Cache hit-rate monitoring' })
+    )
+    expect(screen.queryByText('Cache requests (n)')).not.toBeInTheDocument()
+    changeInput(getControlByLabel('Consecutive low-hit requests'), '0')
+    changeInput(getControlByLabel('Cache requests (n)'), '12')
+    changeInput(getControlByLabel('Name'), 'rolling-window')
+    fireEvent.click(findButton('Save changes', true))
+
+    await waitFor(() => expect(createdPayloads).toHaveLength(1))
+    expect(createdPayloads[0]?.monitor_config).toMatchObject({
+      billing_enabled: false,
+      cache_enabled: true,
+      cache_consecutive_low: 0,
+      cache_window_n: 12,
+    })
+  })
+
+  test('enabling only billing monitoring keeps cache monitoring off', async () => {
+    const createdPayloads: Array<Record<string, unknown>> = []
+    installApiFixtures(createdPayloads)
+    await renderCreateDrawer()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Auto-disable monitoring' })
+    )
+
+    fireEvent.click(
+      screen.getByRole('switch', { name: 'Abnormal billing monitoring' })
+    )
+    changeInput(getControlByLabel('Name'), 'billing-only')
+    fireEvent.click(findButton('Save changes', true))
+    await waitFor(() => expect(createdPayloads).toHaveLength(1))
+    expect(createdPayloads[0]?.monitor_config).toMatchObject({
+      enabled: true,
+      billing_enabled: true,
+      cache_enabled: false,
+    })
   })
 })

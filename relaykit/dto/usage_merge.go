@@ -85,6 +85,9 @@ func MergeUsageNonZero(current *Usage, incoming *Usage) *Usage {
 	if incoming.Cost != nil && !reflect.ValueOf(incoming.Cost).IsZero() {
 		current.Cost = incoming.Cost
 	}
+	if incoming.CacheTelemetryReported {
+		current.CacheTelemetryReported = true
+	}
 	if total := current.PromptTokens + current.CompletionTokens; total > current.TotalTokens {
 		current.TotalTokens = total
 	}
@@ -207,6 +210,9 @@ func MergeClaudeUsageNonZero(current *ClaudeUsage, incoming *ClaudeUsage) *Claud
 		outputTokensDetails := *incoming.OutputTokensDetails
 		merged.OutputTokensDetails = &outputTokensDetails
 	}
+	if incoming.CacheTelemetryReported {
+		merged.CacheTelemetryReported = true
+	}
 	// cloneClaudeUsage strips BillingUsage so a nested Claude snapshot cannot
 	// recurse. Restore the client-visible sidecar here: incoming wins when
 	// present (authoritative/upstream), otherwise keep current's.
@@ -253,6 +259,9 @@ func MergeGeminiUsageMetadataNonZero(current *GeminiUsageMetadata, incoming *Gem
 	}
 	if incoming.CachedContentTokenCount > 0 {
 		merged.CachedContentTokenCount = incoming.CachedContentTokenCount
+	}
+	if incoming.CacheTelemetryReported {
+		merged.CacheTelemetryReported = true
 	}
 	merged.PromptTokensDetails = mergeGeminiTokenDetails(merged.PromptTokensDetails, incoming.PromptTokensDetails)
 	merged.ToolUsePromptTokensDetails = mergeGeminiTokenDetails(merged.ToolUsePromptTokensDetails, incoming.ToolUsePromptTokensDetails)

@@ -19,7 +19,12 @@ For commercial licensing, please contact support@quantumnous.com
 import { describe, expect, test } from 'vitest'
 
 import type { MonitorConfig } from '../config'
-import { buildProbeBars, probeBarHeight } from '../probe'
+import {
+  buildProbeBars,
+  buildSampleProbeBars,
+  countAppendedProbes,
+  probeBarHeight,
+} from '../probe'
 
 const config = {
   thresholds: { green: 90, yellow: 70 },
@@ -127,12 +132,121 @@ describe('buildProbeBars', () => {
     expect(bars.slice(0, 11).every((b) => b.pct === 62)).toBe(true)
   })
 
+  test('supports the dense 120-bar group probe strip', () => {
+    const denseConfig = {
+      ...config,
+      probe: { height: 42, width: 3, count: 120 },
+    } as MonitorConfig
+    const bars = buildProbeBars(
+      {
+        success_rate: 88,
+        spark: [
+          { ts: 1, success_rate: 100 },
+          { ts: 2, success_rate: 50 },
+        ],
+      },
+      denseConfig
+    )
+    expect(bars).toHaveLength(120)
+    // 真实采样点仍在最右侧，缺口用整组成功率补齐，不编造趋势。
+    expect(bars.slice(-2).map((b) => b.pct)).toEqual([100, 50])
+    expect(bars.slice(0, 118).every((b) => b.pct === 88)).toBe(true)
+  })
+
   test('renders neutral gray bars for models without traffic', () => {
     // 无流量模型（no_traffic → 成功率 NaN）：柱子归零且是灰色，不能当成红色故障
     const bars = buildProbeBars({ success_rate: Number.NaN, spark: [] }, config)
     expect(bars).toHaveLength(12)
     expect(bars.every((b) => b.pct === 0)).toBe(true)
     expect(bars.every((b) => b.tone === 'gray')).toBe(true)
+  })
+})
+
+describe('buildSampleProbeBars', () => {
+  test('renders real sample chunks on the right and gray placeholders on the left', () => {
+    const bars = buildSampleProbeBars(
+      [
+        { ts: 10, success_rate: 100 },
+        { ts: 20, success_rate: 50 },
+        { ts: 30, success_rate: 0 },
+      ],
+      120,
+      config
+    )
+    expect(bars).toHaveLength(120)
+    expect(bars.slice(0, 117).every((b) => b.tone === 'gray')).toBe(true)
+    expect(bars.slice(117).map((b) => b.pct)).toEqual([100, 50, 0])
+    expect(bars.slice(117).map((b) => b.tone)).toEqual(['green', 'red', 'red'])
+  })
+
+  test('keeps one bar per aggregated chunk when the strip is full', () => {
+    const spark = Array.from({ length: 120 }, (_, i) => ({
+      ts: i,
+      success_rate: i % 2 === 0 ? 100 : 80,
+    }))
+    const bars = buildSampleProbeBars(spark, 120, config)
+    expect(bars).toHaveLength(120)
+    expect(bars[0]).toMatchObject({ pct: 100, ts: 0, tone: 'green' })
+    expect(bars[1]).toMatchObject({ pct: 80, ts: 1, tone: 'yellow' })
+    expect(bars.some((b) => b.tone === 'gray')).toBe(false)
+  })
+
+  test('all bars are gray when there are no samples yet', () => {
+    const bars = buildSampleProbeBars([], 120, config)
+    expect(bars).toHaveLength(120)
+    expect(bars.every((b) => b.tone === 'gray' && b.pct === 0)).toBe(true)
+  })
+
+  test('larger tiers really add probes while scarce samples stay gray', () => {
+    // 回归：选 360 / 1200 档时不能仍聚合成固定 120 根满条。
+    const spark = Array.from({ length: 120 }, (_, i) => ({
+      ts: i + 1,
+      success_rate: 100,
+    }))
+    const tier360 = buildSampleProbeBars(spark, 360, config)
+    expect(tier360).toHaveLength(360)
+    expect(tier360.slice(0, 240).every((b) => b.tone === 'gray')).toBe(true)
+    expect(tier360.slice(240)).toHaveLength(120)
+    expect(tier360[240]).toMatchObject({ pct: 100, ts: 1, tone: 'green' })
+
+    const tier1200 = buildSampleProbeBars(spark, 1200, config)
+    expect(tier1200).toHaveLength(1200)
+    expect(tier1200.slice(0, 1080).every((b) => b.tone === 'gray')).toBe(true)
+    expect(tier1200.slice(1080)).toHaveLength(120)
+    expect(tier1200[1199]).toMatchObject({ pct: 100, ts: 120 })
+  })
+
+  test('carries request counts and latency metadata for the probe detail card', () => {
+    const bars = buildSampleProbeBars(
+      [
+        {
+          ts: 99,
+          success_rate: 66.67,
+          request_count: 3,
+          success_count: 2,
+          avg_latency_ms: 450,
+        },
+      ],
+      2,
+      config
+    )
+    expect(bars[0].tone).toBe('gray')
+    expect(bars[1]).toMatchObject({
+      ts: 99,
+      tone: 'red',
+      requestCount: 3,
+      successCount: 2,
+      avgLatencyMs: 450,
+    })
+  })
+
+  test('supports up to 2400 probes for the 10x tier', () => {
+    const spark = Array.from({ length: 240 }, (_, i) => ({
+      ts: i + 1,
+      success_rate: 90,
+    }))
+    expect(buildSampleProbeBars(spark, 2400, config)).toHaveLength(2400)
+    expect(buildSampleProbeBars(spark, 9999, config)).toHaveLength(2400)
   })
 })
 
@@ -155,5 +269,22 @@ describe('probeBarHeight', () => {
     const healthy = probeBarHeight(93, 28)
     expect(failing).toBeLessThan(healthy)
     expect(failing).toBeGreaterThanOrEqual(7)
+  })
+})
+
+describe('countAppendedProbes', () => {
+  test('counts newly appended points after the previous tail id', () => {
+    expect(
+      countAppendedProbes(
+        [{ id: 10 }, { id: 20 }, { id: 30 }],
+        [{ id: 20 }, { id: 30 }, { id: 40 }, { id: 50 }]
+      )
+    ).toBe(2)
+  })
+
+  test('returns 0 when previous frame is empty, has no ids, or is unrelated', () => {
+    expect(countAppendedProbes([], [{ id: 1 }])).toBe(0)
+    expect(countAppendedProbes([{}], [{ id: 1 }, { id: 2 }])).toBe(0)
+    expect(countAppendedProbes([{ id: 99 }], [{ id: 1 }, { id: 2 }])).toBe(0)
   })
 })

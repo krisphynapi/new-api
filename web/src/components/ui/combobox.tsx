@@ -320,9 +320,10 @@ function ComboboxList({ className, ...props }: ComboboxPrimitive.List.Props) {
 
 function ComboboxItem({
   className,
+  indicatorClassName,
   children,
   ...props
-}: ComboboxPrimitive.Item.Props) {
+}: ComboboxPrimitive.Item.Props & { indicatorClassName?: string }) {
   return (
     <ComboboxPrimitive.Item
       data-slot='combobox-item'
@@ -335,7 +336,12 @@ function ComboboxItem({
       {children}
       <ComboboxPrimitive.ItemIndicator
         render={
-          <span className='pointer-events-none absolute right-2 flex size-4 items-center justify-center' />
+          <span
+            className={cn(
+              'pointer-events-none absolute right-2 flex size-4 items-center justify-center',
+              indicatorClassName
+            )}
+          />
         }
       >
         <HugeiconsIcon
