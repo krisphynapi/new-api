@@ -294,26 +294,28 @@ function validateBatch(ids: string[]): void {
   }
 }
 
-export async function exportConversationTraces(ids: string[]): Promise<Blob> {
-  validateBatch(ids)
+export type TraceSelection =
+  | { ids: string[] }
+  | { all: true; filters: TraceFilters }
+
+export async function exportConversationTraces(
+  selection: TraceSelection
+): Promise<Blob> {
+  if ('ids' in selection) validateBatch(selection.ids)
   return traceDownload(() =>
-    api.post(
-      `${TRACE_API}/export`,
-      { ids },
-      {
-        ...TRACE_REQUEST,
-        responseType: 'blob',
-      }
-    )
+    api.post(`${TRACE_API}/export`, selection, {
+      ...TRACE_REQUEST,
+      responseType: 'blob',
+    })
   )
 }
 
 export async function deleteConversationTraces(
-  ids: string[]
+  selection: TraceSelection
 ): Promise<TraceDeleteResult> {
-  validateBatch(ids)
+  if ('ids' in selection) validateBatch(selection.ids)
   await getFreshAuthHeaders()
-  return value(await api.post(`${TRACE_API}/delete`, { ids }, TRACE_REQUEST))
+  return value(await api.post(`${TRACE_API}/delete`, selection, TRACE_REQUEST))
 }
 
 export type RawTraceStats = {
@@ -393,27 +395,29 @@ export function downloadRawTrace(id: string): Promise<Blob> {
   )
 }
 
-export async function exportRawTraces(ids: string[]): Promise<Blob> {
-  validateBatch(ids)
+export type RawTraceSelection =
+  | { ids: string[] }
+  | { all: true; filters: RawTraceFilters }
+
+export async function exportRawTraces(
+  selection: RawTraceSelection
+): Promise<Blob> {
+  if ('ids' in selection) validateBatch(selection.ids)
   return traceDownload(() =>
-    api.post(
-      `${TRACE_API}/raw/export`,
-      { ids },
-      {
-        ...TRACE_REQUEST,
-        responseType: 'blob',
-      }
-    )
+    api.post(`${TRACE_API}/raw/export`, selection, {
+      ...TRACE_REQUEST,
+      responseType: 'blob',
+    })
   )
 }
 
 export async function deleteRawTraces(
-  ids: string[]
+  selection: RawTraceSelection
 ): Promise<TraceDeleteResult> {
-  validateBatch(ids)
+  if ('ids' in selection) validateBatch(selection.ids)
   await getFreshAuthHeaders()
   return value(
-    await api.post(`${TRACE_API}/raw/delete`, { ids }, TRACE_REQUEST)
+    await api.post(`${TRACE_API}/raw/delete`, selection, TRACE_REQUEST)
   )
 }
 

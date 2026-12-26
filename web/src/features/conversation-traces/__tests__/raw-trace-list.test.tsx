@@ -242,6 +242,83 @@ it('exports and deletes selected raw logs across pages in batches', async () => 
   )
 })
 
+it('selects all matching raw logs for export and deletion across pages', async () => {
+  const user = userEvent.setup()
+  vi.spyOn(api, 'get').mockImplementation(async (url) => {
+    if (url === '/api/conversation-traces/raw/filters') {
+      return {
+        data: {
+          success: true,
+          data: {
+            models: ['requested-model'],
+            protocols: ['openai_responses'],
+            channels: ['provider-A'],
+          },
+        },
+      }
+    }
+    return {
+      data: {
+        success: true,
+        data: {
+          items: [rawTrace],
+          total: 120,
+          page: 1,
+          page_size: 20,
+          stats: rawStats,
+          filtered_stats: filteredRawStats,
+        },
+      },
+    }
+  })
+  const post = vi.spyOn(api, 'post').mockImplementation(async (url) => {
+    if (url.endsWith('/export')) return { data: new Blob(['zip']) }
+    return { data: { success: true, data: { deleted: [], failed: [] } } }
+  })
+  vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:raw-export')
+  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(
+    () => undefined
+  )
+  renderList()
+  await screen.findByText('req-raw-1')
+  const filters = screen.getByRole('form', { name: 'Filter raw gateway logs' })
+  await user.click(within(filters).getByRole('combobox', { name: 'Model' }))
+  await user.click(
+    await screen.findByRole('option', { name: 'requested-model' })
+  )
+  await user.click(
+    within(filters).getByRole('button', { name: 'Apply filters' })
+  )
+  await user.click(
+    await screen.findByRole('button', { name: 'Select all 120 matching' })
+  )
+  expect(
+    screen.getByText('All 120 matching raw logs are selected.')
+  ).toBeVisible()
+  await user.click(
+    screen.getByRole('button', { name: 'Export selected as ZIP' })
+  )
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      '/api/conversation-traces/raw/export',
+      { all: true, filters: { model: 'requested-model' } },
+      expect.objectContaining({ responseType: 'blob' })
+    )
+  )
+  await user.click(screen.getByRole('button', { name: 'Delete selected' }))
+  const dialog = await screen.findByRole('alertdialog')
+  expect(dialog).toHaveTextContent('Delete raw gateway logs (120)?')
+  await user.click(within(dialog).getByRole('button', { name: 'Delete' }))
+  await waitFor(() =>
+    expect(post).toHaveBeenLastCalledWith(
+      '/api/conversation-traces/raw/delete',
+      { all: true, filters: { model: 'requested-model' } },
+      expect.objectContaining({ skipAuthRefresh: true })
+    )
+  )
+})
+
 it('confirms raw log reconciliation before redacting old records', async () => {
   const user = userEvent.setup()
   vi.spyOn(api, 'get').mockResolvedValue({

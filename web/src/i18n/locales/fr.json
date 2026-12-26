@@ -11638,6 +11638,10 @@
     "Truncated": "Tronqué",
     "Average duration": "Durée moyenne",
     "Scan all existing raw log files. Remove legacy user and group fields, and redact site domains and known keys in saved request, response, usage, headers and URL fields. No call record will be deleted.": "Analyser tous les journaux bruts, retirer les anciens champs utilisateur et groupe, puis masquer les domaines du site et clés connues dans les requêtes, réponses, usages, en-têtes et URL. Aucun appel ne sera supprimé.",
-    "Calls without recorded token usage: {{count}}. Token totals may be incomplete.": "Appels sans utilisation de jetons enregistrée : {{count}}. Les totaux peuvent être incomplets."
+    "Calls without recorded token usage: {{count}}. Token totals may be incomplete.": "Appels sans utilisation de jetons enregistrée : {{count}}. Les totaux peuvent être incomplets.",
+    "Select all {{count}} matching": "Sélectionner les {{count}} correspondants",
+    "All {{count}} matching raw logs are selected.": "Les {{count}} journaux bruts correspondants sont sélectionnés.",
+    "Select all {{count}} matching conversations": "Sélectionner les {{count}} conversations correspondantes",
+    "All {{count}} matching conversations are selected.": "Les {{count}} conversations correspondantes sont sélectionnées."
   }
 }

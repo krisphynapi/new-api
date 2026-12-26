@@ -1,6 +1,7 @@
 package conversationtrace
 
 import (
+	"archive/zip"
 	"bytes"
 	"compress/gzip"
 	"io"
@@ -222,6 +223,48 @@ func TestRawStatsSummarizeCallsTokensAndFilters(t *testing.T) {
 	assert.Equal(t, int64(9), streamed.OutputTokens)
 	assert.Equal(t, int64(16), streamed.TotalTokens)
 	assert.True(t, streamed.UsageReported)
+}
+
+func TestRawBatchSelectionExportsAndDeletesMatchingRecords(t *testing.T) {
+	resetRawStore(t)
+	setRawSettings(t, ModeRawdata)
+	created := time.Now().UTC()
+	records := []*RawRecord{
+		{
+			Version: rawVersion, ID: "31000000-0000-4000-8000-000000000001",
+			CreatedAt: created, RequestStartedAt: created, Model: "shared", Protocol: "openai", StatusCode: http.StatusOK,
+		},
+		{
+			Version: rawVersion, ID: "31000000-0000-4000-8000-000000000002",
+			CreatedAt: created.Add(-time.Minute), RequestStartedAt: created.Add(-time.Minute), Model: "shared", Protocol: "openai", StatusCode: http.StatusOK,
+		},
+		{
+			Version: rawVersion, ID: "31000000-0000-4000-8000-000000000003",
+			CreatedAt: created.Add(-2 * time.Minute), RequestStartedAt: created.Add(-2 * time.Minute), Model: "other", Protocol: "openai", StatusCode: http.StatusOK,
+		},
+	}
+	for _, record := range records {
+		require.NoError(t, storeRawRecord(record, "alice"))
+	}
+
+	ids, err := RawIDs(RawQuery{Model: "shared"})
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{records[0].ID, records[1].ID}, ids)
+
+	var archive bytes.Buffer
+	require.NoError(t, WriteRawZIPQuery(&archive, RawQuery{Model: "shared"}))
+	reader, err := zip.NewReader(bytes.NewReader(archive.Bytes()), int64(archive.Len()))
+	require.NoError(t, err)
+	assert.Len(t, reader.File, 2)
+
+	deleted, failed, err := DeleteRawQuery(RawQuery{Model: "shared"})
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{records[0].ID, records[1].ID}, deleted)
+	assert.Empty(t, failed)
+	items, total, err := ListRaw(RawQuery{})
+	require.NoError(t, err)
+	assert.Equal(t, 1, total)
+	assert.Equal(t, records[2].ID, items[0].ID)
 }
 
 func TestSaveModeSelectsConversationOrRawCapture(t *testing.T) {

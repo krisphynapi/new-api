@@ -11638,6 +11638,10 @@
     "Truncated": "已截斷",
     "Average duration": "平均耗時",
     "Scan all existing raw log files. Remove legacy user and group fields, and redact site domains and known keys in saved request, response, usage, headers and URL fields. No call record will be deleted.": "掃描全部原始日誌檔案，清除舊版記錄中的使用者和分組欄位，並遮蔽已儲存請求、回應、usage、請求標頭和 URL 欄位中的站點網域及已知金鑰。不會刪除任何呼叫記錄。",
-    "Calls without recorded token usage: {{count}}. Token totals may be incomplete.": "未記錄 token 用量的呼叫：{{count}} 次。彙總可能不完整。"
+    "Calls without recorded token usage: {{count}}. Token totals may be incomplete.": "未記錄 token 用量的呼叫：{{count}} 次。彙總可能不完整。",
+    "Select all {{count}} matching": "全選篩選結果（{{count}} 筆）",
+    "All {{count}} matching raw logs are selected.": "已全選篩選結果中的 {{count}} 筆原始日誌。",
+    "Select all {{count}} matching conversations": "全選篩選結果（{{count}} 個對話）",
+    "All {{count}} matching conversations are selected.": "已全選篩選結果中的 {{count}} 個對話。"
   }
 }

@@ -714,6 +714,75 @@ it('downloads the server ZIP for only the selected conversations', async () => {
   expect(revokeObjectURL).toHaveBeenCalledWith('blob:test-export')
 })
 
+it('selects all matching conversations for export and deletion', async () => {
+  const user = userEvent.setup()
+  vi.spyOn(api, 'get').mockImplementation(async (url) => {
+    if (url === '/api/conversation-traces/filters') {
+      return { data: { success: true, data: filterOptions } }
+    }
+    return {
+      data: {
+        success: true,
+        data: {
+          items: [first, second],
+          total: 120,
+          stats,
+          filtered_stats: stats,
+        },
+      },
+    }
+  })
+  const post = vi.spyOn(api, 'post').mockImplementation(async (url) => {
+    if (url.endsWith('/export')) return { data: new Blob(['zip']) }
+    return { data: { success: true, data: { deleted: [], failed: [] } } }
+  })
+  const createObjectURL = vi.fn(() => 'blob:all-export')
+  const revokeObjectURL = vi.fn()
+  class TestURL extends URL {
+    static createObjectURL = createObjectURL
+    static revokeObjectURL = revokeObjectURL
+  }
+  vi.stubGlobal('URL', TestURL)
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(
+    () => undefined
+  )
+  renderList()
+  await screen.findByText('first-user')
+  await user.click(screen.getByRole('combobox', { name: 'Group' }))
+  await user.click(await screen.findByRole('option', { name: 'research' }))
+  await user.click(screen.getByRole('button', { name: 'Apply filters' }))
+  await user.click(
+    await screen.findByRole('button', {
+      name: 'Select all 120 matching conversations',
+    })
+  )
+  expect(
+    screen.getByText('All 120 matching conversations are selected.')
+  ).toBeVisible()
+  await user.click(
+    screen.getByRole('button', { name: 'Export selected as ZIP' })
+  )
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      '/api/conversation-traces/export',
+      { all: true, filters: { group: 'research' } },
+      expect.objectContaining({ responseType: 'blob' })
+    )
+  )
+  await user.click(screen.getByRole('button', { name: 'Delete selected' }))
+  const dialog = await screen.findByRole('alertdialog', {
+    name: 'Delete conversations (120)?',
+  })
+  await user.click(within(dialog).getByRole('button', { name: 'Delete' }))
+  await waitFor(() =>
+    expect(post).toHaveBeenLastCalledWith(
+      '/api/conversation-traces/delete',
+      { all: true, filters: { group: 'research' } },
+      expect.objectContaining({ skipAuthRefresh: true })
+    )
+  )
+})
+
 it('requires confirmation and keeps the failed part of a bulk deletion selected', async () => {
   const user = userEvent.setup()
   let items = [first, second]

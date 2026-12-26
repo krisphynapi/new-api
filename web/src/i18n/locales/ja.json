@@ -11638,6 +11638,10 @@
     "Truncated": "切り捨て",
     "Average duration": "平均時間",
     "Scan all existing raw log files. Remove legacy user and group fields, and redact site domains and known keys in saved request, response, usage, headers and URL fields. No call record will be deleted.": "すべての生ログを確認し、旧記録のユーザーとグループの項目を除去します。保存済みのリクエスト、レスポンス、usage、ヘッダー、URL 内のサイトドメインと既知のキーもマスクします。呼び出し記録は削除しません。",
-    "Calls without recorded token usage: {{count}}. Token totals may be incomplete.": "トークン使用量が未記録の呼び出し：{{count}} 件。合計は不完全な場合があります。"
+    "Calls without recorded token usage: {{count}}. Token totals may be incomplete.": "トークン使用量が未記録の呼び出し：{{count}} 件。合計は不完全な場合があります。",
+    "Select all {{count}} matching": "一致する {{count}} 件をすべて選択",
+    "All {{count}} matching raw logs are selected.": "一致する {{count}} 件の生ログをすべて選択しました。",
+    "Select all {{count}} matching conversations": "一致する {{count}} 件の会話をすべて選択",
+    "All {{count}} matching conversations are selected.": "一致する {{count}} 件の会話をすべて選択しました。"
   }
 }

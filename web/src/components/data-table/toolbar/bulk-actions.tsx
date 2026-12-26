@@ -35,6 +35,8 @@ type DataTableBulkActionsProps<TData> = {
   table: Table<TData>
   placement?: 'floating' | 'inline'
   entityName: string
+  selectedCount?: number
+  onClearSelection?: () => void
   children: React.ReactNode
 }
 
@@ -52,11 +54,13 @@ export function DataTableBulkActions<TData>({
   table,
   entityName,
   placement = 'floating',
+  selectedCount: selectedCountOverride,
+  onClearSelection,
   children,
 }: DataTableBulkActionsProps<TData>): React.ReactNode | null {
   const { t } = useTranslation()
   const selectedRows = table.getFilteredSelectedRowModel().rows
-  const selectedCount = selectedRows.length
+  const selectedCount = selectedCountOverride ?? selectedRows.length
   const toolbarRef = useRef<HTMLDivElement>(null)
   const buttonsRef = useRef<HTMLButtonElement[]>([])
   const [announcement, setAnnouncement] = useState('')
@@ -84,6 +88,7 @@ export function DataTableBulkActions<TData>({
   }, [selectedCount, entityName, t])
 
   const handleClearSelection = () => {
+    onClearSelection?.()
     table.resetRowSelection()
   }
 

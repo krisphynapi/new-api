@@ -11638,6 +11638,10 @@
     "Truncated": "Bị cắt",
     "Average duration": "Thời lượng trung bình",
     "Scan all existing raw log files. Remove legacy user and group fields, and redact site domains and known keys in saved request, response, usage, headers and URL fields. No call record will be deleted.": "Quét tất cả nhật ký thô, xóa các trường người dùng và nhóm cũ, đồng thời che tên miền trang và khóa đã biết trong request, response, usage, header và URL đã lưu. Không xóa bản ghi cuộc gọi.",
-    "Calls without recorded token usage: {{count}}. Token totals may be incomplete.": "Lượt gọi không có dữ liệu sử dụng token: {{count}}. Tổng số có thể chưa đầy đủ."
+    "Calls without recorded token usage: {{count}}. Token totals may be incomplete.": "Lượt gọi không có dữ liệu sử dụng token: {{count}}. Tổng số có thể chưa đầy đủ.",
+    "Select all {{count}} matching": "Chọn tất cả {{count}} mục khớp",
+    "All {{count}} matching raw logs are selected.": "Đã chọn tất cả {{count}} nhật ký thô khớp.",
+    "Select all {{count}} matching conversations": "Chọn tất cả {{count}} cuộc hội thoại khớp",
+    "All {{count}} matching conversations are selected.": "Đã chọn tất cả {{count}} cuộc hội thoại khớp."
   }
 }

@@ -506,6 +506,34 @@ func List(q Query) ([]Summary, int, error) {
 	return items, filtered.Conversations, err
 }
 
+func traceMatchesQuery(item Summary, q Query) bool {
+	return !(q.UserID > 0 && item.UserID != q.UserID ||
+		q.Group != "" && item.Group != q.Group ||
+		q.Protocol != "" && item.Protocol != q.Protocol ||
+		q.Model != "" && item.Model != q.Model ||
+		q.MinTurns > 0 && item.Turns < q.MinTurns ||
+		q.MaxTurns > 0 && item.Turns > q.MaxTurns ||
+		q.MinToolCalls > 0 && item.ToolCalls < q.MinToolCalls ||
+		q.MaxToolCalls > 0 && item.ToolCalls > q.MaxToolCalls)
+}
+
+func QueryIDs(q Query) ([]string, error) {
+	traceStore.Lock()
+	if err := loadIndexLocked(); err != nil {
+		traceStore.Unlock()
+		return nil, err
+	}
+	ids := make([]string, 0)
+	for id, item := range traceStore.summaries {
+		if traceMatchesQuery(item, q) {
+			ids = append(ids, id)
+		}
+	}
+	traceStore.Unlock()
+	sort.Strings(ids)
+	return ids, nil
+}
+
 func ListWithStats(q Query) ([]Summary, Stats, Stats, error) {
 	var all, filtered Stats
 	traceStore.Lock()
@@ -517,14 +545,7 @@ func ListWithStats(q Query) ([]Summary, Stats, Stats, error) {
 	items := make([]Summary, 0, len(traceStore.summaries))
 	for _, item := range traceStore.summaries {
 		all.add(item)
-		if q.UserID > 0 && item.UserID != q.UserID ||
-			q.Group != "" && item.Group != q.Group ||
-			q.Protocol != "" && item.Protocol != q.Protocol ||
-			q.Model != "" && item.Model != q.Model ||
-			q.MinTurns > 0 && item.Turns < q.MinTurns ||
-			q.MaxTurns > 0 && item.Turns > q.MaxTurns ||
-			q.MinToolCalls > 0 && item.ToolCalls < q.MinToolCalls ||
-			q.MaxToolCalls > 0 && item.ToolCalls > q.MaxToolCalls {
+		if !traceMatchesQuery(item, q) {
 			continue
 		}
 		filtered.add(item)
@@ -614,7 +635,26 @@ func Delete(ids []string) (deleted, failed []string, err error) {
 	if err := loadIndexLocked(); err != nil {
 		return nil, nil, err
 	}
+	return deleteIDsLocked(ids)
+}
 
+func DeleteQuery(q Query) (deleted, failed []string, err error) {
+	traceStore.Lock()
+	defer traceStore.Unlock()
+	if err := loadIndexLocked(); err != nil {
+		return nil, nil, err
+	}
+	ids := make([]string, 0)
+	for id, item := range traceStore.summaries {
+		if traceMatchesQuery(item, q) {
+			ids = append(ids, id)
+		}
+	}
+	sort.Strings(ids)
+	return deleteIDsLocked(ids)
+}
+
+func deleteIDsLocked(ids []string) (deleted, failed []string, err error) {
 	deleted, failed = []string{}, []string{}
 	indexChanged := false
 	for _, id := range ids {

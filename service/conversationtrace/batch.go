@@ -42,6 +42,18 @@ func WriteZIP(w io.Writer, ids []string, siteHosts []string) error {
 	if err != nil {
 		return err
 	}
+	return writeZIPIDs(w, ids, siteHosts)
+}
+
+func WriteZIPQuery(w io.Writer, q Query, siteHosts []string) error {
+	ids, err := QueryIDs(q)
+	if err != nil {
+		return err
+	}
+	return writeZIPIDs(w, ids, siteHosts)
+}
+
+func writeZIPIDs(w io.Writer, ids []string, siteHosts []string) error {
 	archive := zip.NewWriter(w)
 	for _, id := range ids {
 		trace, err := Export(id, siteHosts)
