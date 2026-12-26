@@ -16,7 +16,7 @@ func TestBuildTokenMonitorCacheObservation(t *testing.T) {
 		c, _ := gin.CreateTestContext(nil)
 		return c
 	}
-	relayInfo := &relaycommon.RelayInfo{}
+	relayInfo := &relaycommon.RelayInfo{IsStream: true}
 
 	tests := []struct {
 		name      string
@@ -140,4 +140,13 @@ func TestBuildTokenMonitorCacheObservation(t *testing.T) {
 			require.Equal(t, tt.hit, hit)
 		})
 	}
+
+	t.Run("non-stream requests excluded", func(t *testing.T) {
+		c := newContext()
+		usage := &dto.Usage{PromptTokens: 100, CacheTelemetryReported: true}
+		available, input, hit := buildTokenMonitorCacheObservation(c, &relaycommon.RelayInfo{}, usage, usage, textQuotaSummary{PromptTokens: 100})
+		require.False(t, available)
+		require.Zero(t, input)
+		require.Zero(t, hit)
+	})
 }

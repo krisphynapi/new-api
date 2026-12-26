@@ -170,20 +170,49 @@ it('applies mobile drawer filters only when Search is pressed', async () => {
   )
 })
 
-it('keeps all quick actions visible without opening a menu', async () => {
+it('keeps the mobile header to Date, Filter, Search and a More menu', async () => {
   await renderMobileFilter()
   const user = userEvent.setup()
-  for (const name of ['Hide', 'Filter', 'Search', 'Export', 'View']) {
+  expect(screen.getByRole('button', { name: /^\d{4}-\d{2}/ })).toBeVisible()
+  for (const name of ['Filter', 'Search', 'More']) {
     expect(screen.getByRole('button', { name })).toBeVisible()
   }
-  expect(screen.queryByRole('button', { name: 'More' })).not.toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: 'Hide' }))
-  expect(screen.getByRole('button', { name: 'Show' })).toBeVisible()
-  screen.getByRole('button', { name: 'Show' }).focus()
-  for (const name of ['Filter', 'Search', 'Export', 'View']) {
-    await user.tab()
-    expect(screen.getByRole('button', { name })).toHaveFocus()
+  for (const name of ['Hide', 'Export', 'View', 'Collapse']) {
+    expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
   }
+  await user.click(screen.getByRole('button', { name: 'More' }))
+  expect(await screen.findByText('Show retries')).toBeVisible()
+  expect(screen.getByText('Show sensitive data')).toBeVisible()
+  expect(screen.getByText('Toggle columns')).toBeVisible()
+  expect(screen.getByText('Export logs')).toBeVisible()
+})
+
+it('toggles retries and sensitive masking from the More menu', async () => {
+  const router = await renderMobileFilter()
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: 'More' }))
+  await user.click(await screen.findByText('Show retries'))
+  await waitFor(() =>
+    expect(router.state.location.search).toMatchObject({
+      page: 1,
+      includeRetries: true,
+    })
+  )
+  await user.click(await screen.findByText('Show sensitive data'))
+  await waitFor(() =>
+    expect(screen.getAllByText('••••').length).toBeGreaterThan(0)
+  )
+})
+
+it('shows the compact statistics strip without the old filter card chrome', async () => {
+  await renderMobileFilter()
+  const stats = await screen.findByText('Usage')
+  expect(stats).toBeVisible()
+  expect(screen.getByText('Total')).toBeVisible()
+  expect(screen.getByText('RPM')).toBeVisible()
+  expect(screen.getByText('TPM')).toBeVisible()
+  expect(screen.getByText('Quota per minute')).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Collapse' })).toBeNull()
 })
 
 function LoadingFixture(props: { loading: boolean; onSearch: () => void }) {
@@ -250,37 +279,6 @@ it('places the end action between Search and View on desktop', () => {
     .getAllByRole('button')
     .map((button) => button.textContent)
   expect(names.slice(-4)).toEqual(['Reset', 'Search', 'Export', 'View'])
-})
-
-it('collapses only date and statistics while keeping the right-hand quick actions visible', async () => {
-  await renderMobileFilter()
-  const user = userEvent.setup()
-  const date =
-    screen
-      .getByRole('button', { name: /^\d{4}-\d{2}/ })
-      .getAttribute('aria-label') ?? ''
-  expect(await screen.findByText('Usage')).toBeVisible()
-  await user.click(screen.getByRole('button', { name: 'Collapse' }))
-  expect(screen.getByRole('button', { name: 'Expand' })).toHaveAttribute(
-    'aria-expanded',
-    'false'
-  )
-  expect(screen.queryByRole('button', { name: date })).not.toBeInTheDocument()
-  expect(screen.queryByText('Usage')).not.toBeInTheDocument()
-  const actions = screen.getByRole('group', { name: 'Actions' })
-  for (const name of ['Hide', 'Filter', 'Search', 'Export', 'View']) {
-    expect(within(actions).getByRole('button', { name })).toBeVisible()
-  }
-  expect(
-    within(actions).queryByRole('button', { name: 'Expand' })
-  ).not.toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: 'Expand' }))
-  expect(screen.getByRole('button', { name: 'Collapse' })).toHaveAttribute(
-    'aria-expanded',
-    'true'
-  )
-  expect(screen.getByRole('button', { name: date })).toBeVisible()
-  expect(await screen.findByText('Usage')).toBeVisible()
 })
 
 it.each([

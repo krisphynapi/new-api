@@ -31,6 +31,33 @@ import { useLogsViewScope, useUsageLogsContext } from './usage-logs-provider'
 
 const route = getRouteApi('/_authenticated/usage-logs/$section')
 
+function formatCompactCount(value: number): string {
+  if (!Number.isFinite(value) || value <= 0) return '0'
+  if (value < 1000) return String(value)
+  if (value < 1_000_000) {
+    return `${(value / 1000).toFixed(value < 10_000 ? 2 : 1).replace(/\.0+$|(\.[0-9]*?)0+$/u, '$1')}K`
+  }
+  return `${(value / 1_000_000).toFixed(2).replace(/\.?0+$/u, '')}M`
+}
+
+function StatItem(props: {
+  label: string
+  value: string | number
+  title?: string
+}) {
+  return (
+    <span
+      title={props.title}
+      className='inline-flex items-baseline gap-1 text-xs whitespace-nowrap'
+    >
+      <span className='text-muted-foreground'>{props.label}</span>
+      <span className='text-foreground font-mono font-semibold tabular-nums'>
+        {props.value}
+      </span>
+    </span>
+  )
+}
+
 function StatBadge(props: {
   label: string
   value: string | number
@@ -83,57 +110,109 @@ export function CommonLogsStats(props: {
   } = useLogStatistics(isAdmin, searchParams, true, Boolean(props.live))
 
   if (isLoading) {
-    return (
+    return props.variant === 'route' ? (
       <div className='flex items-center gap-2'>
         <Skeleton className='h-7 w-[150px] rounded-md' />
         <Skeleton className='h-7 w-[100px] rounded-md' />
         <Skeleton className='h-7 w-[120px] rounded-md' />
       </div>
+    ) : (
+      <div className='flex items-center gap-3 py-0.5'>
+        <Skeleton className='h-3.5 w-40 rounded-sm' />
+        <Skeleton className='h-3.5 w-24 rounded-sm' />
+      </div>
+    )
+  }
+
+  if (props.variant === 'route') {
+    return (
+      <div className='flex flex-wrap items-center gap-2'>
+        <StatBadge
+          label={t('Total')}
+          value={stats?.total || 0}
+          accent='bg-emerald-500'
+          tone='emerald'
+          route
+        />
+        <StatBadge
+          label={t('Usage')}
+          value={sensitiveVisible ? formatLogQuota(stats?.quota || 0) : '••••'}
+          accent='bg-sky-500'
+          tone='sky'
+          route
+        />
+        <StatBadge
+          label={t('RPM')}
+          value={stats?.rpm || 0}
+          accent='bg-rose-500'
+          tone='rose'
+          route
+        />
+        <StatBadge
+          label={t('TPM')}
+          value={stats?.tpm || 0}
+          accent='bg-violet-500'
+          tone='violet'
+          route
+        />
+        <StatBadge
+          label={t('Quota per minute')}
+          value={sensitiveVisible ? formatLogQuota(stats?.qpm || 0) : '••••'}
+          accent='bg-amber-500'
+          tone='amber'
+          route
+        />
+        {props.showSearch !== false && (
+          <Button
+            type='button'
+            size='sm'
+            className='h-7 gap-1.5 px-2.5 text-xs'
+            aria-label={t('Refresh')}
+            title={t('Refresh')}
+            disabled={isFetching}
+            onClick={() => {
+              void queryClient.invalidateQueries({
+                queryKey: ['usage-logs-stats'],
+              })
+            }}
+          >
+            {isFetching ? (
+              <Loader2 className='size-3.5 animate-spin' />
+            ) : (
+              <Search className='size-3.5' />
+            )}
+            <span>{t('Search')}</span>
+          </Button>
+        )}
+      </div>
     )
   }
 
   return (
-    <div className='flex flex-wrap items-center gap-2'>
-      <StatBadge
+    <div className='flex flex-wrap items-center gap-x-3 gap-y-0.5'>
+      <StatItem
         label={t('Total')}
-        value={stats?.total || 0}
-        accent='bg-emerald-500'
-        tone='emerald'
-        route={props.variant === 'route'}
+        value={(stats?.total || 0).toLocaleString('en-US')}
       />
-      <StatBadge
+      <StatItem
         label={t('Usage')}
         value={sensitiveVisible ? formatLogQuota(stats?.quota || 0) : '••••'}
-        accent='bg-sky-500'
-        tone='sky'
-        route={props.variant === 'route'}
       />
-      <StatBadge
-        label={t('RPM')}
-        value={stats?.rpm || 0}
-        accent='bg-rose-500'
-        tone='rose'
-        route={props.variant === 'route'}
-      />
-      <StatBadge
+      <StatItem label={t('RPM')} value={stats?.rpm || 0} />
+      <StatItem
         label={t('TPM')}
-        value={stats?.tpm || 0}
-        accent='bg-violet-500'
-        tone='violet'
-        route={props.variant === 'route'}
+        value={formatCompactCount(stats?.tpm || 0)}
+        title={String(stats?.tpm || 0)}
       />
-      <StatBadge
+      <StatItem
         label={t('Quota per minute')}
         value={sensitiveVisible ? formatLogQuota(stats?.qpm || 0) : '••••'}
-        accent='bg-amber-500'
-        tone='amber'
-        route={props.variant === 'route'}
       />
       {props.showSearch !== false && (
         <Button
           type='button'
           size='sm'
-          className='h-7 gap-1.5 px-2.5 text-xs'
+          className='h-6 gap-1 px-2 text-xs'
           aria-label={t('Refresh')}
           title={t('Refresh')}
           disabled={isFetching}
@@ -144,9 +223,9 @@ export function CommonLogsStats(props: {
           }}
         >
           {isFetching ? (
-            <Loader2 className='size-3.5 animate-spin' />
+            <Loader2 className='size-3 animate-spin' />
           ) : (
-            <Search className='size-3.5' />
+            <Search className='size-3' />
           )}
           <span>{t('Search')}</span>
         </Button>

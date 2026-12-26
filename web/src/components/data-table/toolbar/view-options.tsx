@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import type { Table } from '@tanstack/react-table';
+import type { Table } from '@tanstack/react-table'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -34,11 +34,9 @@ type DataTableViewOptionsProps<TData> = {
   table: Table<TData>
 }
 
-export function DataTableViewOptions<TData>({
+export function DataTableViewColumnItems<TData>({
   table,
 }: DataTableViewOptionsProps<TData>) {
-  const { t } = useTranslation()
-
   const hideableColumns = React.useMemo(
     () =>
       table
@@ -49,6 +47,31 @@ export function DataTableViewOptions<TData>({
         ),
     [table]
   )
+
+  return (
+    <>
+      {hideableColumns.map((column) => {
+        return (
+          <DropdownMenuCheckboxItem
+            key={column.id}
+            className='capitalize'
+            checked={column.getIsVisible()}
+            onCheckedChange={(value) => column.toggleVisibility(!!value)}
+          >
+            {typeof column.columnDef.header === 'string'
+              ? column.columnDef.header
+              : (column.columnDef.meta?.label ?? column.id)}
+          </DropdownMenuCheckboxItem>
+        )
+      })}
+    </>
+  )
+}
+
+export function DataTableViewOptions<TData>({
+  table,
+}: DataTableViewOptionsProps<TData>) {
+  const { t } = useTranslation()
 
   return (
     <DropdownMenu modal={false}>
@@ -66,20 +89,7 @@ export function DataTableViewOptions<TData>({
       <DropdownMenuContent align='end' className='w-[150px]'>
         <DropdownMenuGroup>
           <DropdownMenuLabel>{t('Toggle columns')}</DropdownMenuLabel>
-          {hideableColumns.map((column) => {
-            return (
-              <DropdownMenuCheckboxItem
-                key={column.id}
-                className='capitalize'
-                checked={column.getIsVisible()}
-                onCheckedChange={(value) => column.toggleVisibility(!!value)}
-              >
-                {typeof column.columnDef.header === 'string'
-                  ? column.columnDef.header
-                  : (column.columnDef.meta?.label ?? column.id)}
-              </DropdownMenuCheckboxItem>
-            )
-          })}
+          <DataTableViewColumnItems table={table} />
         </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>

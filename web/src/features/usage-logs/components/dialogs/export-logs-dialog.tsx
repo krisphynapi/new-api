@@ -48,12 +48,23 @@ const DEFAULT_MAX_RANGE_DAYS = 365
  * downloads the logs of the current view with the page's other filters as a
  * CSV file. Administrators in the all-users view export every user's logs.
  */
-export function ExportLogsDialog() {
+interface ExportLogsDialogProps {
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
+  hideTrigger?: boolean
+}
+
+export function ExportLogsDialog(props: ExportLogsDialogProps = {}) {
   const { t } = useTranslation()
   const searchParams = route.useSearch()
   const { canManageScope, isAdminView } = useLogsViewScope()
   const { status } = useStatus()
-  const [open, setOpen] = useState(false)
+  const [innerOpen, setInnerOpen] = useState(false)
+  const open = props.open ?? innerOpen
+  const setOpen = (nextOpen: boolean) => {
+    props.onOpenChange?.(nextOpen)
+    if (props.open === undefined) setInnerOpen(nextOpen)
+  }
   const [range, setRange] = useState<{ start?: Date; end?: Date }>({})
   const [exportedCount, setExportedCount] = useState<number | null>(null)
   const abortRef = useRef<AbortController | null>(null)
@@ -142,9 +153,11 @@ export function ExportLogsDialog() {
       open={open}
       onOpenChange={handleOpenChange}
       trigger={
-        <Button type='button' variant='outline'>
-          {t('Export')}
-        </Button>
+        props.hideTrigger ? undefined : (
+          <Button type='button' variant='outline'>
+            {t('Export')}
+          </Button>
+        )
       }
       title={t('Export logs')}
       description={t(

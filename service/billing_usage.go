@@ -2,6 +2,7 @@ package service
 
 import (
 	"github.com/QuantumNous/new-api/model"
+	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relaykit/dto"
 )
 
@@ -21,6 +22,46 @@ func effectiveBillingUsage(usage *dto.Usage) *dto.Usage {
 		return billingUsage
 	}
 	return usage
+}
+
+// disableNonStreamCacheUsage folds prompt cache usage into ordinary input
+// accounting for non-stream requests: they are billed at the full input price
+// and their consume logs no longer report cache hits. OpenAI- and
+// Gemini-style prompt_tokens already include cached tokens, so clearing the
+// cache sub-counts is enough. Anthropic-style prompt_tokens excludes cache
+// reads and writes, so they are folded back first.
+func disableNonStreamCacheUsage(relayInfo *relaycommon.RelayInfo, usage *dto.Usage) *dto.Usage {
+	if usage == nil {
+		return nil
+	}
+	normalized := *usage
+	normalized.PromptTokensDetails = usage.PromptTokensDetails.Clone()
+	normalized.PromptTokensDetails.CachedTokens = 0
+	normalized.PromptTokensDetails.CachedTokensDetails = nil
+	normalized.PromptTokensDetails.CachedCreationTokens = 0
+	normalized.PromptTokensDetails.CacheWriteTokens = 0
+	normalized.PromptTokensDetails.CacheWriteTokensDetails = nil
+	normalized.PromptTokensDetails.CacheCreationInputTokens = 0
+	normalized.PromptCacheHitTokens = 0
+	normalized.ClaudeCacheCreation5mTokens = 0
+	normalized.ClaudeCacheCreation1hTokens = 0
+	if usage.InputTokensDetails != nil {
+		details := usage.InputTokensDetails.Clone()
+		details.CachedTokens = 0
+		details.CachedTokensDetails = nil
+		details.CachedCreationTokens = 0
+		details.CacheWriteTokens = 0
+		details.CacheWriteTokensDetails = nil
+		details.CacheCreationInputTokens = 0
+		normalized.InputTokensDetails = &details
+	}
+	if usageSemanticFromUsage(relayInfo, usage) == "anthropic" {
+		normalized.PromptTokens = usage.PromptTokens +
+			max(usage.PromptTokensDetails.CachedTokens, 0) +
+			usage.PromptTokensDetails.CacheCreationTokensTotal()
+		normalized.TotalTokens = normalized.PromptTokens + normalized.CompletionTokens
+	}
+	return &normalized
 }
 
 func usageBillingPathForLog(isLocalCountTokens bool, usage *dto.Usage) string {
