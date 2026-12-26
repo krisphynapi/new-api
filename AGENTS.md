@@ -17,6 +17,8 @@ Keep replies to what the task needs; leave out unrequested asides and suggestion
 - The GitHub `production` environment must reference the current production host through `NEW_API_CI_SSH_HOST`, `NEW_API_CI_SSH_KNOWN_HOSTS`, and `NEW_API_CI_SSH_KEY`, and hold `NEW_API_RELEASE_SIGNING_KEY` for cloud tag signing. Routine releases are cloud-only: run `New API production build` on `main`, and `New API production release` deploys automatically on success. Do not require a local signing key, local tag push, or local shell for normal releases.
 - The signed release smoke check reads `/etc/new-api-release/smoke.json` with the dedicated CI token. When the CI user's group changes, update the token group, the token model allowlist, and the smoke request model together, clear the token and user caches, and verify a real streaming request against the production URL before releasing.
 
+- `edge.krisphyn.cc` is the Cloudflare-proxied model API hostname. Its own OpenResty virtual host follows the active `newapi_app` upstream and allows `/v1/` and `/v1beta/`. Maintain the entry through the [production runbook](scripts/ci/README.md#cloudflare-api-入口).
+
 ## Overview
 
 This is an AI API gateway/proxy built with Go. It aggregates 40+ upstream AI providers (OpenAI, Claude, Gemini, Azure, AWS Bedrock, etc.) behind a unified API, with user management, billing, rate limiting, and an admin dashboard.

@@ -47,6 +47,14 @@
 
 同一提交重新构建时，重新运行整个构建工作流，确保生成的构建凭证和云端签名标签属于本次运行。
 
+## Cloudflare API 入口
+
+`edge.krisphyn.cc` 的橙云 A 记录指向当前生产主机。该主机的 `/data/1panel/www/conf.d/edge.krisphyn.cc.conf` 通过 `newapi_app` upstream 跟随发布切槽。HTTPS 放行 `/v1/` 与 `/v1beta/`，首页、控制台和管理 API 返回 404。模型请求禁用代理缓冲和缓存。源站只对 Cloudflare 官方公布的 IPv4 和 IPv6 网段信任 `CF-Connecting-IP`，维护配置时核对网段列表。
+
+源站证书位于 `/data/1panel/www/sites/edge.krisphyn.cc/ssl/`，由现有 `acme-krisphyn` 定时任务通过 HTTP-01 续签。保留 HTTP 的 `/.well-known/acme-challenge/` 路由。调整入口后，验证公网响应带有 `CF-Ray`，无 Key 请求 `/v1/models` 返回 401，带 Key 的 SSE 正常结束，且 `/`、`/console` 和 `/api/status` 返回 404。
+
+在系统设置的「API 地址」中发布 `CF 边缘节点`，Base URL 填 `https://edge.krisphyn.cc/v1`。用户可在创建 Key 时选择并复制地址。直连地址继续使用 `https://api.krisphyn.cc/v1`。停用时先从配置移除该地址，再撤下该子域的 DNS 记录。
+
 ## 按请求定位生产故障
 
 浏览器为 API 和 SSE 请求生成随机的 `X-Client-Request-Id`。应用会在访问日志和请求日志写入该 ID、应用节点摘要与 ISO 8601 时间戳，响应头同时返回 `X-Oneapi-Request-Id`、`X-Client-Request-Id` 和 `X-New-Api-Node`。节点摘要根据 `NODE_TRACE_NAME` 计算，不公开服务器主机名；受管发布槽使用稳定的节点名，使切槽前后仍可识别同一节点。跨域 API 已将这些响应头加入允许读取列表。

@@ -27,6 +27,7 @@ const { I18nextProvider, initReactI18next } = await import('react-i18next')
 const { QueryClient, QueryClientProvider } =
   await import('@tanstack/react-query')
 const { api } = await import('@/lib/api')
+const { TooltipProvider } = await import('@/components/ui/tooltip')
 const { ApiKeysProvider } = await import('../api-keys-provider')
 const { ApiKeysMutateDrawer } = await import('../api-keys-mutate-drawer')
 
@@ -87,14 +88,21 @@ function installApiFixtures(createdPayloads: Array<Record<string, unknown>>) {
   }
 }
 
-async function renderCreateDrawer(): Promise<void> {
+async function renderCreateDrawer(
+  apiInfo: Array<{
+    url: string
+    route: string
+    description: string
+    color: string
+  }> = []
+): Promise<void> {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
   const freshAt = Date.now() + 60_000
   queryClient.setQueryData(
     ['status'],
-    { default_use_auto_group: true },
+    { default_use_auto_group: true, api_info: apiInfo },
     { updatedAt: freshAt }
   )
   queryClient.setQueryData(
@@ -128,7 +136,9 @@ async function renderCreateDrawer(): Promise<void> {
     <QueryClientProvider client={queryClient}>
       <I18nextProvider i18n={i18n}>
         <ApiKeysProvider>
-          <ApiKeysMutateDrawer open onOpenChange={() => undefined} />
+          <TooltipProvider>
+            <ApiKeysMutateDrawer open onOpenChange={() => undefined} />
+          </TooltipProvider>
         </ApiKeysProvider>
       </I18nextProvider>
     </QueryClientProvider>
@@ -189,6 +199,38 @@ afterEach(() => {
     renderedDrawer.queryClient.clear()
     renderedDrawer = null
   }
+})
+
+test('copies the selected API address without submitting the key form', async () => {
+  const createdPayloads: Array<Record<string, unknown>> = []
+  installApiFixtures(createdPayloads)
+  await renderCreateDrawer([
+    {
+      url: 'https://api.example.com/v1',
+      route: 'Direct',
+      description: '',
+      color: 'blue',
+    },
+    {
+      url: 'https://edge.example.com/v1',
+      route: 'CF 边缘节点',
+      description: '',
+      color: 'orange',
+    },
+  ])
+
+  const user = userEvent.setup()
+  const picker = screen.getByRole('combobox', { name: 'API Addresses' })
+  expect(picker).toHaveTextContent('Direct')
+  await user.click(picker)
+  await user.click(await screen.findByRole('option', { name: 'CF 边缘节点' }))
+  expect(picker).toHaveTextContent('CF 边缘节点')
+  expect(screen.getByText('https://edge.example.com/v1')).toBeVisible()
+  await user.click(screen.getByRole('button', { name: 'Copy API URL' }))
+  expect(await navigator.clipboard.readText()).toBe(
+    'https://edge.example.com/v1'
+  )
+  expect(createdPayloads).toEqual([])
 })
 
 describe('API keys mutate drawer multi-group selection', () => {
