@@ -2,11 +2,17 @@ package channel
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
 
+	"github.com/QuantumNous/new-api/common"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
+	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/service/conversationtrace"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -216,4 +222,77 @@ func TestToWebSocketURL(t *testing.T) {
 	} {
 		assert.Equal(t, want, toWebSocketURL(input), input)
 	}
+}
+
+func TestDoRequestCapturesRawGatewayRecordInRawMode(t *testing.T) {
+	service.InitHttpClient()
+	gin.SetMode(gin.TestMode)
+	t.Setenv("CONVERSATION_RAW_DIR", t.TempDir())
+	settings, err := common.Marshal(conversationtrace.Settings{Enabled: true, Mode: conversationtrace.ModeRawdata, AllGroups: true, RetentionDays: 30, MaxSizeMB: 1024})
+	require.NoError(t, err)
+	common.OptionMapRWMutex.Lock()
+	previous := common.OptionMap[conversationtrace.SettingsOptionKey]
+	if common.OptionMap == nil {
+		common.OptionMap = make(map[string]string)
+	}
+	common.OptionMap[conversationtrace.SettingsOptionKey] = string(settings)
+	common.OptionMapRWMutex.Unlock()
+	t.Cleanup(func() {
+		common.OptionMapRWMutex.Lock()
+		if previous == "" {
+			delete(common.OptionMap, conversationtrace.SettingsOptionKey)
+		} else {
+			common.OptionMap[conversationtrace.SettingsOptionKey] = previous
+		}
+		common.OptionMapRWMutex.Unlock()
+	})
+
+	var seenBody string
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		seenBody = string(body)
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("X-Request-Id", "upstream-1")
+		_, _ = io.WriteString(w, `{"id":"resp-1","model":"gpt-real","usage":{"input_tokens":2,"output_tokens":3}}`)
+	}))
+	defer upstream.Close()
+
+	requestBody := `{"model":"gpt-real","input":"hello","prompt_cache_key":"cache-1","session_id":"sess-1"}`
+	recorder := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(recorder)
+	ctx.Request = httptest.NewRequest(http.MethodPost, "https://gateway.example/v1/responses", strings.NewReader(requestBody))
+	ctx.Request.Header.Set("Session-Id", "sess-1")
+	ctx.Set(common.RequestIdKey, "req-1")
+	ctx.Set("username", "alice")
+	info := &relaycommon.RelayInfo{
+		RequestId: "req-1", UserId: 7, UsingGroup: "team", OriginModelName: "gpt-requested",
+		RelayFormat: "openai_responses", StartTime: time.Now().UTC().Add(-time.Second),
+		ChannelMeta: &relaycommon.ChannelMeta{ChannelId: 1, ChannelType: 1, UpstreamModelName: "gpt-real", ApiKey: "sk-secret123456"},
+	}
+	req, err := http.NewRequest(http.MethodPost, upstream.URL, strings.NewReader(requestBody))
+	require.NoError(t, err)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer sk-secret123456")
+	resp, err := doRequest(ctx, req, info)
+	require.NoError(t, err)
+	_, err = io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	require.NoError(t, resp.Body.Close())
+
+	assert.Equal(t, requestBody, seenBody)
+	items, total, err := conversationtrace.ListRaw(conversationtrace.RawQuery{})
+	require.NoError(t, err)
+	require.Equal(t, 1, total)
+	require.Len(t, items, 1)
+	record, err := conversationtrace.GetRaw(items[0].ID)
+	require.NoError(t, err)
+	assert.Equal(t, "req-1", record.RequestID)
+	assert.Equal(t, "upstream-1", record.UpstreamRequestID)
+	assert.Equal(t, "gpt-requested", record.Model)
+	assert.Equal(t, "gpt-real", record.UpstreamModel)
+	assert.Equal(t, "sess-1", record.SessionID)
+	assert.Equal(t, "cache-1", record.PromptCacheKey)
+	assert.Equal(t, http.StatusOK, record.StatusCode)
+	assert.JSONEq(t, `{"input_tokens":2,"output_tokens":3}`, string(record.Usage))
+	assert.NotContains(t, string(record.RequestHeaders["Authorization"][0]), "sk-secret")
 }

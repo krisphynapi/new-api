@@ -1,11 +1,16 @@
 import { FileJson } from 'lucide-react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+
+import { RawTraceList } from './components/RawTraceList'
 import { TraceList } from './components/TraceList'
 import { TraceSettings } from './components/TraceSettings'
 
 export function ConversationTracesPage() {
   const { t } = useTranslation()
+  const [tab, setTab] = useState<'conversation' | 'rawdata'>('conversation')
 
   return (
     <main className='mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-8 md:px-8'>
@@ -29,7 +34,23 @@ export function ConversationTracesPage() {
         </div>
       </header>
       <TraceSettings />
-      <TraceList />
+      <Tabs
+        value={tab}
+        onValueChange={(value) => setTab(value as 'conversation' | 'rawdata')}
+      >
+        <TabsList>
+          <TabsTrigger value='conversation'>
+            {t('Conversation traces')}
+          </TabsTrigger>
+          <TabsTrigger value='rawdata'>{t('Raw gateway logs')}</TabsTrigger>
+        </TabsList>
+        <TabsContent value='conversation'>
+          {tab === 'conversation' ? <TraceList /> : null}
+        </TabsContent>
+        <TabsContent value='rawdata'>
+          {tab === 'rawdata' ? <RawTraceList /> : null}
+        </TabsContent>
+      </Tabs>
     </main>
   )
 }

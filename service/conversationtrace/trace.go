@@ -41,8 +41,15 @@ const (
 // indefinitely; the next event starts a new linked document instead.
 var traceFileBytesLimit int64 = 64 << 20
 
+const (
+	ModeConversation = "conversation"
+	ModeRawdata      = "rawdata"
+	ModeBoth         = "both"
+)
+
 type Settings struct {
 	Enabled       bool     `json:"enabled"`
+	Mode          string   `json:"mode"`
 	AllGroups     bool     `json:"all_groups"`
 	Groups        []string `json:"groups"`
 	Models        []string `json:"models"`
@@ -197,7 +204,7 @@ var traceStore = struct {
 }
 
 func GetSettings() Settings {
-	defaults := Settings{AllGroups: true}
+	defaults := Settings{Mode: ModeConversation, AllGroups: true}
 	common.OptionMapRWMutex.RLock()
 	raw := common.OptionMap[SettingsOptionKey]
 	common.OptionMapRWMutex.RUnlock()
@@ -212,7 +219,19 @@ func NormalizeSettings(settings Settings) Settings {
 	return normalizeSettings(settings)
 }
 
+func normalizeMode(mode string) string {
+	switch strings.ToLower(strings.TrimSpace(mode)) {
+	case ModeRawdata, "raw", "raw_data":
+		return ModeRawdata
+	case ModeBoth:
+		return ModeBoth
+	default:
+		return ModeConversation
+	}
+}
+
 func normalizeSettings(settings Settings) Settings {
+	settings.Mode = normalizeMode(settings.Mode)
 	settings.Groups = uniqueStrings(settings.Groups)
 	settings.Models = uniqueStrings(settings.Models)
 	settings.AllowedUsers = uniquePositiveInts(settings.AllowedUsers)
@@ -233,7 +252,20 @@ func normalizeSettings(settings Settings) Settings {
 }
 
 func ShouldCapture(userID int, group, model string) bool {
+	return shouldCaptureWithSettings(GetSettings(), userID, group, model)
+}
+
+func ShouldCaptureConversation(userID int, group, model string) bool {
 	settings := GetSettings()
+	return settings.Mode != ModeRawdata && shouldCaptureWithSettings(settings, userID, group, model)
+}
+
+func ShouldCaptureRaw(userID int, group, model string) bool {
+	settings := GetSettings()
+	return (settings.Mode == ModeRawdata || settings.Mode == ModeBoth) && shouldCaptureWithSettings(settings, userID, group, model)
+}
+
+func shouldCaptureWithSettings(settings Settings, userID int, group, model string) bool {
 	if len(settings.Models) > 0 && !containsString(settings.Models, model) {
 		return false
 	}
@@ -254,7 +286,7 @@ func ShouldCapture(userID int, group, model string) bool {
 
 func Start(c *gin.Context, userID int, username, group, protocol, model string, body []byte) *Capture {
 	request, _, _ := conversationShapes(protocol)
-	if request == exportScalar || !ShouldCapture(userID, group, model) {
+	if request == exportScalar || !ShouldCaptureConversation(userID, group, model) {
 		return nil
 	}
 	capture := &Capture{
