@@ -135,7 +135,7 @@ func TestConversationTraceManagement(t *testing.T) {
 			Data common.RawMessage `json:"data"`
 		}
 		require.NoError(t, common.Unmarshal(filters.Body.Bytes(), &envelope))
-		assert.JSONEq(t, `{"models":[],"protocols":[]}`, string(envelope.Data))
+		assert.JSONEq(t, `{"models":[],"protocols":[],"channels":[]}`, string(envelope.Data))
 		writeToken := pat("ops:write", 0)
 		updated := call("POST", base+"/raw/reconcile", writeToken, "", "{}")
 		require.Equal(t, http.StatusOK, updated.Code, updated.Body.String())

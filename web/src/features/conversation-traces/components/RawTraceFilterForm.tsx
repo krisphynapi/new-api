@@ -24,12 +24,13 @@ import {
 const filterSchema = z.object({
   model: z.string().trim(),
   protocol: z.string().trim(),
+  channel: z.string().trim(),
   status_code: z
     .string()
     .trim()
     .regex(/^(?:[1-5][0-9]{2})?$/),
 })
-const emptyFilters = { model: '', protocol: '', status_code: '' }
+const emptyFilters = { model: '', protocol: '', channel: '', status_code: '' }
 
 function option(value: string) {
   return { value, label: value }
@@ -54,10 +55,15 @@ export function RawTraceFilterForm(props: {
     () => ({
       model: optionsQuery.data?.models?.map(option) ?? [],
       protocol: optionsQuery.data?.protocols?.map(option) ?? [],
+      channel: optionsQuery.data?.channels?.map(option) ?? [],
     }),
     [optionsQuery.data]
   )
-  const labels = { model: t('Model'), protocol: t('Protocol') }
+  const labels = {
+    model: t('Model'),
+    protocol: t('Protocol'),
+    channel: t('Channel'),
+  }
 
   return (
     <form
@@ -67,15 +73,16 @@ export function RawTraceFilterForm(props: {
         props.onApply({
           model: values.model || undefined,
           protocol: values.protocol || undefined,
+          channel: values.channel || undefined,
           status_code: values.status_code || undefined,
         })
       })}
     >
       <FieldGroup
-        className='grid gap-3 sm:grid-cols-2 lg:grid-cols-3'
+        className='grid gap-3 sm:grid-cols-2 lg:grid-cols-4'
         onFocusCapture={() => setRequested(true)}
       >
-        {(['model', 'protocol'] as const).map((name) => {
+        {(['model', 'protocol', 'channel'] as const).map((name) => {
           const id = `raw-trace-filter-${name}`
           return (
             <Field key={name} className='min-w-0'>

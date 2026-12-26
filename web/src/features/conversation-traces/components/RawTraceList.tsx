@@ -214,6 +214,11 @@ export function RawTraceList() {
         ),
       },
       {
+        accessorKey: 'channel_name',
+        header: t('Channel'),
+        cell: ({ row }) => row.original.channel_name || '—',
+      },
+      {
         accessorKey: 'model',
         header: t('Model'),
         cell: ({ row }) => (

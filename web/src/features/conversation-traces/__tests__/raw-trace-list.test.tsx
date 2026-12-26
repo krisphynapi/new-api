@@ -20,6 +20,7 @@ const rawTrace = {
   model: 'requested-model',
   upstream_model: 'real-model',
   protocol: 'openai_responses',
+  channel_name: 'provider-A',
   status_code: 200,
   stream: true,
   size: 120,
@@ -60,6 +61,7 @@ it('filters raw logs by model, protocol and HTTP status before pagination', asyn
           data: {
             models: ['requested-model'],
             protocols: ['openai_responses'],
+            channels: ['provider-A'],
           },
         },
       }
@@ -84,6 +86,9 @@ it('filters raw logs by model, protocol and HTTP status before pagination', asyn
   await user.click(
     await screen.findByRole('option', { name: 'openai_responses' })
   )
+  const channel = within(filters).getByRole('combobox', { name: 'Channel' })
+  await user.click(channel)
+  await user.click(await screen.findByRole('option', { name: 'provider-A' }))
   await user.type(
     within(filters).getByRole('spinbutton', { name: 'HTTP status' }),
     '200'
@@ -100,6 +105,7 @@ it('filters raw logs by model, protocol and HTTP status before pagination', asyn
           page_size: 20,
           model: 'requested-model',
           protocol: 'openai_responses',
+          channel: 'provider-A',
           status_code: '200',
         },
       })
@@ -107,17 +113,46 @@ it('filters raw logs by model, protocol and HTTP status before pagination', asyn
   )
 })
 
-it('exports and deletes selected raw logs in batches', async () => {
+it('exports and deletes selected raw logs across pages in batches', async () => {
   const user = userEvent.setup()
-  vi.spyOn(api, 'get').mockResolvedValue({
-    data: {
-      success: true,
-      data: { items: [rawTrace], total: 1, page: 1, page_size: 20 },
-    },
+  const secondRaw = {
+    ...rawTrace,
+    id: 'raw-2',
+    request_id: 'req-raw-2',
+    created_at: '2026-12-26T00:59:59Z',
+  }
+  vi.spyOn(api, 'get').mockImplementation(async (url, config) => {
+    if (url === '/api/conversation-traces/raw/filters') {
+      return {
+        data: {
+          success: true,
+          data: { models: [], protocols: [], channels: [] },
+        },
+      }
+    }
+    const page = Number(
+      (config?.params as { page?: number } | undefined)?.page ?? 1
+    )
+    return {
+      data: {
+        success: true,
+        data: {
+          items: [page === 1 ? rawTrace : secondRaw],
+          total: 21,
+          page,
+          page_size: 20,
+        },
+      },
+    }
   })
   const post = vi.spyOn(api, 'post').mockImplementation(async (url) => {
     if (url.endsWith('/export')) return { data: new Blob(['zip']) }
-    return { data: { success: true, data: { deleted: ['raw-1'], failed: [] } } }
+    return {
+      data: {
+        success: true,
+        data: { deleted: ['raw-1', 'raw-2'], failed: [] },
+      },
+    }
   })
   const createObjectURL = vi.fn(() => 'blob:raw-export')
   const revokeObjectURL = vi.fn()
@@ -131,17 +166,21 @@ it('exports and deletes selected raw logs in batches', async () => {
     .mockImplementation(() => undefined)
   renderList()
   await screen.findByText('req-raw-1')
-  const checkbox = screen.getByRole('checkbox', {
-    name: 'Select raw gateway log raw-1',
-  })
-  await user.click(checkbox)
+  await user.click(
+    screen.getByRole('checkbox', { name: 'Select raw gateway log raw-1' })
+  )
+  await user.click(screen.getByRole('button', { name: 'Go to next page' }))
+  await screen.findByText('req-raw-2')
+  await user.click(
+    screen.getByRole('checkbox', { name: 'Select raw gateway log raw-2' })
+  )
   await user.click(
     screen.getByRole('button', { name: 'Export selected as ZIP' })
   )
   await waitFor(() => expect(click).toHaveBeenCalledOnce())
   expect(post).toHaveBeenCalledWith(
     '/api/conversation-traces/raw/export',
-    { ids: ['raw-1'] },
+    { ids: ['raw-1', 'raw-2'] },
     expect.objectContaining({ responseType: 'blob' })
   )
   await user.click(screen.getByRole('button', { name: 'Delete selected' }))
@@ -150,7 +189,7 @@ it('exports and deletes selected raw logs in batches', async () => {
   await waitFor(() =>
     expect(post).toHaveBeenLastCalledWith(
       '/api/conversation-traces/raw/delete',
-      { ids: ['raw-1'] },
+      { ids: ['raw-1', 'raw-2'] },
       expect.objectContaining({ skipAuthRefresh: true })
     )
   )

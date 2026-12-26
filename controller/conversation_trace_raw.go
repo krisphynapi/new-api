@@ -39,6 +39,7 @@ func ListRawTraces(c *gin.Context) {
 	if pageSize <= 0 || pageSize > conversationtrace.MaxPageSize {
 		pageSize = conversationtrace.DefaultPageSize
 	}
+	channelName := strings.TrimSpace(c.Query("channel"))
 	statusCode := 0
 	if value := strings.TrimSpace(c.Query("status_code")); value != "" {
 		parsed, err := strconv.Atoi(value)
@@ -50,7 +51,7 @@ func ListRawTraces(c *gin.Context) {
 	}
 	items, total, err := conversationtrace.ListRaw(conversationtrace.RawQuery{
 		Page: page, PageSize: pageSize, Protocol: strings.TrimSpace(c.Query("protocol")),
-		Model: strings.TrimSpace(c.Query("model")), StatusCode: statusCode,
+		Model: strings.TrimSpace(c.Query("model")), ChannelName: channelName, StatusCode: statusCode,
 	})
 	if err != nil {
 		common.ApiError(c, err)

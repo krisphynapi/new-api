@@ -65,12 +65,15 @@ func TestRawCaptureKeepsUpstreamFieldsAndRedactsSiteAndSecrets(t *testing.T) {
 	body := `{"model":"gpt-real","input":"visit https://site.example/path","prompt_cache_key":"cache-1","session_id":"sess-1","metadata":{"keep":true}}`
 	upstreamReq := httptest.NewRequest(http.MethodPost, "https://upstream.example/v1/responses?key=secret", strings.NewReader(body))
 	upstreamReq.Header.Set("Authorization", "Bearer sk-secret123456")
+	upstreamReq.Header.Set("Content-Type", "application/json")
 	upstreamReq.Header.Set("X-Request-Id", "client-request")
+	upstreamReq.Header.Set("X-Trace-Detail", "keep-this-header")
 	ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
 	ctx.Request = httptest.NewRequest(http.MethodPost, "https://gateway.example/v1/responses", strings.NewReader(body))
 	ctx.Request.Header.Set("Session-Id", "sess-1")
 	ctx.Set(common.RequestIdKey, "req-123")
 	ctx.Set("username", "alice")
+	ctx.Set("channel_name", "provider-channel")
 	info := &relaycommon.RelayInfo{
 		RequestId: "req-123", UserId: 7, UsingGroup: "team", OriginModelName: "gpt-requested",
 		RelayFormat: "openai_responses", StartTime: time.Now().UTC().Add(-time.Second),
@@ -103,6 +106,10 @@ func TestRawCaptureKeepsUpstreamFieldsAndRedactsSiteAndSecrets(t *testing.T) {
 	assert.Equal(t, "sess-1", record.SessionID)
 	assert.Equal(t, "cache-1", record.PromptCacheKey)
 	assert.Equal(t, http.StatusOK, record.StatusCode)
+	assert.Equal(t, 12, record.ChannelID)
+	assert.Equal(t, "provider-channel", record.ChannelName)
+	assert.Equal(t, "POST", record.RequestMethod)
+	assert.Equal(t, "keep-this-header", record.RequestHeaders["X-Trace-Detail"][0])
 	assert.False(t, record.Stream)
 	assert.JSONEq(t, `{"input_tokens":5,"output_tokens":7}`, string(record.Usage))
 	assert.NotContains(t, string(record.Usage), "sk-secret")
@@ -118,7 +125,7 @@ func TestRawCaptureKeepsUpstreamFieldsAndRedactsSiteAndSecrets(t *testing.T) {
 	for _, field := range []string{`"request_id":"req-123"`, `"request_started_at":`, `"model":"gpt-requested"`, `"upstream_model":"gpt-real"`, `"usage":{"input_tokens":5,"output_tokens":7}`, `"status_code":200`, `"session_id":"sess-1"`, `"prompt_cache_key":"cache-1"`, `"request":{`, `"response":{`} {
 		assert.Contains(t, string(encoded), field)
 	}
-	for _, field := range []string{`"user_id"`, `"username"`, `"group"`, `"channel_id"`, `"channel_name"`, `"channel_type"`, `"upstream_url"`, `"request_headers"`, `"response_headers"`} {
+	for _, field := range []string{`"user_id"`, `"username"`, `"group"`} {
 		assert.NotContains(t, string(encoded), field)
 	}
 }
@@ -200,11 +207,15 @@ func TestReconcileRawRedactsLegacyIdentityWithoutDeletingCalls(t *testing.T) {
 	assert.Equal(t, RawReconcileResult{Scanned: 1, Updated: 1}, result)
 	data, err := os.ReadFile(filepath.Join(RawDirectory(), id+".json"))
 	require.NoError(t, err)
-	for _, forbidden := range []string{`"user_id"`, `"username"`, `"group"`, `"channel_id"`, `"channel_name"`, `"upstream_url"`, `"request_headers"`, "gateway.example", "sk-oldsecret-12345"} {
+	for _, forbidden := range []string{`"user_id"`, `"username"`, `"group"`, "gateway.example", "sk-oldsecret-12345"} {
 		assert.NotContains(t, string(data), forbidden)
 	}
 	assert.Contains(t, string(data), `"prompt":"keep"`)
 	assert.Contains(t, string(data), `"total_tokens":3`)
+	assert.Contains(t, string(data), `"channel_id":9`)
+	assert.Contains(t, string(data), `"channel_name":"upstream"`)
+	assert.Contains(t, string(data), `"upstream_url":"https://[site]/api?key=%5Bredacted%5D"`)
+	assert.Contains(t, string(data), `"request_headers":{"Authorization":["[redacted]"]}`)
 	indexData, err := os.ReadFile(filepath.Join(RawDirectory(), rawIndexName))
 	require.NoError(t, err)
 	assert.NotContains(t, string(indexData), `"user_id"`)
