@@ -127,7 +127,7 @@ func TestTraceSettingsWithoutSavedConfigReturnEmptyArrays(t *testing.T) {
 
 			data, err := common.Marshal(GetSettings())
 			require.NoError(t, err)
-			assert.JSONEq(t, `{"enabled":false,"all_groups":true,"groups":[],"models":[],"allowed_users":[],"excluded_users":[],"retention_days":30,"max_size_mb":1024}`, string(data))
+			assert.JSONEq(t, `{"enabled":false,"mode":"conversation","all_groups":true,"groups":[],"models":[],"allowed_users":[],"excluded_users":[],"retention_days":30,"max_size_mb":1024}`, string(data))
 		})
 	}
 }

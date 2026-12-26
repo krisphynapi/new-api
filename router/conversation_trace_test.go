@@ -28,6 +28,7 @@ func TestConversationTraceManagement(t *testing.T) {
 	require.NoError(t, model.DB.AutoMigrate(&model.UserSession{}, &model.UserAccessToken{}, &model.AuditLog{}))
 	dir := t.TempDir()
 	t.Setenv("CONVERSATION_TRACE_DIR", dir)
+	t.Setenv("CONVERSATION_RAW_DIR", filepath.Join(dir, "rawdata"))
 	t.Setenv("CONVERSATION_TRACE_SITE_HOSTS", "gateway.example,alias.example")
 	root := model.User{Username: "trace-root", AffCode: "trace-root", Role: common.RoleRootUser, Group: "default", Status: common.UserStatusEnabled}
 	member := model.User{Username: "trace-member", AffCode: "trace-member", Role: common.RoleAdminUser, Group: "default", Status: common.UserStatusEnabled}
@@ -110,6 +111,7 @@ func TestConversationTraceManagement(t *testing.T) {
 		for _, target := range []struct{ method, path string }{
 			{"GET", "/filters"}, {"GET", "/settings"}, {"PUT", "/settings"}, {"GET", "/"}, {"GET", "/" + first}, {"GET", "/" + first + "/export"}, {"POST", "/export"}, {"POST", "/delete"}, {"POST", "/reconcile"}, {"GET", "/" + first + "?view=stream"},
 			{"POST", "/cleanup/preview"}, {"POST", "/cleanup"},
+			{"GET", "/raw"}, {"GET", "/raw/filters"}, {"GET", "/raw/" + first}, {"GET", "/raw/" + first + "/export"}, {"POST", "/raw/export"}, {"POST", "/raw/delete"},
 		} {
 			for _, bearer := range []string{"", "invalid", memberSession.AccessToken, expiredToken} {
 				result := call(target.method, base+target.path, bearer, "", "")
@@ -122,6 +124,18 @@ func TestConversationTraceManagement(t *testing.T) {
 		assert.Equal(t, http.StatusNotFound, call("POST", base+"/delete", readToken, "", "").Code)
 		assert.Equal(t, http.StatusNotFound, call("POST", base+"/reconcile", readToken, "", "{}").Code)
 		assert.Equal(t, http.StatusOK, call("GET", base+"/settings", readToken, "", "").Code)
+	})
+	t.Run("raw gateway logs have separate storage endpoints", func(t *testing.T) {
+		response := call("GET", base+"/raw", readToken, "", "")
+		require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+		assert.Contains(t, response.Body.String(), `"total":0`)
+		filters := call("GET", base+"/raw/filters", readToken, "", "")
+		require.Equal(t, http.StatusOK, filters.Code, filters.Body.String())
+		var envelope struct {
+			Data common.RawMessage `json:"data"`
+		}
+		require.NoError(t, common.Unmarshal(filters.Body.Bytes(), &envelope))
+		assert.JSONEq(t, `{"models":[],"groups":[],"protocols":[],"users":[]}`, string(envelope.Data))
 	})
 	t.Run("filter options reflect all saved records, including older models", func(t *testing.T) {
 		response := call("GET", base+"/filters", readToken, "", "")

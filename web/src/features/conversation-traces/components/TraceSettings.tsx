@@ -16,6 +16,7 @@ import {
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { getEnabledModels } from '@/features/channels/api'
 import { RequestPluginConfigUsers } from '@/features/task-plugins/components/request-plugin-config-users'
 import { handleServerError } from '@/lib/handle-server-error'
@@ -30,6 +31,7 @@ import {
   saveTraceSettings,
   traceSettingsQueryKey,
   type ConversationTraceSettings,
+  type TraceMode,
 } from '../api'
 
 export function TraceSettings() {
@@ -68,6 +70,33 @@ export function TraceSettings() {
 
   let content = <LoadingState />
   if (settings) {
+    const modes: {
+      value: TraceMode
+      label: string
+      description: string
+    }[] = [
+      {
+        value: 'conversation',
+        label: t('Conversation traces'),
+        description: t(
+          'Save each conversation as a merged, readable JSON trace.'
+        ),
+      },
+      {
+        value: 'rawdata',
+        label: t('Raw gateway logs'),
+        description: t(
+          'Save every upstream API call as a separate raw JSON record.'
+        ),
+      },
+      {
+        value: 'both',
+        label: t('Both'),
+        description: t(
+          'Save conversation traces and raw gateway logs in separate storage.'
+        ),
+      },
+    ]
     const modelOptions = [
       ...new Set([...(modelsQuery.data?.data ?? []), ...settings.models]),
     ]
@@ -76,6 +105,49 @@ export function TraceSettings() {
     ]
     content = (
       <>
+        <section className='space-y-3 rounded-lg border p-4'>
+          <div className='space-y-1'>
+            <Label>{t('Save mode')}</Label>
+            <p className='text-muted-foreground text-sm'>
+              {t(
+                'Conversation traces and raw gateway logs are stored separately.'
+              )}
+            </p>
+          </div>
+          <RadioGroup
+            value={settings.mode}
+            onValueChange={(value) => {
+              if (
+                value === 'conversation' ||
+                value === 'rawdata' ||
+                value === 'both'
+              ) {
+                updateSettings({ mode: value })
+              }
+            }}
+            disabled={saveMutation.isPending}
+            className='grid gap-3 sm:grid-cols-3'
+          >
+            {modes.map((mode) => (
+              <Label
+                key={mode.value}
+                htmlFor={`trace-mode-${mode.value}`}
+                className='hover:border-primary/40 has-data-[checked]:border-primary has-data-[checked]:ring-primary/20 flex cursor-pointer flex-col gap-2 rounded-lg border p-3 font-normal has-data-[checked]:ring-2'
+              >
+                <span className='flex items-center gap-2'>
+                  <RadioGroupItem
+                    id={`trace-mode-${mode.value}`}
+                    value={mode.value}
+                  />
+                  <span className='font-medium'>{mode.label}</span>
+                </span>
+                <span className='text-muted-foreground text-xs'>
+                  {mode.description}
+                </span>
+              </Label>
+            ))}
+          </RadioGroup>
+        </section>
         <div className='flex items-start gap-3 rounded-lg border p-4'>
           <Checkbox
             id='trace-enabled'

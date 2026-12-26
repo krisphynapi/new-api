@@ -28,6 +28,7 @@ import { ConversationTracesPage } from '../page'
 
 const settings = {
   enabled: false,
+  mode: 'conversation' as const,
   all_groups: false,
   groups: null,
   models: null,
@@ -53,6 +54,33 @@ beforeEach(() => {
     }
     if (url === '/api/conversation-traces/') {
       return { data: { success: true, data: { items: [], total: 0 } } }
+    }
+    if (url === '/api/conversation-traces/raw') {
+      return {
+        data: {
+          success: true,
+          data: {
+            items: [
+              {
+                id: 'raw-1',
+                request_id: 'req-raw-1',
+                created_at: '2026-12-26T01:00:00Z',
+                request_started_at: '2026-12-26T01:00:00Z',
+                duration_ms: 12,
+                model: 'requested-model',
+                upstream_model: 'real-model',
+                protocol: 'openai_responses',
+                status_code: 200,
+                stream: true,
+                size: 120,
+                session_id: 'sess-1',
+                prompt_cache_key: 'cache-1',
+              },
+            ],
+            total: 1,
+          },
+        },
+      }
     }
     throw new Error(`Unexpected request: ${url}`)
   })
@@ -121,4 +149,30 @@ it('saves and clears the model allowlist independently of user exceptions', asyn
       expect.objectContaining({ skipAuthRefresh: true })
     )
   )
+})
+
+it('switches the save mode between conversation traces and raw gateway logs', async () => {
+  const user = userEvent.setup()
+  const save = vi.spyOn(api, 'put').mockImplementation(async (_url, body) => ({
+    data: { success: true, data: body },
+  }))
+  const raw = await screen.findByRole('radio', { name: /Raw gateway logs/ })
+  await user.click(raw)
+  await waitFor(() =>
+    expect(save).toHaveBeenLastCalledWith(
+      '/api/conversation-traces/settings',
+      expect.objectContaining({ mode: 'rawdata' }),
+      expect.objectContaining({ skipAuthRefresh: true })
+    )
+  )
+})
+
+it('shows separate raw gateway logs and their call metadata', async () => {
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole('tab', { name: 'Raw gateway logs' }))
+  expect(await screen.findByText('req-raw-1')).toBeVisible()
+  expect(screen.getByText('requested-model')).toBeVisible()
+  expect(screen.getByText('real-model')).toBeVisible()
+  expect(screen.getByText('200')).toBeVisible()
+  expect(screen.getByText('sess-1')).toBeVisible()
 })

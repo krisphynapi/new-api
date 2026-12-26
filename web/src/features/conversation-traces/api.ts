@@ -11,8 +11,11 @@ export const TRACE_BATCH_LIMIT = 50
 export const traceSettingsQueryKey = ['conversation-trace-settings'] as const
 export const traceListQueryKey = ['conversation-traces'] as const
 
+export type TraceMode = 'conversation' | 'rawdata' | 'both'
+
 export type ConversationTraceSettings = {
   enabled: boolean
+  mode: TraceMode
   all_groups: boolean
   groups: string[]
   models: string[]
@@ -37,6 +40,59 @@ export type ConversationTraceSummary = {
   tool_calls?: number
   messages: number
   size: number
+}
+
+export type RawTraceSummary = {
+  id: string
+  request_id?: string
+  upstream_request_id?: string
+  response_id?: string
+  request_started_at: string
+  created_at: string
+  duration_ms: number
+  user_id?: number
+  username?: string
+  group?: string
+  protocol?: string
+  upstream_protocol?: string
+  model?: string
+  upstream_model?: string
+  response_model?: string
+  channel_id?: number
+  channel_name?: string
+  channel_type?: number
+  retry_index?: number
+  stream: boolean
+  status_code: number
+  session_id?: string
+  prompt_cache_key?: string
+  size: number
+  truncated?: boolean
+  error?: string
+}
+
+export type RawTraceRecord = RawTraceSummary & {
+  version: number
+  content_type?: string
+  usage?: unknown
+  usage_events?: unknown[]
+  request_method?: string
+  upstream_url?: string
+  request_headers?: Record<string, string[]>
+  response_headers?: Record<string, string[]>
+  request?: unknown
+  response?: unknown
+  stream_events?: string[]
+  request_encoding?: string
+  response_encoding?: string
+}
+
+export type RawTraceFilters = {
+  model?: string
+  group?: string
+  user_id?: string
+  protocol?: string
+  status_code?: string
 }
 
 export type TraceFilters = {
@@ -126,8 +182,9 @@ function value<T>(response: AxiosResponse<ApiEnvelope<T>>): T {
 
 type TraceSettingsResponse = Omit<
   ConversationTraceSettings,
-  'groups' | 'models' | 'allowed_users' | 'excluded_users'
+  'mode' | 'groups' | 'models' | 'allowed_users' | 'excluded_users'
 > & {
+  mode?: TraceMode | null
   groups?: string[] | null
   models?: string[] | null
   allowed_users?: number[] | null
@@ -139,6 +196,10 @@ function normalizeTraceSettings(
 ): ConversationTraceSettings {
   return {
     ...settings,
+    mode:
+      settings.mode === 'rawdata' || settings.mode === 'both'
+        ? settings.mode
+        : 'conversation',
     groups: settings.groups ?? [],
     models: settings.models ?? [],
     allowed_users: settings.allowed_users ?? [],
@@ -253,6 +314,72 @@ export async function deleteConversationTraces(
   validateBatch(ids)
   await getFreshAuthHeaders()
   return value(await api.post(`${TRACE_API}/delete`, { ids }, TRACE_REQUEST))
+}
+
+export type RawTraceListData = {
+  items: RawTraceSummary[] | null
+  total: number
+  page: number
+  page_size: number
+}
+
+export async function getRawTraces(
+  page: number,
+  filters: RawTraceFilters = {},
+  pageSize = 20
+): Promise<RawTraceListData> {
+  await getFreshAuthHeaders()
+  return value(
+    await api.get(`${TRACE_API}/raw`, {
+      ...TRACE_REQUEST,
+      params: { page, page_size: pageSize, ...filters },
+    })
+  )
+}
+
+export async function getRawTraceFilterOptions(): Promise<TraceFilterOptions> {
+  await getFreshAuthHeaders()
+  return value(await api.get(`${TRACE_API}/raw/filters`, TRACE_REQUEST))
+}
+
+export async function getRawTrace(id: string): Promise<RawTraceRecord> {
+  await getFreshAuthHeaders()
+  return value(
+    await api.get(`${TRACE_API}/raw/${encodeURIComponent(id)}`, TRACE_REQUEST)
+  )
+}
+
+export function downloadRawTrace(id: string): Promise<Blob> {
+  return traceDownload(() =>
+    api.get(`${TRACE_API}/raw/${encodeURIComponent(id)}/export`, {
+      ...TRACE_REQUEST,
+      responseType: 'blob',
+    })
+  )
+}
+
+export async function exportRawTraces(ids: string[]): Promise<Blob> {
+  validateBatch(ids)
+  return traceDownload(() =>
+    api.post(
+      `${TRACE_API}/raw/export`,
+      { ids },
+      {
+        ...TRACE_REQUEST,
+        responseType: 'blob',
+      }
+    )
+  )
+}
+
+export async function deleteRawTraces(
+  ids: string[]
+): Promise<TraceDeleteResult> {
+  validateBatch(ids)
+  await getFreshAuthHeaders()
+  return value(
+    await api.post(`${TRACE_API}/raw/delete`, { ids }, TRACE_REQUEST)
+  )
 }
 
 export async function getTraceGroups(): Promise<string[]> {
