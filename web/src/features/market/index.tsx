@@ -1,4 +1,3 @@
-import { useNavigate } from '@tanstack/react-router'
 /*
 Copyright (C) 2023-2026 QuantumNous
 
@@ -17,10 +16,13 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { useNavigate } from '@tanstack/react-router'
+import { ReceiptText, Settings, Store, Tag } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { SectionPageLayout } from '@/components/layout'
+import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { hasPermission } from '@/lib/admin-permissions'
 import { useAuthStore } from '@/stores/auth-store'
@@ -33,15 +35,12 @@ import { SellerPanel } from './components/seller-panel'
 
 type MarketTab = 'browse' | 'orders' | 'sell' | 'admin'
 
-const TAB_TRIGGER_CLASS =
-  'group/tab -mb-px h-8 flex-none rounded-none border-0 border-b-2 border-transparent bg-transparent px-0 pb-2 text-xs font-medium text-muted-foreground shadow-none transition-colors after:hidden hover:bg-transparent hover:text-foreground data-active:border-foreground data-active:bg-transparent data-active:text-foreground dark:text-muted-foreground dark:data-active:bg-transparent dark:data-active:text-foreground'
-
 function TabCount(props: { value: number }) {
   if (props.value <= 0) return null
   return (
-    <span className='text-muted-foreground ml-0.5 font-mono text-[10px] font-normal tabular-nums'>
-      ({props.value > 99 ? '99+' : props.value})
-    </span>
+    <Badge className='h-4 min-w-4 px-1 text-[10px] tabular-nums'>
+      {props.value > 99 ? '99+' : props.value}
+    </Badge>
   )
 }
 
@@ -65,21 +64,25 @@ export function MarketPage() {
           className='gap-4'
         >
           <TabsList
-            variant='line'
-            className='h-auto w-full justify-start gap-5 overflow-x-auto rounded-none border-b bg-transparent p-0'
+            aria-label={t('Market')}
+            className='max-w-full flex-wrap justify-start group-data-horizontal/tabs:h-auto'
           >
-            <TabsTrigger value='browse' className={TAB_TRIGGER_CLASS}>
+            <TabsTrigger value='browse' className='sm:px-3'>
+              <Store aria-hidden='true' className='hidden sm:block' />
               {t('All products')}
               <TabCount value={unread} />
             </TabsTrigger>
-            <TabsTrigger value='orders' className={TAB_TRIGGER_CLASS}>
+            <TabsTrigger value='orders' className='sm:px-3'>
+              <ReceiptText aria-hidden='true' className='hidden sm:block' />
               {t('My orders')}
             </TabsTrigger>
-            <TabsTrigger value='sell' className={TAB_TRIGGER_CLASS}>
+            <TabsTrigger value='sell' className='sm:px-3'>
+              <Tag aria-hidden='true' className='hidden sm:block' />
               {t('Sell')}
             </TabsTrigger>
             {canAdmin ? (
-              <TabsTrigger value='admin' className={TAB_TRIGGER_CLASS}>
+              <TabsTrigger value='admin' className='sm:px-3'>
+                <Settings aria-hidden='true' className='hidden sm:block' />
                 {t('Admin')}
                 <TabCount value={adminUnread} />
               </TabsTrigger>
