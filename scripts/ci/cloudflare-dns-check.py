@@ -25,9 +25,11 @@ def cloudflare_get(token, path, **query):
 
 
 def verify_zone(token, expected_ip):
-    zones = cloudflare_get(token, "/zones", name=DOMAIN, status="active")
+    zones = cloudflare_get(token, "/zones", name=DOMAIN)
     if len(zones) != 1 or zones[0]["name"] != DOMAIN:
-        raise RuntimeError("Cloudflare zone is missing or inactive")
+        raise RuntimeError(f"Cloudflare zone {DOMAIN} is missing or ambiguous")
+    if zones[0]["status"] != "active":
+        raise RuntimeError(f"Cloudflare zone {DOMAIN} is {zones[0]['status']}")
     zone_id = zones[0]["id"]
     for name in RECORDS:
         records = cloudflare_get(token, f"/zones/{zone_id}/dns_records",
