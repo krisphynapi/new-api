@@ -6,7 +6,7 @@ import { requireServerSuccess } from '@/lib/server-error-message'
 
 const TRACE_API = '/api/conversation-traces'
 const TRACE_REQUEST = { skipAuthRefresh: true }
-export const TRACE_BATCH_LIMIT = 50
+export const TRACE_PAGE_SIZE = 50
 
 export const traceSettingsQueryKey = ['conversation-trace-settings'] as const
 export const traceListQueryKey = ['conversation-traces'] as const
@@ -286,34 +286,36 @@ export function downloadConversationTrace(id: string): Promise<Blob> {
 }
 
 function validateBatch(ids: string[]): void {
-  if (ids.length === 0 || ids.length > TRACE_BATCH_LIMIT) {
+  if (ids.length === 0) {
     requireServerSuccess({
       success: false,
-      message_key: 'Select between 1 and 50 conversations',
+      message_key: 'Select at least 1 conversation',
     })
   }
 }
 
-export async function exportConversationTraces(ids: string[]): Promise<Blob> {
-  validateBatch(ids)
+export type TraceSelection =
+  | { ids: string[] }
+  | { all: true; filters: TraceFilters }
+
+export async function exportConversationTraces(
+  selection: TraceSelection
+): Promise<Blob> {
+  if ('ids' in selection) validateBatch(selection.ids)
   return traceDownload(() =>
-    api.post(
-      `${TRACE_API}/export`,
-      { ids },
-      {
-        ...TRACE_REQUEST,
-        responseType: 'blob',
-      }
-    )
+    api.post(`${TRACE_API}/export`, selection, {
+      ...TRACE_REQUEST,
+      responseType: 'blob',
+    })
   )
 }
 
 export async function deleteConversationTraces(
-  ids: string[]
+  selection: TraceSelection
 ): Promise<TraceDeleteResult> {
-  validateBatch(ids)
+  if ('ids' in selection) validateBatch(selection.ids)
   await getFreshAuthHeaders()
-  return value(await api.post(`${TRACE_API}/delete`, { ids }, TRACE_REQUEST))
+  return value(await api.post(`${TRACE_API}/delete`, selection, TRACE_REQUEST))
 }
 
 export type RawTraceStats = {
@@ -393,27 +395,29 @@ export function downloadRawTrace(id: string): Promise<Blob> {
   )
 }
 
-export async function exportRawTraces(ids: string[]): Promise<Blob> {
-  validateBatch(ids)
+export type RawTraceSelection =
+  | { ids: string[] }
+  | { all: true; filters: RawTraceFilters }
+
+export async function exportRawTraces(
+  selection: RawTraceSelection
+): Promise<Blob> {
+  if ('ids' in selection) validateBatch(selection.ids)
   return traceDownload(() =>
-    api.post(
-      `${TRACE_API}/raw/export`,
-      { ids },
-      {
-        ...TRACE_REQUEST,
-        responseType: 'blob',
-      }
-    )
+    api.post(`${TRACE_API}/raw/export`, selection, {
+      ...TRACE_REQUEST,
+      responseType: 'blob',
+    })
   )
 }
 
 export async function deleteRawTraces(
-  ids: string[]
+  selection: RawTraceSelection
 ): Promise<TraceDeleteResult> {
-  validateBatch(ids)
+  if ('ids' in selection) validateBatch(selection.ids)
   await getFreshAuthHeaders()
   return value(
-    await api.post(`${TRACE_API}/raw/delete`, { ids }, TRACE_REQUEST)
+    await api.post(`${TRACE_API}/raw/delete`, selection, TRACE_REQUEST)
   )
 }
 

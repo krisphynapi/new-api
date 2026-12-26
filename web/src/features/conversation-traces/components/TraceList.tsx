@@ -37,10 +37,11 @@ import {
   exportConversationTraces,
   getConversationTraces,
   reconcileConversationTraces,
-  TRACE_BATCH_LIMIT,
+  TRACE_PAGE_SIZE,
   traceListQueryKey,
   type ConversationTraceSummary,
   type TraceFilters,
+  type TraceSelection,
 } from '../api'
 import { TraceDetail } from './TraceDetail'
 import { TraceFilterForm } from './TraceFilterForm'
@@ -48,6 +49,11 @@ import { TraceStatistics } from './TraceStats'
 import { useTraceColumns } from './use-trace-columns'
 
 const EMPTY_TRACES: ConversationTraceSummary[] = []
+
+type DeleteTarget = {
+  selection: TraceSelection
+  count: number
+}
 
 function downloadBlob(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob)
@@ -66,11 +72,14 @@ export function TraceList() {
   const [filters, setFilters] = useState<TraceFilters>({})
   const [pagination, setPagination] = useState({
     pageIndex: 0,
-    pageSize: TRACE_BATCH_LIMIT,
+    pageSize: TRACE_PAGE_SIZE,
   })
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({})
   const [detailID, setDetailID] = useState<string | null>(null)
-  const [deleteIDs, setDeleteIDs] = useState<string[]>([])
+  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null)
+  const [selectAllFilters, setSelectAllFilters] = useState<TraceFilters | null>(
+    null
+  )
   const traces = useQuery({
     queryKey: [...traceListQueryKey, filters, pagination],
     queryFn: () =>
@@ -96,7 +105,7 @@ export function TraceList() {
   })
   const deletion = useMutation({
     mutationFn: deleteConversationTraces,
-    onSuccess: (result) => {
+    onSuccess: (result, selection) => {
       const deleted = result.deleted ?? []
       const failed = result.failed ?? []
       if (deleted.length) {
@@ -109,14 +118,19 @@ export function TraceList() {
           t('Conversations not deleted: {{count}}', { count: failed.length })
         )
       }
-      setDeleteIDs([])
-      const deletedIDs = new Set(deleted)
-      setRowSelection((selected) =>
-        Object.fromEntries(
-          Object.entries(selected).filter(([id]) => !deletedIDs.has(id))
+      setDeleteTarget(null)
+      if ('all' in selection) {
+        setSelectAllFilters(null)
+        setRowSelection({})
+      } else {
+        const deletedIDs = new Set(deleted)
+        setRowSelection((selected) =>
+          Object.fromEntries(
+            Object.entries(selected).filter(([id]) => !deletedIDs.has(id))
+          )
         )
-      )
-      if (detailID && deletedIDs.has(detailID)) setDetailID(null)
+      }
+      if (detailID && deleted.includes(detailID)) setDetailID(null)
       if (traces.data) {
         const lastPageIndex = Math.max(
           0,
@@ -138,6 +152,7 @@ export function TraceList() {
     retry: false,
     onSuccess: () => {
       setConfirmReconcile(false)
+      setSelectAllFilters(null)
       setRowSelection({})
       setPagination((current) => ({ ...current, pageIndex: 0 }))
       return queryClient.invalidateQueries({ queryKey: traceListQueryKey })
@@ -177,6 +192,7 @@ export function TraceList() {
     onSettled: () => {
       preview.reset()
       reconcile.reset()
+      setSelectAllFilters(null)
       setRowSelection({})
       setPagination((current) => ({ ...current, pageIndex: 0 }))
       return queryClient.invalidateQueries({ queryKey: traceListQueryKey })
@@ -189,10 +205,30 @@ export function TraceList() {
     batchExport.isPending ||
     deletion.isPending ||
     reconcile.isPending
+  const matchingCount = traces.data?.total ?? 0
+  const allSelected = selectAllFilters !== null
   const selectedIDs = useMemo(
     () => Object.keys(rowSelection).filter((id) => rowSelection[id]),
     [rowSelection]
   )
+  const effectiveSelectedCount = allSelected
+    ? matchingCount
+    : selectedIDs.length
+  const selectionForAction = useMemo<TraceSelection>(
+    () =>
+      selectAllFilters
+        ? { all: true, filters: selectAllFilters }
+        : { ids: selectedIDs },
+    [selectAllFilters, selectedIDs]
+  )
+  const clearSelection = useCallback(() => {
+    setSelectAllFilters(null)
+    setRowSelection({})
+  }, [])
+  const selectAllMatching = useCallback(() => {
+    setSelectAllFilters({ ...filters })
+    setRowSelection({})
+  }, [filters])
   // The shared toolbar counts loaded rows. Give it the selected IDs from all pages.
   const selectionTable = useReactTable({
     data: selectedIDs,
@@ -202,14 +238,17 @@ export function TraceList() {
     state: { rowSelection },
     onRowSelectionChange: setRowSelection,
   })
-  const openSingleDelete = useCallback((id: string) => setDeleteIDs([id]), [])
-  const atLimit = selectedIDs.length >= TRACE_BATCH_LIMIT
+  const openSingleDelete = useCallback(
+    (id: string) => setDeleteTarget({ selection: { ids: [id] }, count: 1 }),
+    []
+  )
   const columns = useTraceColumns({
-    atLimit,
     onView: setDetailID,
     onDownload: download.mutate,
     onDelete: openSingleDelete,
+    onClearSelection: clearSelection,
     busy,
+    allSelected,
   })
   const table = useReactTable({
     columns,
@@ -217,7 +256,7 @@ export function TraceList() {
     getRowId: (trace) => trace.id,
     getCoreRowModel: getCoreRowModel(),
     manualPagination: true,
-    enableRowSelection: (row) => !busy && (!atLimit || row.getIsSelected()),
+    enableRowSelection: () => !busy,
     rowCount: traces.data?.total ?? 0,
     state: { pagination, rowSelection },
     onPaginationChange: setPagination,
@@ -287,6 +326,7 @@ export function TraceList() {
               next.min_tool_calls !== filters.min_tool_calls ||
               next.max_tool_calls !== filters.max_tool_calls
             ) {
+              setSelectAllFilters(null)
               setRowSelection({})
             }
             setFilters(next)
@@ -314,16 +354,49 @@ export function TraceList() {
             onUpdate={() => setConfirmReconcile(true)}
           />
         )}
+        {allSelected && (
+          <div className='flex flex-wrap items-center gap-2'>
+            <p className='text-muted-foreground text-sm' role='status'>
+              {t('All {{count}} matching conversations are selected.', {
+                count: formatNumber(matchingCount, locale),
+              })}
+            </p>
+            <Button
+              size='sm'
+              variant='outline'
+              disabled={busy}
+              onClick={clearSelection}
+            >
+              {t('Clear selection')}
+            </Button>
+          </div>
+        )}
+        {!allSelected && matchingCount > 0 && (
+          <div className='flex flex-wrap items-center gap-2'>
+            <Button
+              size='sm'
+              variant='outline'
+              disabled={busy || traces.isFetching}
+              onClick={selectAllMatching}
+            >
+              {t('Select all {{count}} matching conversations', {
+                count: formatNumber(matchingCount, locale),
+              })}
+            </Button>
+          </div>
+        )}
         <DataTableBulkActions
           table={selectionTable}
           entityName={t('conversation')}
           placement='inline'
+          selectedCount={effectiveSelectedCount}
+          onClearSelection={clearSelection}
         >
           <Button
             size='sm'
             variant='outline'
-            disabled={busy}
-            onClick={() => batchExport.mutate(selectedIDs)}
+            disabled={busy || effectiveSelectedCount === 0}
+            onClick={() => batchExport.mutate(selectionForAction)}
           >
             <Archive aria-hidden='true' />
             {t('Export selected as ZIP')}
@@ -331,15 +404,22 @@ export function TraceList() {
           <Button
             size='sm'
             variant='destructive'
-            disabled={busy}
-            onClick={() => setDeleteIDs(selectedIDs)}
+            disabled={busy || effectiveSelectedCount === 0}
+            onClick={() =>
+              setDeleteTarget({
+                selection: selectionForAction,
+                count: effectiveSelectedCount,
+              })
+            }
           >
             <Trash2 aria-hidden='true' />
             {t('Delete selected')}
           </Button>
-          <p className='text-muted-foreground text-sm'>
-            {t('Select between 1 and 50 conversations')}
-          </p>
+          {!allSelected && (
+            <p className='text-muted-foreground text-sm'>
+              {t('Select at least 1 conversation')}
+            </p>
+          )}
         </DataTableBulkActions>
         {traces.isError ? (
           <ErrorState
@@ -412,17 +492,19 @@ export function TraceList() {
       />
       <ConfirmDialog
         destructive
-        open={deleteIDs.length > 0}
+        open={Boolean(deleteTarget)}
         onOpenChange={(open) => {
-          if (!open && !deletion.isPending) setDeleteIDs([])
+          if (!open && !deletion.isPending) setDeleteTarget(null)
         }}
         title={t('Delete conversations ({{count}})?', {
-          count: deleteIDs.length,
+          count: deleteTarget?.count ?? 0,
         })}
         desc={t('This action cannot be undone.')}
         confirmText={deletion.isPending ? t('Deleting...') : t('Delete')}
         isLoading={deletion.isPending}
-        handleConfirm={() => deletion.mutate(deleteIDs)}
+        handleConfirm={() => {
+          if (deleteTarget) deletion.mutate(deleteTarget.selection)
+        }}
       />
     </Card>
   )

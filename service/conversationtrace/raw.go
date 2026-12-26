@@ -366,6 +366,30 @@ func pruneRawLocked(now time.Time) error {
 	return nil
 }
 
+func rawMatchesQuery(item RawSummary, q RawQuery) bool {
+	return (q.Protocol == "" || item.Protocol == q.Protocol) &&
+		(q.Model == "" || item.Model == q.Model) &&
+		(q.ChannelName == "" || item.ChannelName == q.ChannelName) &&
+		(q.StatusCode == 0 || item.StatusCode == q.StatusCode)
+}
+
+func RawIDs(q RawQuery) ([]string, error) {
+	rawStore.Lock()
+	if err := loadRawIndexLocked(); err != nil {
+		rawStore.Unlock()
+		return nil, err
+	}
+	ids := make([]string, 0)
+	for id, item := range rawStore.summaries {
+		if rawMatchesQuery(item, q) {
+			ids = append(ids, id)
+		}
+	}
+	rawStore.Unlock()
+	sort.Strings(ids)
+	return ids, nil
+}
+
 func ListRaw(q RawQuery) ([]RawSummary, int, error) {
 	items, total, _, _, err := ListRawWithStats(q)
 	return items, total, err
@@ -381,10 +405,7 @@ func ListRawWithStats(q RawQuery) ([]RawSummary, int, RawStats, RawStats, error)
 	items := make([]RawSummary, 0, len(rawStore.summaries))
 	for _, item := range rawStore.summaries {
 		allStats.add(item)
-		if q.Protocol != "" && item.Protocol != q.Protocol ||
-			q.Model != "" && item.Model != q.Model ||
-			q.ChannelName != "" && item.ChannelName != q.ChannelName ||
-			q.StatusCode > 0 && item.StatusCode != q.StatusCode {
+		if !rawMatchesQuery(item, q) {
 			continue
 		}
 		filteredStats.add(item)
@@ -664,6 +685,26 @@ func DeleteRaw(ids []string) (deleted, failed []string, err error) {
 	if err := loadRawIndexLocked(); err != nil {
 		return nil, nil, err
 	}
+	return deleteRawIDsLocked(ids)
+}
+
+func DeleteRawQuery(q RawQuery) (deleted, failed []string, err error) {
+	rawStore.Lock()
+	defer rawStore.Unlock()
+	if err := loadRawIndexLocked(); err != nil {
+		return nil, nil, err
+	}
+	ids := make([]string, 0)
+	for id, item := range rawStore.summaries {
+		if rawMatchesQuery(item, q) {
+			ids = append(ids, id)
+		}
+	}
+	sort.Strings(ids)
+	return deleteRawIDsLocked(ids)
+}
+
+func deleteRawIDsLocked(ids []string) (deleted, failed []string, err error) {
 	deleted, failed = []string{}, []string{}
 	changed := false
 	for _, id := range ids {
@@ -688,6 +729,18 @@ func WriteRawZIP(w io.Writer, ids []string) error {
 	if err != nil {
 		return err
 	}
+	return writeRawZIPIDs(w, ids)
+}
+
+func WriteRawZIPQuery(w io.Writer, q RawQuery) error {
+	ids, err := RawIDs(q)
+	if err != nil {
+		return err
+	}
+	return writeRawZIPIDs(w, ids)
+}
+
+func writeRawZIPIDs(w io.Writer, ids []string) error {
 	archive := zip.NewWriter(w)
 	for _, id := range ids {
 		record, err := GetRaw(id)

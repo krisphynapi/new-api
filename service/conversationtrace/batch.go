@@ -8,17 +8,15 @@ import (
 	"github.com/QuantumNous/new-api/common"
 )
 
-const MaxBatchSize = 50
-
 var (
-	ErrBatchSize = errors.New("select between 1 and 50 conversations")
+	ErrBatchSize = errors.New("select at least 1 conversation")
 	ErrInvalidID = errors.New("invalid conversation ID")
 )
 
 // ValidateBatch checks the entire selection and removes duplicate IDs without
 // changing their order. Only canonical trace IDs may become file names.
 func ValidateBatch(ids []string) ([]string, error) {
-	if len(ids) == 0 || len(ids) > MaxBatchSize {
+	if len(ids) == 0 {
 		return nil, ErrBatchSize
 	}
 	result := make([]string, 0, len(ids))
@@ -42,6 +40,18 @@ func WriteZIP(w io.Writer, ids []string, siteHosts []string) error {
 	if err != nil {
 		return err
 	}
+	return writeZIPIDs(w, ids, siteHosts)
+}
+
+func WriteZIPQuery(w io.Writer, q Query, siteHosts []string) error {
+	ids, err := QueryIDs(q)
+	if err != nil {
+		return err
+	}
+	return writeZIPIDs(w, ids, siteHosts)
+}
+
+func writeZIPIDs(w io.Writer, ids []string, siteHosts []string) error {
 	archive := zip.NewWriter(w)
 	for _, id := range ids {
 		trace, err := Export(id, siteHosts)

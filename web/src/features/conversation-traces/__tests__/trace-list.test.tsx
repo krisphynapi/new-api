@@ -363,7 +363,7 @@ it('retains the failed selection when cross-page deletion removes the last page'
   expect(screen.getByRole('toolbar', { name: /1 selected/ })).toBeVisible()
 })
 
-it('prevents selecting more than 50 conversations across pages', async () => {
+it('allows selecting more than 50 conversations across pages', async () => {
   const items = Array.from({ length: 50 }, (_, index) => ({
     ...fixture,
     id: `trace-${index}`,
@@ -388,21 +388,16 @@ it('prevents selecting more than 50 conversations across pages', async () => {
     })
   )
   fireEvent.click(screen.getByRole('button', { name: 'Go to next page' }))
-  expect(
-    await screen.findByRole('checkbox', {
-      name: 'Select conversation trace-second',
-    })
-  ).toHaveAttribute('aria-disabled', 'true')
-  expect(
-    screen.getByRole('checkbox', {
-      name: 'Select all conversations on this page',
-    })
-  ).toHaveAttribute('aria-disabled', 'true')
-  expect(screen.getByRole('toolbar', { name: /50 selected/ })).toBeVisible()
+  const secondCheckbox = await screen.findByRole('checkbox', {
+    name: 'Select conversation trace-second',
+  })
+  expect(secondCheckbox).not.toHaveAttribute('aria-disabled', 'true')
+  fireEvent.click(secondCheckbox)
+  expect(screen.getByRole('toolbar', { name: /51 selected/ })).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: 'Clear selection' }))
   expect(
     screen.getByRole('checkbox', { name: 'Select conversation trace-second' })
-  ).not.toHaveAttribute('aria-disabled', 'true')
+  ).not.toBeChecked()
 })
 
 it('loads options when a dropdown opens and distinguishes an empty history from loading', async () => {
@@ -712,6 +707,75 @@ it('downloads the server ZIP for only the selected conversations', async () => {
     'conversation-traces.zip'
   )
   expect(revokeObjectURL).toHaveBeenCalledWith('blob:test-export')
+})
+
+it('selects all matching conversations for export and deletion', async () => {
+  const user = userEvent.setup()
+  vi.spyOn(api, 'get').mockImplementation(async (url) => {
+    if (url === '/api/conversation-traces/filters') {
+      return { data: { success: true, data: filterOptions } }
+    }
+    return {
+      data: {
+        success: true,
+        data: {
+          items: [first, second],
+          total: 120,
+          stats,
+          filtered_stats: stats,
+        },
+      },
+    }
+  })
+  const post = vi.spyOn(api, 'post').mockImplementation(async (url) => {
+    if (url.endsWith('/export')) return { data: new Blob(['zip']) }
+    return { data: { success: true, data: { deleted: [], failed: [] } } }
+  })
+  const createObjectURL = vi.fn(() => 'blob:all-export')
+  const revokeObjectURL = vi.fn()
+  class TestURL extends URL {
+    static createObjectURL = createObjectURL
+    static revokeObjectURL = revokeObjectURL
+  }
+  vi.stubGlobal('URL', TestURL)
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(
+    () => undefined
+  )
+  renderList()
+  await screen.findByText('first-user')
+  await user.click(screen.getByRole('combobox', { name: 'Group' }))
+  await user.click(await screen.findByRole('option', { name: 'research' }))
+  await user.click(screen.getByRole('button', { name: 'Apply filters' }))
+  await user.click(
+    await screen.findByRole('button', {
+      name: 'Select all 120 matching conversations',
+    })
+  )
+  expect(
+    screen.getByText('All 120 matching conversations are selected.')
+  ).toBeVisible()
+  await user.click(
+    screen.getByRole('button', { name: 'Export selected as ZIP' })
+  )
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      '/api/conversation-traces/export',
+      { all: true, filters: { group: 'research' } },
+      expect.objectContaining({ responseType: 'blob' })
+    )
+  )
+  await user.click(screen.getByRole('button', { name: 'Delete selected' }))
+  const dialog = await screen.findByRole('alertdialog', {
+    name: 'Delete conversations (120)?',
+  })
+  await user.click(within(dialog).getByRole('button', { name: 'Delete' }))
+  await waitFor(() =>
+    expect(post).toHaveBeenLastCalledWith(
+      '/api/conversation-traces/delete',
+      { all: true, filters: { group: 'research' } },
+      expect.objectContaining({ skipAuthRefresh: true })
+    )
+  )
 })
 
 it('requires confirmation and keeps the failed part of a bulk deletion selected', async () => {

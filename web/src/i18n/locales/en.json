@@ -11481,7 +11481,6 @@
     "Models to collect": "Models to collect",
     "Protocol": "Protocol",
     "Select all conversations on this page": "Select all conversations on this page",
-    "Select between 1 and 50 conversations": "Select between 1 and 50 conversations",
     "Select conversation {{id}}": "Select conversation {{id}}",
     "All conversations": "All conversations",
     "Conversation JSON fragment": "Conversation JSON fragment",
@@ -11619,7 +11618,6 @@
     "Failed to load raw gateway logs": "Failed to load raw gateway logs",
     "No raw gateway logs found": "No raw gateway logs found",
     "Delete raw gateway log?": "Delete raw gateway log?",
-    "Select between 1 and 50 raw logs": "Select between 1 and 50 raw logs",
     "Invalid raw log ID": "Invalid raw log ID",
     "Failed to access raw gateway logs": "Failed to access raw gateway logs",
     "Raw gateway log not found": "Raw gateway log not found",
@@ -11638,6 +11636,12 @@
     "Truncated": "Truncated",
     "Average duration": "Average duration",
     "Scan all existing raw log files. Remove legacy user and group fields, and redact site domains and known keys in saved request, response, usage, headers and URL fields. No call record will be deleted.": "Scan all existing raw log files. Remove legacy user and group fields, and redact site domains and known keys in saved request, response, usage, headers and URL fields. No call record will be deleted.",
-    "Calls without recorded token usage: {{count}}. Token totals may be incomplete.": "Calls without recorded token usage: {{count}}. Token totals may be incomplete."
+    "Calls without recorded token usage: {{count}}. Token totals may be incomplete.": "Calls without recorded token usage: {{count}}. Token totals may be incomplete.",
+    "Select all {{count}} matching": "Select all {{count}} matching",
+    "All {{count}} matching raw logs are selected.": "All {{count}} matching raw logs are selected.",
+    "Select all {{count}} matching conversations": "Select all {{count}} matching conversations",
+    "All {{count}} matching conversations are selected.": "All {{count}} matching conversations are selected.",
+    "Select at least 1 conversation": "Select at least 1 conversation",
+    "Select at least 1 raw log": "Select at least 1 raw log"
   }
 }

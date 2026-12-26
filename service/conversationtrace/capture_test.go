@@ -267,7 +267,8 @@ func TestCleanupExpiredPreviewAndFailedRemovalPreserveTrace(t *testing.T) {
 func TestReconcileLegacyResponsesAcrossFullIndexAndRestarts(t *testing.T) {
 	resetTraceStore(t)
 	start := time.Now().UTC().Add(-time.Hour)
-	traces := make([]Conversation, MaxBatchSize+2)
+	const legacyCount = 52
+	traces := make([]Conversation, legacyCount)
 	for i := range traces {
 		at := start.Add(time.Duration(i) * time.Second)
 		id := fmt.Sprintf("00000000-0000-4000-8000-%012d", i)
@@ -277,7 +278,7 @@ func TestReconcileLegacyResponsesAcrossFullIndexAndRestarts(t *testing.T) {
 	}
 	// Put the parent near the end of the index. A full scan must still find it,
 	// while a same-content record from a different user must remain separate.
-	parent, other, child := &traces[MaxBatchSize-1], &traces[MaxBatchSize], &traces[MaxBatchSize+1]
+	parent, other, child := &traces[49], &traces[50], &traces[51]
 	parent.UserID, other.UserID, child.UserID = 7, 8, 7
 	parent.Events[0].Response = []byte(`{"id":"r1","output":[{"type":"function_call","call_id":"call_1","name":"find","arguments":"{}"}]}`)
 	for _, c := range []*Conversation{other, child} {

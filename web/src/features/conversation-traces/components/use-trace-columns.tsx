@@ -10,34 +10,35 @@ import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { toIntlLocale } from '@/i18n/languages'
 import { formatBytes, formatNumber } from '@/lib/format'
 
-import { TRACE_BATCH_LIMIT, type ConversationTraceSummary } from '../api'
+import type { ConversationTraceSummary } from '../api'
 
 type TraceActions = {
   onView: (id: string) => void
   onDownload: (id: string) => void
   onDelete: (id: string) => void
+  onClearSelection: () => void
   busy: boolean
-  atLimit: boolean
+  allSelected: boolean
 }
 
 export function useTraceColumns(
   actions: TraceActions
 ): ColumnDef<ConversationTraceSummary>[] {
   const { t, i18n } = useTranslation()
-  const { onView, onDownload, onDelete, busy, atLimit } = actions
+  const { onView, onDownload, onDelete, onClearSelection, busy, allSelected } =
+    actions
   const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
 
-  // Preserve checkbox focus when reaching the limit updates the other rows.
   const selectionCell = useCallback(
     ({ row }: CellContext<ConversationTraceSummary, unknown>) => (
       <Checkbox
         aria-label={t('Select conversation {{id}}', { id: row.id })}
-        checked={row.getIsSelected()}
-        disabled={!row.getCanSelect()}
+        checked={allSelected || row.getIsSelected()}
+        disabled={!row.getCanSelect() || allSelected}
         onCheckedChange={(checked) => row.toggleSelected(checked)}
       />
     ),
-    [t]
+    [t, allSelected]
   )
 
   return useMemo(
@@ -47,21 +48,21 @@ export function useTraceColumns(
         header: ({ table }) => {
           const rows = table.getRowModel().rows
           const unchecked = rows.filter((row) => !row.getIsSelected()).length
-          const count = Object.keys(table.getState().rowSelection).length
           return (
             <Checkbox
               aria-label={t('Select all conversations on this page')}
-              checked={rows.length > 0 && unchecked === 0}
-              indeterminate={unchecked > 0 && unchecked < rows.length}
-              disabled={
-                busy ||
-                !rows.length ||
-                (atLimit && unchecked > 0) ||
-                count + unchecked > TRACE_BATCH_LIMIT
+              checked={allSelected || (rows.length > 0 && unchecked === 0)}
+              indeterminate={
+                !allSelected && unchecked > 0 && unchecked < rows.length
               }
-              onCheckedChange={(checked) =>
+              disabled={busy || !rows.length}
+              onCheckedChange={(checked) => {
+                if (allSelected) {
+                  if (!checked) onClearSelection()
+                  return
+                }
                 table.toggleAllPageRowsSelected(checked)
-              }
+              }}
             />
           )
         },
@@ -165,6 +166,16 @@ export function useTraceColumns(
         ),
       },
     ],
-    [t, locale, selectionCell, busy, atLimit, onView, onDownload, onDelete]
+    [
+      t,
+      locale,
+      selectionCell,
+      busy,
+      allSelected,
+      onClearSelection,
+      onView,
+      onDownload,
+      onDelete,
+    ]
   )
 }

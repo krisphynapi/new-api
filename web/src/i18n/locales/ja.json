@@ -11481,7 +11481,6 @@
     "Models to collect": "収集対象のモデル",
     "Protocol": "プロトコル",
     "Select all conversations on this page": "このページのすべての会話を選択",
-    "Select between 1 and 50 conversations": "会話を 1～50 件選択してください",
     "Select conversation {{id}}": "会話 {{id}} を選択",
     "All conversations": "すべての会話",
     "Conversation JSON fragment": "会話の JSON 断片",
@@ -11619,7 +11618,6 @@
     "Failed to load raw gateway logs": "生のゲートウェイログの読み込みに失敗しました",
     "No raw gateway logs found": "生のゲートウェイログが見つかりません",
     "Delete raw gateway log?": "生のゲートウェイログを削除しますか？",
-    "Select between 1 and 50 raw logs": "1 ～ 50 件の生ログを選択してください",
     "Invalid raw log ID": "無効な生ログ ID",
     "Failed to access raw gateway logs": "生のゲートウェイログへのアクセスに失敗しました",
     "Raw gateway log not found": "生のゲートウェイログが見つかりません",
@@ -11638,6 +11636,12 @@
     "Truncated": "切り捨て",
     "Average duration": "平均時間",
     "Scan all existing raw log files. Remove legacy user and group fields, and redact site domains and known keys in saved request, response, usage, headers and URL fields. No call record will be deleted.": "すべての生ログを確認し、旧記録のユーザーとグループの項目を除去します。保存済みのリクエスト、レスポンス、usage、ヘッダー、URL 内のサイトドメインと既知のキーもマスクします。呼び出し記録は削除しません。",
-    "Calls without recorded token usage: {{count}}. Token totals may be incomplete.": "トークン使用量が未記録の呼び出し：{{count}} 件。合計は不完全な場合があります。"
+    "Calls without recorded token usage: {{count}}. Token totals may be incomplete.": "トークン使用量が未記録の呼び出し：{{count}} 件。合計は不完全な場合があります。",
+    "Select all {{count}} matching": "一致する {{count}} 件をすべて選択",
+    "All {{count}} matching raw logs are selected.": "一致する {{count}} 件の生ログをすべて選択しました。",
+    "Select all {{count}} matching conversations": "一致する {{count}} 件の会話をすべて選択",
+    "All {{count}} matching conversations are selected.": "一致する {{count}} 件の会話をすべて選択しました。",
+    "Select at least 1 conversation": "少なくとも 1 件の会話を選択してください",
+    "Select at least 1 raw log": "少なくとも 1 件の生ログを選択してください"
   }
 }

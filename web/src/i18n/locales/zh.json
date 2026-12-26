@@ -11481,7 +11481,6 @@
     "Models to collect": "要采集的模型",
     "Protocol": "协议",
     "Select all conversations on this page": "选择本页全部对话",
-    "Select between 1 and 50 conversations": "请选择 1 至 50 条对话",
     "Select conversation {{id}}": "选择对话 {{id}}",
     "All conversations": "全部对话",
     "Conversation JSON fragment": "对话 JSON 片段",
@@ -11619,7 +11618,6 @@
     "Failed to load raw gateway logs": "加载原始网关日志失败",
     "No raw gateway logs found": "未找到原始网关日志",
     "Delete raw gateway log?": "删除原始网关日志？",
-    "Select between 1 and 50 raw logs": "请选择 1 到 50 条原始日志",
     "Invalid raw log ID": "无效的原始日志 ID",
     "Failed to access raw gateway logs": "访问原始网关日志失败",
     "Raw gateway log not found": "未找到原始网关日志",
@@ -11638,6 +11636,12 @@
     "Truncated": "已截断",
     "Average duration": "平均耗时",
     "Scan all existing raw log files. Remove legacy user and group fields, and redact site domains and known keys in saved request, response, usage, headers and URL fields. No call record will be deleted.": "扫描全部原始日志文件，清除旧版记录中的用户和分组字段，并在已保存的请求、响应、usage、请求头和 URL 字段中遮蔽站点域名及已知密钥。不会删除任何调用记录。",
-    "Calls without recorded token usage: {{count}}. Token totals may be incomplete.": "未记录 token 用量的调用：{{count}} 次。汇总可能不完整。"
+    "Calls without recorded token usage: {{count}}. Token totals may be incomplete.": "未记录 token 用量的调用：{{count}} 次。汇总可能不完整。",
+    "Select all {{count}} matching": "全选筛选结果（{{count}} 条）",
+    "All {{count}} matching raw logs are selected.": "已全选筛选结果中的 {{count}} 条原始日志。",
+    "Select all {{count}} matching conversations": "全选筛选结果（{{count}} 个对话）",
+    "All {{count}} matching conversations are selected.": "已全选筛选结果中的 {{count}} 个对话。",
+    "Select at least 1 conversation": "请至少选择 1 条对话",
+    "Select at least 1 raw log": "请至少选择 1 条原始日志"
   }
 }

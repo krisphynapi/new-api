@@ -17,6 +17,8 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+const traceBatchBodyLimit = 4 << 20
+
 func GetConversationTraceSettings(c *gin.Context) {
 	common.ApiSuccess(c, conversationtrace.GetSettings())
 }
@@ -104,13 +106,19 @@ func ListConversationTraces(c *gin.Context) {
 }
 
 func conversationTraceQueryCount(c *gin.Context, name, message string) (int, bool, bool) {
-	value := strings.TrimSpace(c.Query(name))
+	count, set, ok := parseConversationTraceCount(strings.TrimSpace(c.Query(name)), message)
+	if !ok {
+		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage(message))
+	}
+	return count, set, ok
+}
+
+func parseConversationTraceCount(value, message string) (int, bool, bool) {
 	if value == "" {
 		return 0, false, true
 	}
 	count, err := strconv.Atoi(value)
 	if err != nil || count < 0 || count > math.MaxInt32 {
-		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage(message))
 		return 0, false, false
 	}
 	return count, true, true
@@ -155,7 +163,7 @@ func DownloadConversationTrace(c *gin.Context) {
 }
 
 func DownloadConversationTraces(c *gin.Context) {
-	ids, ok := conversationTraceSelection(c)
+	selection, ok := conversationTraceSelection(c)
 	if !ok {
 		return
 	}
@@ -168,7 +176,12 @@ func DownloadConversationTraces(c *gin.Context) {
 	defer archive.Close()
 
 	// Stage on disk so a missing or unreadable record never returns a partial ZIP.
-	if err := conversationtrace.WriteZIP(archive, ids, conversationtrace.SiteHosts(c.Request.Host)); err != nil {
+	if selection.All {
+		err = conversationtrace.WriteZIPQuery(archive, selection.Query, conversationtrace.SiteHosts(c.Request.Host))
+	} else {
+		err = conversationtrace.WriteZIP(archive, selection.IDs, conversationtrace.SiteHosts(c.Request.Host))
+	}
+	if err != nil {
 		writeConversationTraceExportError(c, err)
 		return
 	}
@@ -186,11 +199,17 @@ func DownloadConversationTraces(c *gin.Context) {
 }
 
 func DeleteConversationTraces(c *gin.Context) {
-	ids, ok := conversationTraceSelection(c)
+	selection, ok := conversationTraceSelection(c)
 	if !ok {
 		return
 	}
-	deleted, failed, err := conversationtrace.Delete(ids)
+	var deleted, failed []string
+	var err error
+	if selection.All {
+		deleted, failed, err = conversationtrace.DeleteQuery(selection.Query)
+	} else {
+		deleted, failed, err = conversationtrace.Delete(selection.IDs)
+	}
 	if err != nil {
 		logger.LogError(c, common.LogText("failed to delete conversation traces: %v", err))
 		common.ApiErrorStatus(c, http.StatusInternalServerError, common.NewMessage("Failed to delete conversation traces"))
@@ -199,25 +218,86 @@ func DeleteConversationTraces(c *gin.Context) {
 	common.ApiSuccess(c, gin.H{"deleted": deleted, "failed": failed})
 }
 
-func conversationTraceSelection(c *gin.Context) ([]string, bool) {
+type conversationTraceBatchSelection struct {
+	IDs   []string
+	Query conversationtrace.Query
+	All   bool
+}
+
+func conversationTraceSelection(c *gin.Context) (conversationTraceBatchSelection, bool) {
 	var payload struct {
-		IDs []string `json:"ids"`
+		IDs     []string `json:"ids"`
+		All     bool     `json:"all"`
+		Filters struct {
+			Model        string `json:"model"`
+			Group        string `json:"group"`
+			UserID       string `json:"user_id"`
+			Protocol     string `json:"protocol"`
+			MinTurns     string `json:"min_turns"`
+			MaxTurns     string `json:"max_turns"`
+			MinToolCalls string `json:"min_tool_calls"`
+			MaxToolCalls string `json:"max_tool_calls"`
+		} `json:"filters"`
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, 8<<10))
+	body, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, traceBatchBodyLimit))
 	if err != nil || common.Unmarshal(body, &payload) != nil {
-		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Select between 1 and 50 conversations"))
-		return nil, false
+		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Select at least 1 conversation"))
+		return conversationTraceBatchSelection{}, false
+	}
+	if payload.All {
+		query := conversationtrace.Query{
+			Model:    strings.TrimSpace(payload.Filters.Model),
+			Group:    strings.TrimSpace(payload.Filters.Group),
+			Protocol: strings.TrimSpace(payload.Filters.Protocol),
+		}
+		if value := strings.TrimSpace(payload.Filters.UserID); value != "" {
+			userID, err := strconv.Atoi(value)
+			if err != nil || userID <= 0 {
+				common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid user ID"))
+				return conversationTraceBatchSelection{}, false
+			}
+			query.UserID = userID
+		}
+		minTurns, minTurnsSet, ok := parseConversationTraceCount(strings.TrimSpace(payload.Filters.MinTurns), "Invalid turn count")
+		if !ok {
+			common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid turn count"))
+			return conversationTraceBatchSelection{}, false
+		}
+		maxTurns, maxTurnsSet, ok := parseConversationTraceCount(strings.TrimSpace(payload.Filters.MaxTurns), "Invalid turn count")
+		if !ok {
+			common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid turn count"))
+			return conversationTraceBatchSelection{}, false
+		}
+		minToolCalls, minToolCallsSet, ok := parseConversationTraceCount(strings.TrimSpace(payload.Filters.MinToolCalls), "Invalid tool call count")
+		if !ok {
+			common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid tool call count"))
+			return conversationTraceBatchSelection{}, false
+		}
+		maxToolCalls, maxToolCallsSet, ok := parseConversationTraceCount(strings.TrimSpace(payload.Filters.MaxToolCalls), "Invalid tool call count")
+		if !ok {
+			common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid tool call count"))
+			return conversationTraceBatchSelection{}, false
+		}
+		if maxTurnsSet && maxTurns == 0 || maxToolCallsSet && maxToolCalls == 0 ||
+			minTurnsSet && maxTurnsSet && minTurns > maxTurns ||
+			minToolCallsSet && maxToolCallsSet && minToolCalls > maxToolCalls {
+			common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid range"))
+			return conversationTraceBatchSelection{}, false
+		}
+		query.MinTurns, query.MaxTurns = minTurns, maxTurns
+		query.MinToolCalls, query.MaxToolCalls = minToolCalls, maxToolCalls
+		return conversationTraceBatchSelection{All: true, Query: query}, true
 	}
 	ids, err := conversationtrace.ValidateBatch(payload.IDs)
 	if err != nil {
-		message := "Select between 1 and 50 conversations"
+		message := "Select at least 1 conversation"
 		if errors.Is(err, conversationtrace.ErrInvalidID) {
 			message = "Invalid conversation ID"
 		}
 		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage(message))
-		return nil, false
+		return conversationTraceBatchSelection{}, false
 	}
-	return ids, true
+	return conversationTraceBatchSelection{IDs: ids}, true
 }
 
 func writeConversationTraceExportError(c *gin.Context, err error) {
