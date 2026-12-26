@@ -112,6 +112,7 @@ func TestConversationTraceManagement(t *testing.T) {
 			{"GET", "/filters"}, {"GET", "/settings"}, {"PUT", "/settings"}, {"GET", "/"}, {"GET", "/" + first}, {"GET", "/" + first + "/export"}, {"POST", "/export"}, {"POST", "/delete"}, {"POST", "/reconcile"}, {"GET", "/" + first + "?view=stream"},
 			{"POST", "/cleanup/preview"}, {"POST", "/cleanup"},
 			{"GET", "/raw"}, {"GET", "/raw/filters"}, {"GET", "/raw/" + first}, {"GET", "/raw/" + first + "/export"}, {"POST", "/raw/export"}, {"POST", "/raw/delete"}, {"POST", "/raw/reconcile"},
+			{"GET", "/raw/upload"}, {"PUT", "/raw/upload/settings"}, {"POST", "/raw/upload/prepare"}, {"POST", "/raw/upload/chunks/" + first + "/upload"}, {"POST", "/raw/upload/delete-uploaded"},
 		} {
 			for _, bearer := range []string{"", "invalid", memberSession.AccessToken, expiredToken} {
 				result := call(target.method, base+target.path, bearer, "", "")
@@ -150,6 +151,13 @@ func TestConversationTraceManagement(t *testing.T) {
 		require.Equal(t, http.StatusOK, updated.Code, updated.Body.String())
 		assert.Contains(t, updated.Body.String(), `"scanned":0`)
 		require.NoError(t, os.MkdirAll(filepath.Join(dir, "rawdata"), 0o700))
+		uploadStatus := call("GET", base+"/raw/upload", readToken, "", "")
+		require.Equal(t, http.StatusOK, uploadStatus.Code, uploadStatus.Body.String())
+		noConfirm := call("POST", base+"/raw/upload/chunks/"+first+"/upload", writeToken, "", "{}")
+		require.Equal(t, http.StatusBadRequest, noConfirm.Code, noConfirm.Body.String())
+		assert.Contains(t, noConfirm.Body.String(), "Confirmation required")
+		readOnlyUpload := call("POST", base+"/raw/upload/chunks/"+first+"/upload", readToken, "", `{"confirm":true}`)
+		require.Equal(t, http.StatusNotFound, readOnlyUpload.Code, readOnlyUpload.Body.String())
 		exportAll := call("POST", base+"/raw/export", readToken, "", `{"all":true,"filters":{"model":"missing"}}`)
 		require.Equal(t, http.StatusOK, exportAll.Code, exportAll.Body.String())
 		assert.Equal(t, "application/zip", exportAll.Header().Get("Content-Type"))

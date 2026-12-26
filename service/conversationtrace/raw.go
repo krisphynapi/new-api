@@ -99,6 +99,9 @@ type RawSummary struct {
 	Error             string          `json:"error,omitempty"`
 	Reconciled        bool            `json:"reconciled,omitempty"`
 	RepairFailed      bool            `json:"repair_failed,omitempty"`
+	UploadChunk       string          `json:"upload_chunk,omitempty"`
+	UploadedAt        *time.Time      `json:"uploaded_at,omitempty"`
+	UploadFile        string          `json:"uploaded_file,omitempty"`
 }
 
 type RawQuery struct {
@@ -670,6 +673,9 @@ func reconcileRawRecord(snapshot RawSummary, siteHosts []string) error {
 	}
 	current = rawSummaryFromRecord(&record, int64(len(payload)))
 	current.Username = legacyUsername
+	current.UploadChunk = snapshot.UploadChunk
+	current.UploadedAt = snapshot.UploadedAt
+	current.UploadFile = snapshot.UploadFile
 	current.Reconciled = true
 	rawStore.summaries[record.ID] = current
 	return saveRawIndexLocked()

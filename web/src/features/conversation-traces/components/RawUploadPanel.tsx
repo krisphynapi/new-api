@@ -1,0 +1,550 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Archive, RefreshCw, Trash2, Upload } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
+
+import { ConfirmDialog } from '@/components/confirm-dialog'
+import { ErrorState } from '@/components/error-state'
+import { LoadingState } from '@/components/loading-state'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
+import { toIntlLocale } from '@/i18n/languages'
+import { formatBytes, formatNumber } from '@/lib/format'
+import { handleServerError } from '@/lib/handle-server-error'
+import { getServerErrorMessage } from '@/lib/server-error-message'
+
+import {
+  deleteUploadedRawData,
+  getRawUploadStatus,
+  prepareRawUpload,
+  rawUploadQueryKey,
+  saveRawUploadSettings,
+  uploadRawChunk,
+  type RawUploadChunk,
+  type RawUploadSettings,
+  type RawUploadStatus,
+  type RawUploadSummary,
+} from '../api'
+
+const EMPTY_SUMMARY: RawUploadSummary = {
+  unexported_records: 0,
+  unexported_size: 0,
+  uploaded_records: 0,
+  uploaded_size: 0,
+  ready_chunks: 0,
+  uploaded_chunks: 0,
+}
+
+const EMPTY_SETTINGS: RawUploadSettings = {
+  endpoint: '',
+  bucket: '',
+  region: '',
+  prefix: '',
+  access_key: '',
+  secret_key: '',
+}
+
+function formatTime(
+  value: string | undefined,
+  locale: string | undefined
+): string {
+  if (!value) return '—'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return '—'
+  return date.toLocaleString(locale)
+}
+
+export function RawUploadPanel(props: { onChanged?: () => void }) {
+  const { t, i18n } = useTranslation()
+  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
+  const queryClient = useQueryClient()
+  const [form, setForm] = useState<RawUploadSettings>(EMPTY_SETTINGS)
+  const [formInitialized, setFormInitialized] = useState(false)
+  const [uploadTarget, setUploadTarget] = useState<RawUploadChunk | null>(null)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const uploadingRef = useRef<Set<string>>(new Set())
+  const onChangedRef = useRef(props.onChanged)
+  onChangedRef.current = props.onChanged
+
+  const statusQuery = useQuery({
+    queryKey: rawUploadQueryKey,
+    queryFn: getRawUploadStatus,
+    retry: false,
+    meta: { errorToast: false },
+    refetchInterval: (query) =>
+      query.state.data?.chunks?.some((chunk) => chunk.status === 'uploading')
+        ? 4000
+        : false,
+  })
+  const settings = statusQuery.data?.settings
+
+  useEffect(() => {
+    const chunks = statusQuery.data?.chunks
+    if (!chunks) return
+    const uploading = new Set(
+      chunks
+        .filter((chunk) => chunk.status === 'uploading')
+        .map((chunk) => chunk.id)
+    )
+    const previous = uploadingRef.current
+    const completed = chunks.some(
+      (chunk) => previous.has(chunk.id) && chunk.status !== 'uploading'
+    )
+    uploadingRef.current = uploading
+    if (completed) onChangedRef.current?.()
+  }, [statusQuery.data?.chunks])
+
+  useEffect(() => {
+    if (!settings || formInitialized) return
+    setForm({
+      endpoint: settings.endpoint ?? '',
+      bucket: settings.bucket ?? '',
+      region: settings.region ?? '',
+      prefix: settings.prefix ?? '',
+      access_key: settings.access_key ?? '',
+      secret_key: '',
+    })
+    setFormInitialized(true)
+  }, [settings, formInitialized])
+
+  const saveSettings = useMutation({
+    mutationFn: saveRawUploadSettings,
+    onSuccess: (next) => {
+      setForm({
+        endpoint: next.endpoint,
+        bucket: next.bucket,
+        region: next.region,
+        prefix: next.prefix,
+        access_key: next.access_key,
+        secret_key: '',
+      })
+      setFormInitialized(true)
+      queryClient.setQueryData<RawUploadStatus>(rawUploadQueryKey, (current) =>
+        current ? { ...current, settings: next } : current
+      )
+      toast.success(t('Rawdata upload settings saved'))
+    },
+    onError: (error) =>
+      handleServerError(error, t('Failed to save rawdata upload settings')),
+  })
+  const prepare = useMutation({
+    mutationFn: prepareRawUpload,
+    onSuccess: (result) => {
+      if (result.created > 0) {
+        toast.success(
+          t('Prepared {{count}} JSONL files.', {
+            count: formatNumber(result.created, locale),
+          })
+        )
+      } else {
+        toast.info(t('No new JSONL files to prepare.'))
+      }
+      void queryClient.invalidateQueries({ queryKey: rawUploadQueryKey })
+      props.onChanged?.()
+    },
+    onError: (error) =>
+      handleServerError(error, t('Failed to prepare JSONL files')),
+  })
+  const upload = useMutation({
+    mutationFn: uploadRawChunk,
+    onSuccess: (chunk) => {
+      setUploadTarget(null)
+      toast.info(t('Upload started for {{file}}.', { file: chunk.file_name }))
+      void queryClient.invalidateQueries({ queryKey: rawUploadQueryKey })
+      props.onChanged?.()
+    },
+    onError: (error) =>
+      handleServerError(error, t('Failed to start rawdata upload')),
+  })
+  const removeUploaded = useMutation({
+    mutationFn: deleteUploadedRawData,
+    onSuccess: (result) => {
+      setConfirmDelete(false)
+      const message = t(
+        'Deleted {{deleted}} uploaded raw logs and {{chunks}} JSONL files.',
+        {
+          deleted: formatNumber(result.deleted, locale),
+          chunks: formatNumber(result.deleted_chunks, locale),
+        }
+      )
+      if (result.failed > 0) toast.warning(message)
+      else toast.success(message)
+      if (result.failed > 0) {
+        toast.warning(
+          t('Uploaded raw data deletion had {{failed}} failed.', {
+            failed: formatNumber(result.failed, locale),
+          })
+        )
+      }
+      void queryClient.invalidateQueries({ queryKey: rawUploadQueryKey })
+      props.onChanged?.()
+    },
+    onError: (error) =>
+      handleServerError(error, t('Failed to delete uploaded raw data')),
+  })
+
+  if (statusQuery.isError) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle className='text-lg'>{t('Rawdata upload')}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <ErrorState
+            description={getServerErrorMessage(
+              statusQuery.error,
+              t('Failed to load raw upload status')
+            )}
+            onRetry={() => void statusQuery.refetch()}
+          />
+        </CardContent>
+      </Card>
+    )
+  }
+  if (statusQuery.isPending) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle className='text-lg'>{t('Rawdata upload')}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <LoadingState />
+        </CardContent>
+      </Card>
+    )
+  }
+  if (!statusQuery.data?.settings) return null
+
+  const summary = statusQuery.data.summary ?? EMPTY_SUMMARY
+  const chunks = (statusQuery.data.chunks ?? []).filter(
+    (chunk) => chunk.status !== 'deleted'
+  )
+  const busy = prepare.isPending || upload.isPending || removeUploaded.isPending
+  const refreshPending = statusQuery.isFetching || busy
+  const metrics = [
+    {
+      label: t('Unexported records'),
+      value: formatNumber(summary.unexported_records, locale),
+    },
+    {
+      label: t('Unexported size'),
+      value: formatBytes(summary.unexported_size, locale),
+    },
+    {
+      label: t('Uploaded records'),
+      value: formatNumber(summary.uploaded_records, locale),
+    },
+    {
+      label: t('Uploaded size'),
+      value: formatBytes(summary.uploaded_size, locale),
+    },
+    {
+      label: t('Ready files'),
+      value: formatNumber(summary.ready_chunks, locale),
+    },
+    {
+      label: t('Uploaded files'),
+      value: formatNumber(summary.uploaded_chunks, locale),
+    },
+  ]
+
+  const renderChunkStatus = (chunk: RawUploadChunk) => {
+    if (chunk.status === 'uploaded') {
+      return (
+        <div className='space-y-0.5'>
+          <Badge variant='secondary'>{t('Uploaded')}</Badge>
+          <div className='text-muted-foreground text-xs'>
+            {formatTime(chunk.uploaded_at, locale)}
+          </div>
+        </div>
+      )
+    }
+    if (chunk.status === 'uploading') {
+      return <Badge variant='warning'>{t('Uploading...')}</Badge>
+    }
+    if (chunk.error || chunk.status === 'error') {
+      return (
+        <div className='space-y-0.5'>
+          <Badge variant='destructive'>{t('Upload failed')}</Badge>
+          {chunk.error && (
+            <div className='text-destructive max-w-[240px] text-xs wrap-anywhere'>
+              {chunk.error}
+            </div>
+          )}
+        </div>
+      )
+    }
+    return <Badge variant='outline'>{t('Ready')}</Badge>
+  }
+
+  const renderChunkAction = (chunk: RawUploadChunk) => {
+    if (chunk.status === 'uploaded') return '—'
+    if (chunk.status === 'uploading') return '—'
+    return (
+      <Button
+        size='sm'
+        variant='outline'
+        disabled={busy}
+        onClick={() => setUploadTarget(chunk)}
+      >
+        <Upload aria-hidden='true' />
+        {chunk.error || chunk.status === 'error'
+          ? t('Retry upload')
+          : t('Upload')}
+      </Button>
+    )
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className='flex flex-wrap items-center justify-between gap-2'>
+          <CardTitle className='text-lg'>{t('Rawdata upload')}</CardTitle>
+          <div className='flex flex-wrap gap-2'>
+            <Button
+              size='sm'
+              variant='outline'
+              disabled={refreshPending}
+              onClick={() => void statusQuery.refetch()}
+            >
+              <RefreshCw aria-hidden='true' />
+              {t('Refresh')}
+            </Button>
+            <Button
+              size='sm'
+              variant='outline'
+              disabled={refreshPending}
+              onClick={() => prepare.mutate()}
+            >
+              <Archive aria-hidden='true' />
+              {prepare.isPending ? t('Preparing...') : t('Prepare JSONL files')}
+            </Button>
+            <Button
+              size='sm'
+              variant='outline'
+              className='text-destructive'
+              disabled={refreshPending || summary.uploaded_records <= 0}
+              onClick={() => setConfirmDelete(true)}
+            >
+              <Trash2 aria-hidden='true' />
+              {t('Delete uploaded raw data')}
+            </Button>
+          </div>
+        </div>
+        <CardDescription>
+          {t(
+            'Group complete Rawdata records by Beijing date and model into JSONL files. Files roll at 10 GiB; uploads require manual confirmation.'
+          )}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className='space-y-5'>
+        <dl className='grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6'>
+          {metrics.map((metric) => (
+            <div key={metric.label} className='min-w-0 wrap-anywhere'>
+              <dt className='text-muted-foreground text-xs'>{metric.label}</dt>
+              <dd className='text-foreground text-base font-semibold tabular-nums'>
+                {metric.value}
+              </dd>
+            </div>
+          ))}
+        </dl>
+
+        <form
+          aria-label={t('S3 upload settings')}
+          className='space-y-3 rounded-lg border p-4'
+          onSubmit={(event) => {
+            event.preventDefault()
+            saveSettings.mutate({
+              endpoint: form.endpoint.trim(),
+              bucket: form.bucket.trim(),
+              region: form.region.trim(),
+              prefix: form.prefix.trim(),
+              access_key: form.access_key.trim(),
+              secret_key: form.secret_key?.trim() || undefined,
+            })
+          }}
+        >
+          <div className='space-y-1'>
+            <h3 className='font-medium'>{t('S3 upload settings')}</h3>
+          </div>
+          <div className='grid gap-3 sm:grid-cols-2 lg:grid-cols-3'>
+            <div className='space-y-2'>
+              <Label htmlFor='raw-upload-endpoint'>{t('Endpoint')}</Label>
+              <Input
+                id='raw-upload-endpoint'
+                value={form.endpoint}
+                onChange={(event) =>
+                  setForm({ ...form, endpoint: event.target.value })
+                }
+                placeholder='https://s3.ap-southeast-1.amazonaws.com'
+              />
+            </div>
+            <div className='space-y-2'>
+              <Label htmlFor='raw-upload-bucket'>{t('Bucket')}</Label>
+              <Input
+                id='raw-upload-bucket'
+                value={form.bucket}
+                onChange={(event) =>
+                  setForm({ ...form, bucket: event.target.value })
+                }
+              />
+            </div>
+            <div className='space-y-2'>
+              <Label htmlFor='raw-upload-region'>{t('Region')}</Label>
+              <Input
+                id='raw-upload-region'
+                value={form.region}
+                onChange={(event) =>
+                  setForm({ ...form, region: event.target.value })
+                }
+              />
+            </div>
+            <div className='space-y-2'>
+              <Label htmlFor='raw-upload-prefix'>{t('Prefix')}</Label>
+              <Input
+                id='raw-upload-prefix'
+                value={form.prefix}
+                onChange={(event) =>
+                  setForm({ ...form, prefix: event.target.value })
+                }
+              />
+            </div>
+            <div className='space-y-2'>
+              <Label htmlFor='raw-upload-access-key'>
+                {t('Access key ID')}
+              </Label>
+              <Input
+                id='raw-upload-access-key'
+                value={form.access_key}
+                autoComplete='off'
+                onChange={(event) =>
+                  setForm({ ...form, access_key: event.target.value })
+                }
+              />
+            </div>
+            <div className='space-y-2'>
+              <Label htmlFor='raw-upload-secret-key'>{t('Secret key')}</Label>
+              <Input
+                id='raw-upload-secret-key'
+                type='password'
+                value={form.secret_key ?? ''}
+                autoComplete='new-password'
+                placeholder={
+                  statusQuery.data.settings.secret_configured
+                    ? t('Leave blank to keep the existing secret key')
+                    : ''
+                }
+                onChange={(event) =>
+                  setForm({ ...form, secret_key: event.target.value })
+                }
+              />
+            </div>
+          </div>
+          <Button size='sm' type='submit' disabled={saveSettings.isPending}>
+            {t('Save S3 settings')}
+          </Button>
+        </form>
+
+        <Table>
+          <TableCaption className='sr-only'>
+            {t('Rawdata JSONL files')}
+          </TableCaption>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t('Date')}</TableHead>
+              <TableHead>{t('Model')}</TableHead>
+              <TableHead>{t('File')}</TableHead>
+              <TableHead>{t('Records')}</TableHead>
+              <TableHead>{t('File size')}</TableHead>
+              <TableHead>{t('Status')}</TableHead>
+              <TableHead>{t('S3 URI')}</TableHead>
+              <TableHead>{t('Actions')}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {chunks.map((chunk) => (
+              <TableRow key={chunk.id}>
+                <TableCell>{chunk.date}</TableCell>
+                <TableCell>{chunk.model}</TableCell>
+                <TableCell className='max-w-[220px] truncate font-mono text-xs'>
+                  <span title={chunk.file_name}>{chunk.file_name}</span>
+                </TableCell>
+                <TableCell>{formatNumber(chunk.records, locale)}</TableCell>
+                <TableCell>{formatBytes(chunk.size, locale)}</TableCell>
+                <TableCell>{renderChunkStatus(chunk)}</TableCell>
+                <TableCell className='max-w-[260px] truncate font-mono text-xs'>
+                  <span title={chunk.s3_uri}>{chunk.s3_uri}</span>
+                </TableCell>
+                <TableCell>{renderChunkAction(chunk)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+        {chunks.length === 0 && (
+          <p className='text-muted-foreground text-sm'>
+            {t('No rawdata JSONL files prepared yet.')}
+          </p>
+        )}
+      </CardContent>
+      <ConfirmDialog
+        open={Boolean(uploadTarget)}
+        onOpenChange={(open) => {
+          if (!open && !upload.isPending) setUploadTarget(null)
+        }}
+        title={t('Upload {{file}}?', {
+          file: uploadTarget?.file_name ?? '',
+        })}
+        desc={t(
+          'Upload {{file}} to {{uri}}? The upload runs in the background and local raw logs are marked after completion.',
+          {
+            file: uploadTarget?.file_name ?? '',
+            uri: uploadTarget?.s3_uri ?? '',
+          }
+        )}
+        confirmText={upload.isPending ? t('Starting...') : t('Upload')}
+        isLoading={upload.isPending}
+        handleConfirm={() => {
+          if (uploadTarget) upload.mutate(uploadTarget.id)
+        }}
+      />
+      <ConfirmDialog
+        destructive
+        open={confirmDelete}
+        onOpenChange={(open) => {
+          if (!open && !removeUploaded.isPending) setConfirmDelete(false)
+        }}
+        title={t('Delete uploaded raw data?')}
+        desc={t(
+          'Delete {{count}} uploaded raw logs and {{chunks}} local JSONL files ({{size}})? This cannot be undone.',
+          {
+            count: formatNumber(summary.uploaded_records, locale),
+            chunks: formatNumber(summary.uploaded_chunks, locale),
+            size: formatBytes(summary.uploaded_size, locale),
+          }
+        )}
+        confirmText={removeUploaded.isPending ? t('Deleting...') : t('Delete')}
+        isLoading={removeUploaded.isPending}
+        handleConfirm={() => removeUploaded.mutate()}
+      />
+    </Card>
+  )
+}

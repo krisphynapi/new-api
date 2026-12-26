@@ -68,6 +68,9 @@ export type RawTraceSummary = {
   size: number
   truncated?: boolean
   error?: string
+  upload_chunk?: string
+  uploaded_at?: string
+  uploaded_file?: string
 }
 
 export type RawTraceRecord = RawTraceSummary & {
@@ -418,6 +421,115 @@ export async function deleteRawTraces(
   await getFreshAuthHeaders()
   return value(
     await api.post(`${TRACE_API}/raw/delete`, selection, TRACE_REQUEST)
+  )
+}
+
+export type RawUploadSettings = {
+  endpoint: string
+  bucket: string
+  region: string
+  prefix: string
+  access_key: string
+  secret_key?: string
+}
+
+export type RawUploadSettingsView = {
+  endpoint: string
+  bucket: string
+  region: string
+  prefix: string
+  access_key: string
+  secret_configured: boolean
+  configured: boolean
+}
+
+export type RawUploadChunkStatus =
+  | 'ready'
+  | 'uploading'
+  | 'uploaded'
+  | 'error'
+  | 'deleted'
+
+export type RawUploadChunk = {
+  id: string
+  date: string
+  model: string
+  file_name: string
+  s3_key: string
+  s3_uri: string
+  size: number
+  records: number
+  status: RawUploadChunkStatus
+  created_at: string
+  uploaded_at?: string
+  error?: string
+}
+
+export type RawUploadSummary = {
+  unexported_records: number
+  unexported_size: number
+  uploaded_records: number
+  uploaded_size: number
+  ready_chunks: number
+  uploaded_chunks: number
+}
+
+export type RawUploadStatus = {
+  settings: RawUploadSettingsView
+  chunks: RawUploadChunk[]
+  summary: RawUploadSummary
+}
+
+export type RawUploadPrepareResult = {
+  created: number
+  chunks: RawUploadChunk[]
+}
+
+export type RawUploadDeleteResult = {
+  deleted: number
+  size: number
+  deleted_chunks: number
+  failed: number
+}
+
+export const rawUploadQueryKey = ['raw-upload-status'] as const
+
+export async function getRawUploadStatus(): Promise<RawUploadStatus> {
+  await getFreshAuthHeaders()
+  return value(await api.get(`${TRACE_API}/raw/upload`, TRACE_REQUEST))
+}
+
+export async function saveRawUploadSettings(
+  settings: RawUploadSettings
+): Promise<RawUploadSettingsView> {
+  await getFreshAuthHeaders()
+  return value(
+    await api.put(`${TRACE_API}/raw/upload/settings`, settings, TRACE_REQUEST)
+  )
+}
+
+export async function prepareRawUpload(): Promise<RawUploadPrepareResult> {
+  await getFreshAuthHeaders()
+  return value(
+    await api.post(`${TRACE_API}/raw/upload/prepare`, {}, TRACE_REQUEST)
+  )
+}
+
+export async function uploadRawChunk(id: string): Promise<RawUploadChunk> {
+  await getFreshAuthHeaders()
+  return value(
+    await api.post(
+      `${TRACE_API}/raw/upload/chunks/${encodeURIComponent(id)}/upload`,
+      { confirm: true },
+      TRACE_REQUEST
+    )
+  )
+}
+
+export async function deleteUploadedRawData(): Promise<RawUploadDeleteResult> {
+  await getFreshAuthHeaders()
+  return value(
+    await api.post(`${TRACE_API}/raw/upload/delete-uploaded`, {}, TRACE_REQUEST)
   )
 }
 

@@ -23,6 +23,7 @@ import {
   DataTableView,
 } from '@/components/data-table'
 import { ErrorState } from '@/components/error-state'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Card,
@@ -50,6 +51,7 @@ import {
 import { RawTraceDetail } from './RawTraceDetail'
 import { RawTraceFilterForm } from './RawTraceFilterForm'
 import { RawTraceStatistics } from './RawTraceStats'
+import { RawUploadPanel } from './RawUploadPanel'
 
 const EMPTY_RAW: RawTraceSummary[] = []
 const RAW_QUERY_KEY = ['raw-traces'] as const
@@ -325,6 +327,26 @@ export function RawTraceList() {
         cell: ({ row }) => formatBytes(row.original.size, locale),
       },
       {
+        id: 'upload_status',
+        header: t('Upload status'),
+        cell: ({ row }) => {
+          if (row.original.uploaded_at) {
+            return (
+              <Badge
+                variant='secondary'
+                title={row.original.uploaded_file || undefined}
+              >
+                {t('Uploaded')}
+              </Badge>
+            )
+          }
+          if (row.original.upload_chunk) {
+            return <Badge variant='outline'>{t('Prepared')}</Badge>
+          }
+          return '—'
+        },
+      },
+      {
         id: 'actions',
         header: t('Actions'),
         cell: ({ row }) => (
@@ -430,6 +452,11 @@ export function RawTraceList() {
             filtered={filtered ? traces.data.filtered_stats : undefined}
           />
         )}
+        <RawUploadPanel
+          onChanged={() => {
+            void queryClient.invalidateQueries({ queryKey: RAW_QUERY_KEY })
+          }}
+        />
         {allSelected && (
           <div className='flex flex-wrap items-center gap-2'>
             <p className='text-muted-foreground text-sm' role='status'>

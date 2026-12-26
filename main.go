@@ -33,6 +33,7 @@ import (
 	"github.com/QuantumNous/new-api/router"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/service/authz"
+	"github.com/QuantumNous/new-api/service/conversationtrace"
 	_ "github.com/QuantumNous/new-api/setting/performance_setting"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
 
@@ -87,6 +88,7 @@ func main() {
 	if runGlobalJobs {
 		model.StartRiceDailyResetTask()
 		model.StartRiceInviteReconcileTask()
+		conversationtrace.StartRawUploadTask()
 	}
 	// access_v2：启动期只读灌入最近令牌名（不写库/option），避免冷启动观察器为空。
 	controller.InitAccessV2Observer()
