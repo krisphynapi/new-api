@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -87,6 +88,10 @@ type RawSummary struct {
 	Stream            bool            `json:"stream"`
 	StatusCode        int             `json:"status_code"`
 	Usage             json.RawMessage `json:"usage,omitempty"`
+	InputTokens       int64           `json:"input_tokens,omitempty"`
+	OutputTokens      int64           `json:"output_tokens,omitempty"`
+	TotalTokens       int64           `json:"total_tokens,omitempty"`
+	UsageReported     bool            `json:"usage_reported,omitempty"`
 	SessionID         string          `json:"session_id,omitempty"`
 	PromptCacheKey    string          `json:"prompt_cache_key,omitempty"`
 	Size              int64           `json:"size"`
@@ -103,6 +108,131 @@ type RawQuery struct {
 	Model       string
 	ChannelName string
 	StatusCode  int
+}
+
+type RawStats struct {
+	Calls        int   `json:"calls"`
+	Size         int64 `json:"size"`
+	Success      int   `json:"success"`
+	Failed       int   `json:"failed"`
+	Streaming    int   `json:"streaming"`
+	Truncated    int   `json:"truncated"`
+	DurationMS   int64 `json:"duration_ms"`
+	InputTokens  int64 `json:"input_tokens"`
+	OutputTokens int64 `json:"output_tokens"`
+	TotalTokens  int64 `json:"total_tokens"`
+	UsageCalls   int   `json:"usage_calls"`
+}
+
+func (stats *RawStats) add(item RawSummary) {
+	stats.Calls++
+	stats.Size += item.Size
+	stats.DurationMS += item.DurationMS
+	if item.Stream {
+		stats.Streaming++
+	}
+	if item.Truncated {
+		stats.Truncated++
+	}
+	if item.StatusCode >= 200 && item.StatusCode < 300 {
+		stats.Success++
+	} else if item.StatusCode >= 400 || item.Error != "" {
+		stats.Failed++
+	}
+	input, output, total, reported := item.InputTokens, item.OutputTokens, item.TotalTokens, item.UsageReported
+	if !reported && len(item.Usage) > 0 {
+		input, output, total, reported = rawUsageTotals(item.Usage)
+	}
+	if reported {
+		stats.UsageCalls++
+	}
+	stats.InputTokens += input
+	stats.OutputTokens += output
+	stats.TotalTokens += total
+}
+
+func rawUsageTotals(raw json.RawMessage) (input, output, total int64, reported bool) {
+	input, output, total, reported, _ = rawUsageCounts(raw)
+	return input, output, total, reported
+}
+
+func rawUsageCounts(raw json.RawMessage) (input, output, total int64, reported, totalReported bool) {
+	if len(raw) == 0 {
+		return 0, 0, 0, false, false
+	}
+	var object map[string]json.RawMessage
+	if common.UnmarshalNoCopy(raw, &object) != nil {
+		return 0, 0, 0, false, false
+	}
+	values := make(map[string]int64, len(object))
+	for key, child := range object {
+		value, ok := rawInteger(child)
+		if !ok {
+			continue
+		}
+		normalized := strings.ToLower(strings.ReplaceAll(strings.ReplaceAll(key, "_", ""), "-", ""))
+		values[normalized] = value
+	}
+	pick := func(keys ...string) (int64, bool) {
+		for _, key := range keys {
+			if value, ok := values[key]; ok {
+				return value, true
+			}
+		}
+		return 0, false
+	}
+	input, inputFound := pick("prompttokens", "inputtokens", "prompttokencount", "inputtokencount", "inputtokenstotal")
+	output, outputFound := pick("completiontokens", "outputtokens", "candidatestokencount", "outputtokencount", "outputtokenstotal")
+	total, totalFound := pick("totaltokens", "totaltokencount", "totaltokentotal")
+	// Anthropic reports cache input tokens separately from input_tokens.
+	if cache, ok := values["cachecreationinputtokens"]; ok {
+		input += cache
+		inputFound = true
+	}
+	if cache, ok := values["cachereadinputtokens"]; ok {
+		input += cache
+		inputFound = true
+	}
+	reported = inputFound || outputFound || totalFound
+	if !totalFound && (inputFound || outputFound) {
+		total = input + output
+	}
+	return input, output, total, reported, totalFound
+}
+
+func rawRecordUsageTotals(record *RawRecord) (input, output, total int64, reported bool) {
+	if len(record.UsageEvents) == 0 {
+		return rawUsageTotals(record.Usage)
+	}
+	totalReported := false
+	for _, event := range record.UsageEvents {
+		nextInput, nextOutput, nextTotal, ok, nextTotalReported := rawUsageCounts(event)
+		if !ok {
+			continue
+		}
+		reported = true
+		input = max(input, nextInput)
+		output = max(output, nextOutput)
+		if nextTotalReported {
+			totalReported = true
+			total = max(total, nextTotal)
+		}
+	}
+	if !reported {
+		return rawUsageTotals(record.Usage)
+	}
+	if !totalReported && (input > 0 || output > 0) {
+		total = input + output
+	}
+	return input, output, total, true
+}
+
+func rawInteger(raw json.RawMessage) (int64, bool) {
+	if common.GetJsonType(raw) != "number" {
+		return 0, false
+	}
+	value, err := strconv.ParseInt(strings.TrimSpace(string(raw)), 10, 64)
+	return value, err == nil && value >= 0
 }
 
 type RawFilterOptions struct {
@@ -148,9 +278,13 @@ func loadRawIndexLocked() error {
 		return err
 	}
 	for id, summary := range summaries {
-		if validTraceID(id) && id == summary.ID {
-			rawStore.summaries[id] = summary
+		if !validTraceID(id) || id != summary.ID {
+			continue
 		}
+		if !summary.UsageReported && len(summary.Usage) > 0 {
+			summary.InputTokens, summary.OutputTokens, summary.TotalTokens, summary.UsageReported = rawUsageTotals(summary.Usage)
+		}
+		rawStore.summaries[id] = summary
 	}
 	rawStore.loaded = true
 	return nil
@@ -165,6 +299,7 @@ func saveRawIndexLocked() error {
 }
 
 func rawSummaryFromRecord(record *RawRecord, size int64) RawSummary {
+	inputTokens, outputTokens, totalTokens, usageReported := rawRecordUsageTotals(record)
 	return RawSummary{
 		ID: record.ID, RequestID: record.RequestID, UpstreamRequestID: record.UpstreamRequestID, ResponseID: record.ResponseID,
 		RequestStartedAt: record.RequestStartedAt, CreatedAt: record.CreatedAt, DurationMS: record.DurationMS,
@@ -173,6 +308,7 @@ func rawSummaryFromRecord(record *RawRecord, size int64) RawSummary {
 		ChannelID: record.ChannelID, ChannelName: record.ChannelName, ChannelType: record.ChannelType,
 		RetryIndex: record.RetryIndex,
 		Stream:     record.Stream, StatusCode: record.StatusCode, Usage: append(json.RawMessage(nil), record.Usage...),
+		InputTokens: inputTokens, OutputTokens: outputTokens, TotalTokens: totalTokens, UsageReported: usageReported,
 		SessionID: record.SessionID, PromptCacheKey: record.PromptCacheKey,
 		Size: size, Truncated: record.Truncated, Error: record.Error, Reconciled: true,
 	}
@@ -231,19 +367,27 @@ func pruneRawLocked(now time.Time) error {
 }
 
 func ListRaw(q RawQuery) ([]RawSummary, int, error) {
+	items, total, _, _, err := ListRawWithStats(q)
+	return items, total, err
+}
+
+func ListRawWithStats(q RawQuery) ([]RawSummary, int, RawStats, RawStats, error) {
+	var allStats, filteredStats RawStats
 	rawStore.Lock()
 	if err := loadRawIndexLocked(); err != nil {
 		rawStore.Unlock()
-		return nil, 0, err
+		return nil, 0, allStats, filteredStats, err
 	}
 	items := make([]RawSummary, 0, len(rawStore.summaries))
 	for _, item := range rawStore.summaries {
+		allStats.add(item)
 		if q.Protocol != "" && item.Protocol != q.Protocol ||
 			q.Model != "" && item.Model != q.Model ||
 			q.ChannelName != "" && item.ChannelName != q.ChannelName ||
 			q.StatusCode > 0 && item.StatusCode != q.StatusCode {
 			continue
 		}
+		filteredStats.add(item)
 		items = append(items, item)
 	}
 	rawStore.Unlock()
@@ -260,10 +404,10 @@ func ListRaw(q RawQuery) ([]RawSummary, int, error) {
 		pageSize = DefaultPageSize
 	}
 	if total == 0 || page-1 > (total-1)/pageSize {
-		return []RawSummary{}, total, nil
+		return []RawSummary{}, total, allStats, filteredStats, nil
 	}
 	start := (page - 1) * pageSize
-	return items[start:min(start+pageSize, len(items))], total, nil
+	return items[start:min(start+pageSize, len(items))], total, allStats, filteredStats, nil
 }
 
 func RawFilters() (RawFilterOptions, error) {

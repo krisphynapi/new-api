@@ -48,6 +48,7 @@ import {
 } from '../api'
 import { RawTraceDetail } from './RawTraceDetail'
 import { RawTraceFilterForm } from './RawTraceFilterForm'
+import { RawTraceStatistics } from './RawTraceStats'
 
 const EMPTY_RAW: RawTraceSummary[] = []
 const RAW_QUERY_KEY = ['raw-traces'] as const
@@ -143,6 +144,7 @@ export function RawTraceList() {
     batchExport.isPending ||
     deletion.isPending ||
     reconcile.isPending
+  const filtered = Object.values(filters).some(Boolean)
   const selectedIDs = useMemo(
     () => Object.keys(rowSelection).filter((id) => rowSelection[id]),
     [rowSelection]
@@ -383,6 +385,12 @@ export function RawTraceList() {
             setRowSelection({})
           }}
         />
+        {traces.data?.stats && (
+          <RawTraceStatistics
+            stats={traces.data.stats}
+            filtered={filtered ? traces.data.filtered_stats : undefined}
+          />
+        )}
         <DataTableBulkActions
           table={selectionTable}
           entityName={t('raw gateway log')}
@@ -449,7 +457,7 @@ export function RawTraceList() {
         }}
         title={t('Clean up saved raw logs?')}
         desc={t(
-          'Scan all existing raw log files. Remove legacy user, group, channel, URL and header metadata, and redact site domains and known keys in saved request, response and usage fields. No call record will be deleted.'
+          'Scan all existing raw log files. Remove legacy user and group fields, and redact site domains and known keys in saved request, response, usage, headers and URL fields. No call record will be deleted.'
         )}
         confirmText={
           reconcile.isPending ? t('Cleaning...') : t('Clean up raw logs')

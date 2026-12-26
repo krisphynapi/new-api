@@ -11633,6 +11633,11 @@
     "Raw log cleanup had {{failed}} failed, {{skipped}} skipped and {{remaining}} remaining.": "Очистка: ошибок {{failed}}, пропущено {{skipped}}, осталось {{remaining}}.",
     "Failed to reconcile raw gateway logs": "Не удалось очистить исходные журналы шлюза",
     "Clean up saved raw logs?": "Очистить сохранённые исходные журналы?",
-    "Scan all existing raw log files. Remove legacy user, group, channel, URL and header metadata, and redact site domains and known keys in saved request, response and usage fields. No call record will be deleted.": "Проверить все журналы, удалить из старых записей метаданные пользователя, группы, канала, URL и заголовков, замаскировать домены сайта и известные ключи в запросах, ответах и usage. Записи вызовов не удаляются."
+    "All raw logs": "Все исходные журналы",
+    "Calls": "Вызовы",
+    "Truncated": "Обрезано",
+    "Average duration": "Средняя длительность",
+    "Scan all existing raw log files. Remove legacy user and group fields, and redact site domains and known keys in saved request, response, usage, headers and URL fields. No call record will be deleted.": "Проверить все журналы, удалить из старых записей поля пользователя и группы, замаскировать домены сайта и известные ключи в запросах, ответах, usage, заголовках и URL. Записи вызовов не удаляются.",
+    "Calls without recorded token usage: {{count}}. Token totals may be incomplete.": "Вызовы без записанной статистики токенов: {{count}}. Итоги могут быть неполными."
   }
 }

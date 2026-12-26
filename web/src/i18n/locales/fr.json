@@ -11633,6 +11633,11 @@
     "Raw log cleanup had {{failed}} failed, {{skipped}} skipped and {{remaining}} remaining.": "Nettoyage : {{failed}} échecs, {{skipped}} ignorés, {{remaining}} restants.",
     "Failed to reconcile raw gateway logs": "Échec du nettoyage des journaux bruts",
     "Clean up saved raw logs?": "Nettoyer les journaux bruts enregistrés ?",
-    "Scan all existing raw log files. Remove legacy user, group, channel, URL and header metadata, and redact site domains and known keys in saved request, response and usage fields. No call record will be deleted.": "Analyser tous les journaux bruts, retirer les anciennes métadonnées utilisateur, groupe, canal, URL et en-têtes, puis masquer les domaines du site et clés connues dans les requêtes, réponses et usages. Aucun appel ne sera supprimé."
+    "All raw logs": "Tous les journaux bruts",
+    "Calls": "Appels",
+    "Truncated": "Tronqué",
+    "Average duration": "Durée moyenne",
+    "Scan all existing raw log files. Remove legacy user and group fields, and redact site domains and known keys in saved request, response, usage, headers and URL fields. No call record will be deleted.": "Analyser tous les journaux bruts, retirer les anciens champs utilisateur et groupe, puis masquer les domaines du site et clés connues dans les requêtes, réponses, usages, en-têtes et URL. Aucun appel ne sera supprimé.",
+    "Calls without recorded token usage: {{count}}. Token totals may be incomplete.": "Appels sans utilisation de jetons enregistrée : {{count}}. Les totaux peuvent être incomplets."
   }
 }

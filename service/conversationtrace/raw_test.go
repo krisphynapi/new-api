@@ -161,6 +161,69 @@ func TestRawCaptureRecordsStreamEventsAndUsage(t *testing.T) {
 	assert.Contains(t, string(record.Response), "[DONE]")
 }
 
+func TestRawStatsSummarizeCallsTokensAndFilters(t *testing.T) {
+	resetRawStore(t)
+	setRawSettings(t, ModeRawdata)
+	created := time.Now().UTC()
+	records := []*RawRecord{
+		{
+			Version: rawVersion, ID: "30000000-0000-4000-8000-000000000001",
+			CreatedAt: created, RequestStartedAt: created, DurationMS: 100,
+			Protocol: "openai", Model: "shared", ChannelName: "one", StatusCode: http.StatusOK,
+			Usage: common.RawMessage(`{"input_tokens":5,"output_tokens":7,"total_tokens":12,"input_tokens_details":{"cached_tokens":3}}`),
+		},
+		{
+			Version: rawVersion, ID: "30000000-0000-4000-8000-000000000002",
+			CreatedAt: created.Add(-time.Minute), RequestStartedAt: created.Add(-time.Minute), DurationMS: 200,
+			Protocol: "openai", Model: "other", ChannelName: "two", StatusCode: http.StatusBadGateway,
+			Stream: true, Truncated: true, Error: "upstream failed",
+			Usage: common.RawMessage(`{"input_tokens":4,"output_tokens":0}`),
+			UsageEvents: []common.RawMessage{
+				common.RawMessage(`{"input_tokens":4,"cache_creation_input_tokens":1,"cache_read_input_tokens":2,"output_tokens":0}`),
+				common.RawMessage(`{"output_tokens":9}`),
+			},
+		},
+		{
+			Version: rawVersion, ID: "30000000-0000-4000-8000-000000000003",
+			CreatedAt: created.Add(-2 * time.Minute), RequestStartedAt: created.Add(-2 * time.Minute), DurationMS: 50,
+			Protocol: "openai_responses", Model: "shared", ChannelName: "one", StatusCode: http.StatusOK,
+			Usage: common.RawMessage(`{"promptTokenCount":10,"candidatesTokenCount":5,"totalTokenCount":15}`),
+		},
+	}
+	for _, record := range records {
+		require.NoError(t, storeRawRecord(record, "alice"))
+	}
+
+	items, total, stats, filtered, err := ListRawWithStats(RawQuery{Model: "shared"})
+	require.NoError(t, err)
+	assert.Equal(t, 2, total)
+	assert.Len(t, items, 2)
+	assert.Equal(t, RawStats{
+		Calls: 3, Size: stats.Size, Success: 2, Failed: 1, Streaming: 1, Truncated: 1,
+		DurationMS: 350, InputTokens: 22, OutputTokens: 21, TotalTokens: 43, UsageCalls: 3,
+	}, stats)
+	assert.Positive(t, stats.Size)
+	assert.Equal(t, RawStats{
+		Calls: 2, Size: filtered.Size, Success: 2, DurationMS: 150,
+		InputTokens: 15, OutputTokens: 12, TotalTokens: 27, UsageCalls: 2,
+	}, filtered)
+	assert.Positive(t, filtered.Size)
+
+	allItems, allTotal, _, _, err := ListRawWithStats(RawQuery{})
+	require.NoError(t, err)
+	assert.Equal(t, 3, allTotal)
+	var streamed RawSummary
+	for _, item := range allItems {
+		if item.ID == records[1].ID {
+			streamed = item
+		}
+	}
+	assert.Equal(t, int64(7), streamed.InputTokens)
+	assert.Equal(t, int64(9), streamed.OutputTokens)
+	assert.Equal(t, int64(16), streamed.TotalTokens)
+	assert.True(t, streamed.UsageReported)
+}
+
 func TestSaveModeSelectsConversationOrRawCapture(t *testing.T) {
 	resetRawStore(t)
 	setRawSettings(t, ModeConversation)
@@ -195,7 +258,7 @@ func TestReconcileRawRedactsLegacyIdentityWithoutDeletingCalls(t *testing.T) {
 	t.Setenv("CONVERSATION_TRACE_SITE_HOSTS", "gateway.example")
 	id := "20000000-0000-4000-8000-000000000001"
 	created := time.Now().UTC()
-	legacy := `{"version":1,"id":"` + id + `","user_id":7,"username":"alice","group":"team","channel_id":9,"channel_name":"upstream","upstream_url":"https://gateway.example/api?key=sk-oldsecret-12345","request_id":"req-1","created_at":"` + created.Format(time.RFC3339Nano) + `","request_started_at":"` + created.Format(time.RFC3339Nano) + `","duration_ms":10,"protocol":"openai","model":"gpt-real","status_code":200,"request_headers":{"Authorization":["Bearer sk-oldsecret-12345"]},"request":{"model":"gpt-real","url":"https://gateway.example/path","api_key":"sk-oldsecret-12345","prompt":"keep"},"response":{"id":"resp-1","model":"gpt-real","usage":{"total_tokens":3},"output":"https://gateway.example/out"}}`
+	legacy := `{"version":1,"id":"` + id + `","user_id":7,"username":"alice","group":"team","channel_id":9,"channel_name":"upstream","upstream_url":"https://gateway.example/api?key=sk-oldsecret-12345","request_id":"req-1","created_at":"` + created.Format(time.RFC3339Nano) + `","request_started_at":"` + created.Format(time.RFC3339Nano) + `","duration_ms":10,"protocol":"openai","model":"gpt-real","status_code":200,"usage":{"total_tokens":3},"request_headers":{"Authorization":["Bearer sk-oldsecret-12345"]},"request":{"model":"gpt-real","url":"https://gateway.example/path","api_key":"sk-oldsecret-12345","prompt":"keep"},"response":{"id":"resp-1","model":"gpt-real","usage":{"total_tokens":3},"output":"https://gateway.example/out"}}`
 	require.NoError(t, ensureRawDir())
 	require.NoError(t, os.WriteFile(filepath.Join(RawDirectory(), id+".json"), []byte(legacy), 0600))
 	index := map[string]RawSummary{id: {ID: id, RequestID: "req-1", CreatedAt: created, RequestStartedAt: created, Model: "gpt-real", Protocol: "openai", Size: int64(len(legacy))}}
@@ -231,6 +294,8 @@ func TestReconcileRawRedactsLegacyIdentityWithoutDeletingCalls(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, total)
 	assert.Equal(t, "alice", items[0].Username)
+	assert.Equal(t, int64(3), items[0].TotalTokens)
+	assert.True(t, items[0].UsageReported)
 	assert.Equal(t, http.StatusOK, record.StatusCode)
 	second, err := ReconcileRaw(t.Context(), SiteHosts("gateway.example"))
 	require.NoError(t, err)

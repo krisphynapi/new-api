@@ -49,7 +49,7 @@ func ListRawTraces(c *gin.Context) {
 		}
 		statusCode = parsed
 	}
-	items, total, err := conversationtrace.ListRaw(conversationtrace.RawQuery{
+	items, total, stats, filteredStats, err := conversationtrace.ListRawWithStats(conversationtrace.RawQuery{
 		Page: page, PageSize: pageSize, Protocol: strings.TrimSpace(c.Query("protocol")),
 		Model: strings.TrimSpace(c.Query("model")), ChannelName: channelName, StatusCode: statusCode,
 	})
@@ -57,7 +57,10 @@ func ListRawTraces(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
-	common.ApiSuccess(c, gin.H{"items": items, "total": total, "page": page, "page_size": pageSize})
+	common.ApiSuccess(c, gin.H{
+		"items": items, "total": total, "stats": stats, "filtered_stats": filteredStats,
+		"page": page, "page_size": pageSize,
+	})
 }
 
 func GetRawTrace(c *gin.Context) {

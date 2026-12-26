@@ -29,6 +29,34 @@ const rawTrace = {
   prompt_cache_key: 'cache-1',
 }
 
+const rawStats = {
+  calls: 3,
+  size: 2400,
+  success: 2,
+  failed: 1,
+  streaming: 1,
+  truncated: 1,
+  duration_ms: 300,
+  input_tokens: 1200,
+  output_tokens: 300,
+  total_tokens: 1500,
+  usage_calls: 2,
+}
+
+const filteredRawStats = {
+  calls: 1,
+  size: 1200,
+  success: 1,
+  failed: 0,
+  streaming: 1,
+  truncated: 0,
+  duration_ms: 100,
+  input_tokens: 400,
+  output_tokens: 100,
+  total_tokens: 500,
+  usage_calls: 1,
+}
+
 let client: QueryClient
 
 beforeEach(() => {
@@ -51,7 +79,7 @@ function renderList() {
   )
 }
 
-it('filters raw logs by model, protocol and HTTP status before pagination', async () => {
+it('filters raw logs by model, protocol, channel and HTTP status before pagination', async () => {
   const user = userEvent.setup()
   const get = vi.spyOn(api, 'get').mockImplementation(async (url) => {
     if (url === '/api/conversation-traces/raw/filters') {
@@ -69,7 +97,14 @@ it('filters raw logs by model, protocol and HTTP status before pagination', asyn
     return {
       data: {
         success: true,
-        data: { items: [rawTrace], total: 1, page: 1, page_size: 20 },
+        data: {
+          items: [rawTrace],
+          total: 1,
+          page: 1,
+          page_size: 20,
+          stats: rawStats,
+          filtered_stats: filteredRawStats,
+        },
       },
     }
   })
@@ -111,6 +146,18 @@ it('filters raw logs by model, protocol and HTTP status before pagination', asyn
       })
     )
   )
+  const all = screen.getByRole('region', { name: 'All raw logs' })
+  const metric = (region: HTMLElement, label: string) =>
+    within(region).getByText(label).nextElementSibling
+  expect(metric(all, 'Calls')).toHaveTextContent('3')
+  expect(metric(all, 'Success')).toHaveTextContent('2')
+  expect(metric(all, 'Failed')).toHaveTextContent('1')
+  expect(metric(all, 'Total tokens')).toHaveTextContent('1,500')
+  expect(metric(all, 'Average duration')).toHaveTextContent('100 ms')
+  expect(all).toHaveTextContent('Calls without recorded token usage: 1.')
+  const filtered = screen.getByRole('region', { name: 'Filtered results' })
+  expect(metric(filtered, 'Calls')).toHaveTextContent('1')
+  expect(metric(filtered, 'Total tokens')).toHaveTextContent('500')
 })
 
 it('exports and deletes selected raw logs across pages in batches', async () => {

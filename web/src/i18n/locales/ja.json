@@ -11633,6 +11633,11 @@
     "Raw log cleanup had {{failed}} failed, {{skipped}} skipped and {{remaining}} remaining.": "整理結果：失敗 {{failed}} 件、スキップ {{skipped}} 件、残り {{remaining}} 件。",
     "Failed to reconcile raw gateway logs": "生のゲートウェイログの整理に失敗しました",
     "Clean up saved raw logs?": "保存済みの生ログを整理しますか？",
-    "Scan all existing raw log files. Remove legacy user, group, channel, URL and header metadata, and redact site domains and known keys in saved request, response and usage fields. No call record will be deleted.": "すべての生ログを確認し、旧記録のユーザー、グループ、チャネル、URL、ヘッダー情報を除去します。保存済みのリクエスト、レスポンス、usage 内のサイトドメインと既知のキーもマスクします。呼び出し記録は削除しません。"
+    "All raw logs": "すべての生ログ",
+    "Calls": "呼び出し",
+    "Truncated": "切り捨て",
+    "Average duration": "平均時間",
+    "Scan all existing raw log files. Remove legacy user and group fields, and redact site domains and known keys in saved request, response, usage, headers and URL fields. No call record will be deleted.": "すべての生ログを確認し、旧記録のユーザーとグループの項目を除去します。保存済みのリクエスト、レスポンス、usage、ヘッダー、URL 内のサイトドメインと既知のキーもマスクします。呼び出し記録は削除しません。",
+    "Calls without recorded token usage: {{count}}. Token totals may be incomplete.": "トークン使用量が未記録の呼び出し：{{count}} 件。合計は不完全な場合があります。"
   }
 }

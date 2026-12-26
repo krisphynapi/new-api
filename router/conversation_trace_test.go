@@ -129,6 +129,15 @@ func TestConversationTraceManagement(t *testing.T) {
 		response := call("GET", base+"/raw", readToken, "", "")
 		require.Equal(t, http.StatusOK, response.Code, response.Body.String())
 		assert.Contains(t, response.Body.String(), `"total":0`)
+		var listed struct {
+			Data struct {
+				Stats         conversationtrace.RawStats `json:"stats"`
+				FilteredStats conversationtrace.RawStats `json:"filtered_stats"`
+			} `json:"data"`
+		}
+		require.NoError(t, common.Unmarshal(response.Body.Bytes(), &listed))
+		assert.Equal(t, conversationtrace.RawStats{}, listed.Data.Stats)
+		assert.Equal(t, conversationtrace.RawStats{}, listed.Data.FilteredStats)
 		filters := call("GET", base+"/raw/filters", readToken, "", "")
 		require.Equal(t, http.StatusOK, filters.Code, filters.Body.String())
 		var envelope struct {

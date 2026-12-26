@@ -316,7 +316,23 @@ export async function deleteConversationTraces(
   return value(await api.post(`${TRACE_API}/delete`, { ids }, TRACE_REQUEST))
 }
 
+export type RawTraceStats = {
+  calls: number
+  size: number
+  success: number
+  failed: number
+  streaming: number
+  truncated: number
+  duration_ms: number
+  input_tokens: number
+  output_tokens: number
+  total_tokens: number
+  usage_calls: number
+}
+
 export type RawTraceListData = {
+  stats?: RawTraceStats
+  filtered_stats?: RawTraceStats
   items: RawTraceSummary[] | null
   total: number
   page: number
