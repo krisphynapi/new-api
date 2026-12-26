@@ -149,7 +149,8 @@ export function LogsFilterToolbar<TData>(props: LogsFilterToolbarProps<TData>) {
           aria-label={t('Filter')}
           className={cn(
             'text-muted-foreground hover:text-foreground gap-1 px-2',
-            props.compactMobile && 'min-h-9 gap-1.5',
+            props.compactMobile &&
+              'border-border/70 bg-background text-foreground/80 h-8 min-h-0 gap-1 rounded-md border text-xs shadow-none',
             activeMobileFilterCount > 0 && 'text-primary hover:text-primary'
           )}
         >
@@ -189,7 +190,7 @@ export function LogsFilterToolbar<TData>(props: LogsFilterToolbarProps<TData>) {
               aria-label={t('Actions')}
               className='flex min-w-0 items-center gap-1'
             >
-              <div className='min-w-0 flex-1 [&_button]:h-8 [&_button]:min-h-0 [&_button]:w-auto [&_button]:max-w-full [&_button]:justify-start [&_button]:gap-1 [&_button]:border-0 [&_button]:bg-transparent [&_button]:px-0 [&_button]:text-xs [&_button]:font-normal [&_button]:shadow-none'>
+              <div className='[&_button]:border-border/70 [&_button]:bg-background min-w-0 flex-1 [&_button]:h-8 [&_button]:min-h-0 [&_button]:w-auto [&_button]:max-w-full [&_button]:justify-start [&_button]:gap-1.5 [&_button]:rounded-md [&_button]:border [&_button]:px-2 [&_button]:text-xs [&_button]:font-normal [&_button]:shadow-none'>
                 {props.mobilePinnedFilters}
               </div>
               <div className='flex shrink-0 items-center gap-1 [&_button]:h-8 [&_button]:px-2 [&_button]:text-xs'>
