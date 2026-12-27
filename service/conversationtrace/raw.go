@@ -114,44 +114,146 @@ type RawQuery struct {
 }
 
 type RawStats struct {
-	Calls        int   `json:"calls"`
-	Size         int64 `json:"size"`
-	Success      int   `json:"success"`
-	Failed       int   `json:"failed"`
-	Streaming    int   `json:"streaming"`
-	Truncated    int   `json:"truncated"`
-	DurationMS   int64 `json:"duration_ms"`
-	InputTokens  int64 `json:"input_tokens"`
-	OutputTokens int64 `json:"output_tokens"`
-	TotalTokens  int64 `json:"total_tokens"`
-	UsageCalls   int   `json:"usage_calls"`
+	Calls        int             `json:"calls"`
+	Size         int64           `json:"size"`
+	Success      int             `json:"success"`
+	Failed       int             `json:"failed"`
+	Streaming    int             `json:"streaming"`
+	Truncated    int             `json:"truncated"`
+	DurationMS   int64           `json:"duration_ms"`
+	InputTokens  int64           `json:"input_tokens"`
+	OutputTokens int64           `json:"output_tokens"`
+	TotalTokens  int64           `json:"total_tokens"`
+	UsageCalls   int             `json:"usage_calls"`
+	ByModel      []RawModelStats `json:"by_model,omitempty"`
 }
 
-func (stats *RawStats) add(item RawSummary) {
-	stats.Calls++
-	stats.Size += item.Size
-	stats.DurationMS += item.DurationMS
+type RawModelStats struct {
+	Model        string `json:"model"`
+	Calls        int    `json:"calls"`
+	Size         int64  `json:"size"`
+	Success      int    `json:"success"`
+	Failed       int    `json:"failed"`
+	Streaming    int    `json:"streaming"`
+	Truncated    int    `json:"truncated"`
+	DurationMS   int64  `json:"duration_ms"`
+	InputTokens  int64  `json:"input_tokens"`
+	OutputTokens int64  `json:"output_tokens"`
+	TotalTokens  int64  `json:"total_tokens"`
+	UsageCalls   int    `json:"usage_calls"`
+}
+
+type rawStatsCounters struct {
+	Calls        int
+	Size         int64
+	Success      int
+	Failed       int
+	Streaming    int
+	Truncated    int
+	DurationMS   int64
+	InputTokens  int64
+	OutputTokens int64
+	TotalTokens  int64
+	UsageCalls   int
+}
+
+func (counters *rawStatsCounters) add(item RawSummary) {
+	counters.Calls++
+	counters.Size += item.Size
+	counters.DurationMS += item.DurationMS
 	if item.Stream {
-		stats.Streaming++
+		counters.Streaming++
 	}
 	if item.Truncated {
-		stats.Truncated++
+		counters.Truncated++
 	}
 	if item.StatusCode >= 200 && item.StatusCode < 300 {
-		stats.Success++
+		counters.Success++
 	} else if item.StatusCode >= 400 || item.Error != "" {
-		stats.Failed++
+		counters.Failed++
 	}
 	input, output, total, reported := item.InputTokens, item.OutputTokens, item.TotalTokens, item.UsageReported
 	if !reported && len(item.Usage) > 0 {
 		input, output, total, reported = rawUsageTotals(item.Usage)
 	}
 	if reported {
-		stats.UsageCalls++
+		counters.UsageCalls++
 	}
-	stats.InputTokens += input
-	stats.OutputTokens += output
-	stats.TotalTokens += total
+	counters.InputTokens += input
+	counters.OutputTokens += output
+	counters.TotalTokens += total
+}
+
+func (stats *RawStats) add(item RawSummary) {
+	var counters rawStatsCounters
+	counters.add(item)
+	stats.Calls += counters.Calls
+	stats.Size += counters.Size
+	stats.Success += counters.Success
+	stats.Failed += counters.Failed
+	stats.Streaming += counters.Streaming
+	stats.Truncated += counters.Truncated
+	stats.DurationMS += counters.DurationMS
+	stats.InputTokens += counters.InputTokens
+	stats.OutputTokens += counters.OutputTokens
+	stats.TotalTokens += counters.TotalTokens
+	stats.UsageCalls += counters.UsageCalls
+}
+
+func (stats *RawModelStats) add(item RawSummary) {
+	var counters rawStatsCounters
+	counters.add(item)
+	stats.Calls += counters.Calls
+	stats.Size += counters.Size
+	stats.Success += counters.Success
+	stats.Failed += counters.Failed
+	stats.Streaming += counters.Streaming
+	stats.Truncated += counters.Truncated
+	stats.DurationMS += counters.DurationMS
+	stats.InputTokens += counters.InputTokens
+	stats.OutputTokens += counters.OutputTokens
+	stats.TotalTokens += counters.TotalTokens
+	stats.UsageCalls += counters.UsageCalls
+}
+
+func rawStatsModel(item RawSummary) string {
+	if model := strings.TrimSpace(item.Model); model != "" {
+		return model
+	}
+	if model := strings.TrimSpace(item.UpstreamModel); model != "" {
+		return model
+	}
+	return "unknown"
+}
+
+func addRawModelStats(target map[string]*RawModelStats, item RawSummary) {
+	model := rawStatsModel(item)
+	stats := target[model]
+	if stats == nil {
+		stats = &RawModelStats{Model: model}
+		target[model] = stats
+	}
+	stats.add(item)
+}
+
+func sortedRawModelStats(target map[string]*RawModelStats) []RawModelStats {
+	if len(target) == 0 {
+		return nil
+	}
+	result := make([]RawModelStats, 0, len(target))
+	for _, stats := range target {
+		result = append(result, *stats)
+	}
+	sort.Slice(result, func(i, j int) bool {
+		if result[i].Size != result[j].Size {
+			return result[i].Size > result[j].Size
+		}
+		if result[i].Calls != result[j].Calls {
+			return result[i].Calls > result[j].Calls
+		}
+		return result[i].Model < result[j].Model
+	})
+	return result
 }
 
 func rawUsageTotals(raw json.RawMessage) (input, output, total int64, reported bool) {
@@ -400,6 +502,8 @@ func ListRaw(q RawQuery) ([]RawSummary, int, error) {
 
 func ListRawWithStats(q RawQuery) ([]RawSummary, int, RawStats, RawStats, error) {
 	var allStats, filteredStats RawStats
+	allByModel := make(map[string]*RawModelStats)
+	filteredByModel := make(map[string]*RawModelStats)
 	rawStore.Lock()
 	if err := loadRawIndexLocked(); err != nil {
 		rawStore.Unlock()
@@ -408,13 +512,17 @@ func ListRawWithStats(q RawQuery) ([]RawSummary, int, RawStats, RawStats, error)
 	items := make([]RawSummary, 0, len(rawStore.summaries))
 	for _, item := range rawStore.summaries {
 		allStats.add(item)
+		addRawModelStats(allByModel, item)
 		if !rawMatchesQuery(item, q) {
 			continue
 		}
 		filteredStats.add(item)
+		addRawModelStats(filteredByModel, item)
 		items = append(items, item)
 	}
 	rawStore.Unlock()
+	allStats.ByModel = sortedRawModelStats(allByModel)
+	filteredStats.ByModel = sortedRawModelStats(filteredByModel)
 	sort.Slice(items, func(i, j int) bool {
 		if items[i].CreatedAt.Equal(items[j].CreatedAt) {
 			return items[i].ID < items[j].ID

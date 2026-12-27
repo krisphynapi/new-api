@@ -11750,6 +11750,7 @@
     "Generated JSONL cleanup had {{failed}} failed.": "Dọn dẹp JSONL đã tạo có {{failed}} mục thất bại.",
     "Failed to delete generated JSONL files": "Không thể xóa các tệp JSONL đã tạo",
     "No new 10 GiB JSONL files to prepare.": "Không có tệp JSONL 10 GiB mới nào cần chuẩn bị.",
-    "Group complete Rawdata records by Beijing date and model into JSONL files. Only files that reach 10 GiB are generated; smaller data stays in local rawdata until enough accumulates. Uploads require manual confirmation.": "Nhóm các bản ghi Rawdata đầy đủ theo ngày Bắc Kinh và mô hình thành tệp JSONL. Chỉ tạo tệp đạt 10 GiB; dữ liệu nhỏ hơn được giữ trong rawdata cục bộ cho đến khi tích lũy đủ. Tải lên cần xác nhận thủ công."
+    "Group complete Rawdata records by Beijing date and model into JSONL files. Only files that reach 10 GiB are generated; smaller data stays in local rawdata until enough accumulates. Uploads require manual confirmation.": "Nhóm các bản ghi Rawdata đầy đủ theo ngày Bắc Kinh và mô hình thành tệp JSONL. Chỉ tạo tệp đạt 10 GiB; dữ liệu nhỏ hơn được giữ trong rawdata cục bộ cho đến khi tích lũy đủ. Tải lên cần xác nhận thủ công.",
+    "By model (filtered)": "Theo model (đã lọc)"
   }
 }

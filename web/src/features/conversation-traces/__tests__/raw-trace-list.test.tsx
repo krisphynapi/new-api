@@ -41,6 +41,36 @@ const rawStats = {
   output_tokens: 300,
   total_tokens: 1500,
   usage_calls: 2,
+  by_model: [
+    {
+      model: 'requested-model',
+      calls: 2,
+      size: 1600,
+      success: 2,
+      failed: 0,
+      streaming: 1,
+      truncated: 0,
+      duration_ms: 200,
+      input_tokens: 800,
+      output_tokens: 200,
+      total_tokens: 1000,
+      usage_calls: 2,
+    },
+    {
+      model: 'other-model',
+      calls: 1,
+      size: 800,
+      success: 0,
+      failed: 1,
+      streaming: 0,
+      truncated: 1,
+      duration_ms: 100,
+      input_tokens: 400,
+      output_tokens: 100,
+      total_tokens: 500,
+      usage_calls: 0,
+    },
+  ],
 }
 
 const filteredRawStats = {
@@ -55,6 +85,22 @@ const filteredRawStats = {
   output_tokens: 100,
   total_tokens: 500,
   usage_calls: 1,
+  by_model: [
+    {
+      model: 'requested-model',
+      calls: 1,
+      size: 1200,
+      success: 1,
+      failed: 0,
+      streaming: 1,
+      truncated: 0,
+      duration_ms: 100,
+      input_tokens: 400,
+      output_tokens: 100,
+      total_tokens: 500,
+      usage_calls: 1,
+    },
+  ],
 }
 
 let client: QueryClient
@@ -110,6 +156,16 @@ it('filters raw logs by model, protocol, channel and HTTP status before paginati
   })
   renderList()
   expect(await screen.findByText('req-raw-1')).toBeVisible()
+  const allModels = screen.getByRole('region', { name: 'By model' })
+  const requestedRow = within(allModels).getByRole('row', {
+    name: /requested-model/,
+  })
+  expect(requestedRow).toHaveTextContent('2')
+  expect(requestedRow).toHaveTextContent('1.6 KB')
+  expect(requestedRow).toHaveTextContent('1,000')
+  expect(
+    within(allModels).getByRole('row', { name: /other-model/ })
+  ).toHaveTextContent('800 B')
   const filters = screen.getByRole('form', { name: 'Filter raw gateway logs' })
   const model = within(filters).getByRole('combobox', { name: 'Model' })
   await user.click(model)
@@ -158,6 +214,17 @@ it('filters raw logs by model, protocol, channel and HTTP status before paginati
   const filtered = screen.getByRole('region', { name: 'Filtered results' })
   expect(metric(filtered, 'Calls')).toHaveTextContent('1')
   expect(metric(filtered, 'Total tokens')).toHaveTextContent('500')
+  const filteredModels = screen.getByRole('region', {
+    name: 'By model (filtered)',
+  })
+  const filteredRow = within(filteredModels).getByRole('row', {
+    name: /requested-model/,
+  })
+  expect(filteredRow).toHaveTextContent('1.2 KB')
+  expect(filteredRow).toHaveTextContent('500')
+  expect(
+    within(filteredModels).queryByRole('row', { name: /other-model/ })
+  ).not.toBeInTheDocument()
 })
 
 it('allows selecting more than 50 raw logs across pages', async () => {
