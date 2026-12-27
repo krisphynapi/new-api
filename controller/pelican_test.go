@@ -2,6 +2,10 @@ package controller
 
 import (
 	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -48,4 +52,72 @@ func TestNormalizePelicanUploadSVGRejectsInvalid(t *testing.T) {
 	require.Error(t, err)
 	_, err = normalizePelicanUploadSVG("<svg><rect></svg>")
 	require.Error(t, err)
+}
+
+func TestRequestPelicanOpenAIStreamsAndReportsProgress(t *testing.T) {
+	var progress []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		require.Equal(t, "/v1/chat/completions", r.URL.Path)
+		var payload map[string]any
+		require.NoError(t, json.NewDecoder(r.Body).Decode(&payload))
+		require.Equal(t, true, payload["stream"])
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"<svg>\"}}]}\n\n")
+		fmt.Fprint(w, ": keepalive\n\n")
+		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"<rect/></svg>\"}}]}\n\n")
+		fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+	defer server.Close()
+
+	text, err := requestPelicanOpenAIText(http.DefaultClient, server.URL, "key", "gpt-test", "prompt", 100, "high", func(full string) {
+		progress = append(progress, full)
+	})
+	require.NoError(t, err)
+	require.Equal(t, "<svg><rect/></svg>", text)
+	require.NotEmpty(t, progress)
+	require.Equal(t, text, progress[len(progress)-1])
+}
+
+func TestRequestPelicanOpenAIFallsBackToJSONWhenStreamIgnored(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"choices":[{"message":{"content":"<svg></svg>"}}]}`)
+	}))
+	defer server.Close()
+
+	text, err := requestPelicanOpenAIText(http.DefaultClient, server.URL, "key", "gpt-test", "prompt", 0, "", nil)
+	require.NoError(t, err)
+	require.Equal(t, "<svg></svg>", text)
+}
+
+func TestRequestPelicanAnthropicStreams(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		require.Equal(t, "/v1/messages", r.URL.Path)
+		var payload map[string]any
+		require.NoError(t, json.NewDecoder(r.Body).Decode(&payload))
+		require.Equal(t, true, payload["stream"])
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"<svg>\"}}\n\n")
+		fmt.Fprint(w, "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"</svg>\"}}\n\n")
+		fmt.Fprint(w, "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n")
+	}))
+	defer server.Close()
+
+	text, err := requestPelicanAnthropicText(http.DefaultClient, server.URL, "key", "claude-test", "prompt", 100, nil)
+	require.NoError(t, err)
+	require.Equal(t, "<svg></svg>", text)
+}
+
+func TestRequestPelicanGatewayTimeoutIsClean(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(524)
+		fmt.Fprint(w, `{"error":{"message":"error code: 524 at https://upstream.example/path"}}`)
+	}))
+	defer server.Close()
+
+	_, err := requestPelicanOpenAIText(http.DefaultClient, server.URL, "key", "gpt-test", "prompt", 0, "", nil)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "upstream HTTP 524")
+	require.NotContains(t, err.Error(), "example.com")
+	require.NotContains(t, err.Error(), "https://")
 }

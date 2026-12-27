@@ -11842,6 +11842,10 @@
     "Unify request protocol to improve prompt cache hit rate": "Unify request protocol to improve prompt cache hit rate",
     "Recommended configuration": "Recommended configuration",
     "Recommended: convert GPT requests to Responses and Claude requests to Messages. A unified protocol can significantly improve prompt cache hit rates.": "Recommended: convert GPT requests to Responses and Claude requests to Messages. A unified protocol can significantly improve prompt cache hit rates.",
-    "Removed {{count}} stale rawdata records whose files were missing.": "Removed {{count}} stale rawdata records whose files were missing."
-  }
+    "Removed {{count}} stale rawdata records whose files were missing.": "Removed {{count}} stale rawdata records whose files were missing.",
+    "SVG": "SVG",
+    "Paste SVG code": "Paste SVG code",
+    "Paste complete SVG code here. A preview appears automatically.": "Paste complete SVG code here. A preview appears automatically.",
+    "Please upload a file or paste SVG code": "Please upload a file or paste SVG code",
+    "Upload an external SVG file or paste SVG code without calling upstream.": "Upload an external SVG file or paste SVG code without calling upstream."   }
 }

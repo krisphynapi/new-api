@@ -43,7 +43,14 @@ export function PelicanAdminManualTest() {
   const drawingsQuery = useQuery({
     queryKey: ['pelican', 'admin', 'drawings'],
     queryFn: () => listPelicanAdminDrawings(100),
-    refetchInterval: 5_000,
+    refetchInterval: (query) => {
+      const rows = query.state.data as PelicanDrawing[] | undefined
+      return rows?.some(
+        (item) => item.status === 'queued' || item.status === 'running'
+      )
+        ? 1_000
+        : 10_000
+    },
   })
 
   const groups = catalogQuery.data ?? []
@@ -80,6 +87,9 @@ export function PelicanAdminManualTest() {
   }, [group, model, models, settingsQuery.data])
 
   const drawings = drawingsQuery.data ?? []
+  const hasActiveTask = drawings.some(
+    (item) => item.status === 'queued' || item.status === 'running'
+  )
   const manualDrawings = useMemo(
     () => drawings.filter(isManualDrawing),
     [drawings]
@@ -210,7 +220,7 @@ export function PelicanAdminManualTest() {
           disabled={drawingsQuery.isFetching}
         >
           <RefreshCw
-            className={`size-3.5 ${drawingsQuery.isFetching ? 'animate-spin' : ''}`}
+            className={`size-3.5 ${drawingsQuery.isFetching && !hasActiveTask ? 'animate-spin' : ''}`}
           />
           {t('Refresh')}
         </Button>

@@ -11842,6 +11842,10 @@
     "Unify request protocol to improve prompt cache hit rate": "Thống nhất giao thức yêu cầu để tăng tỷ lệ trúng bộ đệm lời nhắc",
     "Recommended configuration": "Cấu hình đề xuất",
     "Recommended: convert GPT requests to Responses and Claude requests to Messages. A unified protocol can significantly improve prompt cache hit rates.": "Đề xuất: chuyển mọi yêu cầu GPT sang Responses và yêu cầu Claude sang Messages. Thống nhất giao thức có thể tăng đáng kể tỷ lệ trúng bộ đệm.",
-    "Removed {{count}} stale rawdata records whose files were missing.": "Đã xóa {{count}} bản ghi rawdata cũ có tệp bị thiếu."
-  }
+    "Removed {{count}} stale rawdata records whose files were missing.": "Đã xóa {{count}} bản ghi rawdata cũ có tệp bị thiếu.",
+    "SVG": "SVG",
+    "Paste SVG code": "Dán mã SVG",
+    "Paste complete SVG code here. A preview appears automatically.": "Dán toàn bộ mã SVG vào đây, bản xem trước sẽ tự động hiển thị.",
+    "Please upload a file or paste SVG code": "Vui lòng tải tệp lên hoặc dán mã SVG",
+    "Upload an external SVG file or paste SVG code without calling upstream.": "Tải tệp SVG bên ngoài lên hoặc dán mã SVG, không gọi dịch vụ thượng nguồn."   }
 }

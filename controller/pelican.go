@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/base64"
 	"encoding/xml"
@@ -23,7 +24,7 @@ import (
 const (
 	pelicanQueueSize      = 256
 	pelicanWorkers        = 2
-	pelicanTimeout        = 240 * time.Second
+	pelicanTimeout        = 300 * time.Second
 	pelicanMaxPromptChars = 8000
 	pelicanMaxTargets     = 200
 	pelicanMaxSVGBytes    = 1 << 20
@@ -185,7 +186,7 @@ func runPelicanDrawing(id int64) {
 		if recovered := recover(); recovered != nil {
 			common.SysError(fmt.Sprintf("pelican drawing %d panic: %v", id, recovered))
 			_ = model.UpdatePelicanDrawingFields(id, map[string]any{
-				"status": "failed", "error": "生成任务异常", "finished_at": time.Now().Unix(),
+				"status": "failed", "error": "生成任务异常", "progress": "", "finished_at": time.Now().Unix(),
 			})
 		}
 	}()
@@ -194,26 +195,51 @@ func runPelicanDrawing(id int64) {
 	if err != nil || !claimed || row == nil {
 		return
 	}
-	text, err := samplePelicanText(row.Group, row.Model, row.Prompt, row.MaxTokens, row.Effort)
+	var lastProgressAt time.Time
+	onProgress := func(full string) {
+		if full == "" {
+			lastProgressAt = time.Time{}
+			_ = model.UpdatePelicanDrawingFields(id, map[string]any{"progress": ""})
+			return
+		}
+		now := time.Now()
+		if !lastProgressAt.IsZero() && now.Sub(lastProgressAt) < 500*time.Millisecond {
+			return
+		}
+		lastProgressAt = now
+		_ = model.UpdatePelicanDrawingFields(id, map[string]any{
+			"progress": truncatePelicanProgress(full),
+		})
+	}
+	text, err := samplePelicanText(row.Group, row.Model, row.Prompt, row.MaxTokens, row.Effort, onProgress)
 	if err != nil {
 		_ = model.UpdatePelicanDrawingFields(id, map[string]any{
-			"status": "failed", "error": common.CleanErrorMessage(err.Error()), "duration_ms": time.Since(start).Milliseconds(),
-			"finished_at": time.Now().Unix(),
+			"status": "failed", "error": common.CleanErrorMessage(err.Error()), "progress": "",
+			"duration_ms": time.Since(start).Milliseconds(), "finished_at": time.Now().Unix(),
 		})
 		return
 	}
 	svg := extractPelicanSVG(text)
 	if svg == "" {
 		_ = model.UpdatePelicanDrawingFields(id, map[string]any{
-			"status": "failed", "error": "未解析到 SVG 成品", "duration_ms": time.Since(start).Milliseconds(),
-			"finished_at": time.Now().Unix(),
+			"status": "failed", "error": "未解析到 SVG 成品", "progress": "",
+			"duration_ms": time.Since(start).Milliseconds(), "finished_at": time.Now().Unix(),
 		})
 		return
 	}
 	_ = model.UpdatePelicanDrawingFields(id, map[string]any{
-		"status": "done", "svg": svg, "error": "", "duration_ms": time.Since(start).Milliseconds(),
-		"finished_at": time.Now().Unix(),
+		"status": "done", "svg": svg, "error": "", "progress": "",
+		"duration_ms": time.Since(start).Milliseconds(), "finished_at": time.Now().Unix(),
 	})
+}
+
+func truncatePelicanProgress(text string) string {
+	const maxProgressRunes = 24000
+	runes := []rune(text)
+	if len(runes) <= maxProgressRunes {
+		return text
+	}
+	return string(runes[len(runes)-maxProgressRunes:])
 }
 
 func extractPelicanSVG(text string) string {
@@ -380,7 +406,7 @@ func pelicanChannels(group, modelName string) []*model.Channel {
 	return channels
 }
 
-func samplePelicanText(group, modelName, prompt string, maxTokens int, effort string) (string, error) {
+func samplePelicanText(group, modelName, prompt string, maxTokens int, effort string, onProgress func(string)) (string, error) {
 	channels := pelicanChannels(group, modelName)
 	if len(channels) == 0 {
 		return "", fmt.Errorf("no enabled channel serves this group and model")
@@ -388,7 +414,10 @@ func samplePelicanText(group, modelName, prompt string, maxTokens int, effort st
 	maxTokens = max(0, maxTokens)
 	var lastErr string
 	for _, channel := range channels {
-		text, err := requestPelicanText(channel, modelName, prompt, maxTokens, effort)
+		if onProgress != nil {
+			onProgress("")
+		}
+		text, err := requestPelicanText(channel, modelName, prompt, maxTokens, effort, onProgress)
 		if err != nil {
 			lastErr = err.Error()
 			continue
@@ -401,7 +430,7 @@ func samplePelicanText(group, modelName, prompt string, maxTokens int, effort st
 	return "", fmt.Errorf("%s", lastErr)
 }
 
-func requestPelicanText(channel *model.Channel, modelName, prompt string, maxTokens int, effort string) (string, error) {
+func requestPelicanText(channel *model.Channel, modelName, prompt string, maxTokens int, effort string, onProgress func(string)) (string, error) {
 	keys := channel.GetKeys()
 	if len(keys) == 0 || strings.TrimSpace(keys[0]) == "" {
 		return "", fmt.Errorf("channel %d has no key", channel.Id)
@@ -420,12 +449,52 @@ func requestPelicanText(channel *model.Channel, modelName, prompt string, maxTok
 	}
 	switch channel.Type {
 	case 14:
-		return requestPelicanAnthropicText(client, base, apiKey, upstreamModel, prompt, maxTokens)
+		return requestPelicanAnthropicText(client, base, apiKey, upstreamModel, prompt, maxTokens, onProgress)
 	case 24:
-		return requestPelicanGeminiText(client, base, apiKey, upstreamModel, prompt, maxTokens)
+		return requestPelicanGeminiText(client, base, apiKey, upstreamModel, prompt, maxTokens, onProgress)
 	default:
-		return requestPelicanOpenAIText(client, base, apiKey, upstreamModel, prompt, maxTokens, effort)
+		return requestPelicanOpenAIText(client, base, apiKey, upstreamModel, prompt, maxTokens, effort, onProgress)
 	}
+}
+
+type pelicanTextAccumulator struct {
+	builder    strings.Builder
+	onProgress func(string)
+	lastNotify time.Time
+}
+
+func (a *pelicanTextAccumulator) Add(text string) {
+	if text == "" {
+		return
+	}
+	a.builder.WriteString(text)
+	if a.onProgress == nil {
+		return
+	}
+	now := time.Now()
+	if !a.lastNotify.IsZero() && now.Sub(a.lastNotify) < 300*time.Millisecond {
+		return
+	}
+	a.lastNotify = now
+	a.onProgress(a.builder.String())
+}
+
+func (a *pelicanTextAccumulator) Flush() {
+	if a.onProgress != nil && a.builder.Len() > 0 {
+		a.onProgress(a.builder.String())
+	}
+}
+
+func (a *pelicanTextAccumulator) Text() string {
+	return a.builder.String()
+}
+
+func pelicanUpstreamHTTPError(statusCode int, raw []byte) error {
+	msg := sanitizeFingerprintError(extractUpstreamMessage(raw))
+	if statusCode == 524 {
+		return fmt.Errorf("upstream HTTP 524: upstream timed out")
+	}
+	return fmt.Errorf("upstream HTTP %d: %s", statusCode, msg)
 }
 
 func pelicanPostJSON(client *http.Client, endpoint string, headers map[string]string, payload any) ([]byte, error) {
@@ -451,17 +520,88 @@ func pelicanPostJSON(client *http.Client, endpoint string, headers map[string]st
 		return nil, fmt.Errorf("upstream response read failed")
 	}
 	if response.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("upstream HTTP %d: %s", response.StatusCode, sanitizeFingerprintError(extractUpstreamMessage(raw)))
+		return nil, pelicanUpstreamHTTPError(response.StatusCode, raw)
 	}
 	return raw, nil
 }
 
-func requestPelicanOpenAIText(client *http.Client, base, apiKey, modelName, prompt string, maxTokens int, effort string) (string, error) {
+func pelicanReadSSE(body io.Reader, onData func(data string) error) error {
+	scanner := bufio.NewScanner(body)
+	scanner.Buffer(make([]byte, 64*1024), 2*1024*1024)
+	for scanner.Scan() {
+		line := strings.TrimSuffix(scanner.Text(), "\r")
+		if !strings.HasPrefix(line, "data:") {
+			continue
+		}
+		data := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
+		if data == "" || data == "[DONE]" {
+			continue
+		}
+		if err := onData(data); err != nil {
+			return err
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		return fmt.Errorf("upstream stream interrupted")
+	}
+	return nil
+}
+
+// pelicanPostStream sends a streaming request. It returns streamed=false with the raw body when an
+// upstream gateway ignores stream=true and replies with a regular JSON response.
+func pelicanPostStream(client *http.Client, endpoint string, headers map[string]string, payload any, onData func(data string) error) (bool, []byte, error) {
+	body, err := common.Marshal(payload)
+	if err != nil {
+		return false, nil, err
+	}
+	request, err := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(body))
+	if err != nil {
+		return false, nil, err
+	}
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Accept", "text/event-stream")
+	for key, value := range headers {
+		request.Header.Set(key, value)
+	}
+	response, err := client.Do(request)
+	if err != nil {
+		return false, nil, fmt.Errorf("upstream request failed: %s", sanitizeFingerprintError(err.Error()))
+	}
+	defer response.Body.Close()
+	contentType := strings.ToLower(response.Header.Get("Content-Type"))
+	isSSE := strings.Contains(contentType, "text/event-stream")
+	if response.StatusCode != http.StatusOK {
+		raw, _ := io.ReadAll(io.LimitReader(response.Body, 8<<20))
+		return false, nil, pelicanUpstreamHTTPError(response.StatusCode, raw)
+	}
+	reader := bufio.NewReaderSize(response.Body, 64*1024)
+	if !isSSE {
+		if peek, _ := reader.Peek(1); len(peek) == 1 {
+			switch peek[0] {
+			case 'd', 'e', ':', '\n', '\r':
+				isSSE = true
+			}
+		}
+	}
+	if !isSSE {
+		raw, readErr := io.ReadAll(io.LimitReader(reader, 8<<20))
+		if readErr != nil {
+			return false, nil, fmt.Errorf("upstream response read failed")
+		}
+		return false, raw, nil
+	}
+	if err := pelicanReadSSE(reader, onData); err != nil {
+		return true, nil, err
+	}
+	return true, nil, nil
+}
+
+func requestPelicanOpenAIText(client *http.Client, base, apiKey, modelName, prompt string, maxTokens int, effort string, onProgress func(string)) (string, error) {
 	endpoint := fingerprintEndpoint(base, "/chat/completions")
 	payload := map[string]any{
 		"model":    modelName,
 		"messages": []map[string]any{{"role": "user", "content": prompt}},
-		"stream":   false,
+		"stream":   true,
 	}
 	if maxTokens > 0 {
 		payload["max_tokens"] = maxTokens
@@ -469,9 +609,45 @@ func requestPelicanOpenAIText(client *http.Client, base, apiKey, modelName, prom
 	if effort != "" && effort != model.PelicanDefaultEffort {
 		payload["reasoning_effort"] = effort
 	}
-	raw, err := pelicanPostJSON(client, endpoint, map[string]string{"Authorization": "Bearer " + apiKey}, payload)
+	acc := &pelicanTextAccumulator{onProgress: onProgress}
+	streamed, raw, err := pelicanPostStream(client, endpoint, map[string]string{"Authorization": "Bearer " + apiKey}, payload, func(data string) error {
+		var chunk struct {
+			Choices []struct {
+				Delta struct {
+					Content any `json:"content"`
+				} `json:"delta"`
+				Message struct {
+					Content any `json:"content"`
+				} `json:"message"`
+				Text string `json:"text"`
+			} `json:"choices"`
+			Error *struct {
+				Message string `json:"message"`
+			} `json:"error"`
+		}
+		if err := common.Unmarshal([]byte(data), &chunk); err != nil {
+			return nil
+		}
+		if chunk.Error != nil && chunk.Error.Message != "" {
+			return fmt.Errorf("upstream error: %s", sanitizeFingerprintError(chunk.Error.Message))
+		}
+		for _, choice := range chunk.Choices {
+			acc.Add(contentToText(choice.Delta.Content))
+			acc.Add(contentToText(choice.Message.Content))
+			acc.Add(choice.Text)
+		}
+		return nil
+	})
 	if err != nil {
 		return "", err
+	}
+	if streamed {
+		acc.Flush()
+		text := acc.Text()
+		if strings.TrimSpace(text) == "" {
+			return "", fmt.Errorf("upstream returned empty text")
+		}
+		return text, nil
 	}
 	var parsed struct {
 		Choices []struct {
@@ -499,21 +675,58 @@ func requestPelicanOpenAIText(client *http.Client, base, apiKey, modelName, prom
 	return text, nil
 }
 
-func requestPelicanAnthropicText(client *http.Client, base, apiKey, modelName, prompt string, maxTokens int) (string, error) {
+func requestPelicanAnthropicText(client *http.Client, base, apiKey, modelName, prompt string, maxTokens int, onProgress func(string)) (string, error) {
 	endpoint := fingerprintEndpoint(base, "/messages")
 	payload := map[string]any{
 		"model":    modelName,
 		"messages": []map[string]any{{"role": "user", "content": prompt}},
+		"stream":   true,
 	}
 	if maxTokens > 0 {
 		payload["max_tokens"] = maxTokens
 	}
-	raw, err := pelicanPostJSON(client, endpoint, map[string]string{
+	acc := &pelicanTextAccumulator{onProgress: onProgress}
+	streamed, raw, err := pelicanPostStream(client, endpoint, map[string]string{
 		"x-api-key":         apiKey,
 		"anthropic-version": "2023-06-01",
-	}, payload)
+	}, payload, func(data string) error {
+		var event struct {
+			Type  string `json:"type"`
+			Delta struct {
+				Type string `json:"type"`
+				Text string `json:"text"`
+			} `json:"delta"`
+			ContentBlock struct {
+				Type string `json:"type"`
+				Text string `json:"text"`
+			} `json:"content_block"`
+			Error *struct {
+				Message string `json:"message"`
+			} `json:"error"`
+		}
+		if err := common.Unmarshal([]byte(data), &event); err != nil {
+			return nil
+		}
+		if event.Error != nil && event.Error.Message != "" {
+			return fmt.Errorf("upstream error: %s", sanitizeFingerprintError(event.Error.Message))
+		}
+		if event.Type == "content_block_delta" && event.Delta.Type == "text_delta" {
+			acc.Add(event.Delta.Text)
+		} else if event.Type == "content_block_start" && event.ContentBlock.Type == "text" {
+			acc.Add(event.ContentBlock.Text)
+		}
+		return nil
+	})
 	if err != nil {
 		return "", err
+	}
+	if streamed {
+		acc.Flush()
+		text := acc.Text()
+		if strings.TrimSpace(text) == "" {
+			return "", fmt.Errorf("upstream returned empty text")
+		}
+		return text, nil
 	}
 	var parsed struct {
 		Content []struct {
@@ -543,23 +756,55 @@ func requestPelicanAnthropicText(client *http.Client, base, apiKey, modelName, p
 	return text, nil
 }
 
-func requestPelicanGeminiText(client *http.Client, base, apiKey, modelName, prompt string, maxTokens int) (string, error) {
-	endpoint := base
+func requestPelicanGeminiText(client *http.Client, base, apiKey, modelName, prompt string, maxTokens int, onProgress func(string)) (string, error) {
+	streamPath := "/models/" + url.PathEscape(modelName) + ":streamGenerateContent?alt=sse&key=" + url.QueryEscape(apiKey)
+	endpoint := base + "/v1beta" + streamPath
 	if strings.HasSuffix(base, "/v1beta") {
-		endpoint = base + "/models/" + url.PathEscape(modelName) + ":generateContent"
-	} else {
-		endpoint = base + "/v1beta/models/" + url.PathEscape(modelName) + ":generateContent"
+		endpoint = base + streamPath
 	}
-	endpoint += "?key=" + url.QueryEscape(apiKey)
 	payload := map[string]any{
 		"contents": []map[string]any{{"parts": []map[string]any{{"text": prompt}}}},
 	}
 	if maxTokens > 0 {
 		payload["generationConfig"] = map[string]any{"maxOutputTokens": maxTokens}
 	}
-	raw, err := pelicanPostJSON(client, endpoint, nil, payload)
+	acc := &pelicanTextAccumulator{onProgress: onProgress}
+	streamed, raw, err := pelicanPostStream(client, endpoint, nil, payload, func(data string) error {
+		var chunk struct {
+			Candidates []struct {
+				Content struct {
+					Parts []struct {
+						Text string `json:"text"`
+					} `json:"parts"`
+				} `json:"content"`
+			} `json:"candidates"`
+			Error *struct {
+				Message string `json:"message"`
+			} `json:"error"`
+		}
+		if err := common.Unmarshal([]byte(data), &chunk); err != nil {
+			return nil
+		}
+		if chunk.Error != nil && chunk.Error.Message != "" {
+			return fmt.Errorf("upstream error: %s", sanitizeFingerprintError(chunk.Error.Message))
+		}
+		for _, candidate := range chunk.Candidates {
+			for _, part := range candidate.Content.Parts {
+				acc.Add(part.Text)
+			}
+		}
+		return nil
+	})
 	if err != nil {
 		return "", err
+	}
+	if streamed {
+		acc.Flush()
+		text := acc.Text()
+		if strings.TrimSpace(text) == "" {
+			return "", fmt.Errorf("upstream returned empty text")
+		}
+		return text, nil
 	}
 	var parsed struct {
 		Candidates []struct {
@@ -1179,7 +1424,7 @@ func PelicanAdminRetryDrawing(c *gin.Context) {
 		return
 	}
 	if err := model.UpdatePelicanDrawingFields(id, map[string]any{
-		"status": "queued", "error": "", "duration_ms": 0, "started_at": 0, "finished_at": 0,
+		"status": "queued", "error": "", "progress": "", "duration_ms": 0, "started_at": 0, "finished_at": 0,
 		"created_at": time.Now().Unix(), "svg": "",
 	}); err != nil {
 		common.ApiError(c, err)

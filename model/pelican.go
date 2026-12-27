@@ -90,6 +90,7 @@ type PelicanDrawing struct {
 	SVG          string `json:"-" gorm:"type:text"`
 	Status       string `json:"status" gorm:"type:varchar(16);index"` // queued / running / done / failed
 	Error        string `json:"error,omitempty" gorm:"type:text"`
+	Progress     string `json:"progress,omitempty" gorm:"type:text"`
 	Trigger      string `json:"trigger" gorm:"type:varchar(16)"` // schedule / manual / upload
 	ReviewStatus string `json:"review_status" gorm:"type:varchar(16);not null;default:approved;index"`
 	ReviewedAt   int64  `json:"reviewed_at"`
@@ -689,6 +690,7 @@ func ClaimQueuedPelicanDrawing(id int64, startedAt int64) (*PelicanDrawing, bool
 			"status":     "running",
 			"started_at": startedAt,
 			"error":      "",
+			"progress":   "",
 		})
 	if result.Error != nil {
 		return nil, false, result.Error
@@ -709,6 +711,7 @@ func RecoverInterruptedPelicanDrawings() error {
 		Updates(map[string]any{
 			"status":      "failed",
 			"error":       "服务重启，任务已中断",
+			"progress":    "",
 			"finished_at": common.GetTimestamp(),
 		}).Error
 }
@@ -716,7 +719,7 @@ func RecoverInterruptedPelicanDrawings() error {
 func pelicanDrawingMetaQuery() *gorm.DB {
 	return DB.Model(&PelicanDrawing{}).Select([]string{
 		"id", commonGroupCol, "model", "model_display", "prompt_id", "prompt_title",
-		"prompt", "effort", "max_tokens", "duration_ms", "status", "error", "trigger",
+		"prompt", "effort", "max_tokens", "duration_ms", "status", "error", "progress", "trigger",
 		"review_status", "reviewed_at", "created_at", "started_at", "finished_at",
 	})
 }

@@ -11842,6 +11842,10 @@
     "Unify request protocol to improve prompt cache hit rate": "統一請求協議，提升提示詞快取命中率",
     "Recommended configuration": "推薦配置",
     "Recommended: convert GPT requests to Responses and Claude requests to Messages. A unified protocol can significantly improve prompt cache hit rates.": "推薦：GPT 請求統一轉換為 Responses，Claude 請求統一轉換為 Messages，可以顯著提高快取命中率。",
-    "Removed {{count}} stale rawdata records whose files were missing.": "已清理 {{count}} 筆 rawdata 檔案缺失的過期記錄。"
-  }
+    "Removed {{count}} stale rawdata records whose files were missing.": "已清理 {{count}} 筆 rawdata 檔案缺失的過期記錄。",
+    "SVG": "SVG",
+    "Paste SVG code": "貼上 SVG 程式碼",
+    "Paste complete SVG code here. A preview appears automatically.": "在此貼上完整的 SVG 程式碼，預覽會自動出現。",
+    "Please upload a file or paste SVG code": "請上傳檔案或貼上 SVG 程式碼",
+    "Upload an external SVG file or paste SVG code without calling upstream.": "上傳外部 SVG 檔案或直接貼上 SVG 程式碼，不會呼叫上游。"   }
 }

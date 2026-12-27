@@ -45,20 +45,32 @@ export function PelicanAdminDialog(props: {
           onValueChange={(value) => setTab(value as AdminTab)}
           className='flex min-h-0 flex-1 flex-col gap-0 px-5 py-4'
         >
-          <TabsList className='grid h-auto w-full shrink-0 grid-cols-2 gap-1 p-1 sm:inline-flex sm:h-9 sm:w-fit'>
-            <TabsTrigger value='prompts' className='gap-1.5'>
+          <TabsList className='grid w-full shrink-0 grid-cols-2 gap-1 p-1 group-data-horizontal/tabs:h-auto sm:inline-flex sm:h-9 sm:w-fit'>
+            <TabsTrigger
+              value='prompts'
+              className='h-auto min-h-8 gap-1.5 px-2 py-1.5 text-xs whitespace-normal sm:text-sm sm:whitespace-nowrap'
+            >
               <Shuffle className='size-4' />
               {t('Prompt pools')}
             </TabsTrigger>
-            <TabsTrigger value='manual' className='gap-1.5'>
+            <TabsTrigger
+              value='manual'
+              className='h-auto min-h-8 gap-1.5 px-2 py-1.5 text-xs whitespace-normal sm:text-sm sm:whitespace-nowrap'
+            >
               <FlaskConical className='size-4' />
               {t('Manual test')}
             </TabsTrigger>
-            <TabsTrigger value='schedule' className='gap-1.5'>
+            <TabsTrigger
+              value='schedule'
+              className='h-auto min-h-8 gap-1.5 px-2 py-1.5 text-xs whitespace-normal sm:text-sm sm:whitespace-nowrap'
+            >
               <CalendarClock className='size-4' />
               {t('Auto schedule')}
             </TabsTrigger>
-            <TabsTrigger value='gallery' className='gap-1.5'>
+            <TabsTrigger
+              value='gallery'
+              className='h-auto min-h-8 gap-1.5 px-2 py-1.5 text-xs whitespace-normal sm:text-sm sm:whitespace-nowrap'
+            >
               <Image className='size-4' />
               {t('Gallery management')}
             </TabsTrigger>

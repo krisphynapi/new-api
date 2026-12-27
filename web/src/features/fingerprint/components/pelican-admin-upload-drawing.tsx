@@ -50,6 +50,8 @@ export function PelicanAdminUploadDrawing() {
   const [promptTitle, setPromptTitle] = useState('')
   const [prompt, setPrompt] = useState('')
   const [svg, setSvg] = useState('')
+  const [inputMode, setInputMode] = useState<'file' | 'code'>('file')
+  const [codeInput, setCodeInput] = useState('')
   const [fileName, setFileName] = useState('')
   const [fileSize, setFileSize] = useState(0)
   const [fileError, setFileError] = useState('')
@@ -127,15 +129,62 @@ export function PelicanAdminUploadDrawing() {
 
   const applyPastedSVG = (text: string) => {
     const cleaned = cleanSVGText(text)
-    if (!isSVGLike(cleaned)) return
+    setInputMode('code')
+    setCodeInput(cleaned)
+    if (!isSVGLike(cleaned)) {
+      setFileError(t('Invalid SVG'))
+      return
+    }
+    if (new Blob([cleaned]).size > MAX_SVG_BYTES) {
+      setFileError(t('File must be under 1 MB'))
+      return
+    }
     setFileError('')
     setSvg(cleaned)
     setFileName('pasted.svg')
     setFileSize(new Blob([cleaned]).size)
   }
 
+  const handleCodeChange = (value: string) => {
+    setCodeInput(value)
+    const cleaned = cleanSVGText(value)
+    if (!cleaned) {
+      setSvg('')
+      setFileName('')
+      setFileSize(0)
+      setFileError('')
+      return
+    }
+    if (!isSVGLike(cleaned)) {
+      setSvg('')
+      setFileName('')
+      setFileSize(0)
+      return
+    }
+    if (new Blob([cleaned]).size > MAX_SVG_BYTES) {
+      setSvg('')
+      setFileName('')
+      setFileSize(0)
+      setFileError(t('File must be under 1 MB'))
+      return
+    }
+    setFileError('')
+    setSvg(cleaned)
+    setFileName('pasted.svg')
+    setFileSize(new Blob([cleaned]).size)
+  }
+
+  const switchInputMode = (mode: 'file' | 'code') => {
+    setInputMode(mode)
+    setFileError('')
+    if (mode === 'code' && !codeInput && svg) {
+      setCodeInput(svg)
+    }
+  }
+
   const clearFile = () => {
     setSvg('')
+    setCodeInput('')
     setFileName('')
     setFileSize(0)
     setFileError('')
@@ -194,7 +243,7 @@ export function PelicanAdminUploadDrawing() {
       return
     }
     if (!svg) {
-      setFileError(t('Please choose an SVG file'))
+      setFileError(t('Please upload a file or paste SVG code'))
       return
     }
     uploadMutation.mutate()
@@ -220,7 +269,9 @@ export function PelicanAdminUploadDrawing() {
               </Badge>
             </div>
             <p className='text-muted-foreground mt-0.5 truncate text-xs'>
-              {t('Upload an externally drawn SVG without calling upstream.')}
+              {t(
+                'Upload an external SVG file or paste SVG code without calling upstream.'
+              )}
             </p>
           </div>
         </div>
@@ -301,8 +352,38 @@ export function PelicanAdminUploadDrawing() {
             </div>
           </div>
 
-          <div className='space-y-1.5'>
-            <Label>{t('SVG file')}</Label>
+          <div className='space-y-2'>
+            <div className='flex flex-wrap items-center justify-between gap-2'>
+              <Label>{t('SVG')}</Label>
+              <div className='bg-muted inline-flex rounded-lg p-0.5'>
+                <button
+                  type='button'
+                  className={cn(
+                    'inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors',
+                    inputMode === 'file'
+                      ? 'bg-background text-foreground shadow-sm'
+                      : 'text-muted-foreground hover:text-foreground'
+                  )}
+                  onClick={() => switchInputMode('file')}
+                >
+                  <Upload className='size-3.5' />
+                  {t('Upload file')}
+                </button>
+                <button
+                  type='button'
+                  className={cn(
+                    'inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors',
+                    inputMode === 'code'
+                      ? 'bg-background text-foreground shadow-sm'
+                      : 'text-muted-foreground hover:text-foreground'
+                  )}
+                  onClick={() => switchInputMode('code')}
+                >
+                  <FileCode2 className='size-3.5' />
+                  {t('Paste SVG code')}
+                </button>
+              </div>
+            </div>
             <input
               ref={fileInputRef}
               type='file'
@@ -313,6 +394,24 @@ export function PelicanAdminUploadDrawing() {
                 if (file) void applyFile(file)
               }}
             />
+            {inputMode === 'code' ? (
+              <Textarea
+                value={codeInput}
+                onChange={(event) => handleCodeChange(event.target.value)}
+                placeholder={
+                  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900">...</svg>'
+                }
+                spellCheck={false}
+                className='max-h-72 min-h-40 resize-y font-mono text-xs leading-relaxed'
+              />
+            ) : null}
+            {inputMode === 'code' && !svg ? (
+              <p className='text-muted-foreground text-xs'>
+                {t(
+                  'Paste complete SVG code here. A preview appears automatically.'
+                )}
+              </p>
+            ) : null}
             {svg ? (
               <div className='flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-center'>
                 <div className='bg-muted/30 flex h-32 w-full shrink-0 items-center justify-center overflow-hidden rounded-md border p-2 sm:h-28 sm:w-44'>
@@ -334,16 +433,18 @@ export function PelicanAdminUploadDrawing() {
                       {(fileSize / 1024).toFixed(1)} KB ·{' '}
                       {t('SVG ready to upload')}
                     </p>
-                    <Button
-                      type='button'
-                      variant='outline'
-                      size='sm'
-                      className='mt-2 h-7'
-                      onClick={() => fileInputRef.current?.click()}
-                    >
-                      <Upload className='size-3.5' />
-                      {t('Replace file')}
-                    </Button>
+                    {inputMode === 'file' ? (
+                      <Button
+                        type='button'
+                        variant='outline'
+                        size='sm'
+                        className='mt-2 h-7'
+                        onClick={() => fileInputRef.current?.click()}
+                      >
+                        <Upload className='size-3.5' />
+                        {t('Replace file')}
+                      </Button>
+                    ) : null}
                   </div>
                   <Button
                     type='button'
@@ -357,7 +458,7 @@ export function PelicanAdminUploadDrawing() {
                   </Button>
                 </div>
               </div>
-            ) : (
+            ) : inputMode === 'file' ? (
               <button
                 type='button'
                 className={cn(
@@ -394,7 +495,7 @@ export function PelicanAdminUploadDrawing() {
                   )}
                 </span>
               </button>
-            )}
+            ) : null}
             {fileError ? (
               <p className='text-destructive text-xs'>{fileError}</p>
             ) : null}

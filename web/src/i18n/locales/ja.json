@@ -11842,6 +11842,10 @@
     "Unify request protocol to improve prompt cache hit rate": "リクエストプロトコルを統一してプロンプトキャッシュのヒット率を向上",
     "Recommended configuration": "推奨設定",
     "Recommended: convert GPT requests to Responses and Claude requests to Messages. A unified protocol can significantly improve prompt cache hit rates.": "推奨：GPT リクエストは Responses に、Claude リクエストは Messages に統一すると、キャッシュヒット率を大幅に向上できます。",
-    "Removed {{count}} stale rawdata records whose files were missing.": "ファイルが見つからない古い rawdata レコードを {{count}} 件削除しました。"
-  }
+    "Removed {{count}} stale rawdata records whose files were missing.": "ファイルが見つからない古い rawdata レコードを {{count}} 件削除しました。",
+    "SVG": "SVG",
+    "Paste SVG code": "SVG コードを貼り付け",
+    "Paste complete SVG code here. A preview appears automatically.": "完全な SVG コードをここに貼り付けると、プレビューが自動的に表示されます。",
+    "Please upload a file or paste SVG code": "ファイルをアップロードするか、SVG コードを貼り付けてください",
+    "Upload an external SVG file or paste SVG code without calling upstream.": "外部の SVG ファイルをアップロードするか、SVG コードを貼り付けてください。上流は呼び出しません。"   }
 }

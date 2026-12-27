@@ -1,5 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, Copy, ImageOff, RotateCcw, Trash2, X } from 'lucide-react'
+import {
+  Check,
+  Copy,
+  ImageOff,
+  Loader2,
+  RotateCcw,
+  Trash2,
+  X,
+} from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -68,6 +76,7 @@ function effectiveReview(item: PelicanDrawing): string {
 }
 
 function PelicanAdminDrawingThumbnail(props: { drawing: PelicanDrawing }) {
+  const { t } = useTranslation()
   const containerRef = useRef<HTMLDivElement | null>(null)
   const [visible, setVisible] = useState(false)
   useEffect(() => {
@@ -107,12 +116,23 @@ function PelicanAdminDrawingThumbnail(props: { drawing: PelicanDrawing }) {
   return (
     <div
       ref={containerRef}
-      className='flex h-36 w-full shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-white p-2 sm:aspect-[4/3] sm:h-auto sm:w-44'
+      className='flex h-36 w-full shrink-0 items-center justify-center self-start overflow-hidden rounded-lg border bg-white p-2 sm:aspect-[4/3] sm:h-auto sm:w-44'
     >
       {!canPreview ? (
-        <span className='text-muted-foreground px-2 text-center text-[11px] leading-relaxed'>
-          {props.drawing.status === 'failed' ? '—' : ''}
-        </span>
+        props.drawing.status === 'failed' ? (
+          <span className='text-muted-foreground px-2 text-center text-[11px] leading-relaxed'>
+            —
+          </span>
+        ) : (
+          <div className='text-muted-foreground flex flex-col items-center gap-2 px-2 text-center text-[11px]'>
+            <Loader2 className='text-primary size-5 animate-spin' />
+            {props.drawing.status === 'queued'
+              ? t('Queued')
+              : props.drawing.status === 'running'
+                ? t('Running')
+                : ''}
+          </div>
+        )
       ) : detailQuery.data?.image ? (
         <img
           src={`data:image/svg+xml;base64,${detailQuery.data.image}`}
@@ -126,6 +146,50 @@ function PelicanAdminDrawingThumbnail(props: { drawing: PelicanDrawing }) {
       ) : (
         <Skeleton className='h-full w-full' />
       )}
+    </div>
+  )
+}
+
+function PelicanDrawingStreamPreview(props: { drawing: PelicanDrawing }) {
+  const { t } = useTranslation()
+  const preRef = useRef<HTMLPreElement | null>(null)
+  const stickToBottomRef = useRef(true)
+  const progress = props.drawing.progress ?? ''
+
+  useEffect(() => {
+    const element = preRef.current
+    if (element && stickToBottomRef.current) {
+      element.scrollTop = element.scrollHeight
+    }
+  }, [progress])
+
+  const handleScroll = () => {
+    const element = preRef.current
+    if (!element) return
+    stickToBottomRef.current =
+      element.scrollHeight - element.scrollTop - element.clientHeight < 32
+  }
+
+  return (
+    <div className='bg-muted/20 mt-2 overflow-hidden rounded-lg border'>
+      <div className='bg-background/70 flex items-center justify-between gap-2 border-b px-2.5 py-1.5'>
+        <span className='inline-flex items-center gap-1.5 text-[11px] font-medium'>
+          <Loader2 className='text-primary size-3 animate-spin' />
+          {t('Live output')}
+        </span>
+        <span className='text-muted-foreground text-[10px]'>
+          {progress
+            ? t('Streaming from upstream')
+            : t('Waiting for the first token')}
+        </span>
+      </div>
+      <pre
+        ref={preRef}
+        onScroll={handleScroll}
+        className='text-foreground/80 max-h-56 min-h-24 overflow-y-auto overscroll-contain p-2.5 font-mono text-[10px] leading-relaxed break-all whitespace-pre-wrap'
+      >
+        {progress}
+      </pre>
     </div>
   )
 }
@@ -275,6 +339,8 @@ export function PelicanAdminDrawingCard(props: { drawing: PelicanDrawing }) {
               </Button>
             ) : null}
           </div>
+
+          {active ? <PelicanDrawingStreamPreview drawing={drawing} /> : null}
 
           {drawing.error ? (
             <p className='text-destructive mt-1.5 text-xs break-words'>

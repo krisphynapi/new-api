@@ -14,6 +14,7 @@ export type PelicanDrawing = {
   duration_ms: number
   status?: 'queued' | 'running' | 'done' | 'failed'
   error?: string
+  progress?: string
   trigger?: string
   review_status?: 'pending' | 'approved' | 'rejected' | 'auto' | ''
   reviewed_at?: number
