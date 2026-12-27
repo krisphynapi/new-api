@@ -21,6 +21,7 @@ const EFFORT_LABELS: Record<string, string> = {
   medium: 'Medium',
   high: 'High',
   xhigh: 'Extra high',
+  manual: 'Manual upload',
 }
 
 function formatDuration(ms: number): string {

@@ -62,6 +62,11 @@ export type PelicanPoolItem = {
   updated_at: number
 }
 
+export type PelicanRandomPrompt = {
+  title: string
+  prompt: string
+}
+
 export type PelicanTarget = {
   group: string
   model: string
@@ -224,6 +229,33 @@ export async function savePelicanSettings(
   return (
     requireServerSuccess(res.data) as { data: { settings: PelicanSettings } }
   ).data.settings
+}
+
+export async function pickPelicanRandomPrompt(): Promise<PelicanRandomPrompt> {
+  const res = await api.post(
+    '/api/pelican/admin/pool/random',
+    {},
+    { skipErrorHandler: true }
+  )
+  return (
+    requireServerSuccess(res.data) as { data: { prompt: PelicanRandomPrompt } }
+  ).data.prompt
+}
+
+export async function uploadPelicanDrawing(payload: {
+  group: string
+  model: string
+  model_display?: string
+  prompt_title?: string
+  prompt?: string
+  svg: string
+}): Promise<PelicanDrawing> {
+  const res = await api.post('/api/pelican/admin/upload-drawing', payload, {
+    skipErrorHandler: true,
+  })
+  return (
+    requireServerSuccess(res.data) as { data: { drawing: PelicanDrawing } }
+  ).data.drawing
 }
 
 export async function runPelicanGeneration(payload?: {

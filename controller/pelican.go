@@ -3,6 +3,7 @@ package controller
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/xml"
 	"fmt"
 	"io"
 	"net/http"
@@ -25,6 +26,7 @@ const (
 	pelicanTimeout        = 240 * time.Second
 	pelicanMaxPromptChars = 8000
 	pelicanMaxTargets     = 200
+	pelicanMaxSVGBytes    = 1 << 20
 )
 
 var (
@@ -214,6 +216,139 @@ func extractPelicanSVG(text string) string {
 	raw = pelicanSVGEventAttrRe.ReplaceAllString(raw, "")
 	raw = pelicanSVGJavascriptRe.ReplaceAllString(raw, "")
 	return strings.TrimSpace(raw)
+}
+
+func normalizePelicanUploadSVG(raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", fmt.Errorf("请选择 SVG 文件")
+	}
+	if len(raw) > pelicanMaxSVGBytes*2 {
+		return "", fmt.Errorf("SVG 文件过大")
+	}
+	lower := strings.ToLower(raw)
+	if strings.HasPrefix(lower, "data:image/svg+xml") {
+		comma := strings.IndexByte(raw, ',')
+		if comma < 0 {
+			return "", fmt.Errorf("SVG 数据格式无效")
+		}
+		meta := lower[:comma]
+		payload := raw[comma+1:]
+		if strings.Contains(meta, ";base64") {
+			decoded, err := base64.StdEncoding.DecodeString(payload)
+			if err != nil {
+				return "", fmt.Errorf("SVG 数据格式无效")
+			}
+			raw = string(decoded)
+		} else {
+			escaped, err := url.PathUnescape(payload)
+			if err != nil {
+				return "", fmt.Errorf("SVG 数据格式无效")
+			}
+			raw = escaped
+		}
+	}
+	svg := extractPelicanSVG(raw)
+	if svg == "" {
+		return "", fmt.Errorf("未解析到有效的 SVG")
+	}
+	lower = strings.ToLower(svg)
+	if !strings.HasPrefix(lower, "<svg") || !strings.HasSuffix(lower, "</svg>") {
+		return "", fmt.Errorf("SVG 必须以 <svg> 开头并以 </svg> 结尾")
+	}
+	if len(svg) > pelicanMaxSVGBytes {
+		return "", fmt.Errorf("SVG 文件过大")
+	}
+	decoder := xml.NewDecoder(strings.NewReader(svg))
+	decoder.Strict = true
+	for {
+		if _, err := decoder.Token(); err != nil {
+			if err == io.EOF {
+				break
+			}
+			return "", fmt.Errorf("SVG 格式无效")
+		}
+	}
+	return svg, nil
+}
+
+func PelicanAdminRandomPrompt(c *gin.Context) {
+	if err := model.EnsurePelicanSeedPools(); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	prompt, err := model.PickPelicanPoolPrompt()
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, gin.H{"prompt": gin.H{
+		"title":  prompt.Title,
+		"prompt": prompt.Prompt,
+	}})
+}
+
+func PelicanAdminUploadDrawing(c *gin.Context) {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, pelicanMaxSVGBytes*2)
+	var req struct {
+		Group        string `json:"group"`
+		Model        string `json:"model"`
+		ModelDisplay string `json:"model_display"`
+		PromptTitle  string `json:"prompt_title"`
+		Prompt       string `json:"prompt"`
+		SVG          string `json:"svg"`
+	}
+	if err := common.DecodeJson(c.Request.Body, &req); err != nil {
+		common.ApiErrorMsg(c, "invalid request body")
+		return
+	}
+	group := strings.TrimSpace(req.Group)
+	modelName := strings.TrimSpace(req.Model)
+	display := strings.TrimSpace(req.ModelDisplay)
+	if display == "" {
+		display = modelName
+	}
+	if group == "" || modelName == "" {
+		common.ApiErrorMsg(c, "group and model are required")
+		return
+	}
+	if len([]rune(group)) > 64 || len([]rune(modelName)) > 128 || len([]rune(display)) > 128 {
+		common.ApiErrorMsg(c, "group or model is too long")
+		return
+	}
+	title := strings.TrimSpace(req.PromptTitle)
+	if title == "" {
+		title = "手动上传"
+	}
+	if len([]rune(title)) > 120 {
+		common.ApiErrorMsg(c, "prompt title must be under 120 characters")
+		return
+	}
+	prompt := strings.TrimSpace(req.Prompt)
+	if prompt == "" {
+		prompt = "管理员手动上传的 SVG 作品"
+	}
+	if len([]rune(prompt)) > pelicanMaxPromptChars {
+		common.ApiErrorMsg(c, "prompt must be under 8000 characters")
+		return
+	}
+	svg, err := normalizePelicanUploadSVG(req.SVG)
+	if err != nil {
+		common.ApiErrorMsg(c, err.Error())
+		return
+	}
+	now := time.Now().Unix()
+	row := &model.PelicanDrawing{
+		Group: group, Model: modelName, ModelDisplay: display,
+		PromptTitle: title, Prompt: prompt, Effort: "manual", MaxTokens: 0,
+		SVG: svg, Status: "done", Trigger: "upload",
+		CreatedAt: now, StartedAt: now, FinishedAt: now,
+	}
+	if err := model.CreatePelicanDrawing(row); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, gin.H{"drawing": row})
 }
 
 func pelicanChannels(group, modelName string) []*model.Channel {

@@ -15,6 +15,7 @@ import {
   retryPelicanDrawing,
   type PelicanDrawing,
 } from '../pelican-api'
+import { PelicanAdminUploadDrawing } from './pelican-admin-upload-drawing'
 
 const STATUS_LABELS: Record<string, string> = {
   queued: 'Queued',
@@ -90,6 +91,8 @@ export function PelicanAdminDrawings() {
 
   return (
     <div className='space-y-3'>
+      <PelicanAdminUploadDrawing />
+
       <div className='flex flex-wrap items-center justify-between gap-2'>
         <div className='min-w-0'>
           <div className='flex items-center gap-2'>
@@ -139,6 +142,9 @@ export function PelicanAdminDrawings() {
                       {item.model_display || item.model}
                     </span>
                     <Badge variant='outline'>{item.group}</Badge>
+                    {item.trigger === 'upload' ? (
+                      <Badge variant='secondary'>{t('Manual upload')}</Badge>
+                    ) : null}
                     <span className='text-muted-foreground text-xs'>
                       #{item.id} ·{' '}
                       {new Date(item.created_at * 1000).toLocaleString()}

@@ -31,6 +31,7 @@ const EFFORT_LABELS: Record<string, string> = {
   medium: 'Medium',
   high: 'High',
   xhigh: 'Extra high',
+  manual: 'Manual upload',
 }
 
 function formatDuration(ms: number): string {
@@ -42,7 +43,6 @@ function formatUpdated(seconds: number): string {
   if (!seconds) return '—'
   return new Date(seconds * 1000).toLocaleString()
 }
-
 
 function PelicanThumbnail(props: { drawing: PelicanDrawing }) {
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -77,7 +77,7 @@ function PelicanThumbnail(props: { drawing: PelicanDrawing }) {
   return (
     <div
       ref={containerRef}
-      className='bg-white flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-md border p-1.5'
+      className='flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-md border bg-white p-1.5'
     >
       {detailQuery.data ? (
         <img
@@ -88,7 +88,7 @@ function PelicanThumbnail(props: { drawing: PelicanDrawing }) {
           className='h-full w-full object-contain transition-transform duration-200 group-hover:scale-[1.02]'
         />
       ) : detailQuery.isError ? (
-        <ImageOff className='size-6 text-muted-foreground' />
+        <ImageOff className='text-muted-foreground size-6' />
       ) : (
         <Skeleton className='h-full w-full' />
       )}
@@ -118,7 +118,10 @@ export function PelicanGallery(props: { onOpenAdmin?: () => void }) {
     initialPageParam: 0,
     getNextPageParam: (lastPage, allPages) => {
       if (!lastPage.has_more) return undefined
-      const loaded = allPages.reduce((sum, page) => sum + page.drawings.length, 0)
+      const loaded = allPages.reduce(
+        (sum, page) => sum + page.drawings.length,
+        0
+      )
       return loaded
     },
     enabled: selectedGroup !== ALL_GROUPS,
@@ -172,7 +175,7 @@ export function PelicanGallery(props: { onOpenAdmin?: () => void }) {
         >
           {drawing.model_display || drawing.model}
         </div>
-        <div className='mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground'>
+        <div className='text-muted-foreground mt-1.5 flex flex-wrap items-center gap-1.5 text-xs'>
           <Badge variant='secondary' className='h-5 px-1.5 text-[11px]'>
             {t(EFFORT_LABELS[drawing.effort || 'default'] ?? drawing.effort)}
           </Badge>
@@ -205,7 +208,9 @@ export function PelicanGallery(props: { onOpenAdmin?: () => void }) {
             onClick={() => void refresh()}
             disabled={isRefreshing}
           >
-            <RefreshCw className={cn('size-4', isRefreshing && 'animate-spin')} />
+            <RefreshCw
+              className={cn('size-4', isRefreshing && 'animate-spin')}
+            />
             {t('Refresh')}
           </Button>
         </div>
@@ -239,7 +244,9 @@ export function PelicanGallery(props: { onOpenAdmin?: () => void }) {
 
       {isError ? (
         <div className='flex min-h-48 flex-col items-center justify-center gap-3 rounded-lg border border-dashed'>
-          <p className='text-destructive text-sm'>{t('Failed to load drawings')}</p>
+          <p className='text-destructive text-sm'>
+            {t('Failed to load drawings')}
+          </p>
           <Button variant='outline' size='sm' onClick={() => void refresh()}>
             {t('Retry')}
           </Button>
@@ -249,7 +256,10 @@ export function PelicanGallery(props: { onOpenAdmin?: () => void }) {
           <Skeleton className='h-5 w-40' />
           <div className='flex gap-3 overflow-hidden'>
             {Array.from({ length: 4 }).map((_, index) => (
-              <Skeleton key={index} className='h-56 w-[210px] shrink-0 sm:w-[230px]' />
+              <Skeleton
+                key={index}
+                className='h-56 w-[210px] shrink-0 sm:w-[230px]'
+              />
             ))}
           </div>
         </div>
@@ -281,7 +291,9 @@ export function PelicanGallery(props: { onOpenAdmin?: () => void }) {
               </EmptyMedia>
               <EmptyTitle>{t('No drawings yet')}</EmptyTitle>
               <EmptyDescription>
-                {t('An administrator can add prompts and run a generation round.')}
+                {t(
+                  'An administrator can add prompts and run a generation round.'
+                )}
               </EmptyDescription>
             </EmptyHeader>
           </Empty>
@@ -291,12 +303,18 @@ export function PelicanGallery(props: { onOpenAdmin?: () => void }) {
           <div className='flex flex-wrap items-baseline gap-2'>
             <h3 className='text-sm font-semibold'>{selectedGroup}</h3>
             <span className='text-muted-foreground text-xs'>
-              {selectedSummary?.total ?? groupDrawingsQuery.data?.pages[0]?.total ?? 0}{' '}
+              {selectedSummary?.total ??
+                groupDrawingsQuery.data?.pages[0]?.total ??
+                0}{' '}
               {t('drawings')}
             </span>
             <span className='text-muted-foreground ml-auto text-xs'>
               {t('Updated')}{' '}
-              {formatUpdated(selectedSummary?.updated_at ?? selectedPagedDrawings[0]?.created_at ?? 0)}
+              {formatUpdated(
+                selectedSummary?.updated_at ??
+                  selectedPagedDrawings[0]?.created_at ??
+                  0
+              )}
             </span>
           </div>
           {selectedPagedDrawings.length ? (
