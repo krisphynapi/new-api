@@ -103,8 +103,10 @@ func TestAdaptorMasksDialedHostsInDialFailure(t *testing.T) {
 			require.ErrorAs(t, err, &apiErr)
 			require.Contains(t, apiErr.Error(), tc.hidden)
 			message := apiErr.ToOpenAIError(common.UpstreamAddresses(c)...).Message
-			assert.Contains(t, message, "dial failed to ws://***:"+upstreamURL.Port()+"/***/***")
+			assert.Contains(t, message, "dial failed to [link hidden]")
 			assert.NotContains(t, message, tc.hidden)
+			assert.NotContains(t, message, "ws://")
+			assert.NotContains(t, message, "http://")
 		})
 	}
 }

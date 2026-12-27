@@ -113,13 +113,10 @@ var knownDomainTLDs = map[string]struct{}{
 	"vn": {}, "ph": {}, "tr": {}, "ae": {}, "sa": {}, "br": {}, "mx": {}, "ar": {},
 	"cl": {}, "za": {}, "eg": {}, "il": {}, "ir": {}, "kz": {}, "ua": {}, "by": {},
 	"cz": {}, "sk": {}, "hu": {}, "ro": {}, "bg": {}, "gr": {}, "dk": {}, "ie": {},
-	"be": {}, "at": {}, "eu": {},
+	"be": {}, "at": {}, "eu": {}, "im": {}, "gg": {}, "to": {}, "ws": {}, "bz": {}, "vc": {}, "fm": {}, "am": {}, "sh": {}, "ac": {}, "la": {},
 }
 
 func isKnownDomainTLD(tld string) bool {
-	if len(tld) == 2 {
-		return true
-	}
 	_, ok := knownDomainTLDs[tld]
 	return ok
 }
@@ -132,7 +129,7 @@ func StripLinks(str string) string {
 		return str
 	}
 	str = linkURLPattern.ReplaceAllStringFunc(str, func(match string) string {
-		trimmed := strings.TrimRight(match, ".,;:!?')")
+		trimmed := strings.TrimRight(match, ".,;:!?')`")
 		return LinkPlaceholder + match[len(trimmed):]
 	})
 	str = bareDomainPattern.ReplaceAllStringFunc(str, func(match string) string {

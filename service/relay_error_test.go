@@ -118,17 +118,18 @@ func TestProcessChannelErrorMasksDisableReasonAndNotification(t *testing.T) {
 	loaded, err := model.GetChannelById(channel.Id, true)
 	require.NoError(t, err)
 	assert.Equal(t, common.ChannelStatusAutoDisabled, loaded.Status)
-	wantReason := "status_code=401, upstream https://***.com/***?token=*** api_key:***"
+	wantReason := "status_code=401, upstream [link hidden] api_key:***"
 	assert.Equal(t, wantReason, loaded.GetOtherInfo()["status_reason"])
 	assert.Contains(t, notification.Content, wantReason)
 	assert.NotContains(t, notification.Content, "review-token")
 	assert.NotContains(t, notification.Content, "review-secret")
+	assert.NotContains(t, notification.Content, "https://")
+	assert.NotContains(t, notification.Content, "private.example.com")
 	assert.Equal(t, http.StatusUnauthorized, apiErr.StatusCode)
 }
 
-// Only addresses the admin configured are masked: a channel on the base URL
-// new-api presets reaches a public official endpoint, and so do adaptors that
-// build official endpoints themselves.
+// Every URL, host, or IP is removed from user-visible error text, including
+// official endpoints and preset base URLs.
 func TestUpstreamAddressesMaskOnlyConfiguredAddresses(t *testing.T) {
 	for _, tc := range []struct {
 		name        string
@@ -145,14 +146,14 @@ func TestUpstreamAddressesMaskOnlyConfiguredAddresses(t *testing.T) {
 			baseURL:     "https://api.anthropic.com",
 			origin:      "https://api.anthropic.com",
 			message:     "request to https://api.anthropic.com/v1/messages failed, see https://platform.claude.com/docs/en/build-with-claude/task-budgets",
-			want:        "request to https://api.anthropic.com/v1/messages failed, see https://platform.claude.com/docs/en/build-with-claude/task-budgets",
+			want:        "request to [link hidden] failed, see [link hidden]",
 		},
 		{
 			name:        "official endpoint built by the adaptor stays readable",
 			channelType: constant.ChannelTypeVertexAi,
 			origin:      "https://us-central1-aiplatform.googleapis.com",
 			message:     "request to https://us-central1-aiplatform.googleapis.com/v1/projects failed",
-			want:        "request to https://us-central1-aiplatform.googleapis.com/v1/projects failed",
+			want:        "request to [link hidden] failed",
 		},
 		{
 			name:        "configured base URL is masked",
@@ -160,7 +161,7 @@ func TestUpstreamAddressesMaskOnlyConfiguredAddresses(t *testing.T) {
 			baseURL:     "https://relay.private.example",
 			origin:      "https://relay.private.example",
 			message:     "request to https://relay.private.example/v1/chat/completions failed",
-			want:        "request to https://***.example/***/***/*** failed",
+			want:        "request to [link hidden] failed",
 		},
 		{
 			name:        "absolute Advanced Custom route is masked",
