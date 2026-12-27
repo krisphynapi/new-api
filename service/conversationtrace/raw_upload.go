@@ -1143,6 +1143,31 @@ func rawUploadChunkByIDLocked(id string) (RawUploadChunk, bool) {
 	return cloneRawUploadChunk(chunk), true
 }
 
+func RawUploadChunkDownloadPath(id string) (path string, fileName string, err error) {
+	id = strings.TrimSpace(id)
+	if !validTraceID(id) {
+		return "", "", os.ErrNotExist
+	}
+	rawUploadStore.Lock()
+	defer rawUploadStore.Unlock()
+	if err := loadRawUploadIndexLocked(); err != nil {
+		return "", "", err
+	}
+	chunk, ok := rawUploadChunkByIDLocked(id)
+	if !ok || chunk.Status == RawUploadStatusDeleted {
+		return "", "", os.ErrNotExist
+	}
+	path = rawUploadChunkPath(chunk)
+	info, err := os.Stat(path)
+	if err != nil {
+		return "", "", err
+	}
+	if !info.Mode().IsRegular() {
+		return "", "", os.ErrNotExist
+	}
+	return path, chunk.FileName, nil
+}
+
 func rawUploadMarkUploading(id string) (RawUploadChunk, error) {
 	rawUploadStore.Lock()
 	defer rawUploadStore.Unlock()

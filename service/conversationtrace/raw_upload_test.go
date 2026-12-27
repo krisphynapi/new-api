@@ -661,6 +661,53 @@ func TestRawUploadStatusUsesCurrentSettingsForS3Key(t *testing.T) {
 	assert.Equal(t, "s3://test-bucket/second/"+date+"/model-a/model-a-"+date+".jsonl", status.Chunks[0].S3URI)
 }
 
+func TestRawUploadChunkDownloadPath(t *testing.T) {
+	resetRawStore(t)
+	resetRawUploadStore(t)
+	setRawSettings(t, ModeRawdata)
+	previousBytes := rawUploadChunkBytes
+	rawUploadChunkBytes = 1
+	t.Cleanup(func() { rawUploadChunkBytes = previousBytes })
+	server := newRawUploadTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("ETag", `"etag"`)
+		w.WriteHeader(http.StatusOK)
+	})
+	setRawUploadSettingsForTest(t, rawUploadTestSettings(server.URL))
+
+	dayStart, _, _, _ := rawUploadTestDay()
+	require.NoError(t, storeRawRecord(rawUploadTestRecord(t, "40000000-0000-4000-8000-000000000001", "model-a", dayStart.Add(time.Hour).UTC(), "payload"), "alice"))
+	prepared, err := PrepareRawUpload(true)
+	require.NoError(t, err)
+	require.Len(t, prepared.Chunks, 1)
+	chunk := prepared.Chunks[0]
+
+	path, name, err := RawUploadChunkDownloadPath(chunk.ID)
+	require.NoError(t, err)
+	assert.Equal(t, rawUploadChunkPath(chunk), path)
+	assert.Equal(t, chunk.FileName, name)
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+	assert.True(t, info.Mode().IsRegular())
+	assert.Positive(t, info.Size())
+
+	_, _, err = RawUploadChunkDownloadPath("40000000-0000-4000-8000-000000000099")
+	assert.ErrorIs(t, err, os.ErrNotExist)
+	_, _, err = RawUploadChunkDownloadPath("../bad")
+	assert.ErrorIs(t, err, os.ErrNotExist)
+
+	_, err = UploadRawChunk(context.Background(), chunk.ID)
+	require.NoError(t, err)
+	uploadedPath, uploadedName, err := RawUploadChunkDownloadPath(chunk.ID)
+	require.NoError(t, err)
+	assert.Equal(t, path, uploadedPath)
+	assert.Equal(t, name, uploadedName)
+
+	_, err = DeleteUploadedRawData()
+	require.NoError(t, err)
+	_, _, err = RawUploadChunkDownloadPath(chunk.ID)
+	assert.ErrorIs(t, err, os.ErrNotExist)
+}
+
 func TestDeleteUploadedRawDataRemovesOnlyUploadedRecords(t *testing.T) {
 	resetRawStore(t)
 	resetRawUploadStore(t)

@@ -112,7 +112,7 @@ func TestConversationTraceManagement(t *testing.T) {
 			{"GET", "/filters"}, {"GET", "/settings"}, {"PUT", "/settings"}, {"GET", "/"}, {"GET", "/" + first}, {"GET", "/" + first + "/export"}, {"POST", "/export"}, {"POST", "/delete"}, {"POST", "/reconcile"}, {"GET", "/" + first + "?view=stream"},
 			{"POST", "/cleanup/preview"}, {"POST", "/cleanup"},
 			{"GET", "/raw"}, {"GET", "/raw/filters"}, {"GET", "/raw/" + first}, {"GET", "/raw/" + first + "/export"}, {"POST", "/raw/export"}, {"POST", "/raw/delete"}, {"POST", "/raw/reconcile"},
-			{"GET", "/raw/upload"}, {"PUT", "/raw/upload/settings"}, {"POST", "/raw/upload/prepare"}, {"POST", "/raw/upload/chunks/" + first + "/upload"}, {"POST", "/raw/upload/delete-generated"}, {"POST", "/raw/upload/delete-uploaded"},
+			{"GET", "/raw/upload"}, {"PUT", "/raw/upload/settings"}, {"POST", "/raw/upload/prepare"}, {"POST", "/raw/upload/chunks/" + first + "/upload"}, {"GET", "/raw/upload/chunks/" + first + "/download"}, {"POST", "/raw/upload/delete-generated"}, {"POST", "/raw/upload/delete-uploaded"},
 		} {
 			for _, bearer := range []string{"", "invalid", memberSession.AccessToken, expiredToken} {
 				result := call(target.method, base+target.path, bearer, "", "")
@@ -158,6 +158,9 @@ func TestConversationTraceManagement(t *testing.T) {
 		assert.Contains(t, noConfirm.Body.String(), "Confirmation required")
 		readOnlyUpload := call("POST", base+"/raw/upload/chunks/"+first+"/upload", readToken, "", `{"confirm":true}`)
 		require.Equal(t, http.StatusNotFound, readOnlyUpload.Code, readOnlyUpload.Body.String())
+		missingDownload := call("GET", base+"/raw/upload/chunks/"+first+"/download", readToken, "", "")
+		require.Equal(t, http.StatusNotFound, missingDownload.Code, missingDownload.Body.String())
+		assert.Contains(t, missingDownload.Body.String(), "Rawdata JSONL file not found")
 		readOnlyDelete := call("POST", base+"/raw/upload/delete-generated", readToken, "", "{}")
 		require.Equal(t, http.StatusNotFound, readOnlyDelete.Code, readOnlyDelete.Body.String())
 		generatedDelete := call("POST", base+"/raw/upload/delete-generated", writeToken, "", "{}")

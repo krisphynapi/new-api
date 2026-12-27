@@ -863,6 +863,7 @@ func SetApiRouter(router *gin.Engine) {
 			rawRoute.PUT("/upload/settings", controller.UpdateRawUploadSettings)
 			rawRoute.POST("/upload/prepare", controller.PrepareRawUpload)
 			rawRoute.POST("/upload/chunks/:id/upload", controller.UploadRawUploadChunk)
+			rawRoute.GET("/upload/chunks/:id/download", controller.DownloadRawUploadChunk)
 			rawRoute.POST("/upload/delete-generated", controller.DeleteGeneratedRawUpload)
 			rawRoute.POST("/upload/delete-uploaded", controller.DeleteUploadedRawData)
 			rawRoute.GET("/:id", controller.GetRawTrace)
