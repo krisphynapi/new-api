@@ -993,9 +993,13 @@ func TestChannel(c *gin.Context) {
 	}
 	result := testChannel(requestCtx, channel, testUserID, testModel, endpointType, isStream)
 	if result.localErr != nil {
+		baseURL := ""
+		if channel != nil && channel.BaseURL != nil {
+			baseURL = *channel.BaseURL
+		}
 		resp := gin.H{
 			"success": false,
-			"message": result.localErr.Error(),
+			"message": common.CleanErrorMessage(result.localErr.Error(), baseURL),
 			"time":    0.0,
 		}
 		if result.newAPIError != nil {
@@ -1009,9 +1013,13 @@ func TestChannel(c *gin.Context) {
 	go channel.UpdateResponseTime(milliseconds)
 	consumedTime := float64(milliseconds) / 1000.0
 	if result.newAPIError != nil {
+		baseURL := ""
+		if channel != nil && channel.BaseURL != nil {
+			baseURL = *channel.BaseURL
+		}
 		c.JSON(http.StatusOK, gin.H{
 			"success":    false,
-			"message":    result.newAPIError.Error(),
+			"message":    common.CleanErrorMessage(result.newAPIError.Error(), baseURL),
 			"time":       consumedTime,
 			"error_code": result.newAPIError.GetErrorCode(),
 		})

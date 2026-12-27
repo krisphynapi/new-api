@@ -59,6 +59,17 @@ func StartPelicanWorkers() {
 				common.SysError(fmt.Sprintf("pelican worker %d exited", worker))
 			}(i)
 		}
+		queue := pelicanQueue
+		go func() {
+			ids, err := model.ListQueuedPelicanDrawingIDs()
+			if err != nil {
+				common.SysError("pelican: load queued drawings failed: " + err.Error())
+				return
+			}
+			for _, id := range ids {
+				queue <- id
+			}
+		}()
 		go pelicanSchedulerLoop()
 		common.SysLog(fmt.Sprintf("pelican workers started: %d", pelicanWorkers))
 	})
@@ -105,21 +116,22 @@ func queueScheduledPelicanDrawings() {
 	}
 }
 
-func queuePelicanTarget(target model.PelicanTarget, preferredPromptID int64, trigger string, settings model.PelicanSettingsPayload) (bool, error) {
+// queuePelicanTarget 创建一条落库任务并加入服务端队列。返回 nil, nil 表示同分组模型已有任务在运行。
+func queuePelicanTarget(target model.PelicanTarget, preferredPromptID int64, trigger string, settings model.PelicanSettingsPayload) (*model.PelicanDrawing, error) {
 	target.Group = strings.TrimSpace(target.Group)
 	target.Model = strings.TrimSpace(target.Model)
 	if target.Group == "" || target.Model == "" {
-		return false, fmt.Errorf("请先选择分组和模型")
+		return nil, fmt.Errorf("请先选择分组和模型")
 	}
 	if target.ModelDisplay == "" {
 		target.ModelDisplay = target.Model
 	}
 	active, err := model.HasActivePelicanDrawing(target.Group, target.Model)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	if active {
-		return false, nil
+		return nil, nil
 	}
 	var prompt *model.PelicanPrompt
 	if preferredPromptID > 0 {
@@ -128,12 +140,16 @@ func queuePelicanTarget(target model.PelicanTarget, preferredPromptID int64, tri
 		prompt, err = model.PickPelicanPoolPrompt()
 	}
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	maxTokens := max(0, settings.MaxTokens)
 	effort := strings.TrimSpace(settings.Effort)
 	if effort == "" {
 		effort = model.PelicanDefaultEffort
+	}
+	reviewStatus := model.PelicanReviewPending
+	if trigger == "schedule" {
+		reviewStatus = model.PelicanReviewAuto
 	}
 	row := &model.PelicanDrawing{
 		Group:        target.Group,
@@ -146,21 +162,22 @@ func queuePelicanTarget(target model.PelicanTarget, preferredPromptID int64, tri
 		MaxTokens:    maxTokens,
 		Status:       "queued",
 		Trigger:      trigger,
+		ReviewStatus: reviewStatus,
 		CreatedAt:    time.Now().Unix(),
 	}
 	if err := model.CreatePelicanDrawing(row); err != nil {
-		return false, err
+		return nil, err
 	}
 	if prompt.Id > 0 {
 		_ = model.TouchPelicanPrompt(prompt.Id)
 	}
 	if err := enqueuePelicanDrawing(row.Id); err != nil {
 		_ = model.UpdatePelicanDrawingFields(row.Id, map[string]any{
-			"status": "failed", "error": err.Error(), "finished_at": time.Now().Unix(),
+			"status": "failed", "error": common.CleanErrorMessage(err.Error()), "finished_at": time.Now().Unix(),
 		})
-		return false, err
+		return nil, err
 	}
-	return true, nil
+	return row, nil
 }
 
 func runPelicanDrawing(id int64) {
@@ -172,18 +189,15 @@ func runPelicanDrawing(id int64) {
 			})
 		}
 	}()
-	row, err := model.GetPelicanDrawing(id)
-	if err != nil || row.Status != "queued" {
+	start := time.Now()
+	row, claimed, err := model.ClaimQueuedPelicanDrawing(id, start.Unix())
+	if err != nil || !claimed || row == nil {
 		return
 	}
-	start := time.Now()
-	_ = model.UpdatePelicanDrawingFields(id, map[string]any{
-		"status": "running", "started_at": start.Unix(), "error": "",
-	})
 	text, err := samplePelicanText(row.Group, row.Model, row.Prompt, row.MaxTokens, row.Effort)
 	if err != nil {
 		_ = model.UpdatePelicanDrawingFields(id, map[string]any{
-			"status": "failed", "error": err.Error(), "duration_ms": time.Since(start).Milliseconds(),
+			"status": "failed", "error": common.CleanErrorMessage(err.Error()), "duration_ms": time.Since(start).Milliseconds(),
 			"finished_at": time.Now().Unix(),
 		})
 		return
@@ -342,6 +356,7 @@ func PelicanAdminUploadDrawing(c *gin.Context) {
 		Group: group, Model: modelName, ModelDisplay: display,
 		PromptTitle: title, Prompt: prompt, Effort: "manual", MaxTokens: 0,
 		SVG: svg, Status: "done", Trigger: "upload",
+		ReviewStatus: model.PelicanReviewApproved, ReviewedAt: now,
 		CreatedAt: now, StartedAt: now, FinishedAt: now,
 	}
 	if err := model.CreatePelicanDrawing(row); err != nil {
@@ -605,7 +620,7 @@ func PelicanDrawingDetail(c *gin.Context) {
 		return
 	}
 	row, err := model.GetPelicanDrawing(id)
-	if err != nil || row.Status != "done" {
+	if err != nil || row.Status != "done" || !model.IsPelicanReviewPublic(row.ReviewStatus) {
 		common.ApiErrorMsg(c, "drawing not found")
 		return
 	}
@@ -614,6 +629,31 @@ func PelicanDrawingDetail(c *gin.Context) {
 		"prompt_title": row.PromptTitle, "prompt": row.Prompt, "effort": row.Effort,
 		"max_tokens": row.MaxTokens, "duration_ms": row.DurationMs, "created_at": row.CreatedAt,
 		"image": base64.StdEncoding.EncodeToString([]byte(row.SVG)),
+	}})
+}
+
+func PelicanAdminDrawingDetail(c *gin.Context) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id <= 0 {
+		common.ApiErrorMsg(c, "invalid drawing id")
+		return
+	}
+	row, err := model.GetPelicanDrawing(id)
+	if err != nil {
+		common.ApiErrorMsg(c, "drawing not found")
+		return
+	}
+	image := ""
+	if row.Status == "done" && row.SVG != "" {
+		image = base64.StdEncoding.EncodeToString([]byte(row.SVG))
+	}
+	common.ApiSuccess(c, gin.H{"drawing": gin.H{
+		"id": row.Id, "group": row.Group, "model": row.Model, "model_display": row.ModelDisplay,
+		"prompt_title": row.PromptTitle, "prompt": row.Prompt, "effort": row.Effort,
+		"max_tokens": row.MaxTokens, "duration_ms": row.DurationMs, "created_at": row.CreatedAt,
+		"status": row.Status, "error": row.Error, "trigger": row.Trigger,
+		"review_status": row.ReviewStatus, "reviewed_at": row.ReviewedAt,
+		"started_at": row.StartedAt, "finished_at": row.FinishedAt, "image": image,
 	}})
 }
 
@@ -1043,36 +1083,35 @@ func PelicanAdminRun(c *gin.Context) {
 		Group    string `json:"group"`
 		Model    string `json:"model"`
 	}
-	_ = common.DecodeJson(c.Request.Body, &req)
+	if err := common.DecodeJson(c.Request.Body, &req); err != nil {
+		common.ApiErrorMsg(c, "invalid request body")
+		return
+	}
+	group := strings.TrimSpace(req.Group)
+	modelName := strings.TrimSpace(req.Model)
+	if group == "" || modelName == "" {
+		common.ApiErrorMsg(c, "请选择要测试的分组和模型")
+		return
+	}
 	settings, err := model.GetPelicanSettings()
 	if err != nil {
 		common.ApiError(c, err)
-		return
-	}
-	targets := settings.Targets
-	if strings.TrimSpace(req.Group) != "" || strings.TrimSpace(req.Model) != "" {
-		targets = []model.PelicanTarget{{Group: strings.TrimSpace(req.Group), Model: strings.TrimSpace(req.Model)}}
-	}
-	if len(targets) == 0 {
-		common.ApiErrorMsg(c, "请先在生成设置里添加目标分组和模型")
 		return
 	}
 	var preferred int64
 	if req.PromptId != nil {
 		preferred = *req.PromptId
 	}
-	queued := 0
-	for _, target := range targets {
-		ok, err := queuePelicanTarget(target, preferred, "manual", settings)
-		if err != nil {
-			common.ApiError(c, err)
-			return
-		}
-		if ok {
-			queued++
-		}
+	row, err := queuePelicanTarget(model.PelicanTarget{Group: group, Model: modelName}, preferred, "manual", settings)
+	if err != nil {
+		common.ApiError(c, err)
+		return
 	}
-	common.ApiSuccess(c, gin.H{"queued": queued})
+	if row == nil {
+		common.ApiErrorMsg(c, "该分组和模型已有任务正在进行中，请等待完成")
+		return
+	}
+	common.ApiSuccess(c, gin.H{"queued": 1, "drawing_id": row.Id})
 }
 
 func PelicanAdminDrawings(c *gin.Context) {
@@ -1083,6 +1122,49 @@ func PelicanAdminDrawings(c *gin.Context) {
 		return
 	}
 	common.ApiSuccess(c, gin.H{"drawings": rows})
+}
+
+func PelicanAdminReviewDrawing(c *gin.Context) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id <= 0 {
+		common.ApiErrorMsg(c, "invalid drawing id")
+		return
+	}
+	row, err := model.GetPelicanDrawing(id)
+	if err != nil || row.Status != "done" {
+		common.ApiErrorMsg(c, "only completed drawings can be reviewed")
+		return
+	}
+	var req struct {
+		Decision string `json:"decision"`
+	}
+	if err := common.DecodeJson(c.Request.Body, &req); err != nil {
+		common.ApiErrorMsg(c, "invalid request body")
+		return
+	}
+	var status string
+	switch strings.ToLower(strings.TrimSpace(req.Decision)) {
+	case "approve":
+		status = model.PelicanReviewApproved
+	case "reject":
+		status = model.PelicanReviewRejected
+	default:
+		common.ApiErrorMsg(c, "invalid review decision")
+		return
+	}
+	if err := model.UpdatePelicanDrawingFields(id, map[string]any{
+		"review_status": status,
+		"reviewed_at":   time.Now().Unix(),
+	}); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	updated, err := model.GetPelicanDrawing(id)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, gin.H{"drawing": updated})
 }
 
 func PelicanAdminRetryDrawing(c *gin.Context) {
@@ -1098,7 +1180,7 @@ func PelicanAdminRetryDrawing(c *gin.Context) {
 	}
 	if err := model.UpdatePelicanDrawingFields(id, map[string]any{
 		"status": "queued", "error": "", "duration_ms": 0, "started_at": 0, "finished_at": 0,
-		"created_at": time.Now().Unix(), "trigger": "retry", "svg": "",
+		"created_at": time.Now().Unix(), "svg": "",
 	}); err != nil {
 		common.ApiError(c, err)
 		return

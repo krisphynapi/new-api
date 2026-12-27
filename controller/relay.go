@@ -580,7 +580,7 @@ func RelayTaskFetch(c *gin.Context) {
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, &taskdto.TaskError{
 			Code:       "gen_relay_info_failed",
-			Message:    err.Error(),
+			Message:    common.CleanErrorMessage(err.Error()),
 			StatusCode: http.StatusInternalServerError,
 		})
 		return
@@ -1031,6 +1031,7 @@ func respondTaskError(c *gin.Context, taskErr *taskdto.TaskError) {
 	if taskErr.StatusCode == http.StatusTooManyRequests {
 		taskErr.Message = i18n.T(c, i18n.MsgRelayGroupUpstreamSaturated)
 	}
+	taskErr.Message = common.CleanErrorMessage(taskErr.Message)
 	c.JSON(taskErr.StatusCode, taskErr)
 }
 

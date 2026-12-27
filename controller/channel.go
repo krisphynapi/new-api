@@ -1887,7 +1887,7 @@ func GetTagModels(c *gin.Context) {
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"success": false,
-			"message": err.Error(),
+			"message": common.CleanErrorMessage(err.Error()),
 		})
 		return
 	}
@@ -2636,7 +2636,7 @@ func OllamaPullModel(c *gin.Context) {
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"success": false,
-			"message": fmt.Sprintf("Failed to pull model: %s", err.Error()),
+			"message": fmt.Sprintf("Failed to pull model: %s", common.CleanErrorMessage(err.Error())),
 		})
 		return
 	}
@@ -2715,7 +2715,7 @@ func OllamaPullModelStream(c *gin.Context) {
 
 	if err != nil {
 		errorData, _ := json.Marshal(gin.H{
-			"error": err.Error(),
+			"error": common.CleanErrorMessage(err.Error()),
 		})
 		fmt.Fprintf(c.Writer, "data: %s\n\n", string(errorData))
 	} else {
@@ -2782,7 +2782,7 @@ func OllamaDeleteModel(c *gin.Context) {
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"success": false,
-			"message": fmt.Sprintf("Failed to delete model: %s", err.Error()),
+			"message": fmt.Sprintf("Failed to delete model: %s", common.CleanErrorMessage(err.Error())),
 		})
 		return
 	}

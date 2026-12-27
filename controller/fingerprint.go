@@ -439,7 +439,7 @@ func sanitizeFingerprintError(message string) string {
 			message = message[:index] + "[redacted]"
 		}
 	}
-	return message
+	return common.CleanErrorMessage(message)
 }
 
 // CreateFingerprintRecord 落一条公开记录。测试人只入库，不对外。

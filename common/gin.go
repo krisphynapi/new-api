@@ -294,16 +294,48 @@ func ApiError(c *gin.Context, err error) {
 func ApiErrorStatus(c *gin.Context, status int, err error, fields ...gin.H) {
 	body := gin.H{
 		"success": false,
-		"message": err.Error(),
+		"message": CleanErrorMessage(err.Error()),
 	}
 	var message *Message
 	if errors.As(err, &message) {
-		maps.Copy(body, message.Fields())
+		messageFields := message.Fields()
+		messageFields["message_key"] = StripErrorLinks(message.Key)
+		if message.Params != nil {
+			messageFields["message_params"] = scrubErrorLinks(message.Params)
+		}
+		maps.Copy(body, messageFields)
 	}
 	for _, extra := range fields {
 		maps.Copy(body, extra)
 	}
 	c.JSON(status, body)
+}
+
+func scrubErrorLinks(value any) any {
+	switch v := value.(type) {
+	case string:
+		return StripErrorLinks(v)
+	case map[string]any:
+		scrubbed := make(map[string]any, len(v))
+		for key, item := range v {
+			scrubbed[StripErrorLinks(key)] = scrubErrorLinks(item)
+		}
+		return scrubbed
+	case []any:
+		scrubbed := make([]any, len(v))
+		for i, item := range v {
+			scrubbed[i] = scrubErrorLinks(item)
+		}
+		return scrubbed
+	case []string:
+		scrubbed := make([]string, len(v))
+		for i, item := range v {
+			scrubbed[i] = StripErrorLinks(item)
+		}
+		return scrubbed
+	default:
+		return value
+	}
 }
 
 // ApiErrorT responds with a web console message; key is the English source
@@ -327,7 +359,7 @@ func ApiSuccessT(c *gin.Context, key string, data any, params ...map[string]any)
 func ApiErrorMsg(c *gin.Context, msg string) {
 	c.JSON(http.StatusOK, gin.H{
 		"success": false,
-		"message": msg,
+		"message": CleanErrorMessage(msg),
 	})
 }
 
@@ -345,7 +377,7 @@ func ApiErrorI18n(c *gin.Context, key string, args ...map[string]any) {
 	msg := TranslateMessage(c, key, args...)
 	c.JSON(http.StatusOK, gin.H{
 		"success": false,
-		"message": msg,
+		"message": CleanErrorMessage(msg),
 	})
 }
 

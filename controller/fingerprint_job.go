@@ -41,16 +41,16 @@ type fingerprintChallenge struct {
 }
 
 type fingerprintJobSample struct {
-	Index         int    `json:"index"`
-	Prompt        string `json:"prompt"`
-	ExpectedCount int    `json:"expected_count"`
-	Status        string `json:"status"`
-	Text          string `json:"text,omitempty"`
-	Model         string `json:"model,omitempty"`
-	ChannelId     int    `json:"channel_id,omitempty"`
-	ParsedNumbers int                `json:"parsed_numbers"`
-	Error         string             `json:"error,omitempty"`
-	Usage         *fingerprintUsage  `json:"usage,omitempty"`
+	Index         int               `json:"index"`
+	Prompt        string            `json:"prompt"`
+	ExpectedCount int               `json:"expected_count"`
+	Status        string            `json:"status"`
+	Text          string            `json:"text,omitempty"`
+	Model         string            `json:"model,omitempty"`
+	ChannelId     int               `json:"channel_id,omitempty"`
+	ParsedNumbers int               `json:"parsed_numbers"`
+	Error         string            `json:"error,omitempty"`
+	Usage         *fingerprintUsage `json:"usage,omitempty"`
 }
 
 type fingerprintJobCreateRequest struct {
@@ -175,7 +175,7 @@ func CreateFingerprintJob(c *gin.Context) {
 	}
 	if err := enqueueFingerprintJob(job.Id); err != nil {
 		model.UpdateFingerprintJobFields(job.Id, map[string]any{
-			"status": "failed", "stage": "finished", "error": err.Error(), "finished_at": time.Now().Unix(),
+			"status": "failed", "stage": "finished", "error": common.CleanErrorMessage(err.Error()), "finished_at": time.Now().Unix(),
 		})
 		common.ApiErrorMsg(c, err.Error())
 		return
@@ -218,23 +218,23 @@ func ListFingerprintJobs(c *gin.Context) {
 	}
 	// 列表只给摘要：三条回答动辄几十 KB，翻页时没必要背下来。
 	type fingerprintJobSummary struct {
-		Id           int64  `json:"id"`
-		Group        string `json:"group"`
-		Model        string `json:"model"`
-		ModelDisplay string `json:"model_display"`
-		Status       string `json:"status"`
-		Stage        string `json:"stage"`
-		Progress     int    `json:"progress"`
-		RecordId     int64  `json:"record_id"`
-		Error        string `json:"error"`
-		CreatedAt    int64  `json:"created_at"`
-		StartedAt    int64  `json:"started_at"`
-		FinishedAt   int64  `json:"finished_at"`
-		Decision     string `json:"decision"`
-		Prediction   string `json:"prediction"`
-		PredictionNm string `json:"prediction_name"`
-		Probability  float64 `json:"probability"`
-		UsedOutputs  int    `json:"used_outputs"`
+		Id           int64    `json:"id"`
+		Group        string   `json:"group"`
+		Model        string   `json:"model"`
+		ModelDisplay string   `json:"model_display"`
+		Status       string   `json:"status"`
+		Stage        string   `json:"stage"`
+		Progress     int      `json:"progress"`
+		RecordId     int64    `json:"record_id"`
+		Error        string   `json:"error"`
+		CreatedAt    int64    `json:"created_at"`
+		StartedAt    int64    `json:"started_at"`
+		FinishedAt   int64    `json:"finished_at"`
+		Decision     string   `json:"decision"`
+		Prediction   string   `json:"prediction"`
+		PredictionNm string   `json:"prediction_name"`
+		Probability  float64  `json:"probability"`
+		UsedOutputs  int      `json:"used_outputs"`
 		Palette      []string `json:"palette"`
 	}
 	summary := make([]fingerprintJobSummary, 0, len(jobs))
@@ -565,7 +565,7 @@ func updateFingerprintJobSamples(id int64, samples []fingerprintJobSample) error
 
 func finishFingerprintJob(id int64, status, message string, samples []fingerprintJobSample, used int) {
 	fields := map[string]any{
-		"status": status, "stage": "finished", "error": message, "finished_at": time.Now().Unix(),
+		"status": status, "stage": "finished", "error": common.CleanErrorMessage(message), "finished_at": time.Now().Unix(),
 	}
 	if len(samples) > 0 {
 		raw, _ := common.Marshal(samples)

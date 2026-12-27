@@ -323,7 +323,7 @@ func sanitizeFetchModelsError(err error, key string) error {
 		message = strings.ReplaceAll(message, url.QueryEscape(key), "[REDACTED]")
 		message = strings.ReplaceAll(message, url.PathEscape(key), "[REDACTED]")
 	}
-	return errors.New(message)
+	return errors.New(common.CleanErrorMessage(message))
 }
 
 func sanitizeAdvancedCustomRequestError(err error, key string, requestURL string) error {

@@ -15,6 +15,8 @@ export type PelicanDrawing = {
   status?: 'queued' | 'running' | 'done' | 'failed'
   error?: string
   trigger?: string
+  review_status?: 'pending' | 'approved' | 'rejected' | 'auto' | ''
+  reviewed_at?: number
   created_at: number
   started_at?: number
   finished_at?: number
@@ -258,12 +260,12 @@ export async function uploadPelicanDrawing(payload: {
   ).data.drawing
 }
 
-export async function runPelicanGeneration(payload?: {
+export async function runPelicanGeneration(payload: {
   prompt_id?: number
-  group?: string
-  model?: string
+  group: string
+  model: string
 }): Promise<number> {
-  const res = await api.post('/api/pelican/admin/run', payload ?? {}, {
+  const res = await api.post('/api/pelican/admin/run', payload, {
     skipErrorHandler: true,
   })
   return (requireServerSuccess(res.data) as { data: { queued: number } }).data
@@ -280,6 +282,33 @@ export async function listPelicanAdminDrawings(
   return (
     requireServerSuccess(res.data) as { data: { drawings: PelicanDrawing[] } }
   ).data.drawings
+}
+
+export async function getPelicanAdminDrawing(
+  id: number
+): Promise<PelicanDrawingDetail> {
+  const res = await api.get(`/api/pelican/admin/drawings/${id}`, {
+    skipErrorHandler: true,
+  })
+  return (
+    requireServerSuccess(res.data) as {
+      data: { drawing: PelicanDrawingDetail }
+    }
+  ).data.drawing
+}
+
+export async function reviewPelicanDrawing(
+  id: number,
+  decision: 'approve' | 'reject'
+): Promise<PelicanDrawing> {
+  const res = await api.post(
+    `/api/pelican/admin/drawings/${id}/review`,
+    { decision },
+    { skipErrorHandler: true }
+  )
+  return (
+    requireServerSuccess(res.data) as { data: { drawing: PelicanDrawing } }
+  ).data.drawing
 }
 
 export async function retryPelicanDrawing(id: number): Promise<number> {

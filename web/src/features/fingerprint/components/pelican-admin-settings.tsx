@@ -1,10 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Plus, Play, Save, Trash2 } from 'lucide-react'
+import { AlertTriangle, Plus, Save, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
-import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Combobox } from '@/components/ui/combobox'
@@ -16,7 +15,6 @@ import { Switch } from '@/components/ui/switch'
 import { getFingerprintCatalog } from '../api'
 import {
   getPelicanSettings,
-  runPelicanGeneration,
   savePelicanSettings,
   type PelicanSettings,
 } from '../pelican-api'
@@ -45,7 +43,6 @@ export function PelicanAdminSettings() {
   const [maxTokensInput, setMaxTokensInput] = useState('0')
   const [group, setGroup] = useState('')
   const [model, setModel] = useState('')
-  const [confirmRunOpen, setConfirmRunOpen] = useState(false)
 
   const settingsQuery = useQuery({
     queryKey: ['pelican', 'admin', 'settings'],
@@ -106,31 +103,6 @@ export function PelicanAdminSettings() {
     },
   })
 
-  const runMutation = useMutation({
-    mutationFn: async () => {
-      await savePelicanSettings(draft)
-      return runPelicanGeneration()
-    },
-    onSuccess: (queued) => {
-      toast.success(
-        queued > 0
-          ? t('Queued {{count}} generation tasks', { count: queued })
-          : t(
-              'No new tasks were queued. Tasks for these targets may still be running.'
-            )
-      )
-      void queryClient.invalidateQueries({
-        queryKey: ['pelican', 'admin', 'drawings'],
-      })
-      void queryClient.invalidateQueries({ queryKey: ['pelican', 'groups'] })
-    },
-    onError: (error: unknown) => {
-      toast.error(
-        error instanceof Error ? error.message : t('Failed to start generation')
-      )
-    },
-  })
-
   const addTarget = () => {
     if (!group || !model) return
     if (
@@ -165,14 +137,16 @@ export function PelicanAdminSettings() {
     )
   }
 
-  const busy = saveMutation.isPending || runMutation.isPending
+  const busy = saveMutation.isPending
 
   return (
     <div className='space-y-4'>
       <div className='flex items-start gap-2.5 rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2.5 text-xs leading-relaxed text-amber-800 dark:text-amber-300'>
         <AlertTriangle className='mt-0.5 size-4 shrink-0' />
         <p>
-          {t('Running generation calls upstream models and consumes quota.')}
+          {t(
+            'Scheduled tests call upstream models and consume quota. Successful drawings are published to the gallery automatically.'
+          )}
         </p>
       </div>
 
@@ -259,7 +233,9 @@ export function PelicanAdminSettings() {
           <div>
             <h3 className='text-sm font-semibold'>{t('Generation targets')}</h3>
             <p className='text-muted-foreground mt-0.5 text-xs'>
-              {t('Each target receives one drawing per generation round.')}
+              {t(
+                'Each target receives one drawing per interval. Successful results are published automatically.'
+              )}
             </p>
           </div>
           <Badge variant='secondary'>
@@ -326,19 +302,6 @@ export function PelicanAdminSettings() {
       <div className='flex flex-wrap items-center justify-end gap-2 border-t pt-3'>
         <Button
           type='button'
-          variant='outline'
-          disabled={busy || draft.targets.length === 0}
-          onClick={() => setConfirmRunOpen(true)}
-        >
-          {runMutation.isPending ? (
-            <Spinner className='size-4' />
-          ) : (
-            <Play className='size-4' />
-          )}
-          {t('Generate now')}
-        </Button>
-        <Button
-          type='button'
           disabled={busy}
           onClick={() => saveMutation.mutate()}
         >
@@ -350,22 +313,6 @@ export function PelicanAdminSettings() {
           {t('Save settings')}
         </Button>
       </div>
-
-      <ConfirmDialog
-        open={confirmRunOpen}
-        onOpenChange={(open) => {
-          if (!runMutation.isPending) setConfirmRunOpen(open)
-        }}
-        title={t('Generate now')}
-        desc={t('Running generation calls upstream models and consumes quota.')}
-        destructive
-        isLoading={runMutation.isPending}
-        confirmText={t('Confirm')}
-        handleConfirm={() => {
-          setConfirmRunOpen(false)
-          runMutation.mutate()
-        }}
-      />
     </div>
   )
 }

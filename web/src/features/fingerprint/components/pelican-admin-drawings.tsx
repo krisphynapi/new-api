@@ -1,93 +1,76 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ImageOff, RefreshCw, RotateCcw, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { ImageOff, RefreshCw } from 'lucide-react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
 
-import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 
-import {
-  deletePelicanDrawing,
-  listPelicanAdminDrawings,
-  retryPelicanDrawing,
-  type PelicanDrawing,
-} from '../pelican-api'
+import { listPelicanAdminDrawings, type PelicanDrawing } from '../pelican-api'
+import { PelicanAdminDrawingCard } from './pelican-admin-drawing-card'
 import { PelicanAdminUploadDrawing } from './pelican-admin-upload-drawing'
 
-const STATUS_LABELS: Record<string, string> = {
-  queued: 'Queued',
-  running: 'Running',
-  done: 'Done',
-  failed: 'Failed',
-}
+type GalleryFilter = 'all' | 'pending' | 'published' | 'rejected'
 
-const STATUS_VARIANTS: Record<
-  string,
-  'default' | 'secondary' | 'destructive' | 'outline'
-> = {
-  queued: 'secondary',
-  running: 'secondary',
-  done: 'default',
-  failed: 'destructive',
+function reviewOf(item: PelicanDrawing): string {
+  if (item.review_status) return item.review_status
+  return item.status === 'done' ? 'approved' : 'pending'
 }
 
 export function PelicanAdminDrawings() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const [pendingDelete, setPendingDelete] = useState<PelicanDrawing | null>(
-    null
-  )
-  const [pendingRetry, setPendingRetry] = useState<PelicanDrawing | null>(null)
+  const [filter, setFilter] = useState<GalleryFilter>('all')
 
   const drawingsQuery = useQuery({
     queryKey: ['pelican', 'admin', 'drawings'],
-    queryFn: () => listPelicanAdminDrawings(60),
+    queryFn: () => listPelicanAdminDrawings(100),
     refetchInterval: 15_000,
   })
 
-  const retryMutation = useMutation({
-    mutationFn: (id: number) => retryPelicanDrawing(id),
-    onSuccess: () => {
-      toast.success(t('Task requeued'))
-      setPendingRetry(null)
-      void queryClient.invalidateQueries({
-        queryKey: ['pelican', 'admin', 'drawings'],
-      })
-    },
-    onError: (error: unknown) => {
-      toast.error(
-        error instanceof Error ? error.message : t('Failed to retry task')
-      )
-    },
-  })
+  const drawings = drawingsQuery.data ?? []
+  const counts = useMemo(() => {
+    const done = drawings.filter((item) => item.status === 'done')
+    return {
+      all: drawings.length,
+      pending: done.filter((item) => reviewOf(item) === 'pending').length,
+      published: done.filter((item) => {
+        const review = reviewOf(item)
+        return review === 'approved' || review === 'auto'
+      }).length,
+      rejected: done.filter((item) => reviewOf(item) === 'rejected').length,
+    }
+  }, [drawings])
 
-  const deleteMutation = useMutation({
-    mutationFn: (id: number) => deletePelicanDrawing(id),
-    onSuccess: () => {
-      toast.success(t('Drawing deleted'))
-      setPendingDelete(null)
-      void queryClient.invalidateQueries({
-        queryKey: ['pelican', 'admin', 'drawings'],
-      })
-      void queryClient.invalidateQueries({ queryKey: ['pelican', 'groups'] })
+  const filtered = useMemo(() => {
+    if (filter === 'all') return drawings
+    return drawings.filter((item) => {
+      if (item.status !== 'done') return false
+      const review = reviewOf(item)
+      if (filter === 'published') {
+        return review === 'approved' || review === 'auto'
+      }
+      return review === filter
+    })
+  }, [drawings, filter])
+
+  const filters: { value: GalleryFilter; label: string; count: number }[] = [
+    { value: 'all', label: t('All'), count: counts.all },
+    { value: 'pending', label: t('Pending review'), count: counts.pending },
+    {
+      value: 'published',
+      label: t('Published to gallery'),
+      count: counts.published,
     },
-    onError: (error: unknown) => {
-      toast.error(
-        error instanceof Error ? error.message : t('Failed to delete drawing')
-      )
-    },
-  })
+    { value: 'rejected', label: t('Rejected'), count: counts.rejected },
+  ]
 
   const refresh = () => {
     void queryClient.invalidateQueries({
       queryKey: ['pelican', 'admin', 'drawings'],
     })
   }
-
-  const drawings = drawingsQuery.data ?? []
 
   return (
     <div className='space-y-3'>
@@ -96,17 +79,35 @@ export function PelicanAdminDrawings() {
       <div className='flex flex-wrap items-center justify-between gap-2'>
         <div className='min-w-0'>
           <div className='flex items-center gap-2'>
-            <p className='text-sm font-semibold'>{t('Drawings')}</p>
+            <p className='text-sm font-semibold'>{t('Gallery management')}</p>
             <Badge variant='secondary'>{drawings.length}</Badge>
           </div>
           <p className='text-muted-foreground mt-0.5 text-xs'>
-            {t('Recent generation jobs and drawings, including failed tasks.')}
+            {t(
+              'Approve, reject, retry, or remove drawings from the public gallery.'
+            )}
           </p>
         </div>
         <Button variant='outline' size='sm' onClick={refresh}>
           <RefreshCw className='size-3.5' />
           {t('Refresh')}
         </Button>
+      </div>
+
+      <div className='flex flex-wrap gap-1.5'>
+        {filters.map((item) => (
+          <Button
+            key={item.value}
+            type='button'
+            size='sm'
+            variant={filter === item.value ? 'default' : 'outline'}
+            className='h-8'
+            onClick={() => setFilter(item.value)}
+          >
+            {item.label}
+            <span className='ml-1 text-[11px] opacity-70'>{item.count}</span>
+          </Button>
+        ))}
       </div>
 
       {drawingsQuery.isLoading ? (
@@ -117,117 +118,18 @@ export function PelicanAdminDrawings() {
         <div className='border-destructive/30 bg-destructive/5 rounded-md border p-3 text-sm'>
           <p className='text-destructive'>{t('Failed to load drawings')}</p>
         </div>
-      ) : drawings.length ? (
-        <div className='space-y-2'>
-          {drawings.map((item) => (
-            <div
-              key={item.id}
-              className='bg-background hover:border-primary/30 rounded-lg border p-3 transition-colors'
-            >
-              <div className='flex flex-wrap items-start justify-between gap-2'>
-                <div className='min-w-0 flex-1'>
-                  <div className='flex flex-wrap items-center gap-2'>
-                    <Badge
-                      variant={
-                        STATUS_VARIANTS[item.status ?? 'done'] ?? 'outline'
-                      }
-                    >
-                      {t(
-                        STATUS_LABELS[item.status ?? 'done'] ??
-                          item.status ??
-                          'done'
-                      )}
-                    </Badge>
-                    <span className='text-sm font-semibold break-all'>
-                      {item.model_display || item.model}
-                    </span>
-                    <Badge variant='outline'>{item.group}</Badge>
-                    {item.trigger === 'upload' ? (
-                      <Badge variant='secondary'>{t('Manual upload')}</Badge>
-                    ) : null}
-                    <span className='text-muted-foreground text-xs'>
-                      #{item.id} ·{' '}
-                      {new Date(item.created_at * 1000).toLocaleString()}
-                    </span>
-                  </div>
-                  <p className='text-muted-foreground mt-1.5 line-clamp-3 text-xs leading-relaxed break-words whitespace-pre-wrap'>
-                    {item.prompt_title ? `${item.prompt_title} · ` : ''}
-                    {item.prompt}
-                  </p>
-                  {item.error ? (
-                    <p className='text-destructive mt-1.5 text-xs break-words'>
-                      {item.error}
-                    </p>
-                  ) : null}
-                </div>
-                <div className='flex shrink-0 items-center gap-1'>
-                  {item.status === 'failed' ? (
-                    <Button
-                      variant='outline'
-                      size='sm'
-                      disabled={retryMutation.isPending}
-                      onClick={() => setPendingRetry(item)}
-                    >
-                      <RotateCcw className='size-3.5' />
-                      {t('Retry')}
-                    </Button>
-                  ) : null}
-                  <Button
-                    variant='ghost'
-                    size='icon-sm'
-                    className='text-muted-foreground hover:text-destructive'
-                    disabled={
-                      item.status === 'running' || item.status === 'queued'
-                    }
-                    aria-label={t('Delete')}
-                    title={t('Delete')}
-                    onClick={() => setPendingDelete(item)}
-                  >
-                    <Trash2 className='size-4' />
-                  </Button>
-                </div>
-              </div>
-            </div>
+      ) : filtered.length ? (
+        <div className='space-y-2.5'>
+          {filtered.map((item) => (
+            <PelicanAdminDrawingCard key={item.id} drawing={item} />
           ))}
         </div>
       ) : (
         <div className='text-muted-foreground flex flex-col items-center gap-2 rounded-lg border border-dashed px-3 py-10 text-center text-sm'>
           <ImageOff className='size-5 opacity-60' />
-          {t('No tasks yet')}
+          {t('No drawings match this filter')}
         </div>
       )}
-
-      <ConfirmDialog
-        open={pendingRetry !== null}
-        onOpenChange={(open) => {
-          if (!open && !retryMutation.isPending) setPendingRetry(null)
-        }}
-        title={t('Retry')}
-        desc={t('Retrying also calls upstream again and consumes quota.')}
-        destructive
-        isLoading={retryMutation.isPending}
-        confirmText={t('Confirm')}
-        handleConfirm={() => {
-          if (pendingRetry) retryMutation.mutate(pendingRetry.id)
-        }}
-      />
-
-      <ConfirmDialog
-        open={pendingDelete !== null}
-        onOpenChange={(open) => {
-          if (!open && !deleteMutation.isPending) setPendingDelete(null)
-        }}
-        title={t('Delete drawing')}
-        desc={t(
-          'This removes the drawing from the gallery. This action cannot be undone.'
-        )}
-        destructive
-        isLoading={deleteMutation.isPending}
-        confirmText={t('Delete')}
-        handleConfirm={() => {
-          if (pendingDelete) deleteMutation.mutate(pendingDelete.id)
-        }}
-      />
     </div>
   )
 }

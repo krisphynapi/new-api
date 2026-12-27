@@ -138,3 +138,15 @@ func MaskEmail(email string) string {
 func MaskSensitiveInfo(str string, upstreamURLs ...string) string {
 	return kitutil.MaskSensitiveInfo(str, upstreamURLs...)
 }
+
+// StripErrorLinks removes every URL, domain and host from user-visible error
+// text. Callers use it on errors that do not pass through relaykit masking.
+func StripErrorLinks(str string) string {
+	return kitutil.StripLinks(str)
+}
+
+// CleanErrorMessage masks credentials and upstream addresses, then removes all
+// links and hostnames so no URL can leak in an API error response.
+func CleanErrorMessage(str string, upstreamURLs ...string) string {
+	return kitutil.StripLinks(kitutil.MaskSensitiveInfo(str, upstreamURLs...))
+}

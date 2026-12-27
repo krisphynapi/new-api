@@ -159,9 +159,9 @@ func (e *NewAPIError) MaskSensitiveError(upstreamURLs ...string) string {
 	}
 	errStr := e.Err.Error()
 	if e.errorCode == ErrorCodeCountTokenFailed {
-		return errStr
+		return kitutil.StripLinks(errStr)
 	}
-	return kitutil.MaskSensitiveInfo(errStr, upstreamURLs...)
+	return kitutil.StripLinks(kitutil.MaskSensitiveInfo(errStr, upstreamURLs...))
 }
 
 func (e *NewAPIError) MaskSensitiveErrorWithStatusCode(upstreamURLs ...string) string {
@@ -211,6 +211,7 @@ func (e *NewAPIError) ToOpenAIError(upstreamURLs ...string) OpenAIError {
 	if e.errorCode != ErrorCodeCountTokenFailed {
 		result.Message = kitutil.MaskSensitiveInfo(result.Message, upstreamURLs...)
 	}
+	result.Message = kitutil.StripLinks(result.Message)
 	if result.Message == "" {
 		result.Message = string(e.errorType)
 	}
@@ -241,6 +242,7 @@ func (e *NewAPIError) ToClaudeError(upstreamURLs ...string) ClaudeError {
 	if e.errorCode != ErrorCodeCountTokenFailed {
 		result.Message = kitutil.MaskSensitiveInfo(result.Message, upstreamURLs...)
 	}
+	result.Message = kitutil.StripLinks(result.Message)
 	if result.Message == "" {
 		result.Message = string(e.errorType)
 	}

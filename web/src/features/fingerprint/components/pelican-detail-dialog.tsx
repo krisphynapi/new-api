@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Copy } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -41,6 +43,7 @@ export function PelicanDetailDialog(props: {
   onClose: () => void
 }) {
   const { t } = useTranslation()
+  const [copied, setCopied] = useState(false)
   const detailQuery = useQuery({
     queryKey: ['pelican', 'drawing', props.drawingId],
     queryFn: () => getPelicanDrawing(props.drawingId as number),
@@ -56,6 +59,21 @@ export function PelicanDetailDialog(props: {
       ? props.orderedIds[index + 1]
       : null
   const effortKey = detail?.effort || 'default'
+
+  useEffect(() => {
+    setCopied(false)
+  }, [props.drawingId])
+
+  const copyPrompt = async () => {
+    if (!detail?.prompt) return
+    try {
+      await navigator.clipboard.writeText(detail.prompt)
+      setCopied(true)
+      toast.success(t('Prompt copied'))
+    } catch {
+      toast.error(t('Failed to copy prompt'))
+    }
+  }
 
   return (
     <Dialog
@@ -146,8 +164,26 @@ export function PelicanDetailDialog(props: {
             </div>
 
             <div>
-              <div className='text-muted-foreground mb-1.5 text-xs font-medium'>
-                {t('Drawing prompt')}
+              <div className='mb-1.5 flex items-center justify-between gap-2'>
+                <span className='text-muted-foreground text-xs font-medium'>
+                  {t('Drawing prompt')}
+                </span>
+                {detail.prompt ? (
+                  <Button
+                    type='button'
+                    variant='ghost'
+                    size='sm'
+                    className='h-7 gap-1.5 px-2 text-xs'
+                    onClick={() => void copyPrompt()}
+                  >
+                    {copied ? (
+                      <Check className='size-3.5' />
+                    ) : (
+                      <Copy className='size-3.5' />
+                    )}
+                    {copied ? t('Copied') : t('Copy prompt')}
+                  </Button>
+                ) : null}
               </div>
               <p className='bg-muted/20 max-h-40 overflow-y-auto rounded-lg border p-3 text-sm leading-relaxed whitespace-pre-wrap'>
                 {detail.prompt}

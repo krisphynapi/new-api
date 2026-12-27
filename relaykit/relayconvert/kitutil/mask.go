@@ -10,7 +10,17 @@ import (
 	"github.com/MoeForge/moego/regexp"
 )
 
+// LinkPlaceholder replaces every URL, domain, or host in user-visible errors.
+const LinkPlaceholder = "[link hidden]"
+
 var (
+	// linkURLPattern matches any scheme URL in an error message.
+	linkURLPattern = regexp.MustCompile(`(?i)[a-z][a-z0-9+.-]{1,15}://[^\s"<>{}]+`)
+	// bareDomainPattern matches dotted hosts; callers confirm the final label is
+	// a known TLD or a two-letter country code so event names such as
+	// response.output_text.delta stay readable.
+	bareDomainPattern = regexp.MustCompile(`(?i)\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}\b`)
+	localhostPattern  = regexp.MustCompile(`(?i)\blocalhost(?::\d{1,5})?\b`)
 	// maskURLPattern stops at characters a URL cannot contain unescaped, such
 	// as double quotes and angle or curly brackets, so a URL quoted in an error
 	// keeps its delimiters. Apostrophes and parentheses are valid inside a URL;
@@ -83,6 +93,65 @@ func maskURLQuery(rawQuery string) string {
 		maskedParams = append(maskedParams, key+"=***")
 	}
 	return "?" + strings.Join(maskedParams, "&")
+}
+
+var knownDomainTLDs = map[string]struct{}{
+	"com": {}, "net": {}, "org": {}, "edu": {}, "gov": {}, "mil": {}, "int": {},
+	"info": {}, "biz": {}, "name": {}, "pro": {}, "xyz": {}, "top": {}, "site": {},
+	"online": {}, "tech": {}, "cloud": {}, "app": {}, "dev": {}, "ai": {}, "io": {},
+	"co": {}, "me": {}, "tv": {}, "cc": {}, "vip": {}, "club": {}, "shop": {}, "store": {},
+	"link": {}, "live": {}, "world": {}, "space": {}, "fun": {}, "icu": {}, "buzz": {},
+	"work": {}, "art": {}, "design": {}, "email": {}, "news": {}, "blog": {}, "wiki": {},
+	"host": {}, "press": {}, "website": {}, "digital": {}, "agency": {}, "solutions": {},
+	"services": {}, "network": {}, "systems": {}, "software": {}, "mobi": {}, "asia": {},
+	"ltd": {}, "group": {}, "games": {}, "game": {}, "video": {}, "music": {}, "photo": {},
+	"pics": {}, "studio": {}, "media": {}, "social": {}, "life": {}, "today": {},
+	"academy": {}, "center": {}, "cn": {}, "hk": {}, "tw": {}, "mo": {},
+	"sg": {}, "jp": {}, "kr": {}, "us": {}, "uk": {}, "de": {}, "fr": {}, "ru": {},
+	"nl": {}, "it": {}, "es": {}, "pt": {}, "se": {}, "no": {}, "fi": {}, "pl": {},
+	"ch": {}, "ca": {}, "au": {}, "nz": {}, "in": {}, "id": {}, "my": {}, "th": {},
+	"vn": {}, "ph": {}, "tr": {}, "ae": {}, "sa": {}, "br": {}, "mx": {}, "ar": {},
+	"cl": {}, "za": {}, "eg": {}, "il": {}, "ir": {}, "kz": {}, "ua": {}, "by": {},
+	"cz": {}, "sk": {}, "hu": {}, "ro": {}, "bg": {}, "gr": {}, "dk": {}, "ie": {},
+	"be": {}, "at": {}, "eu": {},
+}
+
+func isKnownDomainTLD(tld string) bool {
+	if len(tld) == 2 {
+		return true
+	}
+	_, ok := knownDomainTLDs[tld]
+	return ok
+}
+
+// StripLinks removes every URL, domain name, localhost and IP address from a
+// message. It is intended for error text returned to API clients or stored in
+// user-visible error logs, where upstream hosts and links must never appear.
+func StripLinks(str string) string {
+	if str == "" {
+		return str
+	}
+	str = linkURLPattern.ReplaceAllStringFunc(str, func(match string) string {
+		trimmed := strings.TrimRight(match, ".,;:!?')")
+		return LinkPlaceholder + match[len(trimmed):]
+	})
+	str = bareDomainPattern.ReplaceAllStringFunc(str, func(match string) string {
+		parts := strings.Split(match, ".")
+		tld := strings.ToLower(parts[len(parts)-1])
+		if isKnownDomainTLD(tld) {
+			return LinkPlaceholder
+		}
+		return match
+	})
+	str = localhostPattern.ReplaceAllString(str, LinkPlaceholder)
+	str = maskBracketedIPv6Pattern.ReplaceAllStringFunc(str, func(match string) string {
+		if net.ParseIP(maskBracketedIPv6Pattern.FindStringSubmatch(match)[1]) == nil {
+			return match
+		}
+		return "[***]"
+	})
+	str = maskIPPattern.ReplaceAllString(str, "***.***.***.***")
+	return str
 }
 
 // MaskSensitiveInfo masks the upstream addresses in str and leaves every other

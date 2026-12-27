@@ -623,6 +623,8 @@ func SetApiRouter(router *gin.Engine) {
 			pelicanAdminRoute.POST("/run", controller.PelicanAdminRun)
 			pelicanAdminRoute.POST("/upload-drawing", controller.PelicanAdminUploadDrawing)
 			pelicanAdminRoute.GET("/drawings", controller.PelicanAdminDrawings)
+			pelicanAdminRoute.GET("/drawings/:id", controller.PelicanAdminDrawingDetail)
+			pelicanAdminRoute.POST("/drawings/:id/review", controller.PelicanAdminReviewDrawing)
 			pelicanAdminRoute.POST("/drawings/:id/retry", controller.PelicanAdminRetryDrawing)
 			pelicanAdminRoute.DELETE("/drawings/:id", controller.PelicanAdminDeleteDrawing)
 		}

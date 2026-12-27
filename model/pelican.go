@@ -18,6 +18,19 @@ const (
 	PelicanGroupPreviewLimit      = 24
 )
 
+// 作品审核状态：定时任务成功即自动公开；手动测试先进入待审核；
+// 上传的作品视为管理员已确认；被移出画廊的作品标记为 rejected。
+const (
+	PelicanReviewPending  = "pending"
+	PelicanReviewApproved = "approved"
+	PelicanReviewRejected = "rejected"
+	PelicanReviewAuto     = "auto"
+)
+
+func IsPelicanReviewPublic(status string) bool {
+	return status == PelicanReviewApproved || status == PelicanReviewAuto
+}
+
 // PelicanPrompt 是自行车测试的提示词池。每个作品都会保存生成当时的提示词快照，
 // 因此管理员后续修改或删除提示词不会影响已经展示出来的作品。
 type PelicanPrompt struct {
@@ -77,7 +90,9 @@ type PelicanDrawing struct {
 	SVG          string `json:"-" gorm:"type:text"`
 	Status       string `json:"status" gorm:"type:varchar(16);index"` // queued / running / done / failed
 	Error        string `json:"error,omitempty" gorm:"type:text"`
-	Trigger      string `json:"trigger" gorm:"type:varchar(16)"` // schedule / manual / retry
+	Trigger      string `json:"trigger" gorm:"type:varchar(16)"` // schedule / manual / upload
+	ReviewStatus string `json:"review_status" gorm:"type:varchar(16);not null;default:approved;index"`
+	ReviewedAt   int64  `json:"reviewed_at"`
 	CreatedAt    int64  `json:"created_at" gorm:"index:idx_pelican_group_created,priority:2"`
 	StartedAt    int64  `json:"started_at"`
 	FinishedAt   int64  `json:"finished_at"`
@@ -657,6 +672,37 @@ func LastPelicanDrawingAt(group, modelName string) (int64, error) {
 	return row.CreatedAt, nil
 }
 
+func ListQueuedPelicanDrawingIDs() ([]int64, error) {
+	var ids []int64
+	err := DB.Model(&PelicanDrawing{}).
+		Where("status = ?", "queued").
+		Order("id ASC").
+		Pluck("id", &ids).Error
+	return ids, err
+}
+
+// ClaimQueuedPelicanDrawing 用状态条件更新原子抢占任务，避免多个 worker 或重启切换时重复调用上游。
+func ClaimQueuedPelicanDrawing(id int64, startedAt int64) (*PelicanDrawing, bool, error) {
+	result := DB.Model(&PelicanDrawing{}).
+		Where("id = ? AND status = ?", id, "queued").
+		Updates(map[string]any{
+			"status":     "running",
+			"started_at": startedAt,
+			"error":      "",
+		})
+	if result.Error != nil {
+		return nil, false, result.Error
+	}
+	if result.RowsAffected == 0 {
+		return nil, false, nil
+	}
+	row, err := GetPelicanDrawing(id)
+	if err != nil {
+		return nil, false, err
+	}
+	return row, true, nil
+}
+
 func RecoverInterruptedPelicanDrawings() error {
 	return DB.Model(&PelicanDrawing{}).
 		Where("status = ?", "running").
@@ -671,7 +717,7 @@ func pelicanDrawingMetaQuery() *gorm.DB {
 	return DB.Model(&PelicanDrawing{}).Select([]string{
 		"id", commonGroupCol, "model", "model_display", "prompt_id", "prompt_title",
 		"prompt", "effort", "max_tokens", "duration_ms", "status", "error", "trigger",
-		"created_at", "started_at", "finished_at",
+		"review_status", "reviewed_at", "created_at", "started_at", "finished_at",
 	})
 }
 
@@ -680,8 +726,9 @@ func ListPelicanGroups(limitPerGroup int) ([]PelicanGroupSummary, error) {
 		limitPerGroup = PelicanGroupPreviewLimit
 	}
 	var groups []string
+	publicStatuses := []string{PelicanReviewApproved, PelicanReviewAuto}
 	if err := DB.Model(&PelicanDrawing{}).
-		Where("status = ?", "done").
+		Where("status = ? AND review_status IN ?", "done", publicStatuses).
 		Distinct(commonGroupCol).
 		Pluck(commonGroupCol, &groups).Error; err != nil {
 		return nil, err
@@ -689,7 +736,8 @@ func ListPelicanGroups(limitPerGroup int) ([]PelicanGroupSummary, error) {
 	sort.Strings(groups)
 	result := make([]PelicanGroupSummary, 0, len(groups))
 	for _, group := range groups {
-		base := DB.Model(&PelicanDrawing{}).Where(commonGroupCol+" = ? AND status = ?", group, "done")
+		base := DB.Model(&PelicanDrawing{}).
+			Where(commonGroupCol+" = ? AND status = ? AND review_status IN ?", group, "done", publicStatuses)
 		var total int64
 		if err := base.Count(&total).Error; err != nil {
 			return nil, err
@@ -699,7 +747,7 @@ func ListPelicanGroups(limitPerGroup int) ([]PelicanGroupSummary, error) {
 		}
 		var drawings []PelicanDrawing
 		if err := pelicanDrawingMetaQuery().
-			Where(commonGroupCol+" = ? AND status = ?", group, "done").
+			Where(commonGroupCol+" = ? AND status = ? AND review_status IN ?", group, "done", publicStatuses).
 			Order("created_at DESC, id DESC").Limit(limitPerGroup).Find(&drawings).Error; err != nil {
 			return nil, err
 		}
@@ -721,7 +769,8 @@ func ListPelicanDrawings(group string, limit, offset int) (PelicanDrawingPage, e
 	if offset < 0 {
 		offset = 0
 	}
-	query := DB.Model(&PelicanDrawing{}).Where("status = ?", "done")
+	publicStatuses := []string{PelicanReviewApproved, PelicanReviewAuto}
+	query := DB.Model(&PelicanDrawing{}).Where("status = ? AND review_status IN ?", "done", publicStatuses)
 	if group != "" {
 		query = query.Where(commonGroupCol+" = ?", group)
 	}
@@ -729,7 +778,7 @@ func ListPelicanDrawings(group string, limit, offset int) (PelicanDrawingPage, e
 	if err := query.Count(&total).Error; err != nil {
 		return PelicanDrawingPage{}, err
 	}
-	rowsQuery := pelicanDrawingMetaQuery().Where("status = ?", "done")
+	rowsQuery := pelicanDrawingMetaQuery().Where("status = ? AND review_status IN ?", "done", publicStatuses)
 	if group != "" {
 		rowsQuery = rowsQuery.Where(commonGroupCol+" = ?", group)
 	}
