@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -94,6 +95,7 @@ type RawUploadChunk struct {
 	Status        string     `json:"status"`
 	Error         string     `json:"error,omitempty"`
 	UploadedBytes int64      `json:"uploaded_bytes,omitempty"`
+	UploadingAt   *time.Time `json:"uploading_at,omitempty"`
 	CreatedAt     time.Time  `json:"created_at"`
 	UploadedAt    *time.Time `json:"uploaded_at,omitempty"`
 }
@@ -307,6 +309,17 @@ func validateRawUploadProxy(raw string) error {
 	if parsed.Path != "" && parsed.Path != "/" {
 		return errors.New("S3 proxy must not contain a path")
 	}
+	if parsed.Hostname() == "" {
+		return errors.New("S3 proxy must include a host")
+	}
+	port := parsed.Port()
+	if port == "" {
+		return errors.New("S3 proxy must include a port")
+	}
+	portNumber, err := strconv.Atoi(port)
+	if err != nil || portNumber < 1 || portNumber > 65535 {
+		return errors.New("S3 proxy port is invalid")
+	}
 	return nil
 }
 
@@ -453,6 +466,10 @@ func cloneRawUploadChunk(chunk RawUploadChunk) RawUploadChunk {
 		uploadedAt := *chunk.UploadedAt
 		chunk.UploadedAt = &uploadedAt
 	}
+	if chunk.UploadingAt != nil {
+		uploadingAt := *chunk.UploadingAt
+		chunk.UploadingAt = &uploadingAt
+	}
 	return chunk
 }
 
@@ -487,6 +504,14 @@ func rawUploadReconcileOrphanedLocked() error {
 	for id, chunk := range rawUploadStore.chunks {
 		if chunk.Status == RawUploadStatusDeleted {
 			continue
+		}
+		if chunk.Status == RawUploadStatusUploading && (chunk.UploadingAt == nil || time.Since(*chunk.UploadingAt) > rawUploadTimeout) {
+			chunk.Status = RawUploadStatusReady
+			chunk.Error = "rawdata upload interrupted"
+			chunk.UploadedBytes = 0
+			chunk.UploadingAt = nil
+			rawUploadStore.chunks[id] = chunk
+			chunkChanged = true
 		}
 		path := rawUploadChunkPath(chunk)
 		info, err := os.Stat(path)
@@ -1391,9 +1416,11 @@ func rawUploadMarkUploading(id string) (RawUploadChunk, error) {
 		return RawUploadChunk{}, fmt.Errorf("raw upload chunk is not ready: %s", chunk.Status)
 	}
 	previous := chunk
+	now := time.Now().UTC()
 	chunk.Status = RawUploadStatusUploading
 	chunk.Error = ""
 	chunk.UploadedBytes = 0
+	chunk.UploadingAt = &now
 	rawUploadStore.chunks[id] = chunk
 	if err := saveRawUploadIndexLocked(); err != nil {
 		rawUploadStore.chunks[id] = previous
@@ -1436,6 +1463,7 @@ func rawUploadMarkUploaded(chunk RawUploadChunk, uploadedAt time.Time) (RawUploa
 	current.Status = RawUploadStatusUploaded
 	current.Error = ""
 	current.UploadedBytes = current.Size
+	current.UploadingAt = nil
 	current.UploadedAt = &uploadedAt
 	current.S3Key = rawUploadChunkObjectKey(settings, current)
 	current.S3URI = rawUploadS3URI(settings.Bucket, current.S3Key)

@@ -205,6 +205,7 @@ func TestRawUploadProxySettingsValidationAndFallback(t *testing.T) {
 		"query":            "http://proxy.example:8080?token=x",
 		"fragment":         "http://proxy.example:8080#frag",
 		"path":             "http://proxy.example:8080/proxy",
+		"missing port":     "socks5h://user:pass@proxy.example",
 		"leading space":    " http://proxy.example:8080",
 		"trailing newline": "http://proxy.example:8080\n",
 	} {
@@ -983,6 +984,36 @@ func TestPrepareRawUploadRemovesMissingRawdataFiles(t *testing.T) {
 	require.NoError(t, err)
 	assert.Zero(t, total)
 	assert.Empty(t, items)
+}
+
+func TestRawUploadStatusRecoversStaleUploadingChunk(t *testing.T) {
+	resetRawStore(t)
+	resetRawUploadStore(t)
+	setRawSettings(t, ModeRawdata)
+	setRawUploadSettingsForTest(t, rawUploadTestSettings("https://s3.example.com"))
+	previousBytes := rawUploadChunkBytes
+	rawUploadChunkBytes = 1
+	t.Cleanup(func() { rawUploadChunkBytes = previousBytes })
+
+	dayStart, _, _, _ := rawUploadTestDay()
+	require.NoError(t, storeRawRecord(rawUploadTestRecord(t, "46000000-0000-4000-8000-000000000001", "model-a", dayStart.Add(time.Hour).UTC(), "payload"), "alice"))
+	prepared, err := PrepareRawUpload(true)
+	require.NoError(t, err)
+	require.Len(t, prepared.Chunks, 1)
+	chunk := prepared.Chunks[0]
+	chunk.Status = RawUploadStatusUploading
+	chunk.UploadedBytes = 123
+	rawUploadStore.Lock()
+	rawUploadStore.chunks[chunk.ID] = chunk
+	require.NoError(t, saveRawUploadIndexLocked())
+	rawUploadStore.Unlock()
+
+	status, err := GetRawUploadStatus()
+	require.NoError(t, err)
+	require.Len(t, status.Chunks, 1)
+	assert.Equal(t, RawUploadStatusReady, status.Chunks[0].Status)
+	assert.Zero(t, status.Chunks[0].UploadedBytes)
+	assert.Contains(t, status.Chunks[0].Error, "interrupted")
 }
 
 func TestRawUploadRecoversOrphanedMarkersAfterManualDeletion(t *testing.T) {
