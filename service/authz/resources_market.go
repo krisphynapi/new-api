@@ -25,7 +25,8 @@ package authz
 //   market:write        改商品、改价、导入库存、补发、退款 —— 能动资产
 //   market:content_read 看已经发出去的卡密明文 —— 能直接拿走货
 //
-// 默认全部只给 root；发权限时 market_content_read 必须单独勾。
+// read/write 默认同时授予 admin 与 root（保持主站管理员在 /market 的身份一致）；
+// market_content_read 仍只给 root，发权限时必须单独勾。
 
 const (
 	ResourceMarket = "market"
@@ -50,11 +51,13 @@ func init() {
 				Action:         ActionMarketRead,
 				LabelKey:       "View market products and orders",
 				DescriptionKey: "Read the product list, stock counters and order metadata of the Market. Delivered card secrets stay hidden.",
+				DefaultRoles:   []string{BuiltInRoleAdmin},
 			},
 			{
 				Action:         ActionMarketWrite,
 				LabelKey:       "Manage market products, stock and orders",
 				DescriptionKey: "Create and edit products, change prices, import or void stock, resend and refund orders. Economic grant.",
+				DefaultRoles:   []string{BuiltInRoleAdmin},
 			},
 			{
 				Action:         ActionMarketContentRead,

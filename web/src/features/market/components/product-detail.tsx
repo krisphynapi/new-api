@@ -686,7 +686,7 @@ export function ProductDetailPage(props: {
   return (
     <div
       className={cn(
-        'flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto px-3 pt-3 sm:px-4',
+        'mw-market-detail flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto px-3 pt-3 sm:px-4',
         previewMode && '@container/market-preview',
         previewMode ? 'pb-4' : 'pb-24 lg:pb-6'
       )}

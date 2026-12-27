@@ -17,6 +17,7 @@ func shopSSOTestRouter() *gin.Engine {
 	r := gin.New()
 	r.GET("/api/user/auth/shop-sso/start", ShopSSOStart)
 	r.POST("/api/user/auth/shop-sso/exchange", ShopSSOExchange)
+	r.POST("/api/user/auth/shop-sso/wallet", ShopSSOWalletAdjust)
 	return r
 }
 
@@ -139,5 +140,31 @@ func TestShopSSOExchangeRejectsBadClientCredentials(t *testing.T) {
 	r.ServeHTTP(w, req)
 	if w.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want 401", w.Code)
+	}
+}
+
+func TestShopSSOWalletRejectsBadClientCredentials(t *testing.T) {
+	setupShopSSOTestEnv(t)
+	r := shopSSOTestRouter()
+	body := `{"client_id":"test-shop","client_secret":"wrong","external_uid":42,"delta_cents":0}`
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/api/user/auth/shop-sso/wallet", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want 401", w.Code)
+	}
+}
+
+func TestShopSSOWalletRequiresConfiguredSecret(t *testing.T) {
+	setupShopSSOTestEnv(t)
+	t.Setenv(shopSSOClientSecret, "")
+	r := shopSSOTestRouter()
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/api/user/auth/shop-sso/wallet", strings.NewReader(`{"external_uid":1,"delta_cents":0}`))
+	req.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want 503", w.Code)
 	}
 }

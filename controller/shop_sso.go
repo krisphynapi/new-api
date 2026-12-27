@@ -22,6 +22,7 @@ import (
 	"github.com/QuantumNous/new-api/service"
 	"github.com/gin-gonic/gin"
 	"github.com/go-redis/redis/v8"
+	"gorm.io/gorm"
 )
 
 const (
@@ -46,11 +47,13 @@ type shopSSOCodePayload struct {
 }
 
 type shopSSOProfile struct {
-	ID          int    `json:"id"`
-	Username    string `json:"username"`
-	DisplayName string `json:"display_name"`
-	Email       string `json:"email"`
-	Avatar      string `json:"avatar"`
+	ID           int    `json:"id"`
+	Username     string `json:"username"`
+	DisplayName  string `json:"display_name"`
+	Email        string `json:"email"`
+	Avatar       string `json:"avatar"`
+	Role         int    `json:"role"`
+	BalanceCents int64  `json:"balance_cents"`
 }
 
 type shopSSOExchangeRequest struct {
@@ -240,11 +243,13 @@ func shopSSOProfileFromUser(user *model.User) shopSSOProfile {
 		displayName = user.Username
 	}
 	return shopSSOProfile{
-		ID:          user.Id,
-		Username:    user.Username,
-		DisplayName: displayName,
-		Email:       user.Email,
-		Avatar:      user.Avatar,
+		ID:           user.Id,
+		Username:     user.Username,
+		DisplayName:  displayName,
+		Email:        user.Email,
+		Avatar:       user.Avatar,
+		Role:         user.Role,
+		BalanceCents: model.ShopWalletBalanceCents(int64(user.Quota)),
 	}
 }
 
@@ -282,5 +287,61 @@ func ShopSSOExchange(c *gin.Context) {
 		"success": true,
 		"message": "",
 		"data":    shopSSOProfileFromUser(user),
+	})
+}
+
+type shopSSOWalletRequest struct {
+	ClientID     string `json:"client_id" form:"client_id"`
+	ClientSecret string `json:"client_secret" form:"client_secret"`
+	ExternalUID  int    `json:"external_uid" form:"external_uid"`
+	DeltaCents   int64  `json:"delta_cents" form:"delta_cents"`
+	Reference    string `json:"reference" form:"reference"`
+}
+
+// ShopSSOWalletAdjust is the server-to-server endpoint that lets the shop keep
+// its local member balance in sync with the shared New API wallet. Positive
+// delta_cents credits the wallet, negative debits it, zero reads the balance.
+// Non-zero adjustments require a unique reference for idempotent retries.
+func ShopSSOWalletAdjust(c *gin.Context) {
+	clientID, secret, _ := shopSSOConfig()
+	if secret == "" {
+		shopSSOConfigError(c)
+		return
+	}
+	var req shopSSOWalletRequest
+	if err := c.ShouldBind(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "invalid request"})
+		return
+	}
+	if subtle.ConstantTimeCompare([]byte(strings.TrimSpace(req.ClientID)), []byte(clientID)) != 1 ||
+		subtle.ConstantTimeCompare([]byte(strings.TrimSpace(req.ClientSecret)), []byte(secret)) != 1 {
+		c.JSON(http.StatusUnauthorized, gin.H{"success": false, "message": "invalid client credentials"})
+		return
+	}
+	if req.ExternalUID <= 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "invalid external_uid"})
+		return
+	}
+	balance, err := model.AdjustShopWallet(req.ExternalUID, req.DeltaCents, req.Reference)
+	if err != nil {
+		switch {
+		case errors.Is(err, model.ErrShopWalletInsufficient):
+			c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "insufficient balance"})
+		case errors.Is(err, model.ErrShopWalletInvalid),
+			errors.Is(err, model.ErrShopWalletConflict),
+			errors.Is(err, gorm.ErrRecordNotFound):
+			c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "invalid wallet adjustment"})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "failed to adjust wallet"})
+		}
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"message": "",
+		"data": gin.H{
+			"balance_cents": balance,
+		},
 	})
 }

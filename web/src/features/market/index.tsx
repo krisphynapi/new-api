@@ -21,12 +21,12 @@ import { ReceiptText, Settings, Store, Tag } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { SectionPageLayout } from '@/components/layout'
 import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { hasPermission } from '@/lib/admin-permissions'
 import { useAuthStore } from '@/stores/auth-store'
 
+import './market-white.css'
 import { useMarketInboxSummary } from './api'
 import { AdminPanel } from './components/admin-panel'
 import { OrdersPanel } from './components/orders-panel'
@@ -55,60 +55,88 @@ export function MarketPage() {
   const [tab, setTab] = useState<MarketTab>('browse')
 
   return (
-    <SectionPageLayout>
-      <SectionPageLayout.Title>{t('Market')}</SectionPageLayout.Title>
-      <SectionPageLayout.Content>
-        <Tabs
-          value={tab}
-          onValueChange={(value) => setTab(value as MarketTab)}
-          className='gap-4'
-        >
+    <div className='mw-market-page'>
+      <section className='mw-market-hero'>
+        <div className='mw-market-hero-copy'>
+          <span className='mw-market-kicker'>
+            KRISPHYN MARKET / DIGITAL GOODS
+          </span>
+          <h1>
+            数字商品市场，
+            <br />
+            <span>官方与用户好物都在这里。</span>
+          </h1>
+          <p>
+            保留用户上传与卖家中心，余额与独立商城互通；支付后即发，售后有据可查。
+          </p>
+          <div className='mw-market-hero-pills' aria-hidden='true'>
+            <span>官方自营</span>
+            <span>用户上传</span>
+            <span>余额共享</span>
+          </div>
+        </div>
+        <div className='mw-market-hero-orbit' aria-hidden='true'>
+          <span className='mw-market-orbit-ring mw-market-orbit-ring--a' />
+          <span className='mw-market-orbit-ring mw-market-orbit-ring--b' />
+          <span className='mw-market-orbit-core'>K</span>
+          <span className='mw-market-orbit-dot mw-market-orbit-dot--a' />
+          <span className='mw-market-orbit-dot mw-market-orbit-dot--b' />
+          <span className='mw-market-orbit-label'>MARKET / 2026</span>
+        </div>
+      </section>
+
+      <Tabs
+        value={tab}
+        onValueChange={(value) => setTab(value as MarketTab)}
+        className='mw-market-tabs gap-4'
+      >
+        <div className='mw-market-tabs-bar'>
           <TabsList
             aria-label={t('Market')}
-            className='max-w-full flex-wrap justify-start group-data-horizontal/tabs:h-auto'
+            className='mw-market-tablist max-w-full flex-wrap justify-start group-data-horizontal/tabs:h-auto'
           >
-            <TabsTrigger value='browse' className='sm:px-3'>
+            <TabsTrigger value='browse' className='mw-market-tab sm:px-3'>
               <Store aria-hidden='true' className='hidden sm:block' />
               {t('All products')}
               <TabCount value={unread} />
             </TabsTrigger>
-            <TabsTrigger value='orders' className='sm:px-3'>
+            <TabsTrigger value='orders' className='mw-market-tab sm:px-3'>
               <ReceiptText aria-hidden='true' className='hidden sm:block' />
               {t('My orders')}
             </TabsTrigger>
-            <TabsTrigger value='sell' className='sm:px-3'>
+            <TabsTrigger value='sell' className='mw-market-tab sm:px-3'>
               <Tag aria-hidden='true' className='hidden sm:block' />
               {t('Sell')}
             </TabsTrigger>
             {canAdmin ? (
-              <TabsTrigger value='admin' className='sm:px-3'>
+              <TabsTrigger value='admin' className='mw-market-tab sm:px-3'>
                 <Settings aria-hidden='true' className='hidden sm:block' />
                 {t('Admin')}
                 <TabCount value={adminUnread} />
               </TabsTrigger>
             ) : null}
           </TabsList>
+        </div>
 
-          <TabsContent value='browse'>
-            <ProductGrid
-              onOpen={(id) => void navigate({ to: `/market/p/${id}` })}
-            />
+        <TabsContent value='browse' className='mw-market-tab-content'>
+          <ProductGrid
+            onOpen={(id) => void navigate({ to: `/market/p/${id}` })}
+          />
+        </TabsContent>
+        <TabsContent value='orders' className='mw-market-tab-content'>
+          <OrdersPanel />
+        </TabsContent>
+        <TabsContent value='sell' className='mw-market-tab-content'>
+          <SellerPanel
+            onOpenAdmin={canAdmin ? () => setTab('admin') : undefined}
+          />
+        </TabsContent>
+        {canAdmin ? (
+          <TabsContent value='admin' className='mw-market-tab-content'>
+            <AdminPanel />
           </TabsContent>
-          <TabsContent value='orders'>
-            <OrdersPanel />
-          </TabsContent>
-          <TabsContent value='sell'>
-            <SellerPanel
-              onOpenAdmin={canAdmin ? () => setTab('admin') : undefined}
-            />
-          </TabsContent>
-          {canAdmin ? (
-            <TabsContent value='admin'>
-              <AdminPanel />
-            </TabsContent>
-          ) : null}
-        </Tabs>
-      </SectionPageLayout.Content>
-    </SectionPageLayout>
+        ) : null}
+      </Tabs>
+    </div>
   )
 }

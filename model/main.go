@@ -449,6 +449,8 @@ func migrateDB() error {
 		&MarketLedgerEntry{},
 		// Market 售后：买家发起，管理员统一处理回复。
 		&MarketAfterSale{},
+		// Shop SSO 共享钱包：商城余额变动幂等流水。
+		&MarketShopWalletSync{},
 		// Rice 任务奖励领取记录（每个任务每人一次）。
 		&RiceTaskClaim{},
 		// access_v2：账号访问状态台账 + 决策审计（只新增两张表，不动既有表数据）。

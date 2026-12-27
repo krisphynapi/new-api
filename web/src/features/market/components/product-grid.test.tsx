@@ -45,17 +45,16 @@ vi.mock('../api', () => ({
 }))
 
 describe('ProductGrid catalog layout', () => {
-  test('uses compact flat rows with 4:3 thumbnails instead of large animated cards', () => {
+  test('uses an airy card grid with media covers and hover-ready metadata', () => {
     const { container } = render(<ProductGrid onOpen={() => undefined} />)
-    const grid = container.querySelector('.grid')
-    expect(grid?.className).toContain('grid-cols-1')
-    expect(grid?.className).toContain('xl:grid-cols-2')
-    expect(grid?.className).toContain('gap-px')
-    expect(container.querySelector('.aspect-\\[4\\/3\\]')).toBeTruthy()
-    expect(container.querySelector('.aspect-\\[16\\/10\\]')).toBeFalsy()
-    expect(container.querySelector('.line-clamp-2')).toBeTruthy()
-    expect(container.querySelector('.rounded-full')).toBeFalsy()
-    expect(container.querySelector('.shadow-lg')).toBeFalsy()
-    expect(container.querySelector('.market-card-enter')).toBeFalsy()
+    const grid = container.querySelector('.mw-market-grid')
+    expect(grid).toBeTruthy()
+    const card = grid?.querySelector('button.mw-market-card')
+    expect(card).toBeTruthy()
+    expect(card?.querySelector('.mw-market-card-media')).toBeTruthy()
+    expect(card?.textContent).toContain('一个名字稍微长一点点的测试商品')
+    expect(card?.textContent).toContain('副标题也稍微长一点')
+    expect(card?.querySelector('.mw-market-card-badge.is-official')).toBeTruthy()
+    expect(card?.querySelector('.mw-market-card-price')).toBeTruthy()
   })
 })
