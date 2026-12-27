@@ -223,6 +223,10 @@ func TestRawStatsSummarizeCallsTokensAndFilters(t *testing.T) {
 	assert.Equal(t, int64(12), shared.OutputTokens)
 	assert.Equal(t, int64(27), shared.TotalTokens)
 	assert.Equal(t, 2, shared.UsageCalls)
+	assert.Equal(t, 2, shared.UnexportedRecords)
+	assert.Equal(t, shared.Size, shared.UnexportedSize)
+	assert.Zero(t, shared.UploadedRecords)
+	assert.Zero(t, shared.UploadedSize)
 	other := byModel["other"]
 	assert.Equal(t, 1, other.Calls)
 	assert.Positive(t, other.Size)
@@ -235,6 +239,10 @@ func TestRawStatsSummarizeCallsTokensAndFilters(t *testing.T) {
 	assert.Equal(t, int64(9), other.OutputTokens)
 	assert.Equal(t, int64(16), other.TotalTokens)
 	assert.Equal(t, 1, other.UsageCalls)
+	assert.Equal(t, 1, other.UnexportedRecords)
+	assert.Equal(t, other.Size, other.UnexportedSize)
+	assert.Zero(t, other.UploadedRecords)
+	assert.Zero(t, other.UploadedSize)
 	assert.Equal(t, stats.Size, shared.Size+other.Size)
 	for index := 1; index < len(stats.ByModel); index++ {
 		previous, current := stats.ByModel[index-1], stats.ByModel[index]
@@ -274,6 +282,30 @@ func TestRawStatsSummarizeCallsTokensAndFilters(t *testing.T) {
 	assert.Equal(t, int64(9), streamed.OutputTokens)
 	assert.Equal(t, int64(16), streamed.TotalTokens)
 	assert.True(t, streamed.UsageReported)
+}
+
+func TestRawModelStatsBreakdownByUploadState(t *testing.T) {
+	uploadedAt := time.Now().UTC()
+	stats := RawModelStats{}
+	for _, item := range []RawSummary{
+		{Model: "model-a", Size: 100, UploadedAt: &uploadedAt},
+		{Model: "model-a", Size: 200},
+		{Model: "model-a", Size: 300, UploadChunk: "chunk-1"},
+	} {
+		stats.add(item)
+	}
+	assert.Equal(t, 3, stats.Calls)
+	assert.Equal(t, int64(600), stats.Size)
+	assert.Equal(t, 1, stats.UploadedRecords)
+	assert.Equal(t, int64(100), stats.UploadedSize)
+	assert.Equal(t, 1, stats.UnexportedRecords)
+	assert.Equal(t, int64(200), stats.UnexportedSize)
+	encoded, err := common.Marshal(stats)
+	require.NoError(t, err)
+	assert.Contains(t, string(encoded), `"uploaded_records":1`)
+	assert.Contains(t, string(encoded), `"uploaded_size":100`)
+	assert.Contains(t, string(encoded), `"unexported_records":1`)
+	assert.Contains(t, string(encoded), `"unexported_size":200`)
 }
 
 func TestRawStatsByModelFallsBackToUpstreamAndUnknown(t *testing.T) {

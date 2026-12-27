@@ -11773,7 +11773,6 @@
     "Deleted {{chunks}} generated JSONL files and restored {{records}} raw logs ({{size}}).": "已刪除 {{chunks}} 個產生的 JSONL 檔案，並還原 {{records}} 筆原始日誌（{{size}}）。",
     "Generated JSONL cleanup had {{failed}} failed.": "產生 JSONL 清理有 {{failed}} 項失敗。",
     "Failed to delete generated JSONL files": "刪除已產生的 JSONL 檔案失敗",
-    "No new 10 GiB JSONL files to prepare.": "沒有達到 10 GiB、需要產生的新 JSONL 檔案。",
     "Group complete Rawdata records by Beijing date and model into JSONL files. Only files that reach 10 GiB are generated; smaller data stays in local rawdata until enough accumulates. Uploads require manual confirmation.": "按北京時間日期和模型將完整 Rawdata 記錄聚合為 JSONL 檔案。只有達到 10 GiB 的檔案才會產生；不足 10 GiB 的資料保留在本機 rawdata 中繼續累計。上傳需要手動確認。",
     "By model (filtered)": "依模型（篩選結果）",
     "Proxy": "代理",
@@ -11837,6 +11836,8 @@
     "Scheduled tests call upstream models and consume quota. Successful drawings are published to the gallery automatically.": "定時測試會呼叫上游模型並消耗額度，成功作品會自動發佈到畫廊。",
     "Test in progress": "測試進行中",
     "The task runs in the background. You can leave this page.": "任務在背景執行，離開頁面也不會中斷。",
-    "Auto published": "自動公開"
+    "Auto published": "自動公開",
+    "No model has 10 GiB of unexported data yet. Uploaded rawdata is excluded.": "目前沒有任何模型達到 10 GiB 的未匯出資料；已上傳的 rawdata 不計入。",
+    "Storage includes uploaded rawdata still on disk. Only unexported records count toward the 10 GiB JSONL threshold.": "佔用空間包含仍保留在磁碟上的已上傳 rawdata；只有未匯出記錄才計入 10 GiB 的 JSONL 產生閾值。"
   }
 }

@@ -55,6 +55,10 @@ const rawStats = {
       output_tokens: 200,
       total_tokens: 1000,
       usage_calls: 2,
+      uploaded_records: 1,
+      uploaded_size: 1200,
+      unexported_records: 1,
+      unexported_size: 400,
     },
     {
       model: 'other-model',
@@ -69,6 +73,10 @@ const rawStats = {
       output_tokens: 100,
       total_tokens: 500,
       usage_calls: 0,
+      uploaded_records: 0,
+      uploaded_size: 0,
+      unexported_records: 1,
+      unexported_size: 800,
     },
   ],
 }
@@ -99,6 +107,10 @@ const filteredRawStats = {
       output_tokens: 100,
       total_tokens: 500,
       usage_calls: 1,
+      uploaded_records: 1,
+      uploaded_size: 1200,
+      unexported_records: 0,
+      unexported_size: 0,
     },
   ],
 }
@@ -162,10 +174,17 @@ it('filters raw logs by model, protocol, channel and HTTP status before paginati
   })
   expect(requestedRow).toHaveTextContent('2')
   expect(requestedRow).toHaveTextContent('1.6 KB')
+  expect(requestedRow).toHaveTextContent('1.2 KB')
+  expect(requestedRow).toHaveTextContent('400 B')
   expect(requestedRow).toHaveTextContent('1,000')
+  const otherRow = within(allModels).getByRole('row', { name: /other-model/ })
+  expect(otherRow).toHaveTextContent('800 B')
+  expect(otherRow).toHaveTextContent('0 B')
   expect(
-    within(allModels).getByRole('row', { name: /other-model/ })
-  ).toHaveTextContent('800 B')
+    screen.getByText(
+      'Storage includes uploaded rawdata still on disk. Only unexported records count toward the 10 GiB JSONL threshold.'
+    )
+  ).toBeVisible()
   const filters = screen.getByRole('form', { name: 'Filter raw gateway logs' })
   const model = within(filters).getByRole('combobox', { name: 'Model' })
   await user.click(model)
@@ -221,6 +240,7 @@ it('filters raw logs by model, protocol, channel and HTTP status before paginati
     name: /requested-model/,
   })
   expect(filteredRow).toHaveTextContent('1.2 KB')
+  expect(filteredRow).toHaveTextContent('0 B')
   expect(filteredRow).toHaveTextContent('500')
   expect(
     within(filteredModels).queryByRole('row', { name: /other-model/ })

@@ -11773,7 +11773,6 @@
     "Deleted {{chunks}} generated JSONL files and restored {{records}} raw logs ({{size}}).": "Удалено {{chunks}} созданных файлов JSONL и восстановлено {{records}} исходных журналов ({{size}}).",
     "Generated JSONL cleanup had {{failed}} failed.": "При очистке созданных JSONL не удалось обработать: {{failed}}.",
     "Failed to delete generated JSONL files": "Не удалось удалить созданные файлы JSONL",
-    "No new 10 GiB JSONL files to prepare.": "Нет новых файлов JSONL размером 10 GiB для подготовки.",
     "Group complete Rawdata records by Beijing date and model into JSONL files. Only files that reach 10 GiB are generated; smaller data stays in local rawdata until enough accumulates. Uploads require manual confirmation.": "Группируйте полные записи Rawdata по пекинской дате и модели в файлы JSONL. Создаются только файлы размером 10 GiB; меньшие данные остаются в локальных rawdata до накопления. Загрузка требует ручного подтверждения.",
     "By model (filtered)": "По моделям (отфильтровано)",
     "Proxy": "Прокси",
@@ -11837,6 +11836,8 @@
     "Scheduled tests call upstream models and consume quota. Successful drawings are published to the gallery automatically.": "Тесты по расписанию обращаются к моделям и расходуют квоту. Успешные рисунки публикуются в галерее автоматически.",
     "Test in progress": "Тест выполняется",
     "The task runs in the background. You can leave this page.": "Задача выполняется в фоне. Можно покинуть страницу.",
-    "Auto published": "Опубликовано автоматически"
+    "Auto published": "Опубликовано автоматически",
+    "No model has 10 GiB of unexported data yet. Uploaded rawdata is excluded.": "Пока ни у одной модели нет 10 GiB неэкспортированных данных. Загруженные rawdata не учитываются.",
+    "Storage includes uploaded rawdata still on disk. Only unexported records count toward the 10 GiB JSONL threshold.": "Занятое место включает загруженные rawdata, которые ещё лежат на диске. В порог 10 GiB для генерации JSONL входят только неэкспортированные записи."
   }
 }

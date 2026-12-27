@@ -252,6 +252,44 @@ it('prepares JSONL files in the background with progress and completion feedback
   expect(onChanged).toHaveBeenCalled()
 })
 
+it('explains when no model has 10 GiB of unexported data', async () => {
+  const user = userEvent.setup()
+  const emptyPrepare = {
+    running: false,
+    total_records: 5,
+    processed_records: 5,
+    total_bytes: 2048,
+    processed_bytes: 2048,
+    created: 0,
+  }
+  vi.spyOn(api, 'get').mockResolvedValue({
+    data: {
+      success: true,
+      data: {
+        settings,
+        chunks: [],
+        summary,
+        prepare: emptyPrepare,
+      },
+    },
+  })
+  vi.spyOn(api, 'post').mockResolvedValue({
+    data: {
+      success: true,
+      data: { ...emptyPrepare, running: true, processed_records: 0 },
+    },
+  })
+  const info = vi.spyOn(toast, 'info')
+  renderPanel()
+  await screen.findByText('No rawdata JSONL files prepared yet.')
+  await user.click(screen.getByRole('button', { name: 'Prepare JSONL files' }))
+  await waitFor(() =>
+    expect(info).toHaveBeenCalledWith(
+      'No model has 10 GiB of unexported data yet. Uploaded rawdata is excluded.'
+    )
+  )
+})
+
 it('confirms uploads manually and shows uploading until polling completes', async () => {
   const user = userEvent.setup()
   let statusCalls = 0

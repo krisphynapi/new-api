@@ -334,6 +334,10 @@ export type RawModelStats = {
   output_tokens: number
   total_tokens: number
   usage_calls: number
+  uploaded_records?: number
+  uploaded_size?: number
+  unexported_records?: number
+  unexported_size?: number
 }
 
 export type RawTraceStats = {

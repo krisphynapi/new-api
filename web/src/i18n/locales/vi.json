@@ -11773,7 +11773,6 @@
     "Deleted {{chunks}} generated JSONL files and restored {{records}} raw logs ({{size}}).": "Đã xóa {{chunks}} tệp JSONL đã tạo và khôi phục {{records}} nhật ký thô ({{size}}).",
     "Generated JSONL cleanup had {{failed}} failed.": "Dọn dẹp JSONL đã tạo có {{failed}} mục thất bại.",
     "Failed to delete generated JSONL files": "Không thể xóa các tệp JSONL đã tạo",
-    "No new 10 GiB JSONL files to prepare.": "Không có tệp JSONL 10 GiB mới nào cần chuẩn bị.",
     "Group complete Rawdata records by Beijing date and model into JSONL files. Only files that reach 10 GiB are generated; smaller data stays in local rawdata until enough accumulates. Uploads require manual confirmation.": "Nhóm các bản ghi Rawdata đầy đủ theo ngày Bắc Kinh và mô hình thành tệp JSONL. Chỉ tạo tệp đạt 10 GiB; dữ liệu nhỏ hơn được giữ trong rawdata cục bộ cho đến khi tích lũy đủ. Tải lên cần xác nhận thủ công.",
     "By model (filtered)": "Theo model (đã lọc)",
     "Proxy": "Proxy",
@@ -11837,6 +11836,8 @@
     "Scheduled tests call upstream models and consume quota. Successful drawings are published to the gallery automatically.": "Kiểm tra theo lịch sẽ gọi mô hình upstream và tiêu tốn hạn mức. Tác phẩm thành công được tự động đăng lên thư viện.",
     "Test in progress": "Đang kiểm tra",
     "The task runs in the background. You can leave this page.": "Tác vụ chạy nền. Bạn có thể rời trang.",
-    "Auto published": "Tự động đăng"
+    "Auto published": "Tự động đăng",
+    "No model has 10 GiB of unexported data yet. Uploaded rawdata is excluded.": "Chưa có model nào đạt 10 GiB dữ liệu chưa xuất. Rawdata đã tải lên không được tính.",
+    "Storage includes uploaded rawdata still on disk. Only unexported records count toward the 10 GiB JSONL threshold.": "Dung lượng đã dùng bao gồm rawdata đã tải lên vẫn còn trên đĩa. Chỉ các bản ghi chưa xuất mới được tính vào ngưỡng 10 GiB để tạo JSONL."
   }
 }
