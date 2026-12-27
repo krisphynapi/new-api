@@ -154,6 +154,14 @@ export function RawUploadPanel(props: { onChanged?: () => void }) {
     const wasRunning = prepareRunningRef.current
     prepareRunningRef.current = prepareState.running
     if (!wasRunning || prepareState.running) return
+    const missing = prepareState.missing_records ?? 0
+    if (missing > 0) {
+      toast.warning(
+        t('Removed {{count}} stale rawdata records whose files were missing.', {
+          count: formatNumber(missing, locale),
+        })
+      )
+    }
     if (prepareState.error) {
       toast.error(prepareState.error || t('Failed to prepare JSONL files'))
     } else if (prepareState.created > 0) {
@@ -162,7 +170,7 @@ export function RawUploadPanel(props: { onChanged?: () => void }) {
           count: formatNumber(prepareState.created, locale),
         })
       )
-    } else {
+    } else if (missing === 0) {
       toast.info(
         t(
           'No model has 10 GiB of unexported data yet. Uploaded rawdata is excluded.'

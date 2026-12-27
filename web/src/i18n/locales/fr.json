@@ -11841,6 +11841,7 @@
     "Storage includes uploaded rawdata still on disk. Only unexported records count toward the 10 GiB JSONL threshold.": "L'espace utilisé inclut les rawdata déjà envoyées encore présentes sur le disque. Seuls les enregistrements non exportés comptent pour le seuil de 10 Gio des fichiers JSONL.",
     "Unify request protocol to improve prompt cache hit rate": "Unifiez le protocole des requêtes pour améliorer le taux de réussite du cache des prompts",
     "Recommended configuration": "Configuration recommandée",
-    "Recommended: convert GPT requests to Responses and Claude requests to Messages. A unified protocol can significantly improve prompt cache hit rates.": "Recommandé : convertissez les requêtes GPT en Responses et les requêtes Claude en Messages. Un protocole unifié peut augmenter sensiblement le taux de réussite du cache."
+    "Recommended: convert GPT requests to Responses and Claude requests to Messages. A unified protocol can significantly improve prompt cache hit rates.": "Recommandé : convertissez les requêtes GPT en Responses et les requêtes Claude en Messages. Un protocole unifié peut augmenter sensiblement le taux de réussite du cache.",
+    "Removed {{count}} stale rawdata records whose files were missing.": "{{count}} enregistrements rawdata obsolètes dont le fichier était manquant ont été supprimés."
   }
 }

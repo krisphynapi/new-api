@@ -936,6 +936,55 @@ func TestDeleteGeneratedRawUploadKeepsUploadedAndRejectsBusy(t *testing.T) {
 	assert.Equal(t, 1, unexported)
 }
 
+func TestPrepareRawUploadCombinesCrossDateModelLeftovers(t *testing.T) {
+	resetRawStore(t)
+	resetRawUploadStore(t)
+	setRawSettings(t, ModeRawdata)
+	setRawUploadSettingsForTest(t, rawUploadTestSettings("https://s3.example.com"))
+	previousBytes := rawUploadChunkBytes
+	rawUploadChunkBytes = 500
+	t.Cleanup(func() { rawUploadChunkBytes = previousBytes })
+
+	dayStart, _, previousDate, _ := rawUploadTestDay()
+	records := []*RawRecord{
+		rawUploadTestRecord(t, "44000000-0000-4000-8000-000000000001", "model-a", dayStart.Add(-time.Hour).UTC(), "first"),
+		rawUploadTestRecord(t, "44000000-0000-4000-8000-000000000002", "model-a", dayStart.Add(time.Hour).UTC(), "second"),
+	}
+	for _, record := range records {
+		require.NoError(t, storeRawRecord(record, "alice"))
+	}
+	prepared, err := PrepareRawUpload(true)
+	require.NoError(t, err)
+	require.Equal(t, 1, prepared.Created)
+	require.Len(t, prepared.Chunks, 1)
+	assert.Equal(t, previousDate, prepared.Chunks[0].Date)
+	assert.Equal(t, 2, prepared.Chunks[0].Records)
+}
+
+func TestPrepareRawUploadRemovesMissingRawdataFiles(t *testing.T) {
+	resetRawStore(t)
+	resetRawUploadStore(t)
+	setRawSettings(t, ModeRawdata)
+	setRawUploadSettingsForTest(t, rawUploadTestSettings("https://s3.example.com"))
+	previousBytes := rawUploadChunkBytes
+	rawUploadChunkBytes = 1
+	t.Cleanup(func() { rawUploadChunkBytes = previousBytes })
+
+	dayStart, _, _, _ := rawUploadTestDay()
+	id := "45000000-0000-4000-8000-000000000001"
+	require.NoError(t, storeRawRecord(rawUploadTestRecord(t, id, "model-a", dayStart.Add(time.Hour).UTC(), "gone"), "alice"))
+	require.NoError(t, os.Remove(filepath.Join(RawDirectory(), id+".json")))
+
+	prepared, err := PrepareRawUpload(true)
+	require.NoError(t, err)
+	assert.Zero(t, prepared.Created)
+	assert.Equal(t, 1, prepared.MissingRecords)
+	items, total, err := ListRaw(RawQuery{})
+	require.NoError(t, err)
+	assert.Zero(t, total)
+	assert.Empty(t, items)
+}
+
 func TestRawUploadRecoversOrphanedMarkersAfterManualDeletion(t *testing.T) {
 	for _, testCase := range []struct {
 		name      string

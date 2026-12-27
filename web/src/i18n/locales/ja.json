@@ -11841,6 +11841,7 @@
     "Storage includes uploaded rawdata still on disk. Only unexported records count toward the 10 GiB JSONL threshold.": "使用容量にはディスクに残っているアップロード済み rawdata も含まれます。10 GiB の JSONL 生成対象になるのは未エクスポートのレコードのみです。",
     "Unify request protocol to improve prompt cache hit rate": "リクエストプロトコルを統一してプロンプトキャッシュのヒット率を向上",
     "Recommended configuration": "推奨設定",
-    "Recommended: convert GPT requests to Responses and Claude requests to Messages. A unified protocol can significantly improve prompt cache hit rates.": "推奨：GPT リクエストは Responses に、Claude リクエストは Messages に統一すると、キャッシュヒット率を大幅に向上できます。"
+    "Recommended: convert GPT requests to Responses and Claude requests to Messages. A unified protocol can significantly improve prompt cache hit rates.": "推奨：GPT リクエストは Responses に、Claude リクエストは Messages に統一すると、キャッシュヒット率を大幅に向上できます。",
+    "Removed {{count}} stale rawdata records whose files were missing.": "ファイルが見つからない古い rawdata レコードを {{count}} 件削除しました。"
   }
 }

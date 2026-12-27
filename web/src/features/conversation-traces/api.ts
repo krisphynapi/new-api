@@ -506,6 +506,7 @@ export type RawUploadPrepareStatus = {
   total_bytes: number
   processed_bytes: number
   created: number
+  missing_records?: number
   error?: string
 }
 
