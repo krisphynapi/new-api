@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -24,15 +25,16 @@ import (
 const (
 	pelicanQueueSize      = 256
 	pelicanWorkers        = 2
-	pelicanTimeout        = 300 * time.Second
+	pelicanTimeout        = 600 * time.Second
 	pelicanMaxPromptChars = 8000
 	pelicanMaxTargets     = 200
 	pelicanMaxSVGBytes    = 1 << 20
 )
 
 var (
-	pelicanQueue     chan int64
-	pelicanQueueOnce sync.Once
+	errPelicanSVGComplete = errors.New("pelican svg complete")
+	pelicanQueue          chan int64
+	pelicanQueueOnce      sync.Once
 
 	pelicanSVGExtractRe    = regexp.MustCompile(`(?is)<svg[\s\S]*?</svg>`)
 	pelicanSVGScriptRe     = regexp.MustCompile(`(?is)<script[\s\S]*?</script>`)
@@ -489,6 +491,10 @@ func (a *pelicanTextAccumulator) Text() string {
 	return a.builder.String()
 }
 
+func (a *pelicanTextAccumulator) HasCompleteSVG() bool {
+	return strings.Contains(a.builder.String(), "</svg>")
+}
+
 func pelicanUpstreamHTTPError(statusCode int, raw []byte) error {
 	msg := sanitizeFingerprintError(extractUpstreamMessage(raw))
 	if statusCode == 524 {
@@ -639,9 +645,12 @@ func requestPelicanOpenAIText(client *http.Client, base, apiKey, modelName, prom
 			acc.Add(contentToText(choice.Message.Content))
 			acc.Add(choice.Text)
 		}
+		if acc.HasCompleteSVG() {
+			return errPelicanSVGComplete
+		}
 		return nil
 	})
-	if err != nil {
+	if err != nil && !errors.Is(err, errPelicanSVGComplete) {
 		return "", err
 	}
 	if streamed {
@@ -718,9 +727,12 @@ func requestPelicanAnthropicText(client *http.Client, base, apiKey, modelName, p
 		} else if event.Type == "content_block_start" && event.ContentBlock.Type == "text" {
 			acc.Add(event.ContentBlock.Text)
 		}
+		if acc.HasCompleteSVG() {
+			return errPelicanSVGComplete
+		}
 		return nil
 	})
-	if err != nil {
+	if err != nil && !errors.Is(err, errPelicanSVGComplete) {
 		return "", err
 	}
 	if streamed {
@@ -796,9 +808,12 @@ func requestPelicanGeminiText(client *http.Client, base, apiKey, modelName, prom
 				acc.Add(part.Text)
 			}
 		}
+		if acc.HasCompleteSVG() {
+			return errPelicanSVGComplete
+		}
 		return nil
 	})
-	if err != nil {
+	if err != nil && !errors.Is(err, errPelicanSVGComplete) {
 		return "", err
 	}
 	if streamed {
