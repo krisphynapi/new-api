@@ -62,6 +62,9 @@ var accessTokenExemptRoutes = []string{
 	// Browser session cookie endpoints.
 	"POST /api/user/auth/refresh",
 	"POST /api/user/auth/logout",
+	// Shop SSO: browser redirect uses refresh cookie; exchange uses client secret + one-time code.
+	"GET /api/user/auth/shop-sso/start",
+	"POST /api/user/auth/shop-sso/exchange",
 
 	// Payment callbacks.
 	"POST /api/stripe/webhook",
