@@ -11751,6 +11751,8 @@
     "Failed to delete generated JSONL files": "刪除已產生的 JSONL 檔案失敗",
     "No new 10 GiB JSONL files to prepare.": "沒有達到 10 GiB、需要產生的新 JSONL 檔案。",
     "Group complete Rawdata records by Beijing date and model into JSONL files. Only files that reach 10 GiB are generated; smaller data stays in local rawdata until enough accumulates. Uploads require manual confirmation.": "按北京時間日期和模型將完整 Rawdata 記錄聚合為 JSONL 檔案。只有達到 10 GiB 的檔案才會產生；不足 10 GiB 的資料保留在本機 rawdata 中繼續累計。上傳需要手動確認。",
-    "By model (filtered)": "依模型（篩選結果）"
+    "By model (filtered)": "依模型（篩選結果）",
+    "Proxy": "代理",
+    "Optional HTTP/HTTPS or SOCKS5 proxy for S3 uploads": "可選的 HTTP/HTTPS 或 SOCKS5 代理，用於 S3 上傳"
   }
 }

@@ -11751,6 +11751,8 @@
     "Failed to delete generated JSONL files": "生成済み JSONL ファイルの削除に失敗しました",
     "No new 10 GiB JSONL files to prepare.": "準備が必要な 10 GiB の新しい JSONL ファイルはありません。",
     "Group complete Rawdata records by Beijing date and model into JSONL files. Only files that reach 10 GiB are generated; smaller data stays in local rawdata until enough accumulates. Uploads require manual confirmation.": "完全な Rawdata レコードを北京日付とモデルごとに JSONL ファイルへ集約します。10 GiB に達したファイルのみ生成され、それ未満のデータはローカル rawdata に残して蓄積します。アップロードには手動確認が必要です。",
-    "By model (filtered)": "モデル別（絞り込み）"
+    "By model (filtered)": "モデル別（絞り込み）",
+    "Proxy": "プロキシ",
+    "Optional HTTP/HTTPS or SOCKS5 proxy for S3 uploads": "S3 アップロード用の任意の HTTP/HTTPS または SOCKS5 プロキシ"
   }
 }

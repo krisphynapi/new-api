@@ -11751,6 +11751,8 @@
     "Failed to delete generated JSONL files": "Failed to delete generated JSONL files",
     "No new 10 GiB JSONL files to prepare.": "No new 10 GiB JSONL files to prepare.",
     "Group complete Rawdata records by Beijing date and model into JSONL files. Only files that reach 10 GiB are generated; smaller data stays in local rawdata until enough accumulates. Uploads require manual confirmation.": "Group complete Rawdata records by Beijing date and model into JSONL files. Only files that reach 10 GiB are generated; smaller data stays in local rawdata until enough accumulates. Uploads require manual confirmation.",
-    "By model (filtered)": "By model (filtered)"
+    "By model (filtered)": "By model (filtered)",
+    "Proxy": "Proxy",
+    "Optional HTTP/HTTPS or SOCKS5 proxy for S3 uploads": "Optional HTTP/HTTPS or SOCKS5 proxy for S3 uploads"
   }
 }

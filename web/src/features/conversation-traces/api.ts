@@ -447,6 +447,7 @@ export type RawUploadSettings = {
   prefix: string
   access_key: string
   secret_key?: string
+  proxy: string
 }
 
 export type RawUploadSettingsView = {
@@ -457,6 +458,7 @@ export type RawUploadSettingsView = {
   access_key: string
   secret_configured: boolean
   configured: boolean
+  proxy: string
 }
 
 export type RawUploadChunkStatus =

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -23,6 +24,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/feature/s3/manager"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/google/uuid"
+	"golang.org/x/net/proxy"
 )
 
 const (
@@ -43,6 +45,7 @@ const (
 	rawUploadPrefixEnv    = "CONVERSATION_RAW_UPLOAD_S3_PREFIX"
 	rawUploadAccessKeyEnv = "CONVERSATION_RAW_UPLOAD_S3_ACCESS_KEY"
 	rawUploadSecretKeyEnv = "CONVERSATION_RAW_UPLOAD_S3_SECRET_KEY"
+	rawUploadProxyEnv     = "CONVERSATION_RAW_UPLOAD_S3_PROXY"
 )
 
 var (
@@ -61,6 +64,7 @@ type RawUploadSettings struct {
 	Prefix    string `json:"prefix"`
 	AccessKey string `json:"access_key"`
 	SecretKey string `json:"secret_key,omitempty"`
+	Proxy     string `json:"proxy,omitempty"`
 }
 
 type RawUploadSettingsView struct {
@@ -69,6 +73,7 @@ type RawUploadSettingsView struct {
 	Region           string `json:"region"`
 	Prefix           string `json:"prefix"`
 	AccessKey        string `json:"access_key"`
+	Proxy            string `json:"proxy,omitempty"`
 	SecretConfigured bool   `json:"secret_configured"`
 	Configured       bool   `json:"configured"`
 }
@@ -191,6 +196,7 @@ func loadRawUploadSettings() RawUploadSettings {
 	fill(&settings.Prefix, rawUploadPrefixEnv)
 	fill(&settings.AccessKey, rawUploadAccessKeyEnv)
 	fill(&settings.SecretKey, rawUploadSecretKeyEnv)
+	fill(&settings.Proxy, rawUploadProxyEnv)
 	return settings
 }
 
@@ -201,6 +207,7 @@ func rawUploadSettingsView(settings RawUploadSettings) RawUploadSettingsView {
 		Region:           settings.Region,
 		Prefix:           settings.Prefix,
 		AccessKey:        settings.AccessKey,
+		Proxy:            settings.Proxy,
 		SecretConfigured: settings.SecretKey != "",
 		Configured:       settings.Endpoint != "" && settings.Bucket != "" && settings.Region != "" && settings.AccessKey != "" && settings.SecretKey != "",
 	}
@@ -260,6 +267,39 @@ func ValidateRawUploadSettings(settings RawUploadSettings) error {
 				return errors.New("S3 prefix must not contain control characters")
 			}
 		}
+	}
+	if err := validateRawUploadProxy(settings.Proxy); err != nil {
+		return err
+	}
+	return nil
+}
+
+func validateRawUploadProxy(raw string) error {
+	if raw == "" {
+		return nil
+	}
+	if raw != strings.TrimSpace(raw) {
+		return errors.New("S3 proxy must not contain surrounding whitespace")
+	}
+	for _, character := range raw {
+		if unicode.IsControl(character) {
+			return errors.New("S3 proxy must not contain control characters")
+		}
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed == nil || parsed.Host == "" || parsed.Opaque != "" {
+		return errors.New("S3 proxy must be an absolute URL with a host")
+	}
+	switch strings.ToLower(parsed.Scheme) {
+	case "http", "https", "socks5", "socks5h":
+	default:
+		return errors.New("S3 proxy must use http, https, socks5 or socks5h")
+	}
+	if parsed.RawQuery != "" || parsed.ForceQuery || parsed.Fragment != "" {
+		return errors.New("S3 proxy must not contain a query or fragment")
+	}
+	if parsed.Path != "" && parsed.Path != "/" {
+		return errors.New("S3 proxy must not contain a path")
 	}
 	return nil
 }
@@ -1201,10 +1241,74 @@ func rawUploadMarkUploaded(chunk RawUploadChunk, uploadedAt time.Time) (RawUploa
 	return cloneRawUploadChunk(current), nil
 }
 
-func rawUploadS3Client(settings RawUploadSettings) *s3.Client {
+func rawUploadHTTPClient(settings RawUploadSettings) (*http.Client, error) {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	if settings.Proxy == "" {
+		return &http.Client{Transport: transport}, nil
+	}
+	parsed, err := url.Parse(settings.Proxy)
+	if err != nil || parsed == nil || parsed.Host == "" {
+		return nil, errors.New("invalid raw upload proxy URL")
+	}
+	switch strings.ToLower(parsed.Scheme) {
+	case "http", "https":
+		transport.Proxy = http.ProxyURL(parsed)
+	case "socks5", "socks5h":
+		proxyURL := *parsed
+		// x/net/proxy's SOCKS5 dialer sends the hostname to the proxy, so
+		// socks5h maps to the same behavior and avoids local DNS resolution.
+		proxyURL.Scheme = "socks5"
+		dialer, err := proxy.FromURL(&proxyURL, &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second})
+		if err != nil {
+			return nil, fmt.Errorf("invalid raw upload proxy: %w", err)
+		}
+		transport.Proxy = nil
+		transport.DialContext = rawUploadProxyDialContext(dialer)
+		transport.TLSHandshakeTimeout = 15 * time.Second
+	default:
+		return nil, fmt.Errorf("invalid raw upload proxy scheme: %s", parsed.Scheme)
+	}
+	return &http.Client{Transport: transport}, nil
+}
+
+func rawUploadProxyDialContext(dialer proxy.Dialer) func(ctx context.Context, network, address string) (net.Conn, error) {
+	if contextDialer, ok := dialer.(proxy.ContextDialer); ok {
+		return contextDialer.DialContext
+	}
+	return func(ctx context.Context, network, address string) (net.Conn, error) {
+		type dialResult struct {
+			conn net.Conn
+			err  error
+		}
+		resultCh := make(chan dialResult, 1)
+		go func() {
+			conn, err := dialer.Dial(network, address)
+			resultCh <- dialResult{conn: conn, err: err}
+		}()
+		select {
+		case <-ctx.Done():
+			go func() {
+				result := <-resultCh
+				if result.conn != nil {
+					_ = result.conn.Close()
+				}
+			}()
+			return nil, ctx.Err()
+		case result := <-resultCh:
+			return result.conn, result.err
+		}
+	}
+}
+
+func rawUploadS3Client(settings RawUploadSettings) (*s3.Client, error) {
+	httpClient, err := rawUploadHTTPClient(settings)
+	if err != nil {
+		return nil, err
+	}
 	cfg := aws.Config{
 		Region:      settings.Region,
 		Credentials: credentials.NewStaticCredentialsProvider(settings.AccessKey, settings.SecretKey, ""),
+		HTTPClient:  httpClient,
 	}
 	endpoint, _ := url.Parse(settings.Endpoint)
 	usePathStyle := endpoint != nil && !strings.HasSuffix(strings.ToLower(endpoint.Hostname()), "amazonaws.com")
@@ -1213,7 +1317,7 @@ func rawUploadS3Client(settings RawUploadSettings) *s3.Client {
 			options.BaseEndpoint = aws.String(settings.Endpoint)
 		}
 		options.UsePathStyle = usePathStyle
-	})
+	}), nil
 }
 
 func rawUploadUpdateProgress(id string, uploadedBytes int64) {
@@ -1299,7 +1403,11 @@ func rawUploadChunkInState(ctx context.Context, id string) (RawUploadChunk, erro
 		File: file, total: chunk.Size, lastReport: time.Now(),
 		onProgress: func(uploaded int64) { rawUploadUpdateProgress(id, uploaded) },
 	}
-	client := rawUploadS3Client(settings)
+	client, err := rawUploadS3Client(settings)
+	if err != nil {
+		rawUploadMarkFailed(id, err)
+		return RawUploadChunk{}, err
+	}
 	uploader := manager.NewUploader(client, func(u *manager.Uploader) {
 		u.PartSize = 64 << 20
 		u.Concurrency = 2
