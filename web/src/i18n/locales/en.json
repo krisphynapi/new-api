@@ -11653,7 +11653,6 @@
     "Bucket": "Bucket",
     "S3 URI": "S3 URI",
     "Uploaded records": "Uploaded records",
-    "Group complete Rawdata records by Beijing date and model into JSONL files. Files roll at 10 GiB; uploads require manual confirmation.": "Group complete Rawdata records by Beijing date and model into JSONL files. Files roll at 10 GiB; uploads require manual confirmation.",
     "Region": "Region",
     "Access key ID": "Access key ID",
     "Delete uploaded raw data": "Delete uploaded raw data",
@@ -11674,7 +11673,6 @@
     "Unexported records": "Unexported records",
     "Failed to load raw upload status": "Failed to load raw upload status",
     "Rawdata upload": "Rawdata upload",
-    "No new JSONL files to prepare.": "No new JSONL files to prepare.",
     "Failed to prepare JSONL files": "Failed to prepare JSONL files",
     "Prepare JSONL files": "Prepare JSONL files",
     "Failed to delete uploaded raw data": "Failed to delete uploaded raw data",
@@ -11738,6 +11736,20 @@
     "This target is already in the list": "This target is already in the list",
     "View drawing": "View drawing",
     "drawings": "drawings",
-    "targets": "targets"
+    "targets": "targets",
+    "Preparation started": "Preparation started",
+    "Preparing JSONL files": "Preparing JSONL files",
+    "Records: {{processed}} / {{total}}": "Records: {{processed}} / {{total}}",
+    "Bytes: {{processed}} / {{total}}": "Bytes: {{processed}} / {{total}}",
+    "Prepared files: {{count}}": "Prepared files: {{count}}",
+    "Upload progress": "Upload progress",
+    "Delete generated JSONL files": "Delete generated JSONL files",
+    "Delete generated JSONL files?": "Delete generated JSONL files?",
+    "Delete {{chunks}} generated JSONL files that have not been uploaded? Uploaded files will be kept. This cannot be undone.": "Delete {{chunks}} generated JSONL files that have not been uploaded? Uploaded files will be kept. This cannot be undone.",
+    "Deleted {{chunks}} generated JSONL files and restored {{records}} raw logs ({{size}}).": "Deleted {{chunks}} generated JSONL files and restored {{records}} raw logs ({{size}}).",
+    "Generated JSONL cleanup had {{failed}} failed.": "Generated JSONL cleanup had {{failed}} failed.",
+    "Failed to delete generated JSONL files": "Failed to delete generated JSONL files",
+    "No new 10 GiB JSONL files to prepare.": "No new 10 GiB JSONL files to prepare.",
+    "Group complete Rawdata records by Beijing date and model into JSONL files. Only files that reach 10 GiB are generated; smaller data stays in local rawdata until enough accumulates. Uploads require manual confirmation.": "Group complete Rawdata records by Beijing date and model into JSONL files. Only files that reach 10 GiB are generated; smaller data stays in local rawdata until enough accumulates. Uploads require manual confirmation."
   }
 }

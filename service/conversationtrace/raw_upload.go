@@ -33,8 +33,9 @@ const (
 	RawUploadStatusUploaded  = "uploaded"
 	RawUploadStatusDeleted   = "deleted"
 
-	rawUploadIndexName = "index.json"
-	rawUploadDirName   = "upload"
+	rawUploadIndexName        = "index.json"
+	rawUploadPrepareStateName = "prepare.json"
+	rawUploadDirName          = "upload"
 
 	rawUploadEndpointEnv  = "CONVERSATION_RAW_UPLOAD_S3_ENDPOINT"
 	rawUploadBucketEnv    = "CONVERSATION_RAW_UPLOAD_S3_BUCKET"
@@ -73,18 +74,19 @@ type RawUploadSettingsView struct {
 }
 
 type RawUploadChunk struct {
-	ID         string     `json:"id"`
-	Date       string     `json:"date"`
-	Model      string     `json:"model"`
-	FileName   string     `json:"file_name"`
-	S3Key      string     `json:"s3_key"`
-	S3URI      string     `json:"s3_uri"`
-	Size       int64      `json:"size"`
-	Records    int        `json:"records"`
-	Status     string     `json:"status"`
-	Error      string     `json:"error,omitempty"`
-	CreatedAt  time.Time  `json:"created_at"`
-	UploadedAt *time.Time `json:"uploaded_at,omitempty"`
+	ID            string     `json:"id"`
+	Date          string     `json:"date"`
+	Model         string     `json:"model"`
+	FileName      string     `json:"file_name"`
+	S3Key         string     `json:"s3_key"`
+	S3URI         string     `json:"s3_uri"`
+	Size          int64      `json:"size"`
+	Records       int        `json:"records"`
+	Status        string     `json:"status"`
+	Error         string     `json:"error,omitempty"`
+	UploadedBytes int64      `json:"uploaded_bytes,omitempty"`
+	CreatedAt     time.Time  `json:"created_at"`
+	UploadedAt    *time.Time `json:"uploaded_at,omitempty"`
 }
 
 type RawUploadSummary struct {
@@ -96,10 +98,23 @@ type RawUploadSummary struct {
 	UploadedChunks    int   `json:"uploaded_chunks"`
 }
 
+type RawUploadPrepareStatus struct {
+	Running          bool       `json:"running"`
+	StartedAt        *time.Time `json:"started_at,omitempty"`
+	FinishedAt       *time.Time `json:"finished_at,omitempty"`
+	TotalRecords     int        `json:"total_records"`
+	ProcessedRecords int        `json:"processed_records"`
+	TotalBytes       int64      `json:"total_bytes"`
+	ProcessedBytes   int64      `json:"processed_bytes"`
+	Created          int        `json:"created"`
+	Error            string     `json:"error,omitempty"`
+}
+
 type RawUploadStatus struct {
-	Settings RawUploadSettingsView `json:"settings"`
-	Chunks   []RawUploadChunk      `json:"chunks"`
-	Summary  RawUploadSummary      `json:"summary"`
+	Settings RawUploadSettingsView  `json:"settings"`
+	Chunks   []RawUploadChunk       `json:"chunks"`
+	Summary  RawUploadSummary       `json:"summary"`
+	Prepare  RawUploadPrepareStatus `json:"prepare"`
 }
 
 type RawUploadPrepareResult struct {
@@ -114,6 +129,13 @@ type RawUploadDeleteResult struct {
 	Failed        int   `json:"failed"`
 }
 
+type RawUploadDeleteGeneratedResult struct {
+	DeletedChunks int   `json:"deleted_chunks"`
+	Records       int   `json:"records"`
+	Size          int64 `json:"size"`
+	Failed        int   `json:"failed"`
+}
+
 var rawUploadStore = struct {
 	sync.Mutex
 	loaded bool
@@ -121,8 +143,13 @@ var rawUploadStore = struct {
 }{chunks: make(map[string]RawUploadChunk)}
 
 var (
-	rawUploadTaskOnce  sync.Once
-	rawUploadPrepareMu sync.Mutex
+	rawUploadTaskOnce     sync.Once
+	rawUploadPrepareMu    sync.Mutex
+	rawUploadPrepareState = struct {
+		sync.Mutex
+		loaded bool
+		status RawUploadPrepareStatus
+	}{}
 )
 
 func loadBeijingLocation() *time.Location {
@@ -316,6 +343,65 @@ func saveRawUploadIndexLocked() error {
 	return writeAtomic(rawUploadIndexPath(), data, 0o600)
 }
 
+func rawUploadPrepareStatePath() string {
+	return filepath.Join(rawUploadDir(), rawUploadPrepareStateName)
+}
+
+func cloneRawUploadPrepareStatus(status RawUploadPrepareStatus) RawUploadPrepareStatus {
+	if status.StartedAt != nil {
+		startedAt := *status.StartedAt
+		status.StartedAt = &startedAt
+	}
+	if status.FinishedAt != nil {
+		finishedAt := *status.FinishedAt
+		status.FinishedAt = &finishedAt
+	}
+	return status
+}
+
+func loadRawUploadPrepareStateLocked() RawUploadPrepareStatus {
+	if !rawUploadPrepareState.loaded {
+		data, err := os.ReadFile(rawUploadPrepareStatePath())
+		if err == nil {
+			_ = common.Unmarshal(data, &rawUploadPrepareState.status)
+		}
+		rawUploadPrepareState.loaded = true
+	}
+	status := rawUploadPrepareState.status
+	if status.Running && (status.StartedAt == nil || time.Since(*status.StartedAt) > rawUploadTimeout) {
+		status.Running = false
+		status.Error = "rawdata prepare interrupted"
+		finished := time.Now().UTC()
+		status.FinishedAt = &finished
+		rawUploadPrepareState.status = status
+		_ = saveRawUploadPrepareStateLocked()
+	}
+	return cloneRawUploadPrepareStatus(status)
+}
+
+func saveRawUploadPrepareStateLocked() error {
+	if err := ensureRawUploadDir(); err != nil {
+		return err
+	}
+	data, err := common.Marshal(rawUploadPrepareState.status)
+	if err != nil {
+		return err
+	}
+	return writeAtomic(rawUploadPrepareStatePath(), data, 0o600)
+}
+
+func loadRawUploadPrepareStatus() RawUploadPrepareStatus {
+	rawUploadPrepareState.Lock()
+	defer rawUploadPrepareState.Unlock()
+	return loadRawUploadPrepareStateLocked()
+}
+
+func rawUploadPrepareIsRunning() bool {
+	rawUploadPrepareState.Lock()
+	defer rawUploadPrepareState.Unlock()
+	return loadRawUploadPrepareStateLocked().Running
+}
+
 func cloneRawUploadChunk(chunk RawUploadChunk) RawUploadChunk {
 	if chunk.UploadedAt != nil {
 		uploadedAt := *chunk.UploadedAt
@@ -376,6 +462,7 @@ func rawUploadSummaryLocked() RawUploadSummary {
 }
 
 func GetRawUploadStatus() (RawUploadStatus, error) {
+	prepare := loadRawUploadPrepareStatus()
 	rawUploadStore.Lock()
 	defer rawUploadStore.Unlock()
 	if err := loadRawUploadIndexLocked(); err != nil {
@@ -391,6 +478,7 @@ func GetRawUploadStatus() (RawUploadStatus, error) {
 		Settings: rawUploadSettingsView(settings),
 		Chunks:   chunks,
 		Summary:  rawUploadSummaryLocked(),
+		Prepare:  prepare,
 	}, nil
 }
 
@@ -585,12 +673,61 @@ func (pending *rawUploadPendingChunk) finish() (RawUploadChunk, error) {
 	return pending.chunk, nil
 }
 
+func rawUploadPruneSmallReadyChunksLocked() error {
+	removed := make(map[string]RawUploadChunk)
+	for id, chunk := range rawUploadStore.chunks {
+		if chunk.Status != RawUploadStatusReady || chunk.Size >= rawUploadChunkBytes {
+			continue
+		}
+		if err := os.Remove(rawUploadChunkPath(chunk)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		delete(rawUploadStore.chunks, id)
+		removed[id] = chunk
+	}
+	if len(removed) == 0 {
+		return nil
+	}
+	if err := saveRawUploadIndexLocked(); err != nil {
+		for id, chunk := range removed {
+			rawUploadStore.chunks[id] = chunk
+		}
+		return err
+	}
+	rawStore.Lock()
+	defer rawStore.Unlock()
+	if err := loadRawIndexLocked(); err != nil {
+		return err
+	}
+	changed := false
+	for id, summary := range rawStore.summaries {
+		if _, ok := removed[summary.UploadChunk]; ok {
+			summary.UploadChunk = ""
+			rawStore.summaries[id] = summary
+			changed = true
+		}
+	}
+	if changed {
+		return saveRawIndexLocked()
+	}
+	return nil
+}
+
 func PrepareRawUpload(includeCurrentDay bool) (RawUploadPrepareResult, error) {
 	rawUploadPrepareMu.Lock()
 	defer rawUploadPrepareMu.Unlock()
+	return prepareRawUpload(context.Background(), includeCurrentDay, nil)
+}
+
+func prepareRawUpload(ctx context.Context, includeCurrentDay bool, progress func(processedRecords int, processedBytes int64, totalRecords int, totalBytes int64, created int)) (RawUploadPrepareResult, error) {
+	_ = includeCurrentDay
 
 	rawUploadStore.Lock()
 	if err := loadRawUploadIndexLocked(); err != nil {
+		rawUploadStore.Unlock()
+		return RawUploadPrepareResult{}, err
+	}
+	if err := rawUploadPruneSmallReadyChunksLocked(); err != nil {
 		rawUploadStore.Unlock()
 		return RawUploadPrepareResult{}, err
 	}
@@ -604,9 +741,6 @@ func PrepareRawUpload(includeCurrentDay bool) (RawUploadPrepareResult, error) {
 		usedNames[key][chunk.FileName] = true
 	}
 	rawUploadStore.Unlock()
-
-	now := time.Now().UTC()
-	today := now.In(beijingLocation).Format("2006-01-02")
 
 	rawStore.Lock()
 	if err := loadRawIndexLocked(); err != nil {
@@ -631,8 +765,14 @@ func PrepareRawUpload(includeCurrentDay bool) (RawUploadPrepareResult, error) {
 	rawStore.Unlock()
 
 	groups := make([]*rawUploadGroup, 0, len(groupsByKey))
+	totalRecords := 0
+	var totalBytes int64
 	for _, group := range groupsByKey {
 		groups = append(groups, group)
+		totalRecords += len(group.items)
+		for _, item := range group.items {
+			totalBytes += item.Size
+		}
 	}
 	sort.Slice(groups, func(i, j int) bool {
 		if groups[i].date != groups[j].date {
@@ -640,7 +780,11 @@ func PrepareRawUpload(includeCurrentDay bool) (RawUploadPrepareResult, error) {
 		}
 		return groups[i].model < groups[j].model
 	})
+	if progress != nil {
+		progress(0, 0, totalRecords, totalBytes, 0)
+	}
 
+	now := time.Now().UTC()
 	created := make([]RawUploadChunk, 0)
 	createdIDs := make(map[string][]string)
 	createdPaths := make([]string, 0)
@@ -654,13 +798,30 @@ func PrepareRawUpload(includeCurrentDay bool) (RawUploadPrepareResult, error) {
 		return RawUploadPrepareResult{}, err
 	}
 
+	processedRecords := 0
+	var processedBytes int64
 	for _, group := range groups {
+		if err := ctx.Err(); err != nil {
+			return fail(err)
+		}
 		sort.Slice(group.items, func(i, j int) bool {
 			if group.items[i].CreatedAt.Equal(group.items[j].CreatedAt) {
 				return group.items[i].ID < group.items[j].ID
 			}
 			return group.items[i].CreatedAt.Before(group.items[j].CreatedAt)
 		})
+		var groupBytes int64
+		for _, item := range group.items {
+			groupBytes += item.Size
+		}
+		if groupBytes+int64(len(group.items)) < rawUploadChunkBytes {
+			processedRecords += len(group.items)
+			processedBytes += groupBytes
+			if progress != nil {
+				progress(processedRecords, processedBytes, totalRecords, totalBytes, len(created))
+			}
+			continue
+		}
 		modelSegment := rawUploadSafeSegment(group.model)
 		used := usedNames[group.date+"\x00"+group.model]
 		if used == nil {
@@ -687,8 +848,19 @@ func PrepareRawUpload(includeCurrentDay bool) (RawUploadPrepareResult, error) {
 			return nil
 		}
 		for _, item := range group.items {
+			if err := ctx.Err(); err != nil {
+				if pending != nil {
+					pending.abort()
+				}
+				return fail(err)
+			}
 			line, err := rawUploadReadRecordLine(item.ID)
 			if errors.Is(err, os.ErrNotExist) {
+				processedRecords++
+				processedBytes += item.Size
+				if progress != nil {
+					progress(processedRecords, processedBytes, totalRecords, totalBytes, len(created))
+				}
 				continue
 			}
 			if err != nil {
@@ -696,12 +868,6 @@ func PrepareRawUpload(includeCurrentDay bool) (RawUploadPrepareResult, error) {
 					pending.abort()
 				}
 				return fail(err)
-			}
-			lineSize := int64(len(line) + 1)
-			if pending != nil && pending.chunk.Size > 0 && pending.chunk.Size+lineSize > rawUploadChunkBytes {
-				if err := seal(); err != nil {
-					return fail(err)
-				}
 			}
 			if pending == nil {
 				pending, err = rawUploadStartPending(group.date, group.model, modelSegment, used, settings, now)
@@ -717,21 +883,30 @@ func PrepareRawUpload(includeCurrentDay bool) (RawUploadPrepareResult, error) {
 				pending.abort()
 				return fail(err)
 			}
-			pending.chunk.Size += lineSize
+			pending.chunk.Size += int64(len(line) + 1)
 			pending.chunk.Records++
 			pending.recordIDs = append(pending.recordIDs, item.ID)
+			processedRecords++
+			processedBytes += item.Size
+			if pending.chunk.Size >= rawUploadChunkBytes {
+				if err := seal(); err != nil {
+					return fail(err)
+				}
+			}
+			if progress != nil {
+				progress(processedRecords, processedBytes, totalRecords, totalBytes, len(created))
+			}
 		}
 		if pending != nil {
-			if !includeCurrentDay && group.date == today && pending.chunk.Size < rawUploadChunkBytes {
-				pending.abort()
-				pending = nil
-			} else if err := seal(); err != nil {
-				return fail(err)
-			}
+			pending.abort()
+			pending = nil
 		}
 	}
 
 	if len(created) == 0 {
+		if progress != nil {
+			progress(totalRecords, totalBytes, totalRecords, totalBytes, 0)
+		}
 		return RawUploadPrepareResult{Created: 0, Chunks: []RawUploadChunk{}}, nil
 	}
 
@@ -779,7 +954,130 @@ func PrepareRawUpload(includeCurrentDay bool) (RawUploadPrepareResult, error) {
 		return fail(err)
 	}
 	rawUploadStore.Unlock()
+	if progress != nil {
+		progress(totalRecords, totalBytes, totalRecords, totalBytes, len(created))
+	}
 	return RawUploadPrepareResult{Created: len(created), Chunks: created}, nil
+}
+
+func StartRawUploadPrepare() (RawUploadPrepareStatus, error) {
+	rawUploadPrepareState.Lock()
+	status := loadRawUploadPrepareStateLocked()
+	if status.Running {
+		rawUploadPrepareState.Unlock()
+		return status, nil
+	}
+	now := time.Now().UTC()
+	status = RawUploadPrepareStatus{Running: true, StartedAt: &now}
+	rawUploadPrepareState.status = status
+	if err := saveRawUploadPrepareStateLocked(); err != nil {
+		rawUploadPrepareState.Unlock()
+		return RawUploadPrepareStatus{}, err
+	}
+	rawUploadPrepareState.Unlock()
+
+	go func() {
+		rawUploadPrepareMu.Lock()
+		defer rawUploadPrepareMu.Unlock()
+		ctx, cancel := context.WithTimeout(context.Background(), rawUploadTimeout)
+		defer cancel()
+		lastSave := time.Now()
+		report := func(processedRecords int, processedBytes int64, totalRecords int, totalBytes int64, created int) {
+			now := time.Now()
+			if processedRecords != totalRecords && processedRecords != 0 && now.Sub(lastSave) < 500*time.Millisecond {
+				return
+			}
+			lastSave = now
+			rawUploadPrepareState.Lock()
+			current := loadRawUploadPrepareStateLocked()
+			current.TotalRecords = totalRecords
+			current.ProcessedRecords = processedRecords
+			current.TotalBytes = totalBytes
+			current.ProcessedBytes = processedBytes
+			current.Created = created
+			rawUploadPrepareState.status = current
+			_ = saveRawUploadPrepareStateLocked()
+			rawUploadPrepareState.Unlock()
+		}
+		result, err := prepareRawUpload(ctx, false, report)
+		finished := time.Now().UTC()
+		rawUploadPrepareState.Lock()
+		current := loadRawUploadPrepareStateLocked()
+		current.Running = false
+		current.FinishedAt = &finished
+		current.Created = result.Created
+		if err == nil {
+			current.ProcessedRecords = current.TotalRecords
+			current.ProcessedBytes = current.TotalBytes
+		} else {
+			current.Error = err.Error()
+			common.SysError(common.LogText("failed to prepare rawdata upload chunks: %v", err))
+		}
+		rawUploadPrepareState.status = current
+		_ = saveRawUploadPrepareStateLocked()
+		rawUploadPrepareState.Unlock()
+	}()
+	return cloneRawUploadPrepareStatus(status), nil
+}
+
+func DeleteGeneratedRawUpload() (RawUploadDeleteGeneratedResult, error) {
+	if rawUploadPrepareIsRunning() {
+		return RawUploadDeleteGeneratedResult{}, errors.New("rawdata prepare is running")
+	}
+	rawUploadStore.Lock()
+	defer rawUploadStore.Unlock()
+	if err := loadRawUploadIndexLocked(); err != nil {
+		return RawUploadDeleteGeneratedResult{}, err
+	}
+	for _, chunk := range rawUploadStore.chunks {
+		if chunk.Status == RawUploadStatusUploading {
+			return RawUploadDeleteGeneratedResult{}, errors.New("rawdata upload is running")
+		}
+	}
+	result := RawUploadDeleteGeneratedResult{}
+	removed := make(map[string]RawUploadChunk)
+	for id, chunk := range rawUploadStore.chunks {
+		if chunk.Status != RawUploadStatusReady {
+			continue
+		}
+		if err := os.Remove(rawUploadChunkPath(chunk)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			result.Failed++
+			continue
+		}
+		delete(rawUploadStore.chunks, id)
+		removed[id] = chunk
+		result.DeletedChunks++
+		result.Size += chunk.Size
+	}
+	if len(removed) == 0 {
+		return result, nil
+	}
+	if err := saveRawUploadIndexLocked(); err != nil {
+		for id, chunk := range removed {
+			rawUploadStore.chunks[id] = chunk
+		}
+		return result, err
+	}
+	rawStore.Lock()
+	defer rawStore.Unlock()
+	if err := loadRawIndexLocked(); err != nil {
+		return result, err
+	}
+	changed := false
+	for id, summary := range rawStore.summaries {
+		if _, ok := removed[summary.UploadChunk]; ok {
+			summary.UploadChunk = ""
+			rawStore.summaries[id] = summary
+			result.Records++
+			changed = true
+		}
+	}
+	if changed {
+		if err := saveRawIndexLocked(); err != nil {
+			return result, err
+		}
+	}
+	return result, nil
 }
 
 func restoreRawUploadSummaries(previous map[string]RawSummary) {
@@ -821,6 +1119,7 @@ func rawUploadMarkUploading(id string) (RawUploadChunk, error) {
 	previous := chunk
 	chunk.Status = RawUploadStatusUploading
 	chunk.Error = ""
+	chunk.UploadedBytes = 0
 	rawUploadStore.chunks[id] = chunk
 	if err := saveRawUploadIndexLocked(); err != nil {
 		rawUploadStore.chunks[id] = previous
@@ -840,6 +1139,7 @@ func rawUploadMarkFailed(id string, uploadErr error) {
 		return
 	}
 	chunk.Status = RawUploadStatusReady
+	chunk.UploadedBytes = 0
 	if uploadErr != nil {
 		chunk.Error = uploadErr.Error()
 	}
@@ -861,6 +1161,7 @@ func rawUploadMarkUploaded(chunk RawUploadChunk, uploadedAt time.Time) (RawUploa
 	settings := loadRawUploadSettings()
 	current.Status = RawUploadStatusUploaded
 	current.Error = ""
+	current.UploadedBytes = current.Size
 	current.UploadedAt = &uploadedAt
 	current.S3Key = rawUploadChunkObjectKey(settings, current)
 	current.S3URI = rawUploadS3URI(settings.Bucket, current.S3Key)
@@ -915,6 +1216,59 @@ func rawUploadS3Client(settings RawUploadSettings) *s3.Client {
 	})
 }
 
+func rawUploadUpdateProgress(id string, uploadedBytes int64) {
+	rawUploadStore.Lock()
+	defer rawUploadStore.Unlock()
+	if err := loadRawUploadIndexLocked(); err != nil {
+		return
+	}
+	chunk, ok := rawUploadStore.chunks[id]
+	if !ok || chunk.Status != RawUploadStatusUploading {
+		return
+	}
+	if uploadedBytes < 0 {
+		uploadedBytes = 0
+	}
+	if chunk.Size > 0 && uploadedBytes > chunk.Size {
+		uploadedBytes = chunk.Size
+	}
+	if chunk.UploadedBytes == uploadedBytes {
+		return
+	}
+	chunk.UploadedBytes = uploadedBytes
+	rawUploadStore.chunks[id] = chunk
+	_ = saveRawUploadIndexLocked()
+}
+
+type rawUploadProgressReader struct {
+	*os.File
+	total      int64
+	read       int64
+	lastReport time.Time
+	onProgress func(int64)
+}
+
+func (reader *rawUploadProgressReader) Read(p []byte) (int, error) {
+	n, err := reader.File.Read(p)
+	if n > 0 {
+		reader.read += int64(n)
+		now := time.Now()
+		if reader.onProgress != nil && (now.Sub(reader.lastReport) >= time.Second || reader.read >= reader.total) {
+			reader.lastReport = now
+			reader.onProgress(reader.read)
+		}
+	}
+	return n, err
+}
+
+func (reader *rawUploadProgressReader) Seek(offset int64, whence int) (int64, error) {
+	position, err := reader.File.Seek(offset, whence)
+	if err == nil && position < reader.read {
+		reader.read = position
+	}
+	return position, err
+}
+
 func rawUploadChunkInState(ctx context.Context, id string) (RawUploadChunk, error) {
 	rawUploadStore.Lock()
 	if err := loadRawUploadIndexLocked(); err != nil {
@@ -941,6 +1295,10 @@ func rawUploadChunkInState(ctx context.Context, id string) (RawUploadChunk, erro
 		return RawUploadChunk{}, err
 	}
 	defer file.Close()
+	progressReader := &rawUploadProgressReader{
+		File: file, total: chunk.Size, lastReport: time.Now(),
+		onProgress: func(uploaded int64) { rawUploadUpdateProgress(id, uploaded) },
+	}
 	client := rawUploadS3Client(settings)
 	uploader := manager.NewUploader(client, func(u *manager.Uploader) {
 		u.PartSize = 64 << 20
@@ -950,7 +1308,7 @@ func rawUploadChunkInState(ctx context.Context, id string) (RawUploadChunk, erro
 	_, err = uploader.Upload(ctx, &s3.PutObjectInput{
 		Bucket: aws.String(settings.Bucket),
 		Key:    aws.String(chunk.S3Key),
-		Body:   file,
+		Body:   progressReader,
 	})
 	if err != nil {
 		rawUploadMarkFailed(id, err)
@@ -1052,8 +1410,8 @@ func StartRawUploadTask() {
 				if ValidateRawUploadSettings(settings) != nil {
 					continue
 				}
-				if _, err := PrepareRawUpload(false); err != nil {
-					common.SysError(common.LogText("failed to prepare rawdata upload chunks: %v", err))
+				if _, err := StartRawUploadPrepare(); err != nil {
+					common.SysError(common.LogText("failed to start rawdata upload prepare: %v", err))
 				}
 			}
 		}()

@@ -38,13 +38,13 @@ func UpdateRawUploadSettings(c *gin.Context) {
 }
 
 func PrepareRawUpload(c *gin.Context) {
-	result, err := conversationtrace.PrepareRawUpload(true)
+	status, err := conversationtrace.StartRawUploadPrepare()
 	if err != nil {
-		logger.LogError(c, common.LogText("failed to prepare rawdata upload files: %v", err))
-		common.ApiErrorStatus(c, http.StatusInternalServerError, common.NewMessage("Failed to prepare rawdata upload files"))
+		logger.LogError(c, common.LogText("failed to start rawdata preparation: %v", err))
+		common.ApiErrorStatus(c, http.StatusInternalServerError, common.NewMessage("Failed to start rawdata preparation"))
 		return
 	}
-	common.ApiSuccess(c, result)
+	common.ApiSuccess(c, status)
 }
 
 func UploadRawUploadChunk(c *gin.Context) {
@@ -62,6 +62,23 @@ func UploadRawUploadChunk(c *gin.Context) {
 		return
 	}
 	common.ApiSuccess(c, chunk)
+}
+
+func DeleteGeneratedRawUpload(c *gin.Context) {
+	result, err := conversationtrace.DeleteGeneratedRawUpload()
+	if err != nil {
+		message := strings.ToLower(err.Error())
+		if strings.Contains(message, "running") ||
+			strings.Contains(message, "uploading") ||
+			strings.Contains(message, "in progress") {
+			common.ApiErrorStatus(c, http.StatusConflict, common.NewMessage(err.Error()))
+			return
+		}
+		logger.LogError(c, common.LogText("failed to delete generated JSONL files: %v", err))
+		common.ApiErrorStatus(c, http.StatusInternalServerError, common.NewMessage("Failed to delete generated JSONL files"))
+		return
+	}
+	common.ApiSuccess(c, result)
 }
 
 func DeleteUploadedRawData(c *gin.Context) {

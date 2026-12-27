@@ -11644,7 +11644,6 @@
     "Select at least 1 conversation": "请至少选择 1 条对话",
     "Select at least 1 raw log": "请至少选择 1 条原始日志",
     "Rawdata upload": "Rawdata 上传",
-    "Group complete Rawdata records by Beijing date and model into JSONL files. Files roll at 10 GiB; uploads require manual confirmation.": "按北京时间日期和模型将完整 Rawdata 记录聚合为 JSONL 文件。单文件达到 10 GiB 自动滚动；上传需要手动确认。",
     "Unexported records": "未导出记录",
     "Unexported size": "未导出大小",
     "Uploaded records": "已上传记录",
@@ -11674,7 +11673,6 @@
     "Rawdata upload settings saved": "Rawdata 上传设置已保存",
     "Failed to save rawdata upload settings": "保存 Rawdata 上传设置失败",
     "Prepared {{count}} JSONL files.": "已生成 {{count}} 个 JSONL 文件。",
-    "No new JSONL files to prepare.": "没有需要生成的新 JSONL 文件。",
     "Failed to prepare JSONL files": "生成 JSONL 文件失败",
     "Upload started for {{file}}.": "已开始上传 {{file}}。",
     "Failed to start rawdata upload": "启动 Rawdata 上传失败",
@@ -11738,6 +11736,20 @@
     "This target is already in the list": "该目标已在列表中",
     "View drawing": "查看作品",
     "drawings": "作品",
-    "targets": "目标"
+    "targets": "目标",
+    "Preparation started": "已开始生成",
+    "Preparing JSONL files": "正在生成 JSONL 文件",
+    "Records: {{processed}} / {{total}}": "记录：{{processed}} / {{total}}",
+    "Bytes: {{processed}} / {{total}}": "字节：{{processed}} / {{total}}",
+    "Prepared files: {{count}}": "已生成文件：{{count}}",
+    "Upload progress": "上传进度",
+    "Delete generated JSONL files": "删除已生成的 JSONL 文件",
+    "Delete generated JSONL files?": "删除已生成的 JSONL 文件？",
+    "Delete {{chunks}} generated JSONL files that have not been uploaded? Uploaded files will be kept. This cannot be undone.": "删除 {{chunks}} 个尚未上传的已生成 JSONL 文件？已上传的文件会保留。此操作不可撤销。",
+    "Deleted {{chunks}} generated JSONL files and restored {{records}} raw logs ({{size}}).": "已删除 {{chunks}} 个生成的 JSONL 文件，并恢复 {{records}} 条原始日志（{{size}}）。",
+    "Generated JSONL cleanup had {{failed}} failed.": "生成 JSONL 清理有 {{failed}} 项失败。",
+    "Failed to delete generated JSONL files": "删除已生成的 JSONL 文件失败",
+    "No new 10 GiB JSONL files to prepare.": "没有达到 10 GiB、需要生成的新 JSONL 文件。",
+    "Group complete Rawdata records by Beijing date and model into JSONL files. Only files that reach 10 GiB are generated; smaller data stays in local rawdata until enough accumulates. Uploads require manual confirmation.": "按北京时间日期和模型将完整 Rawdata 记录聚合为 JSONL 文件。只有达到 10 GiB 的文件才会生成；不足 10 GiB 的数据保留在本地 rawdata 中继续累计。上传需要手动确认。"
   }
 }

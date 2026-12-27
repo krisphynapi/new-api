@@ -19,16 +19,18 @@ import (
 
 func resetRawUploadStore(t *testing.T) {
 	t.Helper()
-	rawUploadStore.Lock()
-	rawUploadStore.loaded = false
-	rawUploadStore.chunks = make(map[string]RawUploadChunk)
-	rawUploadStore.Unlock()
-	t.Cleanup(func() {
+	reset := func() {
 		rawUploadStore.Lock()
 		rawUploadStore.loaded = false
 		rawUploadStore.chunks = make(map[string]RawUploadChunk)
 		rawUploadStore.Unlock()
-	})
+		rawUploadPrepareState.Lock()
+		rawUploadPrepareState.loaded = false
+		rawUploadPrepareState.status = RawUploadPrepareStatus{}
+		rawUploadPrepareState.Unlock()
+	}
+	reset()
+	t.Cleanup(reset)
 }
 
 func setRawUploadSettingsForTest(t *testing.T, settings RawUploadSettings) {
@@ -176,16 +178,15 @@ func TestPrepareRawUploadGroupsByBeijingDateAndModel(t *testing.T) {
 	setRawSettings(t, ModeRawdata)
 	setRawUploadSettingsForTest(t, rawUploadTestSettings("https://s3.example.com"))
 	previousBytes := rawUploadChunkBytes
-	rawUploadChunkBytes = 1 << 20
+	rawUploadChunkBytes = 1
 	t.Cleanup(func() { rawUploadChunkBytes = previousBytes })
 	dayStart, date, previousDate, nextDate := rawUploadTestDay()
 
 	records := []*RawRecord{
 		rawUploadTestRecord(t, "33000000-0000-4000-8000-000000000001", "vendor/Claude Opus 5.5", dayStart.Add(-30*time.Minute).UTC(), "first"),
 		rawUploadTestRecord(t, "33000000-0000-4000-8000-000000000002", "vendor/Claude Opus 5.5", dayStart.Add(30*time.Minute).UTC(), "second"),
-		rawUploadTestRecord(t, "33000000-0000-4000-8000-000000000003", "vendor/Claude Opus 5.5", dayStart.Add(31*time.Minute).UTC(), "third"),
-		rawUploadTestRecord(t, "33000000-0000-4000-8000-000000000004", "other-model", dayStart.Add(time.Hour).UTC(), "fourth"),
-		rawUploadTestRecord(t, "33000000-0000-4000-8000-000000000005", "vendor/Claude Opus 5.5", dayStart.Add(24*time.Hour+30*time.Minute).UTC(), "fifth"),
+		rawUploadTestRecord(t, "33000000-0000-4000-8000-000000000003", "other-model", dayStart.Add(time.Hour).UTC(), "third"),
+		rawUploadTestRecord(t, "33000000-0000-4000-8000-000000000004", "vendor/Claude Opus 5.5", dayStart.Add(24*time.Hour+30*time.Minute).UTC(), "fourth"),
 	}
 	for _, record := range records {
 		require.NoError(t, storeRawRecord(record, "alice"))
@@ -209,21 +210,17 @@ func TestPrepareRawUploadGroupsByBeijingDateAndModel(t *testing.T) {
 	assert.Equal(t, "incoming/"+date+"/vendor_Claude Opus 5.5/vendor_Claude Opus 5.5-"+date+".jsonl", first.S3Key)
 	assert.Equal(t, "s3://test-bucket/"+first.S3Key, first.S3URI)
 	assert.Equal(t, RawUploadStatusReady, first.Status)
-	assert.Equal(t, 2, first.Records)
+	assert.Equal(t, 1, first.Records)
 
 	data, err := os.ReadFile(rawUploadChunkPath(first))
 	require.NoError(t, err)
 	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
-	require.Len(t, lines, 2)
-	for _, line := range lines {
-		var record RawRecord
-		require.NoError(t, common.Unmarshal([]byte(line), &record))
-		assert.Equal(t, "vendor/Claude Opus 5.5", record.Model)
-		assert.NotContains(t, line, `"upload_chunk"`)
-		assert.Contains(t, line, `"response"`)
-	}
-	assert.Contains(t, string(data), `"output":"second"`)
-	assert.Contains(t, string(data), `"output":"third"`)
+	require.Len(t, lines, 1)
+	var record RawRecord
+	require.NoError(t, common.Unmarshal([]byte(lines[0]), &record))
+	assert.Equal(t, "vendor/Claude Opus 5.5", record.Model)
+	assert.NotContains(t, lines[0], `"upload_chunk"`)
+	assert.Contains(t, lines[0], `"output":"second"`)
 
 	nextDay := byKey[nextDate+"|vendor/Claude Opus 5.5"]
 	assert.Equal(t, 1, nextDay.Records)
@@ -262,38 +259,81 @@ func TestPrepareRawUploadRollsFilesAndNames(t *testing.T) {
 	names := make(map[string]bool)
 	for _, chunk := range result.Chunks {
 		assert.Equal(t, 1, chunk.Records)
+		assert.GreaterOrEqual(t, chunk.Size, rawUploadChunkBytes)
 		assert.True(t, strings.HasPrefix(chunk.FileName, "model-a-"+date))
 		assert.True(t, strings.HasSuffix(chunk.FileName, ".jsonl"))
 		assert.False(t, names[chunk.FileName], "duplicate file name")
 		names[chunk.FileName] = true
-		_, err := os.Stat(rawUploadChunkPath(chunk))
+		info, err := os.Stat(rawUploadChunkPath(chunk))
 		require.NoError(t, err)
+		assert.Equal(t, chunk.Size, info.Size())
 	}
 	assert.Equal(t, "model-a-"+date+".jsonl", result.Chunks[0].FileName)
 }
 
-func TestPrepareRawUploadAutoSkipsPartialCurrentDay(t *testing.T) {
+func TestPrepareRawUploadOnlySealsFullChunks(t *testing.T) {
 	resetRawStore(t)
 	resetRawUploadStore(t)
 	setRawSettings(t, ModeRawdata)
 	setRawUploadSettingsForTest(t, rawUploadTestSettings("https://s3.example.com"))
 	previousBytes := rawUploadChunkBytes
-	rawUploadChunkBytes = 1 << 20
 	t.Cleanup(func() { rawUploadChunkBytes = previousBytes })
 
-	now := time.Now().UTC()
-	require.NoError(t, storeRawRecord(rawUploadTestRecord(t, "35000000-0000-4000-8000-000000000001", "today-model", now, "today"), "alice"))
-	historical := now.AddDate(0, 0, -2)
-	require.NoError(t, storeRawRecord(rawUploadTestRecord(t, "35000000-0000-4000-8000-000000000002", "old-model", historical, "old"), "alice"))
-
-	result, err := PrepareRawUpload(false)
+	dayStart, date, _, _ := rawUploadTestDay()
+	createdAt := dayStart.Add(time.Hour).UTC()
+	payload := strings.Repeat("x", 100)
+	firstID := "35000000-0000-4000-8000-000000000001"
+	require.NoError(t, storeRawRecord(rawUploadTestRecord(t, firstID, "model-full", createdAt, payload), "alice"))
+	line, err := rawUploadReadRecordLine(firstID)
 	require.NoError(t, err)
-	require.Len(t, result.Chunks, 1)
-	assert.Equal(t, "old-model", result.Chunks[0].Model)
+	lineSize := int64(len(line) + 1)
+	rawUploadChunkBytes = lineSize + 1
+
+	result, err := PrepareRawUpload(true)
+	require.NoError(t, err)
+	assert.Zero(t, result.Created)
 	status, err := GetRawUploadStatus()
 	require.NoError(t, err)
+	assert.Zero(t, status.Summary.ReadyChunks)
 	assert.Equal(t, 1, status.Summary.UnexportedRecords)
+
+	secondID := "35000000-0000-4000-8000-000000000002"
+	require.NoError(t, storeRawRecord(rawUploadTestRecord(t, secondID, "model-full", createdAt.Add(time.Second), payload), "alice"))
+	result, err = PrepareRawUpload(true)
+	require.NoError(t, err)
+	require.Len(t, result.Chunks, 1)
+	first := result.Chunks[0]
+	assert.Equal(t, 2, first.Records)
+	assert.GreaterOrEqual(t, first.Size, rawUploadChunkBytes)
+	assert.Equal(t, lineSize*2, first.Size)
+	assert.Equal(t, "model-full-"+date+".jsonl", first.FileName)
+	data, err := os.ReadFile(rawUploadChunkPath(first))
+	require.NoError(t, err)
+	assert.Len(t, strings.Split(strings.TrimSpace(string(data)), "\n"), 2)
+
+	thirdID := "35000000-0000-4000-8000-000000000003"
+	require.NoError(t, storeRawRecord(rawUploadTestRecord(t, thirdID, "model-full", createdAt.Add(2*time.Second), payload), "alice"))
+	result, err = PrepareRawUpload(true)
+	require.NoError(t, err)
+	assert.Zero(t, result.Created)
+	status, err = GetRawUploadStatus()
+	require.NoError(t, err)
 	assert.Equal(t, 1, status.Summary.ReadyChunks)
+	assert.Equal(t, 1, status.Summary.UnexportedRecords)
+
+	fourthID := "35000000-0000-4000-8000-000000000004"
+	require.NoError(t, storeRawRecord(rawUploadTestRecord(t, fourthID, "model-full", createdAt.Add(3*time.Second), payload), "alice"))
+	result, err = PrepareRawUpload(false)
+	require.NoError(t, err)
+	require.Len(t, result.Chunks, 1)
+	second := result.Chunks[0]
+	assert.Equal(t, 2, second.Records)
+	assert.GreaterOrEqual(t, second.Size, rawUploadChunkBytes)
+	assert.NotEqual(t, first.FileName, second.FileName)
+	status, err = GetRawUploadStatus()
+	require.NoError(t, err)
+	assert.Equal(t, 2, status.Summary.ReadyChunks)
+	assert.Zero(t, status.Summary.UnexportedRecords)
 }
 
 func newRawUploadTestServer(t *testing.T, handler http.HandlerFunc) *httptest.Server {
@@ -308,7 +348,7 @@ func TestUploadRawChunkMarksRecordsAndStartAsyncStates(t *testing.T) {
 	resetRawUploadStore(t)
 	setRawSettings(t, ModeRawdata)
 	previousBytes := rawUploadChunkBytes
-	rawUploadChunkBytes = 1 << 20
+	rawUploadChunkBytes = 1
 	t.Cleanup(func() { rawUploadChunkBytes = previousBytes })
 
 	dayStart, date, _, _ := rawUploadTestDay()
@@ -344,36 +384,58 @@ func TestUploadRawChunkMarksRecordsAndStartAsyncStates(t *testing.T) {
 	}
 	prepared, err := PrepareRawUpload(true)
 	require.NoError(t, err)
-	require.Len(t, prepared.Chunks, 1)
+	require.Len(t, prepared.Chunks, 2)
 	chunk := prepared.Chunks[0]
 
 	started, err := StartRawUploadChunk(chunk.ID)
 	require.NoError(t, err)
 	assert.Equal(t, RawUploadStatusUploading, started.Status)
+	assert.Zero(t, started.UploadedBytes)
 	status, err := GetRawUploadStatus()
 	require.NoError(t, err)
-	require.Len(t, status.Chunks, 1)
-	assert.Equal(t, RawUploadStatusUploading, status.Chunks[0].Status)
+	require.Len(t, status.Chunks, 2)
+	for _, item := range status.Chunks {
+		if item.ID == chunk.ID {
+			assert.Equal(t, RawUploadStatusUploading, item.Status)
+		}
+	}
 
 	close(block)
 	require.Eventually(t, func() bool {
 		current, err := GetRawUploadStatus()
-		if err != nil || len(current.Chunks) != 1 {
+		if err != nil {
 			return false
 		}
-		return current.Chunks[0].Status == RawUploadStatusUploaded
+		for _, item := range current.Chunks {
+			if item.ID == chunk.ID {
+				return item.Status == RawUploadStatusUploaded
+			}
+		}
+		return false
 	}, 5*time.Second, 20*time.Millisecond)
 
 	status, err = GetRawUploadStatus()
 	require.NoError(t, err)
 	assert.Equal(t, 1, status.Summary.UploadedChunks)
-	assert.Equal(t, 2, status.Summary.UploadedRecords)
+	assert.Equal(t, 1, status.Summary.UploadedRecords)
+	var uploadedChunk RawUploadChunk
+	for _, item := range status.Chunks {
+		if item.ID == chunk.ID {
+			uploadedChunk = item
+		}
+	}
+	require.Equal(t, chunk.ID, uploadedChunk.ID)
+	assert.Equal(t, uploadedChunk.Size, uploadedChunk.UploadedBytes)
 	items, _, err := ListRaw(RawQuery{})
 	require.NoError(t, err)
+	uploadedItems := 0
 	for _, item := range items {
-		require.NotNil(t, item.UploadedAt)
-		assert.Equal(t, chunk.S3Key, item.UploadFile)
+		if item.UploadedAt != nil {
+			uploadedItems++
+			assert.Equal(t, chunk.S3Key, item.UploadFile)
+		}
 	}
+	assert.Equal(t, 1, uploadedItems)
 	mu.Lock()
 	require.NotEmpty(t, requests)
 	assert.Equal(t, "PUT /test-bucket/incoming/"+date+"/model-a/model-a-"+date+".jsonl", requests[0])
@@ -400,7 +462,7 @@ func TestUploadRawChunkMarksRecordsAndStartAsyncStates(t *testing.T) {
 		}
 		for _, item := range current.Chunks {
 			if item.ID == failedChunk.ID {
-				return item.Status == RawUploadStatusReady && item.Error != ""
+				return item.Status == RawUploadStatusReady && item.Error != "" && item.UploadedBytes == 0
 			}
 		}
 		return false
@@ -412,7 +474,7 @@ func TestRawUploadStatusUsesCurrentSettingsForS3Key(t *testing.T) {
 	resetRawUploadStore(t)
 	setRawSettings(t, ModeRawdata)
 	previousBytes := rawUploadChunkBytes
-	rawUploadChunkBytes = 1 << 20
+	rawUploadChunkBytes = 1
 	t.Cleanup(func() { rawUploadChunkBytes = previousBytes })
 
 	settings := rawUploadTestSettings("https://s3.example.com")
@@ -478,6 +540,180 @@ func TestDeleteUploadedRawDataRemovesOnlyUploadedRecords(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, status.Chunks, 1)
 	assert.Equal(t, ready.ID, status.Chunks[0].ID)
+}
+
+func TestPrepareRawUploadPrunesSmallReadyChunksAndKeepsUploaded(t *testing.T) {
+	resetRawStore(t)
+	resetRawUploadStore(t)
+	setRawSettings(t, ModeRawdata)
+	previousBytes := rawUploadChunkBytes
+	rawUploadChunkBytes = 1
+	t.Cleanup(func() { rawUploadChunkBytes = previousBytes })
+	server := newRawUploadTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("ETag", `"etag"`)
+		w.WriteHeader(http.StatusOK)
+	})
+	setRawUploadSettingsForTest(t, rawUploadTestSettings(server.URL))
+
+	dayStart, _, _, _ := rawUploadTestDay()
+	createdAt := dayStart.Add(time.Hour).UTC()
+	for i := range 2 {
+		require.NoError(t, storeRawRecord(rawUploadTestRecord(t, "40000000-0000-4000-8000-00000000000"+string(rune('1'+i)), "model-a", createdAt.Add(time.Duration(i)*time.Second), "payload"), "alice"))
+	}
+	prepared, err := PrepareRawUpload(true)
+	require.NoError(t, err)
+	require.Len(t, prepared.Chunks, 2)
+	uploaded := prepared.Chunks[0]
+	ready := prepared.Chunks[1]
+	_, err = UploadRawChunk(context.Background(), uploaded.ID)
+	require.NoError(t, err)
+
+	rawUploadChunkBytes = 1 << 30
+	result, err := PrepareRawUpload(true)
+	require.NoError(t, err)
+	assert.Zero(t, result.Created)
+
+	_, err = os.Stat(rawUploadChunkPath(ready))
+	assert.ErrorIs(t, err, os.ErrNotExist)
+	_, err = os.Stat(rawUploadChunkPath(uploaded))
+	require.NoError(t, err)
+	status, err := GetRawUploadStatus()
+	require.NoError(t, err)
+	require.Len(t, status.Chunks, 1)
+	assert.Equal(t, uploaded.ID, status.Chunks[0].ID)
+	assert.Equal(t, RawUploadStatusUploaded, status.Chunks[0].Status)
+	assert.Equal(t, 1, status.Summary.UploadedChunks)
+	assert.Zero(t, status.Summary.ReadyChunks)
+
+	items, _, err := ListRaw(RawQuery{})
+	require.NoError(t, err)
+	require.Len(t, items, 2)
+	unexported := 0
+	for _, item := range items {
+		if item.UploadedAt != nil {
+			assert.Equal(t, uploaded.ID, item.UploadChunk)
+		} else {
+			unexported++
+			assert.Empty(t, item.UploadChunk)
+		}
+	}
+	assert.Equal(t, 1, unexported)
+}
+
+func TestDeleteGeneratedRawUploadKeepsUploadedAndRejectsBusy(t *testing.T) {
+	resetRawStore(t)
+	resetRawUploadStore(t)
+	setRawSettings(t, ModeRawdata)
+	previousBytes := rawUploadChunkBytes
+	rawUploadChunkBytes = 1
+	t.Cleanup(func() { rawUploadChunkBytes = previousBytes })
+	server := newRawUploadTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("ETag", `"etag"`)
+		w.WriteHeader(http.StatusOK)
+	})
+	setRawUploadSettingsForTest(t, rawUploadTestSettings(server.URL))
+
+	dayStart, _, _, _ := rawUploadTestDay()
+	createdAt := dayStart.Add(time.Hour).UTC()
+	for i := range 2 {
+		require.NoError(t, storeRawRecord(rawUploadTestRecord(t, "41000000-0000-4000-8000-00000000000"+string(rune('1'+i)), "model-a", createdAt.Add(time.Duration(i)*time.Second), "payload"), "alice"))
+	}
+	prepared, err := PrepareRawUpload(true)
+	require.NoError(t, err)
+	require.Len(t, prepared.Chunks, 2)
+	uploaded := prepared.Chunks[0]
+	ready := prepared.Chunks[1]
+	_, err = UploadRawChunk(context.Background(), uploaded.ID)
+	require.NoError(t, err)
+
+	rawUploadPrepareState.Lock()
+	started := time.Now().UTC()
+	rawUploadPrepareState.status = RawUploadPrepareStatus{Running: true, StartedAt: &started}
+	rawUploadPrepareState.Unlock()
+	_, err = DeleteGeneratedRawUpload()
+	require.ErrorContains(t, err, "prepare is running")
+	rawUploadPrepareState.Lock()
+	rawUploadPrepareState.status = RawUploadPrepareStatus{}
+	rawUploadPrepareState.Unlock()
+
+	rawUploadStore.Lock()
+	chunk := rawUploadStore.chunks[ready.ID]
+	chunk.Status = RawUploadStatusUploading
+	rawUploadStore.chunks[ready.ID] = chunk
+	rawUploadStore.Unlock()
+	_, err = DeleteGeneratedRawUpload()
+	require.ErrorContains(t, err, "upload is running")
+	rawUploadStore.Lock()
+	chunk.Status = RawUploadStatusReady
+	rawUploadStore.chunks[ready.ID] = chunk
+	rawUploadStore.Unlock()
+
+	result, err := DeleteGeneratedRawUpload()
+	require.NoError(t, err)
+	assert.Equal(t, 1, result.DeletedChunks)
+	assert.Equal(t, 1, result.Records)
+	assert.Equal(t, ready.Size, result.Size)
+	assert.Zero(t, result.Failed)
+
+	_, err = os.Stat(rawUploadChunkPath(ready))
+	assert.ErrorIs(t, err, os.ErrNotExist)
+	_, err = os.Stat(rawUploadChunkPath(uploaded))
+	require.NoError(t, err)
+	status, err := GetRawUploadStatus()
+	require.NoError(t, err)
+	require.Len(t, status.Chunks, 1)
+	assert.Equal(t, uploaded.ID, status.Chunks[0].ID)
+	assert.Equal(t, RawUploadStatusUploaded, status.Chunks[0].Status)
+
+	items, _, err := ListRaw(RawQuery{})
+	require.NoError(t, err)
+	require.Len(t, items, 2)
+	unexported := 0
+	for _, item := range items {
+		if item.UploadedAt != nil {
+			assert.Equal(t, uploaded.ID, item.UploadChunk)
+		} else {
+			unexported++
+			assert.Empty(t, item.UploadChunk)
+		}
+	}
+	assert.Equal(t, 1, unexported)
+}
+
+func TestStartRawUploadPrepareReportsProgress(t *testing.T) {
+	resetRawStore(t)
+	resetRawUploadStore(t)
+	setRawSettings(t, ModeRawdata)
+	setRawUploadSettingsForTest(t, rawUploadTestSettings("https://s3.example.com"))
+	previousBytes := rawUploadChunkBytes
+	rawUploadChunkBytes = 1
+	t.Cleanup(func() { rawUploadChunkBytes = previousBytes })
+
+	dayStart, _, _, _ := rawUploadTestDay()
+	createdAt := dayStart.Add(time.Hour).UTC()
+	for i := range 3 {
+		require.NoError(t, storeRawRecord(rawUploadTestRecord(t, "42000000-0000-4000-8000-00000000000"+string(rune('1'+i)), "model-a", createdAt.Add(time.Duration(i)*time.Second), "payload"), "alice"))
+	}
+	started, err := StartRawUploadPrepare()
+	require.NoError(t, err)
+	assert.True(t, started.Running)
+	require.NotNil(t, started.StartedAt)
+
+	require.Eventually(t, func() bool {
+		status, err := GetRawUploadStatus()
+		return err == nil && !status.Prepare.Running
+	}, 5*time.Second, 20*time.Millisecond)
+
+	status, err := GetRawUploadStatus()
+	require.NoError(t, err)
+	assert.Equal(t, 3, status.Prepare.TotalRecords)
+	assert.Equal(t, 3, status.Prepare.ProcessedRecords)
+	assert.Positive(t, status.Prepare.TotalBytes)
+	assert.Equal(t, status.Prepare.TotalBytes, status.Prepare.ProcessedBytes)
+	assert.Equal(t, 3, status.Prepare.Created)
+	assert.NotNil(t, status.Prepare.FinishedAt)
+	assert.Empty(t, status.Prepare.Error)
+	assert.Len(t, status.Chunks, 3)
 }
 
 func TestReconcileRawPreservesUploadFields(t *testing.T) {

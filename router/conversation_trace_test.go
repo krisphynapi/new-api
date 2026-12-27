@@ -112,7 +112,7 @@ func TestConversationTraceManagement(t *testing.T) {
 			{"GET", "/filters"}, {"GET", "/settings"}, {"PUT", "/settings"}, {"GET", "/"}, {"GET", "/" + first}, {"GET", "/" + first + "/export"}, {"POST", "/export"}, {"POST", "/delete"}, {"POST", "/reconcile"}, {"GET", "/" + first + "?view=stream"},
 			{"POST", "/cleanup/preview"}, {"POST", "/cleanup"},
 			{"GET", "/raw"}, {"GET", "/raw/filters"}, {"GET", "/raw/" + first}, {"GET", "/raw/" + first + "/export"}, {"POST", "/raw/export"}, {"POST", "/raw/delete"}, {"POST", "/raw/reconcile"},
-			{"GET", "/raw/upload"}, {"PUT", "/raw/upload/settings"}, {"POST", "/raw/upload/prepare"}, {"POST", "/raw/upload/chunks/" + first + "/upload"}, {"POST", "/raw/upload/delete-uploaded"},
+			{"GET", "/raw/upload"}, {"PUT", "/raw/upload/settings"}, {"POST", "/raw/upload/prepare"}, {"POST", "/raw/upload/chunks/" + first + "/upload"}, {"POST", "/raw/upload/delete-generated"}, {"POST", "/raw/upload/delete-uploaded"},
 		} {
 			for _, bearer := range []string{"", "invalid", memberSession.AccessToken, expiredToken} {
 				result := call(target.method, base+target.path, bearer, "", "")
@@ -158,6 +158,18 @@ func TestConversationTraceManagement(t *testing.T) {
 		assert.Contains(t, noConfirm.Body.String(), "Confirmation required")
 		readOnlyUpload := call("POST", base+"/raw/upload/chunks/"+first+"/upload", readToken, "", `{"confirm":true}`)
 		require.Equal(t, http.StatusNotFound, readOnlyUpload.Code, readOnlyUpload.Body.String())
+		readOnlyDelete := call("POST", base+"/raw/upload/delete-generated", readToken, "", "{}")
+		require.Equal(t, http.StatusNotFound, readOnlyDelete.Code, readOnlyDelete.Body.String())
+		generatedDelete := call("POST", base+"/raw/upload/delete-generated", writeToken, "", "{}")
+		require.Equal(t, http.StatusOK, generatedDelete.Code, generatedDelete.Body.String())
+		assert.Contains(t, generatedDelete.Body.String(), `"deleted_chunks":0`)
+		prepare := call("POST", base+"/raw/upload/prepare", writeToken, "", "{}")
+		require.Equal(t, http.StatusOK, prepare.Code, prepare.Body.String())
+		assert.Contains(t, prepare.Body.String(), `"running":`)
+		require.Eventually(t, func() bool {
+			status := call("GET", base+"/raw/upload", readToken, "", "")
+			return status.Code == http.StatusOK && strings.Contains(status.Body.String(), `"running":false`)
+		}, 5*time.Second, 20*time.Millisecond)
 		exportAll := call("POST", base+"/raw/export", readToken, "", `{"all":true,"filters":{"model":"missing"}}`)
 		require.Equal(t, http.StatusOK, exportAll.Code, exportAll.Body.String())
 		assert.Equal(t, "application/zip", exportAll.Header().Get("Content-Type"))
