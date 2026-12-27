@@ -534,8 +534,11 @@ func pelicanReadSSE(body io.Reader, onData func(data string) error) error {
 			continue
 		}
 		data := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
-		if data == "" || data == "[DONE]" {
+		if data == "" {
 			continue
+		}
+		if data == "[DONE]" || strings.Contains(data, `"type":"message_stop"`) {
+			return nil
 		}
 		if err := onData(data); err != nil {
 			return err

@@ -4,10 +4,12 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -120,4 +122,24 @@ func TestRequestPelicanGatewayTimeoutIsClean(t *testing.T) {
 	require.Contains(t, err.Error(), "upstream HTTP 524")
 	require.NotContains(t, err.Error(), "example.com")
 	require.NotContains(t, err.Error(), "https://")
+}
+
+func TestPelicanReadSSEStopsOnDoneMarker(t *testing.T) {
+	reader, writer := io.Pipe()
+	defer reader.Close()
+	defer writer.Close()
+	go func() {
+		_, _ = writer.Write([]byte("data: [DONE]\n\n"))
+	}()
+
+	done := make(chan error, 1)
+	go func() {
+		done <- pelicanReadSSE(reader, func(string) error { return nil })
+	}()
+	select {
+	case err := <-done:
+		require.NoError(t, err)
+	case <-time.After(time.Second):
+		t.Fatal("pelicanReadSSE did not stop on [DONE]")
+	}
 }
