@@ -11838,6 +11838,9 @@
     "The task runs in the background. You can leave this page.": "Задача выполняется в фоне. Можно покинуть страницу.",
     "Auto published": "Опубликовано автоматически",
     "No model has 10 GiB of unexported data yet. Uploaded rawdata is excluded.": "Пока ни у одной модели нет 10 GiB неэкспортированных данных. Загруженные rawdata не учитываются.",
-    "Storage includes uploaded rawdata still on disk. Only unexported records count toward the 10 GiB JSONL threshold.": "Занятое место включает загруженные rawdata, которые ещё лежат на диске. В порог 10 GiB для генерации JSONL входят только неэкспортированные записи."
+    "Storage includes uploaded rawdata still on disk. Only unexported records count toward the 10 GiB JSONL threshold.": "Занятое место включает загруженные rawdata, которые ещё лежат на диске. В порог 10 GiB для генерации JSONL входят только неэкспортированные записи.",
+    "Unify request protocol to improve prompt cache hit rate": "Унифицируйте протокол запросов, чтобы повысить долю попаданий в кэш промптов",
+    "Recommended configuration": "Рекомендуемая настройка",
+    "Recommended: convert GPT requests to Responses and Claude requests to Messages. A unified protocol can significantly improve prompt cache hit rates.": "Рекомендуется: переводите запросы GPT в Responses, а запросы Claude — в Messages. Единый протокол может значительно повысить долю попаданий в кэш."
   }
 }

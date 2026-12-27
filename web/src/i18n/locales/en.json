@@ -11838,6 +11838,9 @@
     "The task runs in the background. You can leave this page.": "The task runs in the background. You can leave this page.",
     "Auto published": "Auto published",
     "No model has 10 GiB of unexported data yet. Uploaded rawdata is excluded.": "No model has 10 GiB of unexported data yet. Uploaded rawdata is excluded.",
-    "Storage includes uploaded rawdata still on disk. Only unexported records count toward the 10 GiB JSONL threshold.": "Storage includes uploaded rawdata still on disk. Only unexported records count toward the 10 GiB JSONL threshold."
+    "Storage includes uploaded rawdata still on disk. Only unexported records count toward the 10 GiB JSONL threshold.": "Storage includes uploaded rawdata still on disk. Only unexported records count toward the 10 GiB JSONL threshold.",
+    "Unify request protocol to improve prompt cache hit rate": "Unify request protocol to improve prompt cache hit rate",
+    "Recommended configuration": "Recommended configuration",
+    "Recommended: convert GPT requests to Responses and Claude requests to Messages. A unified protocol can significantly improve prompt cache hit rates.": "Recommended: convert GPT requests to Responses and Claude requests to Messages. A unified protocol can significantly improve prompt cache hit rates."
   }
 }

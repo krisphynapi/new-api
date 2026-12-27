@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery } from '@tanstack/react-query'
 import {
+  ArrowLeftRight,
   ChevronDown,
   KeyRound,
   Settings2,
@@ -920,6 +921,47 @@ export function ApiKeysMutateDrawer({
               }
             />
 
+            <SideDrawerSection>
+              <SideDrawerSectionHeader
+                title={t('Protocol Conversion')}
+                description={t(
+                  'Unify request protocol to improve prompt cache hit rate'
+                )}
+                icon={<ArrowLeftRight className='size-4' />}
+                iconTone='info'
+              />
+              <FormField
+                control={form.control}
+                name='protocol_conversion_rules'
+                render={({ field }) => (
+                  <FormItem>
+                    <div className='bg-primary/5 border-primary/20 rounded-lg border px-3 py-2.5'>
+                      <p className='text-xs font-medium'>
+                        {t('Recommended configuration')}
+                      </p>
+                      <p className='text-muted-foreground mt-1 text-xs leading-relaxed'>
+                        {t(
+                          'Recommended: convert GPT requests to Responses and Claude requests to Messages. A unified protocol can significantly improve prompt cache hit rates.'
+                        )}
+                      </p>
+                    </div>
+                    <FormControl>
+                      <ProtocolConversionRulesField
+                        value={field.value}
+                        onChange={field.onChange}
+                      />
+                    </FormControl>
+                    <FormDescription>
+                      {t(
+                        'Convert matching requests to another protocol for this key only. Only requests already in the source protocol are converted; other protocols are left untouched.'
+                      )}
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </SideDrawerSection>
+
             <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
               <SideDrawerSection>
                 <CollapsibleTrigger
@@ -966,28 +1008,6 @@ export function ApiKeysMutateDrawer({
                           </FormControl>
                           <FormDescription>
                             {t('Limit which models can be used with this key')}
-                          </FormDescription>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-
-                    <FormField
-                      control={form.control}
-                      name='protocol_conversion_rules'
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>{t('Protocol Conversion')}</FormLabel>
-                          <FormControl>
-                            <ProtocolConversionRulesField
-                              value={field.value}
-                              onChange={field.onChange}
-                            />
-                          </FormControl>
-                          <FormDescription>
-                            {t(
-                              'Convert matching requests to another protocol for this key only. Only requests already in the source protocol are converted; other protocols are left untouched.'
-                            )}
                           </FormDescription>
                           <FormMessage />
                         </FormItem>

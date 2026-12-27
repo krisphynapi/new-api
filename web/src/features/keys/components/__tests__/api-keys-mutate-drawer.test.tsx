@@ -462,6 +462,27 @@ describe('API keys mutate drawer user quota query switch', () => {
   })
 })
 
+describe('API keys mutate drawer protocol conversion', () => {
+  test('shows protocol conversion and cache recommendation before advanced settings are expanded', async () => {
+    const createdPayloads: Array<Record<string, unknown>> = []
+    installApiFixtures(createdPayloads)
+    await renderCreateDrawer()
+
+    expect(screen.getByText('Protocol Conversion')).toBeVisible()
+    expect(screen.getByText('Recommended configuration')).toBeVisible()
+    expect(
+      screen.getByText(
+        'Recommended: convert GPT requests to Responses and Claude requests to Messages. A unified protocol can significantly improve prompt cache hit rates.'
+      )
+    ).toBeVisible()
+    expect(
+      screen.getByText('Advanced Settings').closest('button')
+    ).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByText('Source protocol')).toBeVisible()
+    expect(screen.getByText('Target protocol')).toBeVisible()
+  })
+})
+
 describe('API keys mutate drawer monitor settings', () => {
   test('starts collapsed and saves the preset without enabling monitoring', async () => {
     const createdPayloads: Array<Record<string, unknown>> = []

@@ -11838,6 +11838,9 @@
     "The task runs in the background. You can leave this page.": "任務在背景執行，離開頁面也不會中斷。",
     "Auto published": "自動公開",
     "No model has 10 GiB of unexported data yet. Uploaded rawdata is excluded.": "目前沒有任何模型達到 10 GiB 的未匯出資料；已上傳的 rawdata 不計入。",
-    "Storage includes uploaded rawdata still on disk. Only unexported records count toward the 10 GiB JSONL threshold.": "佔用空間包含仍保留在磁碟上的已上傳 rawdata；只有未匯出記錄才計入 10 GiB 的 JSONL 產生閾值。"
+    "Storage includes uploaded rawdata still on disk. Only unexported records count toward the 10 GiB JSONL threshold.": "佔用空間包含仍保留在磁碟上的已上傳 rawdata；只有未匯出記錄才計入 10 GiB 的 JSONL 產生閾值。",
+    "Unify request protocol to improve prompt cache hit rate": "統一請求協議，提升提示詞快取命中率",
+    "Recommended configuration": "推薦配置",
+    "Recommended: convert GPT requests to Responses and Claude requests to Messages. A unified protocol can significantly improve prompt cache hit rates.": "推薦：GPT 請求統一轉換為 Responses，Claude 請求統一轉換為 Messages，可以顯著提高快取命中率。"
   }
 }

@@ -11838,6 +11838,9 @@
     "The task runs in the background. You can leave this page.": "タスクはバックグラウンドで実行中です。ページを離れても続行します。",
     "Auto published": "自動公開",
     "No model has 10 GiB of unexported data yet. Uploaded rawdata is excluded.": "まだ未エクスポートデータが 10 GiB に達しているモデルはありません。アップロード済みの rawdata は含まれません。",
-    "Storage includes uploaded rawdata still on disk. Only unexported records count toward the 10 GiB JSONL threshold.": "使用容量にはディスクに残っているアップロード済み rawdata も含まれます。10 GiB の JSONL 生成対象になるのは未エクスポートのレコードのみです。"
+    "Storage includes uploaded rawdata still on disk. Only unexported records count toward the 10 GiB JSONL threshold.": "使用容量にはディスクに残っているアップロード済み rawdata も含まれます。10 GiB の JSONL 生成対象になるのは未エクスポートのレコードのみです。",
+    "Unify request protocol to improve prompt cache hit rate": "リクエストプロトコルを統一してプロンプトキャッシュのヒット率を向上",
+    "Recommended configuration": "推奨設定",
+    "Recommended: convert GPT requests to Responses and Claude requests to Messages. A unified protocol can significantly improve prompt cache hit rates.": "推奨：GPT リクエストは Responses に、Claude リクエストは Messages に統一すると、キャッシュヒット率を大幅に向上できます。"
   }
 }

@@ -11838,6 +11838,9 @@
     "The task runs in the background. You can leave this page.": "任务在后台运行，离开页面也不会中断。",
     "Auto published": "自动公开",
     "No model has 10 GiB of unexported data yet. Uploaded rawdata is excluded.": "目前没有任何模型达到 10 GiB 的未导出数据；已上传的 rawdata 不计入。",
-    "Storage includes uploaded rawdata still on disk. Only unexported records count toward the 10 GiB JSONL threshold.": "占用空间包含仍保留在磁盘上的已上传 rawdata；只有未导出记录才计入 10 GiB 的 JSONL 生成阈值。"
+    "Storage includes uploaded rawdata still on disk. Only unexported records count toward the 10 GiB JSONL threshold.": "占用空间包含仍保留在磁盘上的已上传 rawdata；只有未导出记录才计入 10 GiB 的 JSONL 生成阈值。",
+    "Unify request protocol to improve prompt cache hit rate": "统一请求协议，提升提示词缓存命中率",
+    "Recommended configuration": "推荐配置",
+    "Recommended: convert GPT requests to Responses and Claude requests to Messages. A unified protocol can significantly improve prompt cache hit rates.": "推荐：GPT 请求统一转换为 Responses，Claude 请求统一转换为 Messages，可以显著提高缓存命中率。"
   }
 }
