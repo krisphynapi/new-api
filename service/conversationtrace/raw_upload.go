@@ -3,6 +3,8 @@ package conversationtrace
 import (
 	"bufio"
 	"context"
+	"crypto/rand"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"net"
@@ -51,6 +53,8 @@ const (
 var (
 	rawUploadChunkBytes int64 = 10 << 30
 	rawUploadTimeout          = 6 * time.Hour
+
+	rawUploadDownloadTokenTTL = 5 * time.Minute
 
 	rawUploadBucketPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`)
 	rawUploadRegionPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
@@ -1141,6 +1145,63 @@ func rawUploadChunkByIDLocked(id string) (RawUploadChunk, bool) {
 		return RawUploadChunk{}, false
 	}
 	return cloneRawUploadChunk(chunk), true
+}
+
+type RawUploadDownloadToken struct {
+	Token     string    `json:"token"`
+	URL       string    `json:"url"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
+type rawUploadDownloadTokenEntry struct {
+	chunkID   string
+	expiresAt time.Time
+}
+
+var rawUploadDownloadTokens = struct {
+	sync.Mutex
+	tokens map[string]rawUploadDownloadTokenEntry
+}{tokens: make(map[string]rawUploadDownloadTokenEntry)}
+
+func CreateRawUploadDownloadToken(id string) (RawUploadDownloadToken, error) {
+	id = strings.TrimSpace(id)
+	if _, _, err := RawUploadChunkDownloadPath(id); err != nil {
+		return RawUploadDownloadToken{}, err
+	}
+	random := make([]byte, 32)
+	if _, err := rand.Read(random); err != nil {
+		return RawUploadDownloadToken{}, err
+	}
+	token := base64.RawURLEncoding.EncodeToString(random)
+	now := time.Now().UTC()
+	expiresAt := now.Add(rawUploadDownloadTokenTTL)
+	rawUploadDownloadTokens.Lock()
+	for key, entry := range rawUploadDownloadTokens.tokens {
+		if !entry.expiresAt.After(now) {
+			delete(rawUploadDownloadTokens.tokens, key)
+		}
+	}
+	rawUploadDownloadTokens.tokens[token] = rawUploadDownloadTokenEntry{chunkID: id, expiresAt: expiresAt}
+	rawUploadDownloadTokens.Unlock()
+	return RawUploadDownloadToken{Token: token, ExpiresAt: expiresAt}, nil
+}
+
+func ResolveRawUploadDownloadToken(token string) (path string, fileName string, err error) {
+	token = strings.TrimSpace(token)
+	if token == "" {
+		return "", "", os.ErrNotExist
+	}
+	rawUploadDownloadTokens.Lock()
+	entry, ok := rawUploadDownloadTokens.tokens[token]
+	if ok && !entry.expiresAt.After(time.Now().UTC()) {
+		delete(rawUploadDownloadTokens.tokens, token)
+		ok = false
+	}
+	rawUploadDownloadTokens.Unlock()
+	if !ok {
+		return "", "", os.ErrNotExist
+	}
+	return RawUploadChunkDownloadPath(entry.chunkID)
 }
 
 func RawUploadChunkDownloadPath(id string) (path string, fileName string, err error) {

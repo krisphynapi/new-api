@@ -3,6 +3,7 @@ package controller
 import (
 	"errors"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 
@@ -62,6 +63,37 @@ func UploadRawUploadChunk(c *gin.Context) {
 		return
 	}
 	common.ApiSuccess(c, chunk)
+}
+
+func CreateRawUploadDownloadToken(c *gin.Context) {
+	result, err := conversationtrace.CreateRawUploadDownloadToken(strings.TrimSpace(c.Param("id")))
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			common.ApiErrorStatus(c, http.StatusNotFound, common.NewMessage("Rawdata JSONL file not found"))
+			return
+		}
+		logger.LogError(c, common.LogText("failed to create rawdata download token: %v", err))
+		common.ApiErrorStatus(c, http.StatusInternalServerError, common.NewMessage("Failed to create rawdata download link"))
+		return
+	}
+	result.URL = "/api/conversation-traces/raw/upload/download?token=" + url.QueryEscape(result.Token)
+	common.ApiSuccess(c, result)
+}
+
+func DownloadRawUploadChunkByToken(c *gin.Context) {
+	path, fileName, err := conversationtrace.ResolveRawUploadDownloadToken(strings.TrimSpace(c.Query("token")))
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			common.ApiErrorStatus(c, http.StatusNotFound, common.NewMessage("Rawdata download link is invalid or expired"))
+			return
+		}
+		logger.LogError(c, common.LogText("failed to download rawdata JSONL file: %v", err))
+		common.ApiErrorStatus(c, http.StatusInternalServerError, common.NewMessage("Failed to download rawdata JSONL file"))
+		return
+	}
+	c.Header("Content-Type", "application/x-ndjson; charset=utf-8")
+	c.Header("Cache-Control", "no-store")
+	c.FileAttachment(path, fileName)
 }
 
 func DownloadRawUploadChunk(c *gin.Context) {

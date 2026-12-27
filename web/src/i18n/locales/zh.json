@@ -11808,6 +11808,7 @@
     "hint must be under 160 characters": "描述不能超过 160 个字符",
     "unit must be under 8 characters": "量词不能超过 8 个字符",
     "this pool item already exists": "同名池内项目已存在",
-    "nothing to update": "没有需要更新的内容"
+    "nothing to update": "没有需要更新的内容",
+    "Failed to start rawdata download": "启动 Rawdata 下载失败"
   }
 }

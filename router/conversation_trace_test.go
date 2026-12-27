@@ -112,7 +112,7 @@ func TestConversationTraceManagement(t *testing.T) {
 			{"GET", "/filters"}, {"GET", "/settings"}, {"PUT", "/settings"}, {"GET", "/"}, {"GET", "/" + first}, {"GET", "/" + first + "/export"}, {"POST", "/export"}, {"POST", "/delete"}, {"POST", "/reconcile"}, {"GET", "/" + first + "?view=stream"},
 			{"POST", "/cleanup/preview"}, {"POST", "/cleanup"},
 			{"GET", "/raw"}, {"GET", "/raw/filters"}, {"GET", "/raw/" + first}, {"GET", "/raw/" + first + "/export"}, {"POST", "/raw/export"}, {"POST", "/raw/delete"}, {"POST", "/raw/reconcile"},
-			{"GET", "/raw/upload"}, {"PUT", "/raw/upload/settings"}, {"POST", "/raw/upload/prepare"}, {"POST", "/raw/upload/chunks/" + first + "/upload"}, {"GET", "/raw/upload/chunks/" + first + "/download"}, {"POST", "/raw/upload/delete-generated"}, {"POST", "/raw/upload/delete-uploaded"},
+			{"GET", "/raw/upload"}, {"PUT", "/raw/upload/settings"}, {"POST", "/raw/upload/prepare"}, {"POST", "/raw/upload/chunks/" + first + "/upload"}, {"GET", "/raw/upload/chunks/" + first + "/download"}, {"POST", "/raw/upload/chunks/" + first + "/download-token"}, {"POST", "/raw/upload/delete-generated"}, {"POST", "/raw/upload/delete-uploaded"},
 		} {
 			for _, bearer := range []string{"", "invalid", memberSession.AccessToken, expiredToken} {
 				result := call(target.method, base+target.path, bearer, "", "")
@@ -161,6 +161,14 @@ func TestConversationTraceManagement(t *testing.T) {
 		missingDownload := call("GET", base+"/raw/upload/chunks/"+first+"/download", readToken, "", "")
 		require.Equal(t, http.StatusNotFound, missingDownload.Code, missingDownload.Body.String())
 		assert.Contains(t, missingDownload.Body.String(), "Rawdata JSONL file not found")
+		missingToken := call("POST", base+"/raw/upload/chunks/"+first+"/download-token", readToken, "", "")
+		require.Equal(t, http.StatusNotFound, missingToken.Code, missingToken.Body.String())
+		assert.Contains(t, missingToken.Body.String(), "Rawdata JSONL file not found")
+		invalidDownload := call("GET", base+"/raw/upload/download?token=invalid", "", "", "")
+		require.Equal(t, http.StatusNotFound, invalidDownload.Code, invalidDownload.Body.String())
+		assert.Contains(t, invalidDownload.Body.String(), "Rawdata download link is invalid or expired")
+		noTokenDownload := call("GET", base+"/raw/upload/download", "", "", "")
+		require.Equal(t, http.StatusNotFound, noTokenDownload.Code, noTokenDownload.Body.String())
 		readOnlyDelete := call("POST", base+"/raw/upload/delete-generated", readToken, "", "{}")
 		require.Equal(t, http.StatusNotFound, readOnlyDelete.Code, readOnlyDelete.Body.String())
 		generatedDelete := call("POST", base+"/raw/upload/delete-generated", writeToken, "", "{}")

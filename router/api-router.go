@@ -849,6 +849,7 @@ func SetApiRouter(router *gin.Engine) {
 		}
 		handlePermissionRoute(apiRouter.Group("", middleware.DisableCache(), middleware.AdminAuth()), http.MethodGet, "/audit", authz.AuditRead, controller.GetAuditLogs)
 		apiRouter.GET("/audit/self", middleware.DisableCache(), middleware.UserAuth(), controller.GetAuditLogs)
+		apiRouter.GET("/conversation-traces/raw/upload/download", middleware.DisableCache(), controller.DownloadRawUploadChunkByToken)
 		conversationTraceRoute := apiRouter.Group("/conversation-traces")
 		conversationTraceRoute.Use(middleware.DisableCache(), middleware.RootAuthOrNotFound())
 		{
@@ -864,6 +865,7 @@ func SetApiRouter(router *gin.Engine) {
 			rawRoute.POST("/upload/prepare", controller.PrepareRawUpload)
 			rawRoute.POST("/upload/chunks/:id/upload", controller.UploadRawUploadChunk)
 			rawRoute.GET("/upload/chunks/:id/download", controller.DownloadRawUploadChunk)
+			rawRoute.POST("/upload/chunks/:id/download-token", controller.CreateRawUploadDownloadToken)
 			rawRoute.POST("/upload/delete-generated", controller.DeleteGeneratedRawUpload)
 			rawRoute.POST("/upload/delete-uploaded", controller.DeleteUploadedRawData)
 			rawRoute.GET("/:id", controller.GetRawTrace)

@@ -549,8 +549,23 @@ export async function prepareRawUpload(): Promise<RawUploadPrepareStatus> {
   )
 }
 
-export function rawUploadChunkDownloadUrl(id: string): string {
-  return `${TRACE_API}/raw/upload/chunks/${encodeURIComponent(id)}/download`
+export type RawUploadDownloadToken = {
+  token: string
+  url: string
+  expires_at: string
+}
+
+export async function createRawUploadDownloadToken(
+  id: string
+): Promise<RawUploadDownloadToken> {
+  await getFreshAuthHeaders()
+  return value(
+    await api.post(
+      `${TRACE_API}/raw/upload/chunks/${encodeURIComponent(id)}/download-token`,
+      {},
+      TRACE_REQUEST
+    )
+  )
 }
 
 export async function uploadRawChunk(id: string): Promise<RawUploadChunk> {

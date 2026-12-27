@@ -11808,6 +11808,7 @@
     "hint must be under 160 characters": "hint must be under 160 characters",
     "unit must be under 8 characters": "unit must be under 8 characters",
     "this pool item already exists": "this pool item already exists",
-    "nothing to update": "nothing to update"
+    "nothing to update": "nothing to update",
+    "Failed to start rawdata download": "Failed to start rawdata download"
   }
 }

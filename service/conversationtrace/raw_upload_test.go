@@ -681,6 +681,15 @@ func TestRawUploadChunkDownloadPath(t *testing.T) {
 	require.Len(t, prepared.Chunks, 1)
 	chunk := prepared.Chunks[0]
 
+	rawUploadDownloadTokens.Lock()
+	clear(rawUploadDownloadTokens.tokens)
+	rawUploadDownloadTokens.Unlock()
+	t.Cleanup(func() {
+		rawUploadDownloadTokens.Lock()
+		clear(rawUploadDownloadTokens.tokens)
+		rawUploadDownloadTokens.Unlock()
+	})
+
 	path, name, err := RawUploadChunkDownloadPath(chunk.ID)
 	require.NoError(t, err)
 	assert.Equal(t, rawUploadChunkPath(chunk), path)
@@ -689,6 +698,34 @@ func TestRawUploadChunkDownloadPath(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, info.Mode().IsRegular())
 	assert.Positive(t, info.Size())
+
+	downloadToken, err := CreateRawUploadDownloadToken(chunk.ID)
+	require.NoError(t, err)
+	assert.NotEmpty(t, downloadToken.Token)
+	assert.True(t, downloadToken.ExpiresAt.After(time.Now().UTC()))
+	resolvedPath, resolvedName, err := ResolveRawUploadDownloadToken(downloadToken.Token)
+	require.NoError(t, err)
+	assert.Equal(t, path, resolvedPath)
+	assert.Equal(t, name, resolvedName)
+	resolvedPath, _, err = ResolveRawUploadDownloadToken(downloadToken.Token)
+	require.NoError(t, err)
+	assert.Equal(t, path, resolvedPath)
+	_, _, err = ResolveRawUploadDownloadToken("invalid")
+	assert.ErrorIs(t, err, os.ErrNotExist)
+	_, _, err = ResolveRawUploadDownloadToken("")
+	assert.ErrorIs(t, err, os.ErrNotExist)
+	_, err = CreateRawUploadDownloadToken("40000000-0000-4000-8000-000000000099")
+	assert.ErrorIs(t, err, os.ErrNotExist)
+
+	expiredToken, err := CreateRawUploadDownloadToken(chunk.ID)
+	require.NoError(t, err)
+	rawUploadDownloadTokens.Lock()
+	entry := rawUploadDownloadTokens.tokens[expiredToken.Token]
+	entry.expiresAt = time.Now().UTC().Add(-time.Second)
+	rawUploadDownloadTokens.tokens[expiredToken.Token] = entry
+	rawUploadDownloadTokens.Unlock()
+	_, _, err = ResolveRawUploadDownloadToken(expiredToken.Token)
+	assert.ErrorIs(t, err, os.ErrNotExist)
 
 	_, _, err = RawUploadChunkDownloadPath("40000000-0000-4000-8000-000000000099")
 	assert.ErrorIs(t, err, os.ErrNotExist)
@@ -701,10 +738,17 @@ func TestRawUploadChunkDownloadPath(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, path, uploadedPath)
 	assert.Equal(t, name, uploadedName)
+	uploadedToken, err := CreateRawUploadDownloadToken(chunk.ID)
+	require.NoError(t, err)
+	uploadedResolvedPath, _, err := ResolveRawUploadDownloadToken(uploadedToken.Token)
+	require.NoError(t, err)
+	assert.Equal(t, path, uploadedResolvedPath)
 
 	_, err = DeleteUploadedRawData()
 	require.NoError(t, err)
 	_, _, err = RawUploadChunkDownloadPath(chunk.ID)
+	assert.ErrorIs(t, err, os.ErrNotExist)
+	_, _, err = ResolveRawUploadDownloadToken(uploadedToken.Token)
 	assert.ErrorIs(t, err, os.ErrNotExist)
 }
 
