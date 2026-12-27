@@ -64,6 +64,21 @@ func UploadRawUploadChunk(c *gin.Context) {
 	common.ApiSuccess(c, chunk)
 }
 
+func DownloadRawUploadChunk(c *gin.Context) {
+	path, fileName, err := conversationtrace.RawUploadChunkDownloadPath(strings.TrimSpace(c.Param("id")))
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			common.ApiErrorStatus(c, http.StatusNotFound, common.NewMessage("Rawdata JSONL file not found"))
+			return
+		}
+		logger.LogError(c, common.LogText("failed to download rawdata JSONL file: %v", err))
+		common.ApiErrorStatus(c, http.StatusInternalServerError, common.NewMessage("Failed to download rawdata JSONL file"))
+		return
+	}
+	c.Header("Content-Type", "application/x-ndjson; charset=utf-8")
+	c.FileAttachment(path, fileName)
+}
+
 func DeleteGeneratedRawUpload(c *gin.Context) {
 	result, err := conversationtrace.DeleteGeneratedRawUpload()
 	if err != nil {

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Archive, RefreshCw, Trash2, Upload } from 'lucide-react'
+import { Archive, Download, RefreshCw, Trash2, Upload } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -38,6 +38,7 @@ import {
   deleteUploadedRawData,
   getRawUploadStatus,
   prepareRawUpload,
+  rawUploadChunkDownloadUrl,
   rawUploadQueryKey,
   saveRawUploadSettings,
   uploadRawChunk,
@@ -400,20 +401,42 @@ export function RawUploadPanel(props: { onChanged?: () => void }) {
   }
 
   const renderChunkAction = (chunk: RawUploadChunk) => {
-    if (chunk.status === 'uploaded') return '—'
-    if (chunk.status === 'uploading') return '—'
-    return (
+    const download = (
       <Button
         size='sm'
         variant='outline'
-        disabled={busy}
-        onClick={() => setUploadTarget(chunk)}
+        nativeButton={false}
+        render={
+          <a
+            href={rawUploadChunkDownloadUrl(chunk.id)}
+            download={chunk.file_name}
+            aria-label={`${t('Download')} ${chunk.file_name}`}
+            title={chunk.file_name}
+          />
+        }
       >
-        <Upload aria-hidden='true' />
-        {chunk.error || chunk.status === 'error'
-          ? t('Retry upload')
-          : t('Upload')}
+        <Download aria-hidden='true' />
+        {t('Download')}
       </Button>
+    )
+    if (chunk.status === 'uploaded' || chunk.status === 'uploading') {
+      return <div className='flex flex-wrap items-center gap-1'>{download}</div>
+    }
+    return (
+      <div className='flex flex-wrap items-center gap-1'>
+        {download}
+        <Button
+          size='sm'
+          variant='outline'
+          disabled={busy}
+          onClick={() => setUploadTarget(chunk)}
+        >
+          <Upload aria-hidden='true' />
+          {chunk.error || chunk.status === 'error'
+            ? t('Retry upload')
+            : t('Upload')}
+        </Button>
+      </div>
     )
   }
 

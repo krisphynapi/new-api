@@ -549,6 +549,10 @@ export async function prepareRawUpload(): Promise<RawUploadPrepareStatus> {
   )
 }
 
+export function rawUploadChunkDownloadUrl(id: string): string {
+  return `${TRACE_API}/raw/upload/chunks/${encodeURIComponent(id)}/download`
+}
+
 export async function uploadRawChunk(id: string): Promise<RawUploadChunk> {
   await getFreshAuthHeaders()
   return value(

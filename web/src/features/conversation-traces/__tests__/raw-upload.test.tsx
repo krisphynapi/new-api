@@ -351,6 +351,36 @@ it('shows upload errors and allows retrying a failed chunk', async () => {
   )
 })
 
+it('provides direct browser download links for ready and uploaded chunks', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({
+    data: {
+      success: true,
+      data: {
+        settings,
+        chunks: [readyChunk, uploadedChunk],
+        summary: {
+          ...summary,
+          ready_chunks: 1,
+          uploaded_chunks: 1,
+          uploaded_records: 10,
+          uploaded_size: 2048,
+        },
+      },
+    },
+  })
+  renderPanel()
+  await screen.findByText(readyChunk.file_name)
+  for (const chunk of [readyChunk, uploadedChunk]) {
+    const link = screen.getByLabelText(`Download ${chunk.file_name}`)
+    expect(link.tagName).toBe('A')
+    expect(link).toHaveAttribute(
+      'href',
+      `/api/conversation-traces/raw/upload/chunks/${chunk.id}/download`
+    )
+    expect(link).toHaveAttribute('download', chunk.file_name)
+  }
+})
+
 it('does not show an upload action for already uploaded chunks', async () => {
   vi.spyOn(api, 'get').mockResolvedValue({
     data: {
