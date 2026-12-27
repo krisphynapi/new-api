@@ -66,10 +66,10 @@ export function PelicanDetailDialog(props: {
       <DialogContent className='max-h-[90vh] max-w-4xl overflow-y-auto'>
         <DialogHeader>
           <DialogTitle className='flex flex-wrap items-center gap-2'>
-            {detail ? detail.model_display || detail.model : t('Drawing details')}
-            {detail ? (
-              <Badge variant='secondary'>{detail.group}</Badge>
-            ) : null}
+            {detail
+              ? detail.model_display || detail.model
+              : t('Drawing details')}
+            {detail ? <Badge variant='secondary'>{detail.group}</Badge> : null}
           </DialogTitle>
           <DialogDescription>
             {detail
@@ -89,7 +89,11 @@ export function PelicanDetailDialog(props: {
                 ? detailQuery.error.message
                 : t('Failed to load drawing')}
             </p>
-            <Button variant='outline' size='sm' onClick={() => detailQuery.refetch()}>
+            <Button
+              variant='outline'
+              size='sm'
+              onClick={() => detailQuery.refetch()}
+            >
               {t('Retry')}
             </Button>
           </div>
@@ -103,7 +107,7 @@ export function PelicanDetailDialog(props: {
               />
             </div>
 
-            <div className='grid gap-2 rounded-lg border bg-muted/30 p-3 text-sm sm:grid-cols-4'>
+            <div className='bg-muted/30 grid gap-2 rounded-lg border p-3 text-sm sm:grid-cols-4'>
               <div>
                 <div className='text-muted-foreground text-xs'>
                   {t('Reasoning effort')}
@@ -117,7 +121,9 @@ export function PelicanDetailDialog(props: {
                   {t('Max Tokens')}
                 </div>
                 <div className='mt-0.5 font-medium tabular-nums'>
-                  {detail.max_tokens.toLocaleString()}
+                  {detail.max_tokens > 0
+                    ? detail.max_tokens.toLocaleString()
+                    : t('Unlimited')}
                 </div>
               </div>
               <div>
@@ -139,10 +145,10 @@ export function PelicanDetailDialog(props: {
             </div>
 
             <div>
-              <div className='mb-1.5 text-xs font-medium text-muted-foreground'>
+              <div className='text-muted-foreground mb-1.5 text-xs font-medium'>
                 {t('Drawing prompt')}
               </div>
-              <p className='max-h-40 overflow-y-auto rounded-lg border bg-muted/20 p-3 text-sm leading-relaxed whitespace-pre-wrap'>
+              <p className='bg-muted/20 max-h-40 overflow-y-auto rounded-lg border p-3 text-sm leading-relaxed whitespace-pre-wrap'>
                 {detail.prompt}
               </p>
             </div>
@@ -152,7 +158,9 @@ export function PelicanDetailDialog(props: {
                 variant='outline'
                 size='sm'
                 disabled={previousId === null}
-                onClick={() => previousId !== null && props.onSelectId(previousId)}
+                onClick={() =>
+                  previousId !== null && props.onSelectId(previousId)
+                }
               >
                 <ChevronLeft className='size-4' />
                 {t('Previous')}

@@ -13,7 +13,7 @@ import (
 
 const (
 	PelicanDefaultIntervalMinutes = 60
-	PelicanDefaultMaxTokens       = 8192
+	PelicanDefaultMaxTokens       = 0
 	PelicanDefaultEffort          = "default"
 	PelicanGroupPreviewLimit      = 24
 )
@@ -572,12 +572,8 @@ func GetPelicanSettings() (PelicanSettingsPayload, error) {
 		return settings, err
 	}
 	settings.Enabled = row.Enabled
-	if row.IntervalMinutes > 0 {
-		settings.IntervalMinutes = row.IntervalMinutes
-	}
-	if row.MaxTokens > 0 {
-		settings.MaxTokens = row.MaxTokens
-	}
+	settings.IntervalMinutes = max(0, row.IntervalMinutes)
+	settings.MaxTokens = max(0, row.MaxTokens)
 	if strings.TrimSpace(row.Effort) != "" {
 		settings.Effort = row.Effort
 	}

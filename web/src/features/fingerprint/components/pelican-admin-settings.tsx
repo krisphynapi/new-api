@@ -32,7 +32,7 @@ const EFFORT_OPTIONS = [
 const EMPTY_SETTINGS: PelicanSettings = {
   enabled: false,
   interval_minutes: 60,
-  max_tokens: 8192,
+  max_tokens: 0,
   effort: 'default',
   targets: [],
 }
@@ -41,6 +41,8 @@ export function PelicanAdminSettings() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const [draft, setDraft] = useState<PelicanSettings>(EMPTY_SETTINGS)
+  const [intervalInput, setIntervalInput] = useState('60')
+  const [maxTokensInput, setMaxTokensInput] = useState('0')
   const [group, setGroup] = useState('')
   const [model, setModel] = useState('')
   const [confirmRunOpen, setConfirmRunOpen] = useState(false)
@@ -59,6 +61,8 @@ export function PelicanAdminSettings() {
   useEffect(() => {
     if (settingsQuery.data) {
       setDraft({ ...EMPTY_SETTINGS, ...settingsQuery.data })
+      setIntervalInput(String(settingsQuery.data.interval_minutes ?? 0))
+      setMaxTokensInput(String(settingsQuery.data.max_tokens ?? 0))
     }
   }, [settingsQuery.data])
 
@@ -88,6 +92,8 @@ export function PelicanAdminSettings() {
     mutationFn: () => savePelicanSettings(draft),
     onSuccess: (saved) => {
       setDraft({ ...EMPTY_SETTINGS, ...saved })
+      setIntervalInput(String(saved.interval_minutes ?? 0))
+      setMaxTokensInput(String(saved.max_tokens ?? 0))
       toast.success(t('Generation settings saved'))
       void queryClient.invalidateQueries({
         queryKey: ['pelican', 'admin', 'settings'],
@@ -191,32 +197,43 @@ export function PelicanAdminSettings() {
           <Input
             id='pelican-interval'
             type='number'
-            min={1}
-            max={1440}
-            value={draft.interval_minutes}
-            onChange={(event) =>
+            min={0}
+            inputMode='numeric'
+            value={intervalInput}
+            onChange={(event) => {
+              const value = event.target.value.replace(/[^\d]/g, '')
+              setIntervalInput(value)
               setDraft((previous) => ({
                 ...previous,
-                interval_minutes: Number(event.target.value) || 60,
+                interval_minutes: value === '' ? 0 : Number(value),
               }))
-            }
+            }}
           />
+          <p className='text-muted-foreground text-[11px] leading-tight'>
+            {t('0 pauses automatic generation')}
+          </p>
         </div>
         <div className='space-y-1.5'>
           <Label htmlFor='pelican-max-tokens'>{t('Max Tokens')}</Label>
           <Input
             id='pelican-max-tokens'
             type='number'
-            min={512}
-            max={32768}
-            value={draft.max_tokens}
-            onChange={(event) =>
+            min={0}
+            inputMode='numeric'
+            value={maxTokensInput}
+            placeholder={t('0 means unlimited')}
+            onChange={(event) => {
+              const value = event.target.value.replace(/[^\d]/g, '')
+              setMaxTokensInput(value)
               setDraft((previous) => ({
                 ...previous,
-                max_tokens: Number(event.target.value) || 8192,
+                max_tokens: value === '' ? 0 : Number(value),
               }))
-            }
+            }}
           />
+          <p className='text-muted-foreground text-[11px] leading-tight'>
+            {t('0 means unlimited')}
+          </p>
         </div>
         <div className='space-y-1.5'>
           <Label>{t('Reasoning effort')}</Label>

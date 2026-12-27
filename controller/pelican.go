@@ -85,6 +85,9 @@ func queueScheduledPelicanDrawings() {
 	if err != nil || !settings.Enabled || len(settings.Targets) == 0 {
 		return
 	}
+	if settings.IntervalMinutes <= 0 {
+		return
+	}
 	now := time.Now().Unix()
 	interval := int64(settings.IntervalMinutes) * 60
 	for _, target := range settings.Targets {
@@ -125,10 +128,7 @@ func queuePelicanTarget(target model.PelicanTarget, preferredPromptID int64, tri
 	if err != nil {
 		return false, err
 	}
-	maxTokens := settings.MaxTokens
-	if maxTokens <= 0 {
-		maxTokens = model.PelicanDefaultMaxTokens
-	}
+	maxTokens := max(0, settings.MaxTokens)
 	effort := strings.TrimSpace(settings.Effort)
 	if effort == "" {
 		effort = model.PelicanDefaultEffort
@@ -235,9 +235,7 @@ func samplePelicanText(group, modelName, prompt string, maxTokens int, effort st
 	if len(channels) == 0 {
 		return "", fmt.Errorf("no enabled channel serves this group and model")
 	}
-	if maxTokens <= 0 {
-		maxTokens = model.PelicanDefaultMaxTokens
-	}
+	maxTokens = max(0, maxTokens)
 	var lastErr string
 	for _, channel := range channels {
 		text, err := requestPelicanText(channel, modelName, prompt, maxTokens, effort)
@@ -311,10 +309,12 @@ func pelicanPostJSON(client *http.Client, endpoint string, headers map[string]st
 func requestPelicanOpenAIText(client *http.Client, base, apiKey, modelName, prompt string, maxTokens int, effort string) (string, error) {
 	endpoint := fingerprintEndpoint(base, "/chat/completions")
 	payload := map[string]any{
-		"model":      modelName,
-		"messages":   []map[string]any{{"role": "user", "content": prompt}},
-		"stream":     false,
-		"max_tokens": maxTokens,
+		"model":    modelName,
+		"messages": []map[string]any{{"role": "user", "content": prompt}},
+		"stream":   false,
+	}
+	if maxTokens > 0 {
+		payload["max_tokens"] = maxTokens
 	}
 	if effort != "" && effort != model.PelicanDefaultEffort {
 		payload["reasoning_effort"] = effort
@@ -352,9 +352,11 @@ func requestPelicanOpenAIText(client *http.Client, base, apiKey, modelName, prom
 func requestPelicanAnthropicText(client *http.Client, base, apiKey, modelName, prompt string, maxTokens int) (string, error) {
 	endpoint := fingerprintEndpoint(base, "/messages")
 	payload := map[string]any{
-		"model":      modelName,
-		"max_tokens": maxTokens,
-		"messages":   []map[string]any{{"role": "user", "content": prompt}},
+		"model":    modelName,
+		"messages": []map[string]any{{"role": "user", "content": prompt}},
+	}
+	if maxTokens > 0 {
+		payload["max_tokens"] = maxTokens
 	}
 	raw, err := pelicanPostJSON(client, endpoint, map[string]string{
 		"x-api-key":         apiKey,
@@ -400,8 +402,10 @@ func requestPelicanGeminiText(client *http.Client, base, apiKey, modelName, prom
 	}
 	endpoint += "?key=" + url.QueryEscape(apiKey)
 	payload := map[string]any{
-		"contents":         []map[string]any{{"parts": []map[string]any{{"text": prompt}}}},
-		"generationConfig": map[string]any{"maxOutputTokens": maxTokens},
+		"contents": []map[string]any{{"parts": []map[string]any{{"text": prompt}}}},
+	}
+	if maxTokens > 0 {
+		payload["generationConfig"] = map[string]any{"maxOutputTokens": maxTokens}
 	}
 	raw, err := pelicanPostJSON(client, endpoint, nil, payload)
 	if err != nil {
@@ -852,13 +856,11 @@ func PelicanAdminSaveSettings(c *gin.Context) {
 		common.ApiErrorMsg(c, "invalid request body")
 		return
 	}
-	if payload.IntervalMinutes < 1 || payload.IntervalMinutes > 1440 {
-		common.ApiErrorMsg(c, "interval_minutes must be between 1 and 1440")
-		return
+	if payload.IntervalMinutes < 0 {
+		payload.IntervalMinutes = 0
 	}
-	if payload.MaxTokens < 512 || payload.MaxTokens > 32768 {
-		common.ApiErrorMsg(c, "max_tokens must be between 512 and 32768")
-		return
+	if payload.MaxTokens < 0 {
+		payload.MaxTokens = 0
 	}
 	effort := strings.ToLower(strings.TrimSpace(payload.Effort))
 	switch effort {
