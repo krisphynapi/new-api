@@ -203,13 +203,63 @@ func TestRawStatsSummarizeCallsTokensAndFilters(t *testing.T) {
 	assert.Equal(t, RawStats{
 		Calls: 3, Size: stats.Size, Success: 2, Failed: 1, Streaming: 1, Truncated: 1,
 		DurationMS: 350, InputTokens: 22, OutputTokens: 21, TotalTokens: 43, UsageCalls: 3,
+		ByModel: stats.ByModel,
 	}, stats)
 	assert.Positive(t, stats.Size)
+	require.Len(t, stats.ByModel, 2)
+	byModel := make(map[string]RawModelStats, len(stats.ByModel))
+	for _, modelStats := range stats.ByModel {
+		byModel[modelStats.Model] = modelStats
+	}
+	shared := byModel["shared"]
+	assert.Equal(t, 2, shared.Calls)
+	assert.Positive(t, shared.Size)
+	assert.Equal(t, 2, shared.Success)
+	assert.Zero(t, shared.Failed)
+	assert.Zero(t, shared.Streaming)
+	assert.Zero(t, shared.Truncated)
+	assert.Equal(t, int64(150), shared.DurationMS)
+	assert.Equal(t, int64(15), shared.InputTokens)
+	assert.Equal(t, int64(12), shared.OutputTokens)
+	assert.Equal(t, int64(27), shared.TotalTokens)
+	assert.Equal(t, 2, shared.UsageCalls)
+	other := byModel["other"]
+	assert.Equal(t, 1, other.Calls)
+	assert.Positive(t, other.Size)
+	assert.Zero(t, other.Success)
+	assert.Equal(t, 1, other.Failed)
+	assert.Equal(t, 1, other.Streaming)
+	assert.Equal(t, 1, other.Truncated)
+	assert.Equal(t, int64(200), other.DurationMS)
+	assert.Equal(t, int64(7), other.InputTokens)
+	assert.Equal(t, int64(9), other.OutputTokens)
+	assert.Equal(t, int64(16), other.TotalTokens)
+	assert.Equal(t, 1, other.UsageCalls)
+	assert.Equal(t, stats.Size, shared.Size+other.Size)
+	for index := 1; index < len(stats.ByModel); index++ {
+		previous, current := stats.ByModel[index-1], stats.ByModel[index]
+		if previous.Size == current.Size {
+			if previous.Calls == current.Calls {
+				assert.LessOrEqual(t, previous.Model, current.Model)
+			} else {
+				assert.GreaterOrEqual(t, previous.Calls, current.Calls)
+			}
+		} else {
+			assert.Greater(t, previous.Size, current.Size)
+		}
+	}
 	assert.Equal(t, RawStats{
 		Calls: 2, Size: filtered.Size, Success: 2, DurationMS: 150,
 		InputTokens: 15, OutputTokens: 12, TotalTokens: 27, UsageCalls: 2,
+		ByModel: filtered.ByModel,
 	}, filtered)
 	assert.Positive(t, filtered.Size)
+	require.Len(t, filtered.ByModel, 1)
+	assert.Equal(t, shared, filtered.ByModel[0])
+	encodedStats, err := common.Marshal(stats)
+	require.NoError(t, err)
+	assert.Contains(t, string(encodedStats), `"by_model":[`)
+	assert.Contains(t, string(encodedStats), `"model":"shared"`)
 
 	allItems, allTotal, _, _, err := ListRawWithStats(RawQuery{})
 	require.NoError(t, err)
@@ -224,6 +274,36 @@ func TestRawStatsSummarizeCallsTokensAndFilters(t *testing.T) {
 	assert.Equal(t, int64(9), streamed.OutputTokens)
 	assert.Equal(t, int64(16), streamed.TotalTokens)
 	assert.True(t, streamed.UsageReported)
+}
+
+func TestRawStatsByModelFallsBackToUpstreamAndUnknown(t *testing.T) {
+	resetRawStore(t)
+	setRawSettings(t, ModeRawdata)
+	created := time.Now().UTC()
+	records := []*RawRecord{
+		{
+			Version: rawVersion, ID: "30100000-0000-4000-8000-000000000001",
+			CreatedAt: created, RequestStartedAt: created, Protocol: "openai",
+			UpstreamModel: "upstream-only", StatusCode: http.StatusOK,
+		},
+		{
+			Version: rawVersion, ID: "30100000-0000-4000-8000-000000000002",
+			CreatedAt: created.Add(-time.Minute), RequestStartedAt: created.Add(-time.Minute),
+			Protocol: "openai", StatusCode: http.StatusOK,
+		},
+	}
+	for _, record := range records {
+		require.NoError(t, storeRawRecord(record, "alice"))
+	}
+	_, _, stats, _, err := ListRawWithStats(RawQuery{})
+	require.NoError(t, err)
+	require.Len(t, stats.ByModel, 2)
+	models := make(map[string]bool, len(stats.ByModel))
+	for _, modelStats := range stats.ByModel {
+		models[modelStats.Model] = true
+	}
+	assert.True(t, models["upstream-only"])
+	assert.True(t, models["unknown"])
 }
 
 func TestValidateBatchAcceptsLargeSelections(t *testing.T) {

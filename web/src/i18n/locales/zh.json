@@ -11750,6 +11750,7 @@
     "Generated JSONL cleanup had {{failed}} failed.": "生成 JSONL 清理有 {{failed}} 项失败。",
     "Failed to delete generated JSONL files": "删除已生成的 JSONL 文件失败",
     "No new 10 GiB JSONL files to prepare.": "没有达到 10 GiB、需要生成的新 JSONL 文件。",
-    "Group complete Rawdata records by Beijing date and model into JSONL files. Only files that reach 10 GiB are generated; smaller data stays in local rawdata until enough accumulates. Uploads require manual confirmation.": "按北京时间日期和模型将完整 Rawdata 记录聚合为 JSONL 文件。只有达到 10 GiB 的文件才会生成；不足 10 GiB 的数据保留在本地 rawdata 中继续累计。上传需要手动确认。"
+    "Group complete Rawdata records by Beijing date and model into JSONL files. Only files that reach 10 GiB are generated; smaller data stays in local rawdata until enough accumulates. Uploads require manual confirmation.": "按北京时间日期和模型将完整 Rawdata 记录聚合为 JSONL 文件。只有达到 10 GiB 的文件才会生成；不足 10 GiB 的数据保留在本地 rawdata 中继续累计。上传需要手动确认。",
+    "By model (filtered)": "按模型（筛选结果）"
   }
 }

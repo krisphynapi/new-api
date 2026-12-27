@@ -11750,6 +11750,7 @@
     "Generated JSONL cleanup had {{failed}} failed.": "Le nettoyage des JSONL générés a échoué pour {{failed}} élément(s).",
     "Failed to delete generated JSONL files": "Échec de la suppression des fichiers JSONL générés",
     "No new 10 GiB JSONL files to prepare.": "Aucun nouveau fichier JSONL de 10 Gio à préparer.",
-    "Group complete Rawdata records by Beijing date and model into JSONL files. Only files that reach 10 GiB are generated; smaller data stays in local rawdata until enough accumulates. Uploads require manual confirmation.": "Regroupez les enregistrements Rawdata complets par date de Pékin et modèle dans des fichiers JSONL. Seuls les fichiers atteignant 10 Gio sont générés ; les données plus petites restent dans les rawdata locaux jusqu’à accumulation suffisante. Les envois nécessitent une confirmation manuelle."
+    "Group complete Rawdata records by Beijing date and model into JSONL files. Only files that reach 10 GiB are generated; smaller data stays in local rawdata until enough accumulates. Uploads require manual confirmation.": "Regroupez les enregistrements Rawdata complets par date de Pékin et modèle dans des fichiers JSONL. Seuls les fichiers atteignant 10 Gio sont générés ; les données plus petites restent dans les rawdata locaux jusqu’à accumulation suffisante. Les envois nécessitent une confirmation manuelle.",
+    "By model (filtered)": "Par modèle (filtré)"
   }
 }
