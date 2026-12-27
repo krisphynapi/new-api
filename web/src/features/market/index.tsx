@@ -59,6 +59,7 @@ export function MarketPage() {
 
   return (
     <div className='mw-market-page'>
+      {tab === 'browse' ? (
       <section className='mw-market-hero'>
         <div className='mw-market-hero-copy'>
           <span className='mw-market-kicker'>
@@ -87,6 +88,7 @@ export function MarketPage() {
           <span className='mw-market-orbit-label'>MARKET / 2026</span>
         </div>
       </section>
+      ) : null}
 
       <Tabs
         value={tab}

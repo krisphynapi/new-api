@@ -17,10 +17,12 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { Link, useLocation } from '@tanstack/react-router'
+import { useEffect } from 'react'
 import type { ReactNode } from 'react'
 
 import { useAuthStore } from '@/stores/auth-store'
 
+import '../market-white.css'
 import { clover } from '../format'
 
 const SHOP_URL = 'http://38.244.15.18:18121'
@@ -34,6 +36,14 @@ export function MarketChrome(props: { children: ReactNode }) {
     .trim()
     .charAt(0)
     .toUpperCase()
+
+  useEffect(() => {
+    const previous = document.title
+    document.title = 'Krisphyn Market · 数字商品市场'
+    return () => {
+      document.title = previous
+    }
+  }, [])
 
   return (
     <div className='mw-market-shell'>
