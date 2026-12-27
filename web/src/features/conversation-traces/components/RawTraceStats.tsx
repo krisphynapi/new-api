@@ -33,6 +33,8 @@ function ModelStatsTable(props: {
             <TableHead>{t('Model')}</TableHead>
             <TableHead>{t('Calls')}</TableHead>
             <TableHead>{t('Storage used')}</TableHead>
+            <TableHead>{t('Uploaded size')}</TableHead>
+            <TableHead>{t('Unexported size')}</TableHead>
             <TableHead>{t('Input tokens')}</TableHead>
             <TableHead>{t('Output tokens')}</TableHead>
             <TableHead>{t('Total tokens')}</TableHead>
@@ -59,6 +61,12 @@ function ModelStatsTable(props: {
                 </TableCell>
                 <TableCell>{formatNumber(model.calls, locale)}</TableCell>
                 <TableCell>{formatBytes(model.size, locale)}</TableCell>
+                <TableCell>
+                  {formatBytes(model.uploaded_size ?? 0, locale)}
+                </TableCell>
+                <TableCell>
+                  {formatBytes(model.unexported_size ?? 0, locale)}
+                </TableCell>
                 <TableCell>
                   {formatNumber(model.input_tokens, locale)}
                 </TableCell>
@@ -158,6 +166,11 @@ export function RawTraceStatistics(props: {
   return (
     <div className='space-y-3'>
       <StatisticsPanel columnsClassName='lg:grid-cols-5' sections={sections} />
+      <p className='text-muted-foreground text-xs'>
+        {t(
+          'Storage includes uploaded rawdata still on disk. Only unexported records count toward the 10 GiB JSONL threshold.'
+        )}
+      </p>
       {models.length > 0 && (
         <ModelStatsTable title={modelTitle} models={models} />
       )}

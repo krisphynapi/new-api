@@ -129,18 +129,22 @@ type RawStats struct {
 }
 
 type RawModelStats struct {
-	Model        string `json:"model"`
-	Calls        int    `json:"calls"`
-	Size         int64  `json:"size"`
-	Success      int    `json:"success"`
-	Failed       int    `json:"failed"`
-	Streaming    int    `json:"streaming"`
-	Truncated    int    `json:"truncated"`
-	DurationMS   int64  `json:"duration_ms"`
-	InputTokens  int64  `json:"input_tokens"`
-	OutputTokens int64  `json:"output_tokens"`
-	TotalTokens  int64  `json:"total_tokens"`
-	UsageCalls   int    `json:"usage_calls"`
+	Model             string `json:"model"`
+	Calls             int    `json:"calls"`
+	Size              int64  `json:"size"`
+	Success           int    `json:"success"`
+	Failed            int    `json:"failed"`
+	Streaming         int    `json:"streaming"`
+	Truncated         int    `json:"truncated"`
+	DurationMS        int64  `json:"duration_ms"`
+	InputTokens       int64  `json:"input_tokens"`
+	OutputTokens      int64  `json:"output_tokens"`
+	TotalTokens       int64  `json:"total_tokens"`
+	UsageCalls        int    `json:"usage_calls"`
+	UploadedRecords   int    `json:"uploaded_records"`
+	UploadedSize      int64  `json:"uploaded_size"`
+	UnexportedRecords int    `json:"unexported_records"`
+	UnexportedSize    int64  `json:"unexported_size"`
 }
 
 type rawStatsCounters struct {
@@ -214,6 +218,13 @@ func (stats *RawModelStats) add(item RawSummary) {
 	stats.OutputTokens += counters.OutputTokens
 	stats.TotalTokens += counters.TotalTokens
 	stats.UsageCalls += counters.UsageCalls
+	if item.UploadedAt != nil {
+		stats.UploadedRecords++
+		stats.UploadedSize += item.Size
+	} else if item.UploadChunk == "" {
+		stats.UnexportedRecords++
+		stats.UnexportedSize += item.Size
+	}
 }
 
 func rawStatsModel(item RawSummary) string {

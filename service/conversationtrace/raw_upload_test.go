@@ -936,6 +936,66 @@ func TestDeleteGeneratedRawUploadKeepsUploadedAndRejectsBusy(t *testing.T) {
 	assert.Equal(t, 1, unexported)
 }
 
+func TestRawUploadRecoversOrphanedMarkersAfterManualDeletion(t *testing.T) {
+	for _, testCase := range []struct {
+		name      string
+		withIndex bool
+	}{
+		{name: "missing upload index"},
+		{name: "missing local jsonl file", withIndex: true},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			resetRawStore(t)
+			resetRawUploadStore(t)
+			setRawSettings(t, ModeRawdata)
+			setRawUploadSettingsForTest(t, rawUploadTestSettings("https://s3.example.com"))
+			previousBytes := rawUploadChunkBytes
+			rawUploadChunkBytes = 1
+			t.Cleanup(func() { rawUploadChunkBytes = previousBytes })
+
+			dayStart, date, _, _ := rawUploadTestDay()
+			id := "43000000-0000-4000-8000-000000000001"
+			require.NoError(t, storeRawRecord(rawUploadTestRecord(t, id, "model-a", dayStart.Add(time.Hour).UTC(), "payload"), "alice"))
+			oldChunkID := "43000000-0000-4000-8000-000000000002"
+			oldChunk := RawUploadChunk{
+				ID: oldChunkID, Date: date, Model: "model-a", FileName: "old.jsonl",
+				S3Key: "old.jsonl", Size: 100, Records: 1, Status: RawUploadStatusUploaded,
+				CreatedAt: dayStart.Add(time.Hour).UTC(),
+			}
+			if testCase.withIndex {
+				rawUploadStore.Lock()
+				rawUploadStore.loaded = true
+				rawUploadStore.chunks[oldChunkID] = oldChunk
+				require.NoError(t, saveRawUploadIndexLocked())
+				rawUploadStore.Unlock()
+			}
+			uploadedAt := dayStart.Add(2 * time.Hour).UTC()
+			rawStore.Lock()
+			summary := rawStore.summaries[id]
+			summary.UploadChunk = oldChunkID
+			summary.UploadedAt = &uploadedAt
+			summary.UploadFile = oldChunk.S3Key
+			rawStore.summaries[id] = summary
+			require.NoError(t, saveRawIndexLocked())
+			rawStore.Unlock()
+
+			status, err := GetRawUploadStatus()
+			require.NoError(t, err)
+			assert.Empty(t, status.Chunks)
+			assert.Equal(t, 1, status.Summary.UnexportedRecords)
+
+			prepared, err := PrepareRawUpload(true)
+			require.NoError(t, err)
+			assert.Equal(t, 1, prepared.Created)
+			items, _, err := ListRaw(RawQuery{})
+			require.NoError(t, err)
+			require.Len(t, items, 1)
+			assert.Equal(t, prepared.Chunks[0].ID, items[0].UploadChunk)
+			assert.Nil(t, items[0].UploadedAt)
+		})
+	}
+}
+
 func TestStartRawUploadPrepareReportsProgress(t *testing.T) {
 	resetRawStore(t)
 	resetRawUploadStore(t)

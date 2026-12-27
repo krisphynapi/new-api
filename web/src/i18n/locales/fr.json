@@ -11773,7 +11773,6 @@
     "Deleted {{chunks}} generated JSONL files and restored {{records}} raw logs ({{size}}).": "{{chunks}} fichiers JSONL générés supprimés et {{records}} journaux bruts restaurés ({{size}}).",
     "Generated JSONL cleanup had {{failed}} failed.": "Le nettoyage des JSONL générés a échoué pour {{failed}} élément(s).",
     "Failed to delete generated JSONL files": "Échec de la suppression des fichiers JSONL générés",
-    "No new 10 GiB JSONL files to prepare.": "Aucun nouveau fichier JSONL de 10 Gio à préparer.",
     "Group complete Rawdata records by Beijing date and model into JSONL files. Only files that reach 10 GiB are generated; smaller data stays in local rawdata until enough accumulates. Uploads require manual confirmation.": "Regroupez les enregistrements Rawdata complets par date de Pékin et modèle dans des fichiers JSONL. Seuls les fichiers atteignant 10 Gio sont générés ; les données plus petites restent dans les rawdata locaux jusqu’à accumulation suffisante. Les envois nécessitent une confirmation manuelle.",
     "By model (filtered)": "Par modèle (filtré)",
     "Proxy": "Proxy",
@@ -11837,6 +11836,8 @@
     "Scheduled tests call upstream models and consume quota. Successful drawings are published to the gallery automatically.": "Les tests planifiés appellent les modèles en amont et consomment du quota. Les dessins réussis sont publiés automatiquement dans la galerie.",
     "Test in progress": "Test en cours",
     "The task runs in the background. You can leave this page.": "La tâche s’exécute en arrière-plan. Vous pouvez quitter cette page.",
-    "Auto published": "Publié automatiquement"
+    "Auto published": "Publié automatiquement",
+    "No model has 10 GiB of unexported data yet. Uploaded rawdata is excluded.": "Aucun modèle n'a encore 10 Gio de données non exportées. Les rawdata déjà envoyées sont exclues.",
+    "Storage includes uploaded rawdata still on disk. Only unexported records count toward the 10 GiB JSONL threshold.": "L'espace utilisé inclut les rawdata déjà envoyées encore présentes sur le disque. Seuls les enregistrements non exportés comptent pour le seuil de 10 Gio des fichiers JSONL."
   }
 }

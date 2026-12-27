@@ -11773,7 +11773,6 @@
     "Deleted {{chunks}} generated JSONL files and restored {{records}} raw logs ({{size}}).": "Deleted {{chunks}} generated JSONL files and restored {{records}} raw logs ({{size}}).",
     "Generated JSONL cleanup had {{failed}} failed.": "Generated JSONL cleanup had {{failed}} failed.",
     "Failed to delete generated JSONL files": "Failed to delete generated JSONL files",
-    "No new 10 GiB JSONL files to prepare.": "No new 10 GiB JSONL files to prepare.",
     "Group complete Rawdata records by Beijing date and model into JSONL files. Only files that reach 10 GiB are generated; smaller data stays in local rawdata until enough accumulates. Uploads require manual confirmation.": "Group complete Rawdata records by Beijing date and model into JSONL files. Only files that reach 10 GiB are generated; smaller data stays in local rawdata until enough accumulates. Uploads require manual confirmation.",
     "By model (filtered)": "By model (filtered)",
     "Proxy": "Proxy",
@@ -11837,6 +11836,8 @@
     "Scheduled tests call upstream models and consume quota. Successful drawings are published to the gallery automatically.": "Scheduled tests call upstream models and consume quota. Successful drawings are published to the gallery automatically.",
     "Test in progress": "Test in progress",
     "The task runs in the background. You can leave this page.": "The task runs in the background. You can leave this page.",
-    "Auto published": "Auto published"
+    "Auto published": "Auto published",
+    "No model has 10 GiB of unexported data yet. Uploaded rawdata is excluded.": "No model has 10 GiB of unexported data yet. Uploaded rawdata is excluded.",
+    "Storage includes uploaded rawdata still on disk. Only unexported records count toward the 10 GiB JSONL threshold.": "Storage includes uploaded rawdata still on disk. Only unexported records count toward the 10 GiB JSONL threshold."
   }
 }

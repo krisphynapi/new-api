@@ -163,7 +163,11 @@ export function RawUploadPanel(props: { onChanged?: () => void }) {
         })
       )
     } else {
-      toast.info(t('No new 10 GiB JSONL files to prepare.'))
+      toast.info(
+        t(
+          'No model has 10 GiB of unexported data yet. Uploaded rawdata is excluded.'
+        )
+      )
     }
     onChangedRef.current?.()
   }, [statusQuery.data?.prepare, t, locale])

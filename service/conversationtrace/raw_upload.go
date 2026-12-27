@@ -477,6 +477,63 @@ func rawUploadStatusList() []RawUploadChunk {
 	return chunks
 }
 
+// rawUploadReconcileOrphanedLocked clears stale upload markers when chunk
+// metadata or local JSONL files were removed outside the service. Caller must
+// hold rawUploadStore lock.
+func rawUploadReconcileOrphanedLocked() error {
+	chunkChanged := false
+	for id, chunk := range rawUploadStore.chunks {
+		if chunk.Status == RawUploadStatusDeleted {
+			continue
+		}
+		path := rawUploadChunkPath(chunk)
+		info, err := os.Stat(path)
+		if err == nil && info.Mode().IsRegular() {
+			continue
+		}
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if chunk.Status == RawUploadStatusReady {
+			delete(rawUploadStore.chunks, id)
+		} else {
+			chunk.Status = RawUploadStatusDeleted
+			chunk.Error = "local JSONL file is missing"
+			rawUploadStore.chunks[id] = chunk
+		}
+		chunkChanged = true
+	}
+	if chunkChanged {
+		if err := saveRawUploadIndexLocked(); err != nil {
+			return err
+		}
+	}
+	rawStore.Lock()
+	defer rawStore.Unlock()
+	if err := loadRawIndexLocked(); err != nil {
+		return err
+	}
+	changed := false
+	for id, summary := range rawStore.summaries {
+		if summary.UploadChunk == "" && summary.UploadedAt == nil && summary.UploadFile == "" {
+			continue
+		}
+		chunk, ok := rawUploadStore.chunks[summary.UploadChunk]
+		if ok && chunk.Status != RawUploadStatusDeleted {
+			continue
+		}
+		summary.UploadChunk = ""
+		summary.UploadedAt = nil
+		summary.UploadFile = ""
+		rawStore.summaries[id] = summary
+		changed = true
+	}
+	if changed {
+		return saveRawIndexLocked()
+	}
+	return nil
+}
+
 func rawUploadSummaryLocked() RawUploadSummary {
 	summary := RawUploadSummary{}
 	for _, chunk := range rawUploadStore.chunks {
@@ -510,6 +567,9 @@ func GetRawUploadStatus() (RawUploadStatus, error) {
 	rawUploadStore.Lock()
 	defer rawUploadStore.Unlock()
 	if err := loadRawUploadIndexLocked(); err != nil {
+		return RawUploadStatus{}, err
+	}
+	if err := rawUploadReconcileOrphanedLocked(); err != nil {
 		return RawUploadStatus{}, err
 	}
 	settings := loadRawUploadSettings()
@@ -768,6 +828,10 @@ func prepareRawUpload(ctx context.Context, includeCurrentDay bool, progress func
 
 	rawUploadStore.Lock()
 	if err := loadRawUploadIndexLocked(); err != nil {
+		rawUploadStore.Unlock()
+		return RawUploadPrepareResult{}, err
+	}
+	if err := rawUploadReconcileOrphanedLocked(); err != nil {
 		rawUploadStore.Unlock()
 		return RawUploadPrepareResult{}, err
 	}
