@@ -21,7 +21,11 @@ type permissionRoute struct {
 // permission as the access token scope that route requires.
 func handlePermissionRoute(group *gin.RouterGroup, method, relativePath string, permission authz.Permission, handlers ...gin.HandlerFunc) {
 	middleware.DeclareAccessTokenPermissionRoute(method, joinPaths(group.BasePath(), relativePath), permission)
-	group.Handle(method, relativePath, append([]gin.HandlerFunc{middleware.RequirePermission(permission)}, handlers...)...)
+	guard := middleware.RequirePermission(permission)
+	if permission == authz.MarketRead || permission == authz.MarketWrite {
+		guard = middleware.RequireMarketPermission(permission)
+	}
+	group.Handle(method, relativePath, append([]gin.HandlerFunc{guard}, handlers...)...)
 }
 
 // joinPaths matches gin's route path joining, which keeps a trailing slash

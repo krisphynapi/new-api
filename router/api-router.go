@@ -700,9 +700,9 @@ func SetApiRouter(router *gin.Engine) {
 			marketAdminRoute.POST("/after-sales/:id/close", middleware.RequireMarketPermission(authz.MarketWrite), controller.AdminCloseMarketAfterSale)
 			marketAdminRoute.GET("/restock-requests", middleware.RequireMarketPermission(authz.MarketRead), controller.AdminListMarketRestockRequests)
 			marketAdminRoute.POST("/restock-requests/:id/handle", middleware.RequireMarketPermission(authz.MarketWrite), controller.AdminHandleMarketRestockRequest)
-			marketAdminRoute.GET("/ledger", middleware.RequireMarketPermission(authz.MarketRead), controller.AdminListMarketLedger)
-			marketAdminRoute.POST("/ledger", middleware.RequireMarketPermission(authz.MarketWrite), controller.AdminCreateMarketLedger)
-			marketAdminRoute.DELETE("/ledger/:id", middleware.RequireMarketPermission(authz.MarketWrite), controller.AdminDeleteMarketLedger)
+			handlePermissionRoute(marketAdminRoute, http.MethodGet, "/ledger", authz.MarketRead, controller.AdminListMarketLedger)
+			handlePermissionRoute(marketAdminRoute, http.MethodPost, "/ledger", authz.MarketWrite, controller.AdminCreateMarketLedger)
+			handlePermissionRoute(marketAdminRoute, http.MethodDelete, "/ledger/:id", authz.MarketWrite, controller.AdminDeleteMarketLedger)
 			marketAdminRoute.POST("/image", middleware.UploadRateLimit(), middleware.RequireMarketPermission(authz.MarketWrite), controller.UploadMarketImage)
 			marketAdminRoute.POST("/file", middleware.UploadRateLimit(), middleware.RequireMarketPermission(authz.MarketWrite), controller.UploadMarketFile)
 		}
