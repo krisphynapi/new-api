@@ -19,6 +19,7 @@ const settings = {
   access_key: 'AKIAOLD',
   secret_configured: true,
   configured: true,
+  proxy: 'socks5://127.0.0.1:1080',
 }
 
 const summary = {
@@ -129,6 +130,8 @@ it('saves S3 settings without exposing an existing secret key', async () => {
   renderPanel()
   const bucket = await screen.findByLabelText('Bucket')
   const secret = screen.getByLabelText('Secret key')
+  const proxy = screen.getByLabelText('Proxy')
+  expect(proxy).toHaveValue(settings.proxy)
   expect(secret).toHaveAttribute('type', 'password')
   expect(secret).toHaveAttribute(
     'placeholder',
@@ -136,6 +139,8 @@ it('saves S3 settings without exposing an existing secret key', async () => {
   )
   await user.clear(bucket)
   await user.type(bucket, 'incoming-new')
+  await user.clear(proxy)
+  await user.type(proxy, 'http://127.0.0.1:8080')
   await user.click(screen.getByRole('button', { name: 'Save S3 settings' }))
   await waitFor(() =>
     expect(put).toHaveBeenCalledWith(
@@ -145,11 +150,13 @@ it('saves S3 settings without exposing an existing secret key', async () => {
         bucket: 'incoming-new',
         region: settings.region,
         access_key: settings.access_key,
+        proxy: 'http://127.0.0.1:8080',
       }),
       expect.objectContaining({ skipAuthRefresh: true })
     )
   )
   const payload = put.mock.calls[0]?.[1] as Record<string, unknown>
+  expect(payload.proxy).toBe('http://127.0.0.1:8080')
   expect(payload.secret_key).toBeUndefined()
   expect(success).toHaveBeenCalledWith('Rawdata upload settings saved')
 })

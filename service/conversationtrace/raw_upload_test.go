@@ -172,6 +172,171 @@ func TestRawUploadSettingsUsesEnvironmentFallback(t *testing.T) {
 	assert.Equal(t, "env-bucket", view.Bucket)
 }
 
+func TestRawUploadProxySettingsValidationAndFallback(t *testing.T) {
+	resetRawUploadStore(t)
+	common.OptionMapRWMutex.Lock()
+	previous := common.OptionMap[RawUploadSettingsOptionKey]
+	delete(common.OptionMap, RawUploadSettingsOptionKey)
+	common.OptionMapRWMutex.Unlock()
+	t.Cleanup(func() {
+		common.OptionMapRWMutex.Lock()
+		if previous == "" {
+			delete(common.OptionMap, RawUploadSettingsOptionKey)
+		} else {
+			common.OptionMap[RawUploadSettingsOptionKey] = previous
+		}
+		common.OptionMapRWMutex.Unlock()
+	})
+
+	base := rawUploadTestSettings("https://s3.ap-southeast-1.amazonaws.com")
+	for _, proxyURL := range []string{
+		"http://proxy.example:8080",
+		"https://user:pass@proxy.example:8443",
+		"socks5://proxy.example:1080",
+		"socks5h://user:pass@proxy.example:1080",
+	} {
+		settings := base
+		settings.Proxy = proxyURL
+		assert.NoError(t, ValidateRawUploadSettings(settings), proxyURL)
+	}
+	for name, proxyURL := range map[string]string{
+		"scheme":           "ftp://proxy.example:21",
+		"missing host":     "http://",
+		"query":            "http://proxy.example:8080?token=x",
+		"fragment":         "http://proxy.example:8080#frag",
+		"path":             "http://proxy.example:8080/proxy",
+		"leading space":    " http://proxy.example:8080",
+		"trailing newline": "http://proxy.example:8080\n",
+	} {
+		settings := base
+		settings.Proxy = proxyURL
+		err := ValidateRawUploadSettings(settings)
+		require.Error(t, err, name)
+		assert.Contains(t, err.Error(), "S3 proxy", name)
+	}
+
+	withProxy := base
+	withProxy.Proxy = "http://user:pass@proxy.example:8080"
+	saved, err := SaveRawUploadSettings(withProxy)
+	require.NoError(t, err)
+	assert.Equal(t, withProxy.Proxy, saved.Proxy)
+
+	common.OptionMapRWMutex.Lock()
+	delete(common.OptionMap, RawUploadSettingsOptionKey)
+	common.OptionMapRWMutex.Unlock()
+	t.Setenv(rawUploadProxyEnv, "socks5h://env-proxy:1080")
+	view := GetRawUploadSettingsView()
+	assert.Equal(t, "socks5h://env-proxy:1080", view.Proxy)
+}
+
+func TestRawUploadHTTPClientProxyConfiguration(t *testing.T) {
+	for _, name := range []string{"HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "all_proxy", "no_proxy"} {
+		t.Setenv(name, "")
+	}
+	base := rawUploadTestSettings("https://s3.ap-southeast-1.amazonaws.com")
+	request, err := http.NewRequest(http.MethodPut, "https://s3.ap-southeast-1.amazonaws.com/bucket/key", nil)
+	require.NoError(t, err)
+
+	client, err := rawUploadHTTPClient(base)
+	require.NoError(t, err)
+	transport, ok := client.Transport.(*http.Transport)
+	require.True(t, ok)
+	proxyURL, err := transport.Proxy(request)
+	require.NoError(t, err)
+	assert.Nil(t, proxyURL)
+
+	for _, proxyURL := range []string{
+		"http://user:pass@proxy.example:8080",
+		"https://proxy.example:8443",
+	} {
+		settings := base
+		settings.Proxy = proxyURL
+		client, err = rawUploadHTTPClient(settings)
+		require.NoError(t, err, proxyURL)
+		transport, ok = client.Transport.(*http.Transport)
+		require.True(t, ok)
+		got, err := transport.Proxy(request)
+		require.NoError(t, err)
+		require.NotNil(t, got)
+		assert.Equal(t, proxyURL, got.String())
+	}
+
+	for _, proxyURL := range []string{
+		"socks5://proxy.example:1080",
+		"socks5h://user:pass@proxy.example:1080",
+	} {
+		settings := base
+		settings.Proxy = proxyURL
+		client, err = rawUploadHTTPClient(settings)
+		require.NoError(t, err, proxyURL)
+		transport, ok = client.Transport.(*http.Transport)
+		require.True(t, ok)
+		assert.Nil(t, transport.Proxy)
+		assert.NotNil(t, transport.DialContext)
+	}
+
+	settings := base
+	settings.Proxy = "ftp://proxy.example:21"
+	_, err = rawUploadHTTPClient(settings)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "invalid raw upload proxy")
+}
+
+func TestUploadRawChunkUsesHTTPProxy(t *testing.T) {
+	resetRawStore(t)
+	resetRawUploadStore(t)
+	setRawSettings(t, ModeRawdata)
+	previousBytes := rawUploadChunkBytes
+	rawUploadChunkBytes = 1
+	t.Cleanup(func() { rawUploadChunkBytes = previousBytes })
+
+	var mu sync.Mutex
+	var proxyRequests int
+	s3Server := newRawUploadTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("ETag", `"etag-proxy"`)
+		w.WriteHeader(http.StatusOK)
+	})
+	proxyServer := newRawUploadTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if !r.URL.IsAbs() {
+			http.Error(w, "not a proxy request", http.StatusBadRequest)
+			return
+		}
+		mu.Lock()
+		proxyRequests++
+		mu.Unlock()
+		outRequest := r.Clone(r.Context())
+		outRequest.RequestURI = ""
+		response, err := http.DefaultTransport.RoundTrip(outRequest)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		defer response.Body.Close()
+		for key, values := range response.Header {
+			for _, value := range values {
+				w.Header().Add(key, value)
+			}
+		}
+		w.WriteHeader(response.StatusCode)
+		_, _ = io.Copy(w, response.Body)
+	})
+
+	settings := rawUploadTestSettings(s3Server.URL)
+	settings.Proxy = proxyServer.URL
+	setRawUploadSettingsForTest(t, settings)
+	dayStart, _, _, _ := rawUploadTestDay()
+	require.NoError(t, storeRawRecord(rawUploadTestRecord(t, "3a000000-0000-4000-8000-000000000001", "model-a", dayStart.Add(time.Hour).UTC(), "payload"), "alice"))
+	prepared, err := PrepareRawUpload(true)
+	require.NoError(t, err)
+	require.Len(t, prepared.Chunks, 1)
+	uploaded, err := UploadRawChunk(context.Background(), prepared.Chunks[0].ID)
+	require.NoError(t, err)
+	assert.Equal(t, RawUploadStatusUploaded, uploaded.Status)
+	mu.Lock()
+	assert.Greater(t, proxyRequests, 0)
+	mu.Unlock()
+}
+
 func TestPrepareRawUploadGroupsByBeijingDateAndModel(t *testing.T) {
 	resetRawStore(t)
 	resetRawUploadStore(t)

@@ -64,6 +64,7 @@ const EMPTY_SETTINGS: RawUploadSettings = {
   prefix: '',
   access_key: '',
   secret_key: '',
+  proxy: '',
 }
 
 function formatTime(
@@ -175,6 +176,7 @@ export function RawUploadPanel(props: { onChanged?: () => void }) {
       prefix: settings.prefix ?? '',
       access_key: settings.access_key ?? '',
       secret_key: '',
+      proxy: settings.proxy ?? '',
     })
     setFormInitialized(true)
   }, [settings, formInitialized])
@@ -189,6 +191,7 @@ export function RawUploadPanel(props: { onChanged?: () => void }) {
         prefix: next.prefix,
         access_key: next.access_key,
         secret_key: '',
+        proxy: next.proxy ?? '',
       })
       setFormInitialized(true)
       queryClient.setQueryData<RawUploadStatus>(rawUploadQueryKey, (current) =>
@@ -542,6 +545,7 @@ export function RawUploadPanel(props: { onChanged?: () => void }) {
               prefix: form.prefix.trim(),
               access_key: form.access_key.trim(),
               secret_key: form.secret_key?.trim() || undefined,
+              proxy: form.proxy.trim(),
             })
           }}
         >
@@ -619,6 +623,21 @@ export function RawUploadPanel(props: { onChanged?: () => void }) {
                   setForm({ ...form, secret_key: event.target.value })
                 }
               />
+            </div>
+            <div className='space-y-2'>
+              <Label htmlFor='raw-upload-proxy'>{t('Proxy')}</Label>
+              <Input
+                id='raw-upload-proxy'
+                value={form.proxy}
+                autoComplete='off'
+                placeholder='http://user:pass@host:port or socks5://host:port'
+                onChange={(event) =>
+                  setForm({ ...form, proxy: event.target.value })
+                }
+              />
+              <p className='text-muted-foreground text-xs'>
+                {t('Optional HTTP/HTTPS or SOCKS5 proxy for S3 uploads')}
+              </p>
             </div>
           </div>
           <Button size='sm' type='submit' disabled={saveSettings.isPending}>
