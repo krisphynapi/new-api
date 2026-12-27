@@ -441,6 +441,20 @@ func RequirePermission(permission authz.Permission) func(c *gin.Context) {
 	}
 }
 
+// RequireMarketPermission keeps the built-in admin role aligned with root for
+// routine Market management (read/write), while sensitive card-secret access
+// (market:content_read) still requires an explicit root grant.
+func RequireMarketPermission(permission authz.Permission) func(c *gin.Context) {
+	return func(c *gin.Context) {
+		role := c.GetInt("role")
+		if role >= common.RoleAdminUser && (permission == authz.MarketRead || permission == authz.MarketWrite) {
+			c.Next()
+			return
+		}
+		RequirePermission(permission)(c)
+	}
+}
+
 func WssAuth(c *gin.Context) {
 
 }

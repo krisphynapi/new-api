@@ -24,6 +24,7 @@ import { useTranslation } from 'react-i18next'
 import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { hasPermission } from '@/lib/admin-permissions'
+import { ROLE } from '@/lib/roles'
 import { useAuthStore } from '@/stores/auth-store'
 
 import './market-white.css'
@@ -48,7 +49,9 @@ export function MarketPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const user = useAuthStore((state) => state.auth.user)
-  const canAdmin = hasPermission(user, 'market', 'read')
+  const canAdmin =
+    Boolean(user && user.role >= ROLE.ADMIN) ||
+    hasPermission(user, 'market', 'read')
   const inbox = useMarketInboxSummary(Boolean(user))
   const unread = inbox.data?.total ?? 0
   const adminUnread = inbox.data?.admin ?? 0
