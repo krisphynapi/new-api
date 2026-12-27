@@ -11841,6 +11841,7 @@
     "Storage includes uploaded rawdata still on disk. Only unexported records count toward the 10 GiB JSONL threshold.": "占用空间包含仍保留在磁盘上的已上传 rawdata；只有未导出记录才计入 10 GiB 的 JSONL 生成阈值。",
     "Unify request protocol to improve prompt cache hit rate": "统一请求协议，提升提示词缓存命中率",
     "Recommended configuration": "推荐配置",
-    "Recommended: convert GPT requests to Responses and Claude requests to Messages. A unified protocol can significantly improve prompt cache hit rates.": "推荐：GPT 请求统一转换为 Responses，Claude 请求统一转换为 Messages，可以显著提高缓存命中率。"
+    "Recommended: convert GPT requests to Responses and Claude requests to Messages. A unified protocol can significantly improve prompt cache hit rates.": "推荐：GPT 请求统一转换为 Responses，Claude 请求统一转换为 Messages，可以显著提高缓存命中率。",
+    "Removed {{count}} stale rawdata records whose files were missing.": "已清理 {{count}} 条 rawdata 文件缺失的过期记录。"
   }
 }

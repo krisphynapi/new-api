@@ -116,6 +116,7 @@ type RawUploadPrepareStatus struct {
 	TotalBytes       int64      `json:"total_bytes"`
 	ProcessedBytes   int64      `json:"processed_bytes"`
 	Created          int        `json:"created"`
+	MissingRecords   int        `json:"missing_records,omitempty"`
 	Error            string     `json:"error,omitempty"`
 }
 
@@ -127,8 +128,9 @@ type RawUploadStatus struct {
 }
 
 type RawUploadPrepareResult struct {
-	Created int              `json:"created"`
-	Chunks  []RawUploadChunk `json:"chunks"`
+	Created        int              `json:"created"`
+	Chunks         []RawUploadChunk `json:"chunks"`
+	MissingRecords int              `json:"missing_records,omitempty"`
 }
 
 type RawUploadDeleteResult struct {
@@ -856,10 +858,12 @@ func prepareRawUpload(ctx context.Context, includeCurrentDay bool, progress func
 		return RawUploadPrepareResult{}, err
 	}
 	groupsByKey := make(map[string]*rawUploadGroup)
+	summaryByID := make(map[string]RawSummary)
 	for _, item := range rawStore.summaries {
 		if item.UploadedAt != nil || item.UploadChunk != "" {
 			continue
 		}
+		summaryByID[item.ID] = item
 		date := rawUploadDate(item)
 		model := rawUploadModel(item)
 		key := date + "\x00" + model
@@ -896,6 +900,8 @@ func prepareRawUpload(ctx context.Context, includeCurrentDay bool, progress func
 	created := make([]RawUploadChunk, 0)
 	createdIDs := make(map[string][]string)
 	createdPaths := make([]string, 0)
+	missingIDs := make([]string, 0)
+	leftoversByModel := make(map[string][]RawSummary)
 	cleanup := func() {
 		for _, path := range createdPaths {
 			_ = os.Remove(path)
@@ -908,33 +914,26 @@ func prepareRawUpload(ctx context.Context, includeCurrentDay bool, progress func
 
 	processedRecords := 0
 	var processedBytes int64
-	for _, group := range groups {
-		if err := ctx.Err(); err != nil {
-			return fail(err)
+	processItems := func(groupDate, model string, items []RawSummary, keepLeftover bool) error {
+		if len(items) == 0 {
+			return nil
 		}
-		sort.Slice(group.items, func(i, j int) bool {
-			if group.items[i].CreatedAt.Equal(group.items[j].CreatedAt) {
-				return group.items[i].ID < group.items[j].ID
+		sort.Slice(items, func(i, j int) bool {
+			leftDate, rightDate := rawUploadDate(items[i]), rawUploadDate(items[j])
+			if leftDate != rightDate {
+				return leftDate < rightDate
 			}
-			return group.items[i].CreatedAt.Before(group.items[j].CreatedAt)
+			if items[i].CreatedAt.Equal(items[j].CreatedAt) {
+				return items[i].ID < items[j].ID
+			}
+			return items[i].CreatedAt.Before(items[j].CreatedAt)
 		})
-		var groupBytes int64
-		for _, item := range group.items {
-			groupBytes += item.Size
-		}
-		if groupBytes+int64(len(group.items)) < rawUploadChunkBytes {
-			processedRecords += len(group.items)
-			processedBytes += groupBytes
-			if progress != nil {
-				progress(processedRecords, processedBytes, totalRecords, totalBytes, len(created))
-			}
-			continue
-		}
-		modelSegment := rawUploadSafeSegment(group.model)
-		used := usedNames[group.date+"\x00"+group.model]
+		modelSegment := rawUploadSafeSegment(model)
+		key := groupDate + "\x00" + model
+		used := usedNames[key]
 		if used == nil {
 			used = make(map[string]bool)
-			usedNames[group.date+"\x00"+group.model] = used
+			usedNames[key] = used
 		}
 		var pending *rawUploadPendingChunk
 		seal := func() error {
@@ -955,15 +954,16 @@ func prepareRawUpload(ctx context.Context, includeCurrentDay bool, progress func
 			pending = nil
 			return nil
 		}
-		for _, item := range group.items {
+		for _, item := range items {
 			if err := ctx.Err(); err != nil {
 				if pending != nil {
 					pending.abort()
 				}
-				return fail(err)
+				return err
 			}
 			line, err := rawUploadReadRecordLine(item.ID)
 			if errors.Is(err, os.ErrNotExist) {
+				missingIDs = append(missingIDs, item.ID)
 				processedRecords++
 				processedBytes += item.Size
 				if progress != nil {
@@ -975,21 +975,21 @@ func prepareRawUpload(ctx context.Context, includeCurrentDay bool, progress func
 				if pending != nil {
 					pending.abort()
 				}
-				return fail(err)
+				return err
 			}
 			if pending == nil {
-				pending, err = rawUploadStartPending(group.date, group.model, modelSegment, used, settings, now)
+				pending, err = rawUploadStartPending(groupDate, model, modelSegment, used, settings, now)
 				if err != nil {
-					return fail(err)
+					return err
 				}
 			}
 			if _, err := pending.writer.Write(line); err != nil {
 				pending.abort()
-				return fail(err)
+				return err
 			}
 			if err := pending.writer.WriteByte('\n'); err != nil {
 				pending.abort()
-				return fail(err)
+				return err
 			}
 			pending.chunk.Size += int64(len(line) + 1)
 			pending.chunk.Records++
@@ -998,7 +998,7 @@ func prepareRawUpload(ctx context.Context, includeCurrentDay bool, progress func
 			processedBytes += item.Size
 			if pending.chunk.Size >= rawUploadChunkBytes {
 				if err := seal(); err != nil {
-					return fail(err)
+					return err
 				}
 			}
 			if progress != nil {
@@ -1006,12 +1006,80 @@ func prepareRawUpload(ctx context.Context, includeCurrentDay bool, progress func
 			}
 		}
 		if pending != nil {
+			if keepLeftover {
+				for _, id := range pending.recordIDs {
+					if summary, ok := summaryByID[id]; ok {
+						leftoversByModel[model] = append(leftoversByModel[model], summary)
+						processedRecords--
+						processedBytes -= summary.Size
+					}
+				}
+				if progress != nil {
+					progress(processedRecords, processedBytes, totalRecords, totalBytes, len(created))
+				}
+			}
 			pending.abort()
 			pending = nil
 		}
+		return nil
 	}
 
-	if len(created) == 0 {
+	for _, group := range groups {
+		if err := ctx.Err(); err != nil {
+			return fail(err)
+		}
+		var groupBytes int64
+		for _, item := range group.items {
+			groupBytes += item.Size
+		}
+		if groupBytes+int64(len(group.items)) < rawUploadChunkBytes {
+			leftoversByModel[group.model] = append(leftoversByModel[group.model], group.items...)
+			continue
+		}
+		if err := processItems(group.date, group.model, group.items, true); err != nil {
+			return fail(err)
+		}
+	}
+
+	// If a model has enough unexported data across dates, combine the
+	// remaining per-day leftovers into full chunks so a model that crosses
+	// midnight can still reach the 10 GiB threshold.
+	models := make([]string, 0, len(leftoversByModel))
+	for model := range leftoversByModel {
+		models = append(models, model)
+	}
+	sort.Strings(models)
+	for _, model := range models {
+		items := leftoversByModel[model]
+		var bytes int64
+		for _, item := range items {
+			bytes += item.Size
+		}
+		if bytes+int64(len(items)) < rawUploadChunkBytes {
+			processedRecords += len(items)
+			processedBytes += bytes
+			if progress != nil {
+				progress(processedRecords, processedBytes, totalRecords, totalBytes, len(created))
+			}
+			continue
+		}
+		sort.Slice(items, func(i, j int) bool {
+			leftDate, rightDate := rawUploadDate(items[i]), rawUploadDate(items[j])
+			if leftDate != rightDate {
+				return leftDate < rightDate
+			}
+			if items[i].CreatedAt.Equal(items[j].CreatedAt) {
+				return items[i].ID < items[j].ID
+			}
+			return items[i].CreatedAt.Before(items[j].CreatedAt)
+		})
+		groupDate := rawUploadDate(items[0])
+		if err := processItems(groupDate, model, items, false); err != nil {
+			return fail(err)
+		}
+	}
+
+	if len(created) == 0 && len(missingIDs) == 0 {
 		if progress != nil {
 			progress(totalRecords, totalBytes, totalRecords, totalBytes, 0)
 		}
@@ -1024,6 +1092,16 @@ func prepareRawUpload(ctx context.Context, includeCurrentDay bool, progress func
 		return fail(err)
 	}
 	previousSummaries := make(map[string]RawSummary)
+	changed := false
+	for _, id := range missingIDs {
+		summary, ok := rawStore.summaries[id]
+		if !ok {
+			continue
+		}
+		previousSummaries[id] = summary
+		delete(rawStore.summaries, id)
+		changed = true
+	}
 	for _, chunk := range created {
 		for _, id := range createdIDs[chunk.ID] {
 			summary, ok := rawStore.summaries[id]
@@ -1033,39 +1111,44 @@ func prepareRawUpload(ctx context.Context, includeCurrentDay bool, progress func
 			previousSummaries[id] = summary
 			summary.UploadChunk = chunk.ID
 			rawStore.summaries[id] = summary
+			changed = true
 		}
 	}
-	if err := saveRawIndexLocked(); err != nil {
-		for id, summary := range previousSummaries {
-			rawStore.summaries[id] = summary
+	if changed {
+		if err := saveRawIndexLocked(); err != nil {
+			for id, summary := range previousSummaries {
+				rawStore.summaries[id] = summary
+			}
+			rawStore.Unlock()
+			return fail(err)
 		}
-		rawStore.Unlock()
-		return fail(err)
 	}
 	rawStore.Unlock()
 
-	rawUploadStore.Lock()
-	if err := loadRawUploadIndexLocked(); err != nil {
-		rawUploadStore.Unlock()
-		restoreRawUploadSummaries(previousSummaries)
-		return fail(err)
-	}
-	for _, chunk := range created {
-		rawUploadStore.chunks[chunk.ID] = chunk
-	}
-	if err := saveRawUploadIndexLocked(); err != nil {
+	if len(created) > 0 {
+		rawUploadStore.Lock()
+		if err := loadRawUploadIndexLocked(); err != nil {
+			rawUploadStore.Unlock()
+			restoreRawUploadSummaries(previousSummaries)
+			return fail(err)
+		}
 		for _, chunk := range created {
-			delete(rawUploadStore.chunks, chunk.ID)
+			rawUploadStore.chunks[chunk.ID] = chunk
+		}
+		if err := saveRawUploadIndexLocked(); err != nil {
+			for _, chunk := range created {
+				delete(rawUploadStore.chunks, chunk.ID)
+			}
+			rawUploadStore.Unlock()
+			restoreRawUploadSummaries(previousSummaries)
+			return fail(err)
 		}
 		rawUploadStore.Unlock()
-		restoreRawUploadSummaries(previousSummaries)
-		return fail(err)
 	}
-	rawUploadStore.Unlock()
 	if progress != nil {
 		progress(totalRecords, totalBytes, totalRecords, totalBytes, len(created))
 	}
-	return RawUploadPrepareResult{Created: len(created), Chunks: created}, nil
+	return RawUploadPrepareResult{Created: len(created), Chunks: created, MissingRecords: len(missingIDs)}, nil
 }
 
 func StartRawUploadPrepare() (RawUploadPrepareStatus, error) {
@@ -1114,6 +1197,7 @@ func StartRawUploadPrepare() (RawUploadPrepareStatus, error) {
 		current.Running = false
 		current.FinishedAt = &finished
 		current.Created = result.Created
+		current.MissingRecords = result.MissingRecords
 		if err == nil {
 			current.ProcessedRecords = current.TotalRecords
 			current.ProcessedBytes = current.TotalBytes

@@ -11841,6 +11841,7 @@
     "Storage includes uploaded rawdata still on disk. Only unexported records count toward the 10 GiB JSONL threshold.": "Dung lượng đã dùng bao gồm rawdata đã tải lên vẫn còn trên đĩa. Chỉ các bản ghi chưa xuất mới được tính vào ngưỡng 10 GiB để tạo JSONL.",
     "Unify request protocol to improve prompt cache hit rate": "Thống nhất giao thức yêu cầu để tăng tỷ lệ trúng bộ đệm lời nhắc",
     "Recommended configuration": "Cấu hình đề xuất",
-    "Recommended: convert GPT requests to Responses and Claude requests to Messages. A unified protocol can significantly improve prompt cache hit rates.": "Đề xuất: chuyển mọi yêu cầu GPT sang Responses và yêu cầu Claude sang Messages. Thống nhất giao thức có thể tăng đáng kể tỷ lệ trúng bộ đệm."
+    "Recommended: convert GPT requests to Responses and Claude requests to Messages. A unified protocol can significantly improve prompt cache hit rates.": "Đề xuất: chuyển mọi yêu cầu GPT sang Responses và yêu cầu Claude sang Messages. Thống nhất giao thức có thể tăng đáng kể tỷ lệ trúng bộ đệm.",
+    "Removed {{count}} stale rawdata records whose files were missing.": "Đã xóa {{count}} bản ghi rawdata cũ có tệp bị thiếu."
   }
 }

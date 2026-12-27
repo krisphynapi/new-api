@@ -11841,6 +11841,7 @@
     "Storage includes uploaded rawdata still on disk. Only unexported records count toward the 10 GiB JSONL threshold.": "Storage includes uploaded rawdata still on disk. Only unexported records count toward the 10 GiB JSONL threshold.",
     "Unify request protocol to improve prompt cache hit rate": "Unify request protocol to improve prompt cache hit rate",
     "Recommended configuration": "Recommended configuration",
-    "Recommended: convert GPT requests to Responses and Claude requests to Messages. A unified protocol can significantly improve prompt cache hit rates.": "Recommended: convert GPT requests to Responses and Claude requests to Messages. A unified protocol can significantly improve prompt cache hit rates."
+    "Recommended: convert GPT requests to Responses and Claude requests to Messages. A unified protocol can significantly improve prompt cache hit rates.": "Recommended: convert GPT requests to Responses and Claude requests to Messages. A unified protocol can significantly improve prompt cache hit rates.",
+    "Removed {{count}} stale rawdata records whose files were missing.": "Removed {{count}} stale rawdata records whose files were missing."
   }
 }
