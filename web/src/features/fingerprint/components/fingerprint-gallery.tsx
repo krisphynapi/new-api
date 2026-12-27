@@ -8,7 +8,7 @@ import {
   GalleryHorizontalEnd,
   Loader2,
   RefreshCw,
-  ThumbsDown,
+  Settings2,
   ThumbsUp,
   Trash2,
 } from 'lucide-react'
@@ -29,7 +29,6 @@ import {
 } from '@/components/ui/empty'
 import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ROLE } from '@/lib/roles'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
@@ -40,9 +39,7 @@ import {
   isActiveShowcaseJob,
   listShowcaseJobs,
   SHOWCASE_QUERY_KEY,
-  voteShowcaseJob,
   type ShowcaseJob,
-  type ShowcaseScope,
 } from '../showcase-api'
 import { FingerprintDetailDialog } from './fingerprint-detail-dialog'
 import { FingerprintPalette } from './fingerprint-palette'
@@ -118,13 +115,12 @@ function statusInfo(job: ShowcaseJob, t: Translate) {
   }
 }
 
-export function FingerprintGallery() {
+export function FingerprintGallery(props: { onOpenAdmin?: () => void }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const currentUser = useAuthStore((state) => state.auth.user)
   const isAdmin = (currentUser?.role ?? 0) >= ROLE.ADMIN
 
-  const [scope, setScope] = useState<ShowcaseScope>('personal')
   const [group, setGroup] = useState(ALL)
   const [model, setModel] = useState(ALL)
   const [offset, setOffset] = useState(0)
@@ -165,10 +161,10 @@ export function FingerprintGallery() {
   }, [model, modelNames])
 
   const listQuery = useQuery({
-    queryKey: [...SHOWCASE_QUERY_KEY, 'list', scope, group, model, offset],
+    queryKey: [...SHOWCASE_QUERY_KEY, 'list', 'all', group, model, offset],
     queryFn: () =>
       listShowcaseJobs({
-        scope,
+        scope: 'all',
         group: group === ALL ? undefined : group,
         model: model === ALL ? undefined : model,
         limit: PAGE_SIZE,
@@ -184,27 +180,14 @@ export function FingerprintGallery() {
   const total = listQuery.data?.total ?? 0
   const hasFilters = group !== ALL || model !== ALL
 
-  const switchScope = (next: ShowcaseScope) => {
-    setScope(next)
-    setOffset(0)
-    setDetailJob(null)
-    setPendingDelete(null)
-  }
-
-  const handleVote = async (job: ShowcaseJob, value: 1 | -1) => {
-    try {
-      await voteShowcaseJob(job, value)
-      await queryClient.invalidateQueries({ queryKey: SHOWCASE_QUERY_KEY })
-    } catch (error: unknown) {
-      toast.error(error instanceof Error ? error.message : String(error))
-    }
-  }
-
   const handleDelete = async () => {
     if (!pendingDelete || deleting) return
     setDeleting(true)
     try {
-      await deleteShowcaseJob({ source: pendingDelete.source, id: pendingDelete.id })
+      await deleteShowcaseJob({
+        source: pendingDelete.source,
+        id: pendingDelete.id,
+      })
       toast.success(t('Record deleted'))
       if (detailJob?.id === pendingDelete.id) setDetailJob(null)
       setPendingDelete(null)
@@ -222,21 +205,34 @@ export function FingerprintGallery() {
       <section className='bg-card overflow-hidden rounded-lg border'>
         <div className='space-y-4 p-4 sm:p-5'>
           <div className='flex flex-wrap items-center justify-between gap-3'>
-            <Tabs value={scope} onValueChange={(value) => switchScope(value as ShowcaseScope)}>
-              <TabsList className='h-8'>
-                <TabsTrigger value='personal'>{t('My tests')}</TabsTrigger>
-                <TabsTrigger value='all'>{t('All results')}</TabsTrigger>
-              </TabsList>
-            </Tabs>
-            <Button
-              variant='outline'
-              size='sm'
-              disabled={listQuery.isFetching}
-              onClick={() => void listQuery.refetch()}
-            >
-              <RefreshCw className={cn('size-3.5', listQuery.isFetching && 'animate-spin')} />
-              {t('Refresh')}
-            </Button>
+            <div className='min-w-0'>
+              <h2 className='text-sm font-semibold'>{t('Showcase')}</h2>
+              <p className='text-muted-foreground mt-0.5 text-xs tabular-nums'>
+                {t('Total {{count}}', { count: total })}
+              </p>
+            </div>
+            <div className='flex items-center gap-2'>
+              {isAdmin && props.onOpenAdmin ? (
+                <Button variant='outline' size='sm' onClick={props.onOpenAdmin}>
+                  <Settings2 className='size-4' />
+                  {t('Manage')}
+                </Button>
+              ) : null}
+              <Button
+                variant='outline'
+                size='sm'
+                disabled={listQuery.isFetching}
+                onClick={() => void listQuery.refetch()}
+              >
+                <RefreshCw
+                  className={cn(
+                    'size-3.5',
+                    listQuery.isFetching && 'animate-spin'
+                  )}
+                />
+                {t('Refresh')}
+              </Button>
+            </div>
           </div>
 
           <div className='grid gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]'>
@@ -291,7 +287,11 @@ export function FingerprintGallery() {
                   ? listQuery.error.message
                   : t('Failed to load records')}
               </span>
-              <Button variant='outline' size='sm' onClick={() => void listQuery.refetch()}>
+              <Button
+                variant='outline'
+                size='sm'
+                onClick={() => void listQuery.refetch()}
+              >
                 {t('Retry')}
               </Button>
             </div>
@@ -303,9 +303,7 @@ export function FingerprintGallery() {
               <EmptyHeader>
                 <EmptyTitle>{t('No records yet')}</EmptyTitle>
                 <EmptyDescription>
-                  {scope === 'all'
-                    ? t('No public fingerprint results yet.')
-                    : t('Run a fingerprint test to see your results here.')}
+                  {t('No public fingerprint results yet.')}
                 </EmptyDescription>
               </EmptyHeader>
             </Empty>
@@ -318,10 +316,10 @@ export function FingerprintGallery() {
                 return (
                   <article
                     key={`${job.source}-${job.id}`}
-                    className='bg-background flex flex-col rounded-md border p-4'
+                    className='bg-background hover:border-border flex flex-col rounded-md border p-4 transition-colors'
                   >
                     <div className='flex items-start gap-3'>
-                      <span className='bg-rose-500/10 text-rose-600 dark:text-rose-400 flex size-7 shrink-0 items-center justify-center rounded-md'>
+                      <span className='flex size-7 shrink-0 items-center justify-center rounded-md bg-rose-500/10 text-rose-600 dark:text-rose-400'>
                         <Fingerprint className='size-4' />
                       </span>
                       <div className='min-w-0 flex-1 space-y-1'>
@@ -330,7 +328,11 @@ export function FingerprintGallery() {
                             {testTypeTitle(t, job.test_type)}
                           </span>
                           <Badge variant={status.variant}>
-                            <StatusIcon className={status.spin ? 'animate-spin' : undefined} />
+                            <StatusIcon
+                              className={
+                                status.spin ? 'animate-spin' : undefined
+                              }
+                            />
                             {status.label}
                           </Badge>
                           <span className='text-muted-foreground ml-auto text-xs'>
@@ -349,7 +351,9 @@ export function FingerprintGallery() {
                       </div>
                     </div>
 
-                    {active ? <Progress value={job.progress} className='mt-3' /> : null}
+                    {active ? (
+                      <Progress value={job.progress} className='mt-3' />
+                    ) : null}
 
                     <div className='bg-muted/20 mt-3 flex items-center gap-3 rounded-md border p-2.5'>
                       {job.palette && job.palette.length > 0 ? (
@@ -364,60 +368,56 @@ export function FingerprintGallery() {
                           {job.prediction_name || job.model_display}
                         </div>
                         <div className='text-muted-foreground mt-0.5 text-xs'>
-                          {job.used_outputs >= 3 ? formatPercent(job.probability) : '—'}
+                          {job.used_outputs >= 3
+                            ? formatPercent(job.probability)
+                            : '—'}
                           {' · '}
                           {t('Valid answers')}: {job.used_outputs}/3
-                          {active && job.progress > 0 ? ` · ${job.progress}%` : ''}
+                          {active && job.progress > 0
+                            ? ` · ${job.progress}%`
+                            : ''}
                         </div>
                       </div>
                     </div>
 
                     {job.error ? (
-                      <p className='text-destructive mt-2 text-xs break-words'>{job.error}</p>
+                      <p className='text-destructive mt-2 text-xs break-words'>
+                        {job.error}
+                      </p>
                     ) : null}
 
                     <div className='mt-auto flex flex-wrap items-center gap-1 border-t pt-3'>
-                      <Button size='sm' variant='secondary' className='h-8' onClick={() => setDetailJob(job)}>
+                      <Button
+                        size='sm'
+                        variant='secondary'
+                        className='h-8'
+                        onClick={() => setDetailJob(job)}
+                      >
                         {t('View details')}
                         <ChevronRight className='size-3.5' />
                       </Button>
-                      {scope === 'all' ? (
-                        <>
-                          <Button
-                            size='sm'
-                            variant='ghost'
-                            className='h-8'
-                            aria-label={t('Like')}
-                            onClick={() => void handleVote(job, 1)}
+                      <div className='ml-auto flex items-center gap-1'>
+                        {job.like_count > 0 ? (
+                          <span
+                            className='text-muted-foreground inline-flex h-8 items-center gap-1 px-2 text-xs'
+                            title={t('Like')}
                           >
                             <ThumbsUp className='size-3.5' />
                             {job.like_count}
-                          </Button>
+                          </span>
+                        ) : null}
+                        {isAdmin ? (
                           <Button
-                            size='sm'
+                            size='icon-sm'
                             variant='ghost'
-                            className='h-8'
-                            aria-label={t('Dislike')}
-                            onClick={() => void handleVote(job, -1)}
+                            className='text-muted-foreground hover:text-destructive'
+                            aria-label={t('Delete this record')}
+                            onClick={() => setPendingDelete(job)}
                           >
-                            <ThumbsDown className='size-3.5' />
-                            {typeof job.dislike_count === 'number'
-                              ? job.dislike_count
-                              : t('Dislike')}
+                            <Trash2 className='size-4' />
                           </Button>
-                          {isAdmin ? (
-                            <Button
-                              size='icon-sm'
-                              variant='ghost'
-                              className='text-muted-foreground hover:text-destructive ml-auto'
-                              aria-label={t('Delete this record')}
-                              onClick={() => setPendingDelete(job)}
-                            >
-                              <Trash2 className='size-4' />
-                            </Button>
-                          ) : null}
-                        </>
-                      ) : null}
+                        ) : null}
+                      </div>
                     </div>
                   </article>
                 )
@@ -427,7 +427,8 @@ export function FingerprintGallery() {
 
           <div className='flex flex-wrap items-center justify-between gap-2 border-t pt-3'>
             <span className='text-muted-foreground text-xs tabular-nums'>
-              {total === 0 ? 0 : offset + 1}-{Math.min(offset + PAGE_SIZE, total)} / {total}
+              {total === 0 ? 0 : offset + 1}-
+              {Math.min(offset + PAGE_SIZE, total)} / {total}
             </span>
             <div className='flex gap-2'>
               <Button
@@ -454,7 +455,7 @@ export function FingerprintGallery() {
       <FingerprintDetailDialog
         jobId={detailJob?.id ?? null}
         onClose={() => setDetailJob(null)}
-        canDelete={scope === 'all' && isAdmin}
+        canDelete={isAdmin}
         onDelete={(id) => {
           const target = jobs.find((item) => item.id === id) ?? detailJob
           setDetailJob(null)

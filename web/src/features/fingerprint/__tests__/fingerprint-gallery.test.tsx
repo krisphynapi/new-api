@@ -91,13 +91,19 @@ beforeEach(() => {
       const isAdmin =
         (useAuthStore.getState().auth.user?.role ?? 0) >= ROLE.ADMIN
       const voteFields = isAdmin ? { dislike_count: 3 } : {}
-      const jobs = [fingerprintShowcaseJob, { ...fingerprintShowcaseJob, id: 2 }]
+      const jobs = [
+        fingerprintShowcaseJob,
+        { ...fingerprintShowcaseJob, id: 2 },
+      ]
       return {
         data: {
           success: true,
           data:
             scope === 'all'
-              ? { jobs: jobs.map((job) => ({ ...job, ...voteFields })), total: jobs.length }
+              ? {
+                  jobs: jobs.map((job) => ({ ...job, ...voteFields })),
+                  total: jobs.length,
+                }
               : { jobs, total: jobs.length },
         },
       }
@@ -113,59 +119,52 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-test('personal showcase lists fingerprint records without vote chrome', async () => {
+test('normal users get a read-only showcase with no test or scope controls', async () => {
   setUser(ROLE.USER)
   renderGallery()
 
   expect(await screen.findAllByText('Fingerprint test')).toHaveLength(2)
   expect(screen.getAllByText('Scored')).toHaveLength(2)
-  expect(screen.getAllByRole('button', { name: 'View details' })).toHaveLength(2)
-  expect(screen.queryByRole('button', { name: 'Like' })).not.toBeInTheDocument()
-})
-
-test('all-site showcase hides dislike counts and admin actions from normal users', async () => {
-  setUser(ROLE.USER)
-  const user = userEvent.setup()
-  renderGallery()
-  await screen.findAllByText('Fingerprint test')
-
-  await user.click(screen.getByRole('tab', { name: /All results/i }))
-
-  await waitFor(() =>
-    expect(screen.getAllByRole('button', { name: 'Like' })).toHaveLength(2)
+  expect(screen.getAllByRole('button', { name: 'View details' })).toHaveLength(
+    2
   )
-  for (const button of screen.getAllByRole('button', { name: 'Like' })) {
-    expect(button).toHaveTextContent('5')
-  }
-  for (const button of screen.getAllByRole('button', { name: 'Dislike' })) {
-    expect(button).toHaveTextContent('Dislike')
-    expect(button).not.toHaveTextContent('3')
-  }
+  expect(screen.queryByRole('tab')).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Like' })).not.toBeInTheDocument()
+  expect(
+    screen.queryByRole('button', { name: 'Dislike' })
+  ).not.toBeInTheDocument()
   expect(
     screen.queryByRole('button', { name: 'Delete this record' })
   ).not.toBeInTheDocument()
+  expect(screen.queryByText('Test area')).not.toBeInTheDocument()
+  expect(screen.queryByText('Start fingerprint test')).not.toBeInTheDocument()
 })
 
-test('administrators see dislike counts and delete entries only in all-site view', async () => {
+test('administrators get delete and manage actions on the single read-only showcase', async () => {
   setUser(ROLE.ADMIN)
   const user = userEvent.setup()
-  renderGallery()
+  const onOpenAdmin = vi.fn()
+  render(
+    <QueryClientProvider client={client}>
+      <FingerprintGallery onOpenAdmin={onOpenAdmin} />
+    </QueryClientProvider>
+  )
   await screen.findAllByText('Fingerprint test')
 
-  expect(
-    screen.queryByRole('button', { name: 'Delete this record' })
-  ).not.toBeInTheDocument()
-
-  await user.click(screen.getByRole('tab', { name: /All results/i }))
-
+  expect(screen.queryByRole('tab')).not.toBeInTheDocument()
   await waitFor(() =>
     expect(
       screen.getAllByRole('button', { name: 'Delete this record' })
     ).toHaveLength(2)
   )
-  for (const button of screen.getAllByRole('button', { name: 'Dislike' })) {
-    expect(button).toHaveTextContent('3')
-  }
+  expect(screen.queryByRole('button', { name: 'Like' })).not.toBeInTheDocument()
+  expect(
+    screen.queryByRole('button', { name: 'Dislike' })
+  ).not.toBeInTheDocument()
+  expect(screen.getAllByText('5')).toHaveLength(2)
+
+  await user.click(screen.getByRole('button', { name: 'Manage' }))
+  expect(onOpenAdmin).toHaveBeenCalledTimes(1)
 })
 
 test('test status panel shows testing progress and toasts when a test finishes', async () => {

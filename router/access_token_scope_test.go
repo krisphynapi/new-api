@@ -37,12 +37,10 @@ var accessTokenExemptRoutes = []string{
 	"GET /api/ratio_config",
 	"GET /api/user/groups",
 
-	// Public fingerprint data and queue status.
+	// Public fingerprint data and read-only detail.
 	"GET /api/fingerprint/bundle",
 	"GET /api/fingerprint/detector",
-	"GET /api/fingerprint/jobs",
 	"GET /api/fingerprint/jobs/:id",
-	"GET /api/fingerprint/records",
 
 	// Anonymous account entry points.
 	"GET /api/verification",

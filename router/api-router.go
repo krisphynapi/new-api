@@ -571,29 +571,28 @@ func SetApiRouter(router *gin.Engine) {
 			subscriptionAdminRoute.DELETE("/user_subscriptions/:id", middleware.RequirePermission(authz.BillingSubscriptionInvalidate), controller.AdminDeleteUserSubscription)
 		}
 
-		// 模型指纹检测（页面在 /fingerprint）：检测器数据与公开记录免登录，
-		// 建任务 / 采样 / 写记录要登录。任务由服务端队列执行，前端只轮询。
+		// 模型指纹检测（页面在 /fingerprint）：用户端只读（检测器数据、详情和展示区），
+		// 测试、采样、写入、投票与删除全部仅管理员可用。
 		fingerprintRoute := apiRouter.Group("/fingerprint")
 		{
 			fingerprintRoute.GET("/detector", controller.FingerprintDetector)
 			fingerprintRoute.GET("/bundle", controller.FingerprintBundle)
-			fingerprintRoute.GET("/records", controller.ListFingerprintRecords)
-			fingerprintRoute.GET("/jobs", controller.ListFingerprintJobs)
 			fingerprintRoute.GET("/jobs/:id", controller.GetFingerprintJob)
 			fingerprintAuthRoute := fingerprintRoute.Group("")
 			fingerprintAuthRoute.Use(middleware.UserAuth())
 			{
 				fingerprintAuthRoute.GET("/catalog", controller.FingerprintCatalog)
 				fingerprintAuthRoute.GET("/showcase", controller.ListFingerprintShowcaseJobs)
-				fingerprintAuthRoute.POST("/sample", middleware.CriticalRateLimit(), controller.FingerprintSample)
-				fingerprintAuthRoute.POST("/records", middleware.CriticalRateLimit(), controller.CreateFingerprintRecord)
-				fingerprintAuthRoute.POST("/jobs", middleware.CriticalRateLimit(), controller.CreateFingerprintJob)
-				fingerprintAuthRoute.POST("/jobs/:id/vote", controller.VoteFingerprintJob)
 			}
-			// 记录对用户公开可见，只有「删除」是管理员动作，故单独挂 AdminAuth。
 			fingerprintAdminRoute := fingerprintRoute.Group("")
 			fingerprintAdminRoute.Use(middleware.AdminAuth())
 			{
+				fingerprintAdminRoute.GET("/records", controller.ListFingerprintRecords)
+				fingerprintAdminRoute.GET("/jobs", controller.ListFingerprintJobs)
+				fingerprintAdminRoute.POST("/sample", middleware.CriticalRateLimit(), controller.FingerprintSample)
+				fingerprintAdminRoute.POST("/records", middleware.CriticalRateLimit(), controller.CreateFingerprintRecord)
+				fingerprintAdminRoute.POST("/jobs", middleware.CriticalRateLimit(), controller.CreateFingerprintJob)
+				fingerprintAdminRoute.POST("/jobs/:id/vote", controller.VoteFingerprintJob)
 				fingerprintAdminRoute.DELETE("/jobs/:id", controller.DeleteFingerprintJob)
 				fingerprintAdminRoute.POST("/jobs/delete", controller.DeleteFingerprintJobs)
 			}
@@ -614,6 +613,10 @@ func SetApiRouter(router *gin.Engine) {
 			pelicanAdminRoute.POST("/prompts", controller.PelicanAdminCreatePrompt)
 			pelicanAdminRoute.PUT("/prompts/:id", controller.PelicanAdminUpdatePrompt)
 			pelicanAdminRoute.DELETE("/prompts/:id", controller.PelicanAdminDeletePrompt)
+			pelicanAdminRoute.GET("/pool", controller.PelicanAdminPool)
+			pelicanAdminRoute.POST("/pool", controller.PelicanAdminCreatePoolItem)
+			pelicanAdminRoute.PUT("/pool/:id", controller.PelicanAdminUpdatePoolItem)
+			pelicanAdminRoute.DELETE("/pool/:id", controller.PelicanAdminDeletePoolItem)
 			pelicanAdminRoute.GET("/settings", controller.PelicanAdminSettings)
 			pelicanAdminRoute.PUT("/settings", controller.PelicanAdminSaveSettings)
 			pelicanAdminRoute.POST("/run", controller.PelicanAdminRun)

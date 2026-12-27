@@ -1,6 +1,7 @@
 package model
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/glebarez/sqlite"
@@ -17,6 +18,7 @@ func setupPelicanTestDB(t *testing.T) *gorm.DB {
 	t.Cleanup(func() { DB = previousDB })
 	require.NoError(t, database.AutoMigrate(
 		&PelicanPrompt{},
+		&PelicanPoolItem{},
 		&PelicanDrawing{},
 		&PelicanSetting{},
 	))
@@ -50,6 +52,59 @@ func TestEnsurePelicanSeedPromptsIsIdempotentAndRotates(t *testing.T) {
 	second, err := PickPelicanPrompt(0)
 	require.NoError(t, err)
 	require.Equal(t, rows[1].Id, second.Id)
+}
+
+func TestPelicanPoolSeedsRotatesAndBuildsRandomPrompt(t *testing.T) {
+	setupPelicanTestDB(t)
+
+	require.NoError(t, EnsurePelicanSeedPools())
+	rows, err := ListPelicanPoolItems()
+	require.NoError(t, err)
+	require.Len(t, rows, len(pelicanPromptSubjects)+len(pelicanPromptStyles)+len(pelicanPromptScenes))
+
+	// 再次调用不会重复插入种子。
+	require.NoError(t, EnsurePelicanSeedPools())
+	rowsAfter, err := ListPelicanPoolItems()
+	require.NoError(t, err)
+	require.Len(t, rowsAfter, len(rows))
+
+	wantStyle := "复古海报"
+	wantScene := "海边公路"
+	for _, row := range rows {
+		keep := row.Category == PelicanPoolCategorySubject ||
+			(row.Category == PelicanPoolCategoryStyle && row.Name == wantStyle) ||
+			(row.Category == PelicanPoolCategoryScene && row.Name == wantScene)
+		if keep {
+			continue
+		}
+		require.NoError(t, UpdatePelicanPoolItemFields(row.Id, map[string]any{"enabled": false}))
+	}
+
+	seen := map[string]bool{}
+	for range len(pelicanPromptSubjects) {
+		prompt, pickErr := PickPelicanPoolPrompt()
+		require.NoError(t, pickErr)
+		require.Contains(t, prompt.Title, " · "+wantStyle+" · "+wantScene)
+		subjectName, _, found := strings.Cut(prompt.Title, " · ")
+		require.True(t, found)
+		require.False(t, seen[subjectName], "subject should rotate before repeating")
+		require.Contains(t, prompt.Prompt, "骑自行车")
+		require.True(t, strings.HasPrefix(prompt.Prompt, "请创作") ||
+			strings.HasPrefix(prompt.Prompt, "画") ||
+			strings.HasPrefix(prompt.Prompt, "用") ||
+			strings.HasPrefix(prompt.Prompt, "生成"))
+		seen[subjectName] = true
+	}
+	require.Len(t, seen, len(pelicanPromptSubjects))
+
+	// 任一池子全部停用时拒绝生成，避免发出空白提示词。
+	for _, row := range rowsAfter {
+		if row.Category == PelicanPoolCategoryStyle && row.Name == wantStyle {
+			require.NoError(t, UpdatePelicanPoolItemFields(row.Id, map[string]any{"enabled": false}))
+		}
+	}
+	_, err = PickPelicanPoolPrompt()
+	require.Error(t, err)
 }
 
 func TestPelicanSettingsRoundTripAndDefaults(t *testing.T) {

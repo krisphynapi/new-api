@@ -42,8 +42,8 @@ var (
 // StartPelicanWorkers 启动自行车测试的生成队列和后台调度。
 func StartPelicanWorkers() {
 	pelicanQueueOnce.Do(func() {
-		if err := model.EnsurePelicanSeedPrompts(); err != nil {
-			common.SysError("pelican: seed prompts failed: " + err.Error())
+		if err := model.EnsurePelicanSeedPools(); err != nil {
+			common.SysError("pelican: seed prompt pools failed: " + err.Error())
 		}
 		if err := model.RecoverInterruptedPelicanDrawings(); err != nil {
 			common.SysError("pelican: recover interrupted drawings failed: " + err.Error())
@@ -116,7 +116,12 @@ func queuePelicanTarget(target model.PelicanTarget, preferredPromptID int64, tri
 	if active {
 		return false, nil
 	}
-	prompt, err := model.PickPelicanPrompt(preferredPromptID)
+	var prompt *model.PelicanPrompt
+	if preferredPromptID > 0 {
+		prompt, err = model.PickPelicanPrompt(preferredPromptID)
+	} else {
+		prompt, err = model.PickPelicanPoolPrompt()
+	}
 	if err != nil {
 		return false, err
 	}
@@ -144,7 +149,9 @@ func queuePelicanTarget(target model.PelicanTarget, preferredPromptID int64, tri
 	if err := model.CreatePelicanDrawing(row); err != nil {
 		return false, err
 	}
-	_ = model.TouchPelicanPrompt(prompt.Id)
+	if prompt.Id > 0 {
+		_ = model.TouchPelicanPrompt(prompt.Id)
+	}
 	if err := enqueuePelicanDrawing(row.Id); err != nil {
 		_ = model.UpdatePelicanDrawingFields(row.Id, map[string]any{
 			"status": "failed", "error": err.Error(), "finished_at": time.Now().Unix(),
@@ -591,6 +598,238 @@ func PelicanAdminDeletePrompt(c *gin.Context) {
 		return
 	}
 	deleted, err := model.DeletePelicanPrompt(id)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, gin.H{"deleted": deleted})
+}
+
+func PelicanAdminPool(c *gin.Context) {
+	if err := model.EnsurePelicanSeedPools(); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	rows, err := model.ListPelicanPoolItems()
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, gin.H{"items": rows})
+}
+
+type pelicanPoolItemRequest struct {
+	Category *string `json:"category"`
+	Name     *string `json:"name"`
+	Hint     *string `json:"hint"`
+	Unit     *string `json:"unit"`
+	Enabled  *bool   `json:"enabled"`
+	Sort     *int    `json:"sort"`
+}
+
+func pelicanPoolCategoryValid(category string) bool {
+	switch category {
+	case model.PelicanPoolCategorySubject, model.PelicanPoolCategoryStyle, model.PelicanPoolCategoryScene:
+		return true
+	default:
+		return false
+	}
+}
+
+func PelicanAdminCreatePoolItem(c *gin.Context) {
+	if err := model.EnsurePelicanSeedPools(); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	var req pelicanPoolItemRequest
+	if err := common.DecodeJson(c.Request.Body, &req); err != nil {
+		common.ApiErrorMsg(c, "invalid request body")
+		return
+	}
+	category := ""
+	if req.Category != nil {
+		category = strings.TrimSpace(*req.Category)
+	}
+	if !pelicanPoolCategoryValid(category) {
+		common.ApiErrorMsg(c, "invalid pool category")
+		return
+	}
+	name := ""
+	if req.Name != nil {
+		name = strings.TrimSpace(*req.Name)
+	}
+	if name == "" || len([]rune(name)) > 40 {
+		common.ApiErrorMsg(c, "name is required and must be under 40 characters")
+		return
+	}
+	hint := ""
+	if req.Hint != nil {
+		hint = strings.TrimSpace(*req.Hint)
+	}
+	if len([]rune(hint)) > 160 {
+		common.ApiErrorMsg(c, "hint must be under 160 characters")
+		return
+	}
+	unit := ""
+	if category == model.PelicanPoolCategorySubject {
+		if req.Unit != nil {
+			unit = strings.TrimSpace(*req.Unit)
+		}
+		if unit == "" {
+			unit = "一只"
+		}
+		if len([]rune(unit)) > 8 {
+			common.ApiErrorMsg(c, "unit must be under 8 characters")
+			return
+		}
+	}
+	rows, err := model.ListPelicanPoolItems()
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	maxSort := 0
+	for _, item := range rows {
+		if item.Category == category {
+			if strings.EqualFold(item.Name, name) {
+				common.ApiErrorMsg(c, "this pool item already exists")
+				return
+			}
+			if item.Sort > maxSort {
+				maxSort = item.Sort
+			}
+		}
+	}
+	sortValue := maxSort + 1
+	if req.Sort != nil {
+		sortValue = *req.Sort
+	}
+	enabled := true
+	if req.Enabled != nil {
+		enabled = *req.Enabled
+	}
+	row := &model.PelicanPoolItem{
+		Category: category, Name: name, Hint: hint, Unit: unit,
+		Enabled: enabled, Sort: sortValue, IsBuiltin: false,
+	}
+	if err := model.CreatePelicanPoolItem(row); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, gin.H{"item": row})
+}
+
+func PelicanAdminUpdatePoolItem(c *gin.Context) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id <= 0 {
+		common.ApiErrorMsg(c, "invalid pool item id")
+		return
+	}
+	row, err := model.GetPelicanPoolItem(id)
+	if err != nil {
+		common.ApiErrorMsg(c, "pool item not found")
+		return
+	}
+	var req pelicanPoolItemRequest
+	if err := common.DecodeJson(c.Request.Body, &req); err != nil {
+		common.ApiErrorMsg(c, "invalid request body")
+		return
+	}
+	fields := map[string]any{}
+	if req.Name != nil {
+		name := strings.TrimSpace(*req.Name)
+		if name == "" || len([]rune(name)) > 40 {
+			common.ApiErrorMsg(c, "name is required and must be under 40 characters")
+			return
+		}
+		rows, err := model.ListPelicanPoolItems()
+		if err != nil {
+			common.ApiError(c, err)
+			return
+		}
+		for _, item := range rows {
+			if item.Id != row.Id && item.Category == row.Category && strings.EqualFold(item.Name, name) {
+				common.ApiErrorMsg(c, "this pool item already exists")
+				return
+			}
+		}
+		fields["name"] = name
+	}
+	if req.Hint != nil {
+		hint := strings.TrimSpace(*req.Hint)
+		if len([]rune(hint)) > 160 {
+			common.ApiErrorMsg(c, "hint must be under 160 characters")
+			return
+		}
+		fields["hint"] = hint
+	}
+	if req.Unit != nil && row.Category == model.PelicanPoolCategorySubject {
+		unit := strings.TrimSpace(*req.Unit)
+		if unit == "" {
+			unit = "一只"
+		}
+		if len([]rune(unit)) > 8 {
+			common.ApiErrorMsg(c, "unit must be under 8 characters")
+			return
+		}
+		fields["unit"] = unit
+	}
+	if req.Sort != nil {
+		fields["sort"] = *req.Sort
+	}
+	if req.Enabled != nil {
+		if !*req.Enabled && row.Enabled {
+			count, err := model.CountEnabledPelicanPoolItems(row.Category)
+			if err != nil {
+				common.ApiError(c, err)
+				return
+			}
+			if count <= 1 {
+				common.ApiErrorMsg(c, "each prompt pool must keep at least one enabled item")
+				return
+			}
+		}
+		fields["enabled"] = *req.Enabled
+	}
+	if len(fields) == 0 {
+		common.ApiErrorMsg(c, "nothing to update")
+		return
+	}
+	if err := model.UpdatePelicanPoolItemFields(id, fields); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	updated, _ := model.GetPelicanPoolItem(id)
+	common.ApiSuccess(c, gin.H{"item": updated})
+}
+
+func PelicanAdminDeletePoolItem(c *gin.Context) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id <= 0 {
+		common.ApiErrorMsg(c, "invalid pool item id")
+		return
+	}
+	row, err := model.GetPelicanPoolItem(id)
+	if err != nil {
+		common.ApiErrorMsg(c, "pool item not found")
+		return
+	}
+	if row.IsBuiltin {
+		common.ApiErrorMsg(c, "builtin pool items can only be disabled")
+		return
+	}
+	if row.Enabled {
+		count, err := model.CountEnabledPelicanPoolItems(row.Category)
+		if err != nil {
+			common.ApiError(c, err)
+			return
+		}
+		if count <= 1 {
+			common.ApiErrorMsg(c, "each prompt pool must keep at least one enabled item")
+			return
+		}
+	}
+	deleted, err := model.DeletePelicanPoolItem(id)
 	if err != nil {
 		common.ApiError(c, err)
 		return

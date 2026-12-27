@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Plus, Play, Save, Trash2 } from 'lucide-react'
+import { AlertTriangle, Plus, Play, Save, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Combobox } from '@/components/ui/combobox'
@@ -42,6 +43,7 @@ export function PelicanAdminSettings() {
   const [draft, setDraft] = useState<PelicanSettings>(EMPTY_SETTINGS)
   const [group, setGroup] = useState('')
   const [model, setModel] = useState('')
+  const [confirmRunOpen, setConfirmRunOpen] = useState(false)
 
   const settingsQuery = useQuery({
     queryKey: ['pelican', 'admin', 'settings'],
@@ -76,7 +78,10 @@ export function PelicanAdminSettings() {
     if (!models.includes(model)) setModel(models[0])
   }, [model, models])
 
-  const groupOptions = groups.map((item) => ({ value: item.group, label: item.group }))
+  const groupOptions = groups.map((item) => ({
+    value: item.group,
+    label: item.group,
+  }))
   const modelOptions = models.map((item) => ({ value: item, label: item }))
 
   const saveMutation = useMutation({
@@ -84,10 +89,14 @@ export function PelicanAdminSettings() {
     onSuccess: (saved) => {
       setDraft({ ...EMPTY_SETTINGS, ...saved })
       toast.success(t('Generation settings saved'))
-      void queryClient.invalidateQueries({ queryKey: ['pelican', 'admin', 'settings'] })
+      void queryClient.invalidateQueries({
+        queryKey: ['pelican', 'admin', 'settings'],
+      })
     },
     onError: (error: unknown) => {
-      toast.error(error instanceof Error ? error.message : t('Failed to save settings'))
+      toast.error(
+        error instanceof Error ? error.message : t('Failed to save settings')
+      )
     },
   })
 
@@ -100,19 +109,27 @@ export function PelicanAdminSettings() {
       toast.success(
         queued > 0
           ? t('Queued {{count}} generation tasks', { count: queued })
-          : t('No new tasks were queued. Tasks for these targets may still be running.')
+          : t(
+              'No new tasks were queued. Tasks for these targets may still be running.'
+            )
       )
-      void queryClient.invalidateQueries({ queryKey: ['pelican', 'admin', 'drawings'] })
+      void queryClient.invalidateQueries({
+        queryKey: ['pelican', 'admin', 'drawings'],
+      })
       void queryClient.invalidateQueries({ queryKey: ['pelican', 'groups'] })
     },
     onError: (error: unknown) => {
-      toast.error(error instanceof Error ? error.message : t('Failed to start generation'))
+      toast.error(
+        error instanceof Error ? error.message : t('Failed to start generation')
+      )
     },
   })
 
   const addTarget = () => {
     if (!group || !model) return
-    if (draft.targets.some((item) => item.group === group && item.model === model)) {
+    if (
+      draft.targets.some((item) => item.group === group && item.model === model)
+    ) {
       toast.message(t('This target is already in the list'))
       return
     }
@@ -137,25 +154,39 @@ export function PelicanAdminSettings() {
     )
   }
   if (settingsQuery.isError) {
-    return <p className='text-destructive text-sm'>{t('Failed to load settings')}</p>
+    return (
+      <p className='text-destructive text-sm'>{t('Failed to load settings')}</p>
+    )
   }
 
   const busy = saveMutation.isPending || runMutation.isPending
 
   return (
     <div className='space-y-4'>
-      <div className='grid gap-3 rounded-lg border p-3 sm:grid-cols-2 lg:grid-cols-4'>
-        <div className='flex items-center justify-between gap-2 rounded-md border px-3 py-2'>
-          <Label htmlFor='pelican-schedule-enabled'>{t('Auto generation')}</Label>
+      <div className='flex items-start gap-2.5 rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2.5 text-xs leading-relaxed text-amber-800 dark:text-amber-300'>
+        <AlertTriangle className='mt-0.5 size-4 shrink-0' />
+        <p>
+          {t('Running generation calls upstream models and consumes quota.')}
+        </p>
+      </div>
+
+      <div className='grid gap-3 rounded-lg border p-3.5 sm:grid-cols-2 lg:grid-cols-4'>
+        <div className='bg-background flex items-center justify-between gap-2 rounded-md border px-3 py-2'>
+          <Label htmlFor='pelican-schedule-enabled'>
+            {t('Auto generation')}
+          </Label>
           <Switch
             id='pelican-schedule-enabled'
             checked={draft.enabled}
             onCheckedChange={(checked) =>
-              setDraft((previous) => ({ ...previous, enabled: Boolean(checked) }))
+              setDraft((previous) => ({
+                ...previous,
+                enabled: Boolean(checked),
+              }))
             }
           />
         </div>
-        <div className='space-y-1'>
+        <div className='space-y-1.5'>
           <Label htmlFor='pelican-interval'>{t('Interval (minutes)')}</Label>
           <Input
             id='pelican-interval'
@@ -171,7 +202,7 @@ export function PelicanAdminSettings() {
             }
           />
         </div>
-        <div className='space-y-1'>
+        <div className='space-y-1.5'>
           <Label htmlFor='pelican-max-tokens'>{t('Max Tokens')}</Label>
           <Input
             id='pelican-max-tokens'
@@ -187,7 +218,7 @@ export function PelicanAdminSettings() {
             }
           />
         </div>
-        <div className='space-y-1'>
+        <div className='space-y-1.5'>
           <Label>{t('Reasoning effort')}</Label>
           <Combobox
             options={EFFORT_OPTIONS.map((item) => ({
@@ -196,18 +227,21 @@ export function PelicanAdminSettings() {
             }))}
             value={draft.effort}
             onValueChange={(value) =>
-              setDraft((previous) => ({ ...previous, effort: value ?? 'default' }))
+              setDraft((previous) => ({
+                ...previous,
+                effort: value ?? 'default',
+              }))
             }
             className='h-9 w-full'
           />
         </div>
       </div>
 
-      <div className='rounded-lg border p-3'>
-        <div className='mb-2 flex flex-wrap items-center justify-between gap-2'>
+      <div className='rounded-lg border p-3.5'>
+        <div className='mb-3 flex flex-wrap items-center justify-between gap-2'>
           <div>
             <h3 className='text-sm font-semibold'>{t('Generation targets')}</h3>
-            <p className='text-muted-foreground text-xs'>
+            <p className='text-muted-foreground mt-0.5 text-xs'>
               {t('Each target receives one drawing per generation round.')}
             </p>
           </div>
@@ -232,23 +266,30 @@ export function PelicanAdminSettings() {
             emptyText={t('No model found.')}
             className='h-9 w-full'
           />
-          <Button type='button' variant='outline' onClick={addTarget} disabled={!group || !model}>
+          <Button
+            type='button'
+            variant='outline'
+            onClick={addTarget}
+            disabled={!group || !model}
+          >
             <Plus className='size-4' />
             {t('Add target')}
           </Button>
         </div>
-        <div className='mt-3 flex max-h-44 flex-wrap gap-2 overflow-y-auto'>
+        <div className='mt-3 flex flex-wrap gap-2'>
           {draft.targets.length === 0 ? (
-            <p className='text-muted-foreground text-xs'>
-              {t('No targets configured. Add a group and model to start generating.')}
-            </p>
+            <div className='text-muted-foreground w-full rounded-md border border-dashed px-3 py-4 text-center text-xs'>
+              {t(
+                'No targets configured. Add a group and model to start generating.'
+              )}
+            </div>
           ) : (
             draft.targets.map((target, index) => (
               <div
                 key={`${target.group}-${target.model}`}
-                className='flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs'
+                className='bg-muted/20 flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs'
               >
-                <span className='max-w-[240px] truncate'>
+                <span className='max-w-[260px] truncate'>
                   {target.group} · {target.model}
                 </span>
                 <button
@@ -265,21 +306,49 @@ export function PelicanAdminSettings() {
         </div>
       </div>
 
-      <div className='flex flex-wrap items-center justify-end gap-2'>
+      <div className='flex flex-wrap items-center justify-end gap-2 border-t pt-3'>
         <Button
           type='button'
           variant='outline'
           disabled={busy || draft.targets.length === 0}
-          onClick={() => runMutation.mutate()}
+          onClick={() => setConfirmRunOpen(true)}
         >
-          {runMutation.isPending ? <Spinner className='size-4' /> : <Play className='size-4' />}
+          {runMutation.isPending ? (
+            <Spinner className='size-4' />
+          ) : (
+            <Play className='size-4' />
+          )}
           {t('Generate now')}
         </Button>
-        <Button type='button' disabled={busy} onClick={() => saveMutation.mutate()}>
-          {saveMutation.isPending ? <Spinner className='size-4' /> : <Save className='size-4' />}
+        <Button
+          type='button'
+          disabled={busy}
+          onClick={() => saveMutation.mutate()}
+        >
+          {saveMutation.isPending ? (
+            <Spinner className='size-4' />
+          ) : (
+            <Save className='size-4' />
+          )}
           {t('Save settings')}
         </Button>
       </div>
+
+      <ConfirmDialog
+        open={confirmRunOpen}
+        onOpenChange={(open) => {
+          if (!runMutation.isPending) setConfirmRunOpen(open)
+        }}
+        title={t('Generate now')}
+        desc={t('Running generation calls upstream models and consumes quota.')}
+        destructive
+        isLoading={runMutation.isPending}
+        confirmText={t('Confirm')}
+        handleConfirm={() => {
+          setConfirmRunOpen(false)
+          runMutation.mutate()
+        }}
+      />
     </div>
   )
 }

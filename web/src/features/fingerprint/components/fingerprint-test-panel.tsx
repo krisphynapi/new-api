@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Fingerprint, Loader2 } from 'lucide-react'
+import { AlertTriangle, Fingerprint, Loader2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Button } from '@/components/ui/button'
 import { Combobox } from '@/components/ui/combobox'
 
@@ -12,12 +13,16 @@ import { SHOWCASE_QUERY_KEY } from '../showcase-api'
 import { generateChallenges } from '../vendor/shared/challenge-browser'
 import { TestStatusPanel } from './test-status-panel'
 
+const UPSTREAM_COST_WARNING =
+  'This test sends 3 real upstream requests (about 300 numbers each plus a prompt); the cost is billed by actual usage on the selected group and channel.'
+
 export function FingerprintTestPanel(props: { onOpenShowcase?: () => void }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const statusRef = useRef<HTMLDivElement | null>(null)
   const [group, setGroup] = useState('')
   const [model, setModel] = useState('')
+  const [confirmOpen, setConfirmOpen] = useState(false)
 
   const catalogQuery = useQuery({
     queryKey: ['fingerprint', 'catalog'],
@@ -41,7 +46,10 @@ export function FingerprintTestPanel(props: { onOpenShowcase?: () => void }) {
     if (!models.includes(model)) setModel(models[0])
   }, [model, models])
 
-  const groupOptions = groups.map((item) => ({ value: item.group, label: item.group }))
+  const groupOptions = groups.map((item) => ({
+    value: item.group,
+    label: item.group,
+  }))
   const modelOptions = models.map((item) => ({ value: item, label: item }))
 
   const startMutation = useMutation({
@@ -66,11 +74,16 @@ export function FingerprintTestPanel(props: { onOpenShowcase?: () => void }) {
       })
       void queryClient.invalidateQueries({ queryKey: SHOWCASE_QUERY_KEY })
       window.setTimeout(() => {
-        statusRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+        statusRef.current?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'nearest',
+        })
       }, 80)
     },
     onError: (error: unknown) => {
-      toast.error(error instanceof Error ? error.message : t('Failed to submit test'))
+      toast.error(
+        error instanceof Error ? error.message : t('Failed to submit test')
+      )
     },
   })
 
@@ -125,11 +138,13 @@ export function FingerprintTestPanel(props: { onOpenShowcase?: () => void }) {
             </div>
           </div>
 
+          <div className='flex items-start gap-2.5 rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2.5 text-xs leading-relaxed text-amber-800 dark:text-amber-300'>
+            <AlertTriangle className='mt-0.5 size-4 shrink-0' />
+            <p>{t(UPSTREAM_COST_WARNING)}</p>
+          </div>
+
           <div className='flex flex-wrap items-center gap-3'>
-            <Button
-              onClick={() => startMutation.mutate()}
-              disabled={!canRun}
-            >
+            <Button onClick={() => setConfirmOpen(true)} disabled={!canRun}>
               {startMutation.isPending ? (
                 <Loader2 className='mr-1 size-4 animate-spin' />
               ) : null}
@@ -145,6 +160,22 @@ export function FingerprintTestPanel(props: { onOpenShowcase?: () => void }) {
       <div ref={statusRef} className='lg:sticky lg:top-20'>
         <TestStatusPanel onOpenShowcase={props.onOpenShowcase} />
       </div>
+
+      <ConfirmDialog
+        open={confirmOpen}
+        onOpenChange={(open) => {
+          if (!startMutation.isPending) setConfirmOpen(open)
+        }}
+        title={t('Start fingerprint test')}
+        desc={t(UPSTREAM_COST_WARNING)}
+        destructive
+        isLoading={startMutation.isPending}
+        confirmText={t('Confirm')}
+        handleConfirm={() => {
+          setConfirmOpen(false)
+          startMutation.mutate()
+        }}
+      />
     </div>
   )
 }

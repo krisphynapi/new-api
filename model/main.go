@@ -461,6 +461,7 @@ func migrateDB() error {
 		&FingerprintProbeVote{},
 		// 智商测试 · 自行车测试：提示词池、作品/任务记录与生成配置。
 		&PelicanPrompt{},
+		&PelicanPoolItem{},
 		&PelicanDrawing{},
 		&PelicanSetting{},
 	)

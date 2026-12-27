@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Pencil, Plus, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { Pencil, Plus, Search, Trash2, X } from 'lucide-react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -9,9 +9,9 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Spinner } from '@/components/ui/spinner'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
-import { Spinner } from '@/components/ui/spinner'
 
 import {
   createPelicanPrompt,
@@ -21,6 +21,8 @@ import {
   type PelicanPrompt,
 } from '../pelican-api'
 
+const MAX_PROMPT_LENGTH = 8000
+
 export function PelicanAdminPrompts() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
@@ -29,12 +31,28 @@ export function PelicanAdminPrompts() {
   const [enabled, setEnabled] = useState(true)
   const [editingId, setEditingId] = useState<number | null>(null)
   const [pendingDelete, setPendingDelete] = useState<PelicanPrompt | null>(null)
+  const [keyword, setKeyword] = useState('')
 
   const promptsQuery = useQuery({
     queryKey: ['pelican', 'admin', 'prompts'],
     queryFn: listPelicanPrompts,
     staleTime: 30_000,
   })
+
+  const prompts = promptsQuery.data ?? []
+  const enabledCount = useMemo(
+    () => prompts.filter((item) => item.enabled).length,
+    [prompts]
+  )
+  const filteredPrompts = useMemo(() => {
+    const term = keyword.trim().toLowerCase()
+    if (!term) return prompts
+    return prompts.filter(
+      (item) =>
+        item.title.toLowerCase().includes(term) ||
+        item.prompt.toLowerCase().includes(term)
+    )
+  }, [keyword, prompts])
 
   const resetForm = () => {
     setTitle('')
@@ -56,12 +74,18 @@ export function PelicanAdminPrompts() {
       return createPelicanPrompt(payload)
     },
     onSuccess: () => {
-      toast.success(editingId !== null ? t('Prompt updated') : t('Prompt created'))
+      toast.success(
+        editingId !== null ? t('Prompt updated') : t('Prompt created')
+      )
       resetForm()
-      void queryClient.invalidateQueries({ queryKey: ['pelican', 'admin', 'prompts'] })
+      void queryClient.invalidateQueries({
+        queryKey: ['pelican', 'admin', 'prompts'],
+      })
     },
     onError: (error: unknown) => {
-      toast.error(error instanceof Error ? error.message : t('Failed to save prompt'))
+      toast.error(
+        error instanceof Error ? error.message : t('Failed to save prompt')
+      )
     },
   })
 
@@ -70,10 +94,15 @@ export function PelicanAdminPrompts() {
     onSuccess: () => {
       toast.success(t('Prompt deleted'))
       setPendingDelete(null)
-      void queryClient.invalidateQueries({ queryKey: ['pelican', 'admin', 'prompts'] })
+      if (editingId === pendingDelete?.id) resetForm()
+      void queryClient.invalidateQueries({
+        queryKey: ['pelican', 'admin', 'prompts'],
+      })
     },
     onError: (error: unknown) => {
-      toast.error(error instanceof Error ? error.message : t('Failed to delete prompt'))
+      toast.error(
+        error instanceof Error ? error.message : t('Failed to delete prompt')
+      )
     },
   })
 
@@ -87,16 +116,21 @@ export function PelicanAdminPrompts() {
   const canSave = prompt.trim().length > 0 && !saveMutation.isPending
 
   return (
-    <div className='grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)]'>
+    <div className='grid items-start gap-4 lg:grid-cols-[300px_minmax(0,1fr)]'>
       <form
-        className='space-y-3 rounded-lg border p-3'
+        className='bg-muted/20 space-y-3.5 rounded-lg border p-3.5'
         onSubmit={(event) => {
           event.preventDefault()
           if (canSave) saveMutation.mutate()
         }}
       >
         <div className='flex items-center justify-between gap-2'>
-          <h3 className='text-sm font-semibold'>
+          <h3 className='flex items-center gap-1.5 text-sm font-semibold'>
+            {editingId !== null ? (
+              <Pencil className='size-3.5' />
+            ) : (
+              <Plus className='size-3.5' />
+            )}
             {editingId !== null ? t('Edit prompt') : t('Add prompt')}
           </h3>
           {editingId !== null ? (
@@ -105,6 +139,7 @@ export function PelicanAdminPrompts() {
             </Button>
           ) : null}
         </div>
+
         <div className='space-y-1.5'>
           <Label htmlFor='pelican-prompt-title'>{t('Title')}</Label>
           <Input
@@ -114,18 +149,28 @@ export function PelicanAdminPrompts() {
             placeholder={t('Bicycle ride')}
             maxLength={40}
           />
+          <p className='text-muted-foreground text-right text-[11px] tabular-nums'>
+            {title.length}/40
+          </p>
         </div>
+
         <div className='space-y-1.5'>
           <Label htmlFor='pelican-prompt-content'>{t('Prompt')}</Label>
           <Textarea
             id='pelican-prompt-content'
-            rows={8}
+            rows={9}
             value={prompt}
             onChange={(event) => setPrompt(event.target.value)}
-            placeholder={t('Ask the model to draw a pelican riding a bicycle as SVG')}
+            placeholder={t('Prompt')}
+            maxLength={MAX_PROMPT_LENGTH}
+            className='min-h-40 resize-y'
           />
+          <p className='text-muted-foreground text-right text-[11px] tabular-nums'>
+            {prompt.length}/{MAX_PROMPT_LENGTH}
+          </p>
         </div>
-        <div className='flex items-center justify-between'>
+
+        <div className='bg-background flex items-center justify-between rounded-md border px-3 py-2'>
           <Label htmlFor='pelican-prompt-enabled'>{t('Enabled')}</Label>
           <Switch
             id='pelican-prompt-enabled'
@@ -133,6 +178,7 @@ export function PelicanAdminPrompts() {
             onCheckedChange={(checked) => setEnabled(Boolean(checked))}
           />
         </div>
+
         <Button type='submit' className='w-full' disabled={!canSave}>
           {saveMutation.isPending ? (
             <Spinner className='size-4' />
@@ -145,47 +191,97 @@ export function PelicanAdminPrompts() {
         </Button>
       </form>
 
-      <div className='max-h-[55vh] space-y-2 overflow-y-auto pr-1'>
+      <div className='min-w-0 space-y-3'>
+        <div className='flex flex-wrap items-center justify-between gap-2'>
+          <div className='flex items-center gap-2'>
+            <h3 className='text-sm font-semibold'>{t('Prompts')}</h3>
+            <Badge variant='secondary'>{prompts.length}</Badge>
+            <span className='text-muted-foreground text-xs'>
+              {enabledCount} {t('Enabled')}
+            </span>
+          </div>
+          <div className='relative w-full sm:w-56'>
+            <Search className='text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2' />
+            <Input
+              value={keyword}
+              onChange={(event) => setKeyword(event.target.value)}
+              placeholder={t('Search')}
+              aria-label={t('Search')}
+              className='h-8 pr-8 pl-8 text-xs'
+            />
+            {keyword ? (
+              <button
+                type='button'
+                aria-label={t('Clear')}
+                className='text-muted-foreground hover:text-foreground absolute top-1/2 right-2 -translate-y-1/2'
+                onClick={() => setKeyword('')}
+              >
+                <X className='size-3.5' />
+              </button>
+            ) : null}
+          </div>
+        </div>
+
         {promptsQuery.isLoading ? (
           <div className='flex justify-center py-10'>
             <Spinner />
           </div>
         ) : promptsQuery.isError ? (
-          <p className='text-destructive text-sm'>{t('Failed to load prompts')}</p>
-        ) : promptsQuery.data?.length ? (
-          promptsQuery.data.map((item) => (
-            <div key={item.id} className='rounded-lg border p-3'>
-              <div className='flex items-start justify-between gap-2'>
-                <div className='min-w-0'>
-                  <div className='flex items-center gap-2'>
-                    <span className='truncate text-sm font-medium'>{item.title}</span>
-                    <Badge variant={item.enabled ? 'default' : 'outline'}>
-                      {item.enabled ? t('Enabled') : t('Disabled')}
-                    </Badge>
+          <div className='border-destructive/30 bg-destructive/5 rounded-md border p-3 text-sm'>
+            <p className='text-destructive'>{t('Failed to load prompts')}</p>
+          </div>
+        ) : filteredPrompts.length ? (
+          <div className='space-y-2'>
+            {filteredPrompts.map((item) => (
+              <div
+                key={item.id}
+                className='bg-background hover:border-primary/30 rounded-lg border p-3 transition-colors'
+              >
+                <div className='flex items-start gap-3'>
+                  <div className='min-w-0 flex-1'>
+                    <div className='flex flex-wrap items-center gap-2'>
+                      <span className='truncate text-sm font-semibold'>
+                        {item.title}
+                      </span>
+                      <Badge variant={item.enabled ? 'default' : 'outline'}>
+                        {item.enabled ? t('Enabled') : t('Disabled')}
+                      </Badge>
+                    </div>
+                    <p className='text-muted-foreground mt-1.5 line-clamp-3 text-xs leading-relaxed break-words whitespace-pre-wrap'>
+                      {item.prompt}
+                    </p>
                   </div>
-                  <p className='text-muted-foreground mt-1 line-clamp-2 text-xs whitespace-pre-wrap'>
-                    {item.prompt}
-                  </p>
-                </div>
-                <div className='flex shrink-0 items-center gap-1'>
-                  <Button variant='ghost' size='icon' onClick={() => startEdit(item)}>
-                    <Pencil className='size-4' />
-                    <span className='sr-only'>{t('Edit')}</span>
-                  </Button>
-                  <Button
-                    variant='ghost'
-                    size='icon'
-                    onClick={() => setPendingDelete(item)}
-                  >
-                    <Trash2 className='size-4' />
-                    <span className='sr-only'>{t('Delete')}</span>
-                  </Button>
+                  <div className='flex shrink-0 items-center gap-1'>
+                    <Button
+                      type='button'
+                      variant='ghost'
+                      size='icon-sm'
+                      aria-label={t('Edit')}
+                      title={t('Edit')}
+                      onClick={() => startEdit(item)}
+                    >
+                      <Pencil className='size-4' />
+                    </Button>
+                    <Button
+                      type='button'
+                      variant='ghost'
+                      size='icon-sm'
+                      className='text-muted-foreground hover:text-destructive'
+                      aria-label={t('Delete')}
+                      title={t('Delete')}
+                      onClick={() => setPendingDelete(item)}
+                    >
+                      <Trash2 className='size-4' />
+                    </Button>
+                  </div>
                 </div>
               </div>
-            </div>
-          ))
+            ))}
+          </div>
         ) : (
-          <p className='text-muted-foreground text-sm'>{t('No prompts yet')}</p>
+          <div className='text-muted-foreground rounded-lg border border-dashed px-3 py-8 text-center text-sm'>
+            {t('No prompts yet')}
+          </div>
         )}
       </div>
 

@@ -650,9 +650,11 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	"POST /api/subscription/admin/ledger":            accessTokenSessionRule,
 	"POST /api/subscription/admin/ledger/close":      accessTokenSessionRule,
 
-	// 录制与采样需要浏览器会话；删记录是管理员动作，同样只接受浏览器会话。
+	// 指纹测试仅管理员可用；展示区与目录只读，均仅接受浏览器会话。
 	"GET /api/fingerprint/catalog":        accessTokenSessionRule,
 	"GET /api/fingerprint/showcase":       accessTokenSessionRule,
+	"GET /api/fingerprint/records":        accessTokenSessionRule,
+	"GET /api/fingerprint/jobs":           accessTokenSessionRule,
 	"POST /api/fingerprint/jobs":          accessTokenSessionRule,
 	"POST /api/fingerprint/records":       accessTokenSessionRule,
 	"POST /api/fingerprint/sample":        accessTokenSessionRule,
@@ -667,6 +669,10 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	"POST /api/pelican/admin/prompts":            accessTokenSessionRule,
 	"PUT /api/pelican/admin/prompts/:id":         accessTokenSessionRule,
 	"DELETE /api/pelican/admin/prompts/:id":      accessTokenSessionRule,
+	"GET /api/pelican/admin/pool":                accessTokenSessionRule,
+	"POST /api/pelican/admin/pool":               accessTokenSessionRule,
+	"PUT /api/pelican/admin/pool/:id":            accessTokenSessionRule,
+	"DELETE /api/pelican/admin/pool/:id":         accessTokenSessionRule,
 	"GET /api/pelican/admin/settings":            accessTokenSessionRule,
 	"PUT /api/pelican/admin/settings":            accessTokenSessionRule,
 	"POST /api/pelican/admin/run":                accessTokenSessionRule,

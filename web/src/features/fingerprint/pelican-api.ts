@@ -46,6 +46,22 @@ export type PelicanPrompt = {
   updated_at: number
 }
 
+export type PelicanPoolCategory = 'subject' | 'style' | 'scene'
+
+export type PelicanPoolItem = {
+  id: number
+  category: PelicanPoolCategory
+  name: string
+  hint: string
+  unit: string
+  enabled: boolean
+  sort: number
+  is_builtin: boolean
+  last_used_at: number
+  created_at: number
+  updated_at: number
+}
+
 export type PelicanTarget = {
   group: string
   model: string
@@ -79,9 +95,7 @@ export async function getPelicanGroupDrawings(params: {
     params,
     skipErrorHandler: true,
   })
-  return (
-    requireServerSuccess(res.data) as { data: PelicanDrawingPage }
-  ).data
+  return (requireServerSuccess(res.data) as { data: PelicanDrawingPage }).data
 }
 
 export async function getPelicanDrawing(
@@ -91,7 +105,9 @@ export async function getPelicanDrawing(
     skipErrorHandler: true,
   })
   return (
-    requireServerSuccess(res.data) as { data: { drawing: PelicanDrawingDetail } }
+    requireServerSuccess(res.data) as {
+      data: { drawing: PelicanDrawingDetail }
+    }
   ).data.drawing
 }
 
@@ -112,9 +128,8 @@ export async function createPelicanPrompt(payload: {
   const res = await api.post('/api/pelican/admin/prompts', payload, {
     skipErrorHandler: true,
   })
-  return (
-    requireServerSuccess(res.data) as { data: { prompt: PelicanPrompt } }
-  ).data.prompt
+  return (requireServerSuccess(res.data) as { data: { prompt: PelicanPrompt } })
+    .data.prompt
 }
 
 export async function updatePelicanPrompt(
@@ -129,13 +144,62 @@ export async function updatePelicanPrompt(
   const res = await api.put(`/api/pelican/admin/prompts/${id}`, payload, {
     skipErrorHandler: true,
   })
-  return (
-    requireServerSuccess(res.data) as { data: { prompt: PelicanPrompt } }
-  ).data.prompt
+  return (requireServerSuccess(res.data) as { data: { prompt: PelicanPrompt } })
+    .data.prompt
 }
 
 export async function deletePelicanPrompt(id: number): Promise<number> {
   const res = await api.delete(`/api/pelican/admin/prompts/${id}`, {
+    skipErrorHandler: true,
+  })
+  return (requireServerSuccess(res.data) as { data: { deleted: number } }).data
+    .deleted
+}
+
+export async function listPelicanPoolItems(): Promise<PelicanPoolItem[]> {
+  const res = await api.get('/api/pelican/admin/pool', {
+    skipErrorHandler: true,
+  })
+  return (
+    requireServerSuccess(res.data) as {
+      data: { items: PelicanPoolItem[] }
+    }
+  ).data.items
+}
+
+export async function createPelicanPoolItem(payload: {
+  category: PelicanPoolCategory
+  name: string
+  hint: string
+  unit?: string
+  enabled?: boolean
+}): Promise<PelicanPoolItem> {
+  const res = await api.post('/api/pelican/admin/pool', payload, {
+    skipErrorHandler: true,
+  })
+  return (requireServerSuccess(res.data) as { data: { item: PelicanPoolItem } })
+    .data.item
+}
+
+export async function updatePelicanPoolItem(
+  id: number,
+  payload: Partial<{
+    name: string
+    hint: string
+    unit: string
+    enabled: boolean
+    sort: number
+  }>
+): Promise<PelicanPoolItem> {
+  const res = await api.put(`/api/pelican/admin/pool/${id}`, payload, {
+    skipErrorHandler: true,
+  })
+  return (requireServerSuccess(res.data) as { data: { item: PelicanPoolItem } })
+    .data.item
+}
+
+export async function deletePelicanPoolItem(id: number): Promise<number> {
+  const res = await api.delete(`/api/pelican/admin/pool/${id}`, {
     skipErrorHandler: true,
   })
   return (requireServerSuccess(res.data) as { data: { deleted: number } }).data
