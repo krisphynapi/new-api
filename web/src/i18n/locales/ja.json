@@ -11644,7 +11644,6 @@
     "Select at least 1 conversation": "少なくとも 1 件の会話を選択してください",
     "Select at least 1 raw log": "少なくとも 1 件の生ログを選択してください",
     "Rawdata upload": "Rawdata アップロード",
-    "Group complete Rawdata records by Beijing date and model into JSONL files. Files roll at 10 GiB; uploads require manual confirmation.": "完全な Rawdata レコードを北京時間の日付とモデルごとに JSONL ファイルへまとめます。ファイルは 10 GiB でローテーションし、アップロードには手動確認が必要です。",
     "Unexported records": "未エクスポート件数",
     "Unexported size": "未エクスポートサイズ",
     "Uploaded records": "アップロード済み件数",
@@ -11674,7 +11673,6 @@
     "Rawdata upload settings saved": "Rawdata アップロード設定を保存しました",
     "Failed to save rawdata upload settings": "Rawdata アップロード設定の保存に失敗しました",
     "Prepared {{count}} JSONL files.": "{{count}} 個の JSONL ファイルを準備しました。",
-    "No new JSONL files to prepare.": "準備する新しい JSONL ファイルはありません。",
     "Failed to prepare JSONL files": "JSONL ファイルの準備に失敗しました",
     "Upload started for {{file}}.": "{{file}} のアップロードを開始しました。",
     "Failed to start rawdata upload": "Rawdata アップロードの開始に失敗しました",
@@ -11738,6 +11736,20 @@
     "This target is already in the list": "This target is already in the list",
     "View drawing": "View drawing",
     "drawings": "drawings",
-    "targets": "targets"
+    "targets": "targets",
+    "Preparation started": "生成を開始しました",
+    "Preparing JSONL files": "JSONL ファイルを準備中",
+    "Records: {{processed}} / {{total}}": "レコード: {{processed}} / {{total}}",
+    "Bytes: {{processed}} / {{total}}": "バイト: {{processed}} / {{total}}",
+    "Prepared files: {{count}}": "準備済みファイル: {{count}}",
+    "Upload progress": "アップロード進捗",
+    "Delete generated JSONL files": "生成済み JSONL ファイルを削除",
+    "Delete generated JSONL files?": "生成済み JSONL ファイルを削除しますか？",
+    "Delete {{chunks}} generated JSONL files that have not been uploaded? Uploaded files will be kept. This cannot be undone.": "未アップロードの生成済み JSONL ファイル {{chunks}} 件を削除しますか？アップロード済みファイルは保持されます。この操作は元に戻せません。",
+    "Deleted {{chunks}} generated JSONL files and restored {{records}} raw logs ({{size}}).": "生成済み JSONL ファイル {{chunks}} 件を削除し、生ログ {{records}} 件を復元しました（{{size}}）。",
+    "Generated JSONL cleanup had {{failed}} failed.": "生成済み JSONL のクリーンアップで {{failed}} 件が失敗しました。",
+    "Failed to delete generated JSONL files": "生成済み JSONL ファイルの削除に失敗しました",
+    "No new 10 GiB JSONL files to prepare.": "準備が必要な 10 GiB の新しい JSONL ファイルはありません。",
+    "Group complete Rawdata records by Beijing date and model into JSONL files. Only files that reach 10 GiB are generated; smaller data stays in local rawdata until enough accumulates. Uploads require manual confirmation.": "完全な Rawdata レコードを北京日付とモデルごとに JSONL ファイルへ集約します。10 GiB に達したファイルのみ生成され、それ未満のデータはローカル rawdata に残して蓄積します。アップロードには手動確認が必要です。"
   }
 }

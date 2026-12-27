@@ -55,6 +55,7 @@ const uploadedChunk = {
 const uploadingChunk = {
   ...readyChunk,
   status: 'uploading' as const,
+  uploaded_bytes: 1024,
 }
 
 const failedChunk = {
@@ -153,20 +154,51 @@ it('saves S3 settings without exposing an existing secret key', async () => {
   expect(success).toHaveBeenCalledWith('Rawdata upload settings saved')
 })
 
-it('prepares JSONL files and refreshes the upload status', async () => {
+it('prepares JSONL files in the background with progress and completion feedback', async () => {
   const user = userEvent.setup()
   let statusCalls = 0
   vi.spyOn(api, 'get').mockImplementation(async (url) => {
     if (url === '/api/conversation-traces/raw/upload') {
       statusCalls += 1
+      let prepare
+      if (statusCalls === 1) {
+        prepare = {
+          running: false,
+          total_records: 0,
+          processed_records: 0,
+          total_bytes: 0,
+          processed_bytes: 0,
+          created: 0,
+        }
+      } else if (statusCalls === 2) {
+        prepare = {
+          running: true,
+          total_records: 10,
+          processed_records: 4,
+          total_bytes: 1000,
+          processed_bytes: 400,
+          created: 0,
+        }
+      } else {
+        prepare = {
+          running: false,
+          total_records: 10,
+          processed_records: 10,
+          total_bytes: 1000,
+          processed_bytes: 1000,
+          created: 1,
+          finished_at: '2026-12-26T01:01:00Z',
+        }
+      }
       return {
         data: {
           success: true,
           data: {
             settings,
-            chunks: statusCalls === 1 ? [] : [readyChunk],
+            chunks: statusCalls < 3 ? [] : [readyChunk],
             summary:
-              statusCalls === 1 ? summary : { ...summary, ready_chunks: 1 },
+              statusCalls < 3 ? summary : { ...summary, ready_chunks: 1 },
+            prepare,
           },
         },
       }
@@ -174,10 +206,22 @@ it('prepares JSONL files and refreshes the upload status', async () => {
     return { data: { success: true, data: {} } }
   })
   const post = vi.spyOn(api, 'post').mockResolvedValue({
-    data: { success: true, data: { created: 1, chunks: [readyChunk] } },
+    data: {
+      success: true,
+      data: {
+        running: true,
+        total_records: 10,
+        processed_records: 0,
+        total_bytes: 1000,
+        processed_bytes: 0,
+        created: 0,
+      },
+    },
   })
+  const info = vi.spyOn(toast, 'info')
   const success = vi.spyOn(toast, 'success')
-  renderPanel()
+  const onChanged = vi.fn()
+  renderPanel(onChanged)
   await screen.findByText('No rawdata JSONL files prepared yet.')
   await user.click(screen.getByRole('button', { name: 'Prepare JSONL files' }))
   await waitFor(() =>
@@ -187,9 +231,18 @@ it('prepares JSONL files and refreshes the upload status', async () => {
       expect.objectContaining({ skipAuthRefresh: true })
     )
   )
-  expect(success).toHaveBeenCalledWith('Prepared 1 JSONL files.')
-  await waitFor(() => expect(statusCalls).toBeGreaterThanOrEqual(2))
+  expect(info).toHaveBeenCalledWith('Preparation started')
+  expect(await screen.findByText('Preparing JSONL files')).toBeVisible()
+  expect(await screen.findByText('Records: 4 / 10')).toBeVisible()
+  expect(screen.getByText('40%')).toBeVisible()
+  await waitFor(() => expect(statusCalls).toBeGreaterThanOrEqual(3), {
+    timeout: 6000,
+  })
+  await waitFor(() =>
+    expect(success).toHaveBeenCalledWith('Prepared 1 JSONL files.')
+  )
   expect(await screen.findByText(readyChunk.file_name)).toBeVisible()
+  expect(onChanged).toHaveBeenCalled()
 })
 
 it('confirms uploads manually and shows uploading until polling completes', async () => {
@@ -247,6 +300,9 @@ it('confirms uploads manually and shows uploading until polling completes', asyn
   await waitFor(() =>
     expect(within(row as HTMLElement).getByText('Uploading...')).toBeVisible()
   )
+  expect(
+    within(row as HTMLElement).getByText('50% · 1 KB / 2 KB')
+  ).toBeVisible()
   expect(
     within(row as HTMLElement).queryByRole('button', { name: 'Upload' })
   ).not.toBeInTheDocument()
@@ -307,6 +363,82 @@ it('does not show an upload action for already uploaded chunks', async () => {
   expect(
     within(row as HTMLElement).queryByRole('button', { name: 'Upload' })
   ).not.toBeInTheDocument()
+})
+
+it('deletes only generated unuploaded JSONL files and keeps uploaded ones', async () => {
+  const user = userEvent.setup()
+  let statusCalls = 0
+  vi.spyOn(api, 'get').mockImplementation(async () => {
+    statusCalls += 1
+    return {
+      data: {
+        success: true,
+        data: {
+          settings,
+          chunks:
+            statusCalls === 1 ? [readyChunk, uploadedChunk] : [uploadedChunk],
+          summary:
+            statusCalls === 1
+              ? {
+                  ...summary,
+                  ready_chunks: 1,
+                  uploaded_chunks: 1,
+                  uploaded_records: 10,
+                  uploaded_size: 2048,
+                }
+              : {
+                  ...summary,
+                  ready_chunks: 0,
+                  uploaded_chunks: 1,
+                  uploaded_records: 10,
+                  uploaded_size: 2048,
+                },
+          prepare: {
+            running: false,
+            total_records: 0,
+            processed_records: 0,
+            total_bytes: 0,
+            processed_bytes: 0,
+            created: 0,
+          },
+        },
+      },
+    }
+  })
+  const post = vi.spyOn(api, 'post').mockResolvedValue({
+    data: {
+      success: true,
+      data: { deleted_chunks: 1, records: 10, size: 2048, failed: 0 },
+    },
+  })
+  const success = vi.spyOn(toast, 'success')
+  const onChanged = vi.fn()
+  renderPanel(onChanged)
+  await screen.findByText(readyChunk.file_name)
+  expect(screen.getByText(uploadedChunk.file_name)).toBeVisible()
+  await user.click(
+    screen.getByRole('button', { name: 'Delete generated JSONL files' })
+  )
+  const dialog = await screen.findByRole('alertdialog', {
+    name: 'Delete generated JSONL files?',
+  })
+  expect(dialog).toHaveTextContent('Uploaded files will be kept')
+  expect(dialog).toHaveTextContent('1 generated JSONL files')
+  expect(post).not.toHaveBeenCalled()
+  await user.click(within(dialog).getByRole('button', { name: 'Delete' }))
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      '/api/conversation-traces/raw/upload/delete-generated',
+      {},
+      expect.objectContaining({ skipAuthRefresh: true })
+    )
+  )
+  expect(success).toHaveBeenCalledWith(
+    'Deleted 1 generated JSONL files and restored 10 raw logs (2 KB).'
+  )
+  await waitFor(() => expect(statusCalls).toBeGreaterThanOrEqual(2))
+  expect(await screen.findByText(uploadedChunk.file_name)).toBeVisible()
+  expect(onChanged).toHaveBeenCalled()
 })
 
 it('confirms deletion of uploaded raw data and reports the result', async () => {

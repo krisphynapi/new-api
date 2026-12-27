@@ -11644,7 +11644,6 @@
     "Select at least 1 conversation": "Sélectionnez au moins 1 conversation",
     "Select at least 1 raw log": "Sélectionnez au moins 1 journal brut",
     "Rawdata upload": "Envoi des données brutes",
-    "Group complete Rawdata records by Beijing date and model into JSONL files. Files roll at 10 GiB; uploads require manual confirmation.": "Regroupez les enregistrements Rawdata complets par date de Pékin et modèle dans des fichiers JSONL. Les fichiers basculent à 10 Gio ; l’envoi nécessite une confirmation manuelle.",
     "Unexported records": "Enregistrements non exportés",
     "Unexported size": "Taille non exportée",
     "Uploaded records": "Enregistrements envoyés",
@@ -11674,7 +11673,6 @@
     "Rawdata upload settings saved": "Paramètres d’envoi Rawdata enregistrés",
     "Failed to save rawdata upload settings": "Échec de l’enregistrement des paramètres d’envoi Rawdata",
     "Prepared {{count}} JSONL files.": "{{count}} fichiers JSONL préparés.",
-    "No new JSONL files to prepare.": "Aucun nouveau fichier JSONL à préparer.",
     "Failed to prepare JSONL files": "Échec de la préparation des fichiers JSONL",
     "Upload started for {{file}}.": "Envoi de {{file}} démarré.",
     "Failed to start rawdata upload": "Échec du démarrage de l’envoi Rawdata",
@@ -11738,6 +11736,20 @@
     "This target is already in the list": "This target is already in the list",
     "View drawing": "View drawing",
     "drawings": "drawings",
-    "targets": "targets"
+    "targets": "targets",
+    "Preparation started": "Préparation lancée",
+    "Preparing JSONL files": "Préparation des fichiers JSONL",
+    "Records: {{processed}} / {{total}}": "Enregistrements : {{processed}} / {{total}}",
+    "Bytes: {{processed}} / {{total}}": "Octets : {{processed}} / {{total}}",
+    "Prepared files: {{count}}": "Fichiers préparés : {{count}}",
+    "Upload progress": "Progression de l’envoi",
+    "Delete generated JSONL files": "Supprimer les fichiers JSONL générés",
+    "Delete generated JSONL files?": "Supprimer les fichiers JSONL générés ?",
+    "Delete {{chunks}} generated JSONL files that have not been uploaded? Uploaded files will be kept. This cannot be undone.": "Supprimer {{chunks}} fichiers JSONL générés non envoyés ? Les fichiers déjà envoyés seront conservés. Cette action est irréversible.",
+    "Deleted {{chunks}} generated JSONL files and restored {{records}} raw logs ({{size}}).": "{{chunks}} fichiers JSONL générés supprimés et {{records}} journaux bruts restaurés ({{size}}).",
+    "Generated JSONL cleanup had {{failed}} failed.": "Le nettoyage des JSONL générés a échoué pour {{failed}} élément(s).",
+    "Failed to delete generated JSONL files": "Échec de la suppression des fichiers JSONL générés",
+    "No new 10 GiB JSONL files to prepare.": "Aucun nouveau fichier JSONL de 10 Gio à préparer.",
+    "Group complete Rawdata records by Beijing date and model into JSONL files. Only files that reach 10 GiB are generated; smaller data stays in local rawdata until enough accumulates. Uploads require manual confirmation.": "Regroupez les enregistrements Rawdata complets par date de Pékin et modèle dans des fichiers JSONL. Seuls les fichiers atteignant 10 Gio sont générés ; les données plus petites restent dans les rawdata locaux jusqu’à accumulation suffisante. Les envois nécessitent une confirmation manuelle."
   }
 }

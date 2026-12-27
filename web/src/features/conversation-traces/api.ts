@@ -462,6 +462,7 @@ export type RawUploadChunk = {
   status: RawUploadChunkStatus
   created_at: string
   uploaded_at?: string
+  uploaded_bytes?: number
   error?: string
 }
 
@@ -474,21 +475,36 @@ export type RawUploadSummary = {
   uploaded_chunks: number
 }
 
+export type RawUploadPrepareStatus = {
+  running: boolean
+  started_at?: string
+  finished_at?: string
+  total_records: number
+  processed_records: number
+  total_bytes: number
+  processed_bytes: number
+  created: number
+  error?: string
+}
+
 export type RawUploadStatus = {
   settings: RawUploadSettingsView
   chunks: RawUploadChunk[]
   summary: RawUploadSummary
-}
-
-export type RawUploadPrepareResult = {
-  created: number
-  chunks: RawUploadChunk[]
+  prepare?: RawUploadPrepareStatus
 }
 
 export type RawUploadDeleteResult = {
   deleted: number
   size: number
   deleted_chunks: number
+  failed: number
+}
+
+export type RawUploadDeleteGeneratedResult = {
+  deleted_chunks: number
+  records: number
+  size: number
   failed: number
 }
 
@@ -508,7 +524,7 @@ export async function saveRawUploadSettings(
   )
 }
 
-export async function prepareRawUpload(): Promise<RawUploadPrepareResult> {
+export async function prepareRawUpload(): Promise<RawUploadPrepareStatus> {
   await getFreshAuthHeaders()
   return value(
     await api.post(`${TRACE_API}/raw/upload/prepare`, {}, TRACE_REQUEST)
@@ -530,6 +546,17 @@ export async function deleteUploadedRawData(): Promise<RawUploadDeleteResult> {
   await getFreshAuthHeaders()
   return value(
     await api.post(`${TRACE_API}/raw/upload/delete-uploaded`, {}, TRACE_REQUEST)
+  )
+}
+
+export async function deleteGeneratedRawUpload(): Promise<RawUploadDeleteGeneratedResult> {
+  await getFreshAuthHeaders()
+  return value(
+    await api.post(
+      `${TRACE_API}/raw/upload/delete-generated`,
+      {},
+      TRACE_REQUEST
+    )
   )
 }
 

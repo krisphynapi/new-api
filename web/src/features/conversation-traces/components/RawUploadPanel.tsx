@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Progress } from '@/components/ui/progress'
 import {
   Table,
   TableBody,
@@ -33,6 +34,7 @@ import { handleServerError } from '@/lib/handle-server-error'
 import { getServerErrorMessage } from '@/lib/server-error-message'
 
 import {
+  deleteGeneratedRawUpload,
   deleteUploadedRawData,
   getRawUploadStatus,
   prepareRawUpload,
@@ -40,6 +42,7 @@ import {
   saveRawUploadSettings,
   uploadRawChunk,
   type RawUploadChunk,
+  type RawUploadPrepareStatus,
   type RawUploadSettings,
   type RawUploadStatus,
   type RawUploadSummary,
@@ -73,6 +76,31 @@ function formatTime(
   return date.toLocaleString(locale)
 }
 
+function clampPercent(value: number): number {
+  if (!Number.isFinite(value)) return 0
+  return Math.min(100, Math.max(0, value))
+}
+
+function prepareProgressPercent(
+  prepare: RawUploadPrepareStatus | undefined
+): number {
+  if (!prepare) return 0
+  if (prepare.total_bytes > 0) {
+    return clampPercent((prepare.processed_bytes / prepare.total_bytes) * 100)
+  }
+  if (prepare.total_records > 0) {
+    return clampPercent(
+      (prepare.processed_records / prepare.total_records) * 100
+    )
+  }
+  return 0
+}
+
+function chunkUploadPercent(chunk: RawUploadChunk): number {
+  if (chunk.size <= 0) return 0
+  return clampPercent(((chunk.uploaded_bytes ?? 0) / chunk.size) * 100)
+}
+
 export function RawUploadPanel(props: { onChanged?: () => void }) {
   const { t, i18n } = useTranslation()
   const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
@@ -81,7 +109,9 @@ export function RawUploadPanel(props: { onChanged?: () => void }) {
   const [formInitialized, setFormInitialized] = useState(false)
   const [uploadTarget, setUploadTarget] = useState<RawUploadChunk | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [confirmDeleteGenerated, setConfirmDeleteGenerated] = useState(false)
   const uploadingRef = useRef<Set<string>>(new Set())
+  const prepareRunningRef = useRef(false)
   const onChangedRef = useRef(props.onChanged)
   onChangedRef.current = props.onChanged
 
@@ -90,10 +120,13 @@ export function RawUploadPanel(props: { onChanged?: () => void }) {
     queryFn: getRawUploadStatus,
     retry: false,
     meta: { errorToast: false },
-    refetchInterval: (query) =>
-      query.state.data?.chunks?.some((chunk) => chunk.status === 'uploading')
-        ? 4000
-        : false,
+    refetchInterval: (query) => {
+      const data = query.state.data
+      return data?.prepare?.running ||
+        data?.chunks?.some((chunk) => chunk.status === 'uploading')
+        ? 2500
+        : false
+    },
   })
   const settings = statusQuery.data?.settings
 
@@ -112,6 +145,26 @@ export function RawUploadPanel(props: { onChanged?: () => void }) {
     uploadingRef.current = uploading
     if (completed) onChangedRef.current?.()
   }, [statusQuery.data?.chunks])
+
+  useEffect(() => {
+    const prepareState = statusQuery.data?.prepare
+    if (!prepareState) return
+    const wasRunning = prepareRunningRef.current
+    prepareRunningRef.current = prepareState.running
+    if (!wasRunning || prepareState.running) return
+    if (prepareState.error) {
+      toast.error(prepareState.error || t('Failed to prepare JSONL files'))
+    } else if (prepareState.created > 0) {
+      toast.success(
+        t('Prepared {{count}} JSONL files.', {
+          count: formatNumber(prepareState.created, locale),
+        })
+      )
+    } else {
+      toast.info(t('No new 10 GiB JSONL files to prepare.'))
+    }
+    onChangedRef.current?.()
+  }, [statusQuery.data?.prepare, t, locale])
 
   useEffect(() => {
     if (!settings || formInitialized) return
@@ -149,17 +202,12 @@ export function RawUploadPanel(props: { onChanged?: () => void }) {
   const prepare = useMutation({
     mutationFn: prepareRawUpload,
     onSuccess: (result) => {
-      if (result.created > 0) {
-        toast.success(
-          t('Prepared {{count}} JSONL files.', {
-            count: formatNumber(result.created, locale),
-          })
-        )
-      } else {
-        toast.info(t('No new JSONL files to prepare.'))
-      }
+      toast.info(t('Preparation started'))
+      prepareRunningRef.current = result.running
+      queryClient.setQueryData<RawUploadStatus>(rawUploadQueryKey, (current) =>
+        current ? { ...current, prepare: result } : current
+      )
       void queryClient.invalidateQueries({ queryKey: rawUploadQueryKey })
-      props.onChanged?.()
     },
     onError: (error) =>
       handleServerError(error, t('Failed to prepare JSONL files')),
@@ -174,6 +222,33 @@ export function RawUploadPanel(props: { onChanged?: () => void }) {
     },
     onError: (error) =>
       handleServerError(error, t('Failed to start rawdata upload')),
+  })
+  const removeGenerated = useMutation({
+    mutationFn: deleteGeneratedRawUpload,
+    onSuccess: (result) => {
+      setConfirmDeleteGenerated(false)
+      const message = t(
+        'Deleted {{chunks}} generated JSONL files and restored {{records}} raw logs ({{size}}).',
+        {
+          chunks: formatNumber(result.deleted_chunks, locale),
+          records: formatNumber(result.records, locale),
+          size: formatBytes(result.size, locale),
+        }
+      )
+      if (result.failed > 0) toast.warning(message)
+      else toast.success(message)
+      if (result.failed > 0) {
+        toast.warning(
+          t('Generated JSONL cleanup had {{failed}} failed.', {
+            failed: formatNumber(result.failed, locale),
+          })
+        )
+      }
+      void queryClient.invalidateQueries({ queryKey: rawUploadQueryKey })
+      props.onChanged?.()
+    },
+    onError: (error) =>
+      handleServerError(error, t('Failed to delete generated JSONL files')),
   })
   const removeUploaded = useMutation({
     mutationFn: deleteUploadedRawData,
@@ -238,7 +313,22 @@ export function RawUploadPanel(props: { onChanged?: () => void }) {
   const chunks = (statusQuery.data.chunks ?? []).filter(
     (chunk) => chunk.status !== 'deleted'
   )
-  const busy = prepare.isPending || upload.isPending || removeUploaded.isPending
+  const prepareState = statusQuery.data.prepare
+  const prepareRunning = prepareState?.running ?? false
+  const preparePercent = prepareProgressPercent(prepareState)
+  const showPrepareProgress = Boolean(
+    prepareState &&
+    (prepareState.running ||
+      prepareState.total_bytes > 0 ||
+      prepareState.total_records > 0 ||
+      prepareState.error ||
+      prepareState.created > 0)
+  )
+  const busy =
+    prepare.isPending ||
+    upload.isPending ||
+    removeGenerated.isPending ||
+    removeUploaded.isPending
   const refreshPending = statusQuery.isFetching || busy
   const metrics = [
     {
@@ -279,7 +369,17 @@ export function RawUploadPanel(props: { onChanged?: () => void }) {
       )
     }
     if (chunk.status === 'uploading') {
-      return <Badge variant='warning'>{t('Uploading...')}</Badge>
+      const percent = chunkUploadPercent(chunk)
+      const uploaded = chunk.uploaded_bytes ?? 0
+      return (
+        <div className='min-w-[140px] space-y-1'>
+          <Badge variant='warning'>{t('Uploading...')}</Badge>
+          <Progress value={percent} aria-label={t('Upload progress')} />
+          <div className='text-muted-foreground text-xs tabular-nums'>
+            {`${formatNumber(Math.round(percent), locale)}% · ${formatBytes(uploaded, locale)} / ${formatBytes(chunk.size, locale)}`}
+          </div>
+        </div>
+      )
     }
     if (chunk.error || chunk.status === 'error') {
       return (
@@ -332,17 +432,29 @@ export function RawUploadPanel(props: { onChanged?: () => void }) {
             <Button
               size='sm'
               variant='outline'
-              disabled={refreshPending}
+              disabled={busy || prepareRunning}
               onClick={() => prepare.mutate()}
             >
               <Archive aria-hidden='true' />
-              {prepare.isPending ? t('Preparing...') : t('Prepare JSONL files')}
+              {prepare.isPending || prepareRunning
+                ? t('Preparing...')
+                : t('Prepare JSONL files')}
             </Button>
             <Button
               size='sm'
               variant='outline'
               className='text-destructive'
-              disabled={refreshPending || summary.uploaded_records <= 0}
+              disabled={busy || prepareRunning || summary.ready_chunks <= 0}
+              onClick={() => setConfirmDeleteGenerated(true)}
+            >
+              <Trash2 aria-hidden='true' />
+              {t('Delete generated JSONL files')}
+            </Button>
+            <Button
+              size='sm'
+              variant='outline'
+              className='text-destructive'
+              disabled={busy || prepareRunning || summary.uploaded_records <= 0}
               onClick={() => setConfirmDelete(true)}
             >
               <Trash2 aria-hidden='true' />
@@ -352,7 +464,7 @@ export function RawUploadPanel(props: { onChanged?: () => void }) {
         </div>
         <CardDescription>
           {t(
-            'Group complete Rawdata records by Beijing date and model into JSONL files. Files roll at 10 GiB; uploads require manual confirmation.'
+            'Group complete Rawdata records by Beijing date and model into JSONL files. Only files that reach 10 GiB are generated; smaller data stays in local rawdata until enough accumulates. Uploads require manual confirmation.'
           )}
         </CardDescription>
       </CardHeader>
@@ -367,6 +479,56 @@ export function RawUploadPanel(props: { onChanged?: () => void }) {
             </div>
           ))}
         </dl>
+
+        {showPrepareProgress && prepareState && (
+          <div
+            className='space-y-2 rounded-lg border p-4'
+            role='status'
+            aria-live='polite'
+          >
+            <div className='flex flex-wrap items-center justify-between gap-2'>
+              <span className='text-sm font-medium'>
+                {t('Preparing JSONL files')}
+              </span>
+              <span className='text-muted-foreground text-sm tabular-nums'>
+                {formatNumber(Math.round(preparePercent), locale)}%
+              </span>
+            </div>
+            <Progress
+              value={preparePercent}
+              aria-label={t('Preparing JSONL files')}
+            />
+            <div className='text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 text-xs tabular-nums'>
+              <span>
+                {t('Records: {{processed}} / {{total}}', {
+                  processed: formatNumber(
+                    prepareState.processed_records,
+                    locale
+                  ),
+                  total: formatNumber(prepareState.total_records, locale),
+                })}
+              </span>
+              <span>
+                {t('Bytes: {{processed}} / {{total}}', {
+                  processed: formatBytes(prepareState.processed_bytes, locale),
+                  total: formatBytes(prepareState.total_bytes, locale),
+                })}
+              </span>
+              {!prepareState.running && prepareState.created > 0 && (
+                <span>
+                  {t('Prepared files: {{count}}', {
+                    count: formatNumber(prepareState.created, locale),
+                  })}
+                </span>
+              )}
+            </div>
+            {prepareState.error && (
+              <p className='text-destructive text-sm wrap-anywhere'>
+                {prepareState.error}
+              </p>
+            )}
+          </div>
+        )}
 
         <form
           aria-label={t('S3 upload settings')}
@@ -525,6 +687,23 @@ export function RawUploadPanel(props: { onChanged?: () => void }) {
         handleConfirm={() => {
           if (uploadTarget) upload.mutate(uploadTarget.id)
         }}
+      />
+      <ConfirmDialog
+        destructive
+        open={confirmDeleteGenerated}
+        onOpenChange={(open) => {
+          if (!open && !removeGenerated.isPending) {
+            setConfirmDeleteGenerated(false)
+          }
+        }}
+        title={t('Delete generated JSONL files?')}
+        desc={t(
+          'Delete {{chunks}} generated JSONL files that have not been uploaded? Uploaded files will be kept. This cannot be undone.',
+          { chunks: formatNumber(summary.ready_chunks, locale) }
+        )}
+        confirmText={removeGenerated.isPending ? t('Deleting...') : t('Delete')}
+        isLoading={removeGenerated.isPending}
+        handleConfirm={() => removeGenerated.mutate()}
       />
       <ConfirmDialog
         destructive

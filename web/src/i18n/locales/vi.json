@@ -11644,7 +11644,6 @@
     "Select at least 1 conversation": "Chọn ít nhất 1 cuộc hội thoại",
     "Select at least 1 raw log": "Chọn ít nhất 1 nhật ký thô",
     "Rawdata upload": "Tải lên Rawdata",
-    "Group complete Rawdata records by Beijing date and model into JSONL files. Files roll at 10 GiB; uploads require manual confirmation.": "Gom các bản ghi Rawdata đầy đủ theo ngày giờ Bắc Kinh và mô hình thành tệp JSONL. Tệp tự cuộn khi đạt 10 GiB; cần xác nhận thủ công trước khi tải lên.",
     "Unexported records": "Bản ghi chưa xuất",
     "Unexported size": "Dung lượng chưa xuất",
     "Uploaded records": "Bản ghi đã tải lên",
@@ -11674,7 +11673,6 @@
     "Rawdata upload settings saved": "Đã lưu cài đặt tải lên Rawdata",
     "Failed to save rawdata upload settings": "Không thể lưu cài đặt tải lên Rawdata",
     "Prepared {{count}} JSONL files.": "Đã chuẩn bị {{count}} tệp JSONL.",
-    "No new JSONL files to prepare.": "Không có tệp JSONL mới nào cần chuẩn bị.",
     "Failed to prepare JSONL files": "Không thể chuẩn bị tệp JSONL",
     "Upload started for {{file}}.": "Đã bắt đầu tải lên {{file}}.",
     "Failed to start rawdata upload": "Không thể bắt đầu tải lên Rawdata",
@@ -11738,6 +11736,20 @@
     "This target is already in the list": "This target is already in the list",
     "View drawing": "View drawing",
     "drawings": "drawings",
-    "targets": "targets"
+    "targets": "targets",
+    "Preparation started": "Đã bắt đầu chuẩn bị",
+    "Preparing JSONL files": "Đang chuẩn bị tệp JSONL",
+    "Records: {{processed}} / {{total}}": "Bản ghi: {{processed}} / {{total}}",
+    "Bytes: {{processed}} / {{total}}": "Byte: {{processed}} / {{total}}",
+    "Prepared files: {{count}}": "Tệp đã chuẩn bị: {{count}}",
+    "Upload progress": "Tiến độ tải lên",
+    "Delete generated JSONL files": "Xóa các tệp JSONL đã tạo",
+    "Delete generated JSONL files?": "Xóa các tệp JSONL đã tạo?",
+    "Delete {{chunks}} generated JSONL files that have not been uploaded? Uploaded files will be kept. This cannot be undone.": "Xóa {{chunks}} tệp JSONL đã tạo chưa được tải lên? Các tệp đã tải lên sẽ được giữ lại. Không thể hoàn tác.",
+    "Deleted {{chunks}} generated JSONL files and restored {{records}} raw logs ({{size}}).": "Đã xóa {{chunks}} tệp JSONL đã tạo và khôi phục {{records}} nhật ký thô ({{size}}).",
+    "Generated JSONL cleanup had {{failed}} failed.": "Dọn dẹp JSONL đã tạo có {{failed}} mục thất bại.",
+    "Failed to delete generated JSONL files": "Không thể xóa các tệp JSONL đã tạo",
+    "No new 10 GiB JSONL files to prepare.": "Không có tệp JSONL 10 GiB mới nào cần chuẩn bị.",
+    "Group complete Rawdata records by Beijing date and model into JSONL files. Only files that reach 10 GiB are generated; smaller data stays in local rawdata until enough accumulates. Uploads require manual confirmation.": "Nhóm các bản ghi Rawdata đầy đủ theo ngày Bắc Kinh và mô hình thành tệp JSONL. Chỉ tạo tệp đạt 10 GiB; dữ liệu nhỏ hơn được giữ trong rawdata cục bộ cho đến khi tích lũy đủ. Tải lên cần xác nhận thủ công."
   }
 }
