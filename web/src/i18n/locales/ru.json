@@ -11808,6 +11808,7 @@
     "hint must be under 160 characters": "описание не должно превышать 160 символов",
     "unit must be under 8 characters": "счётное слово не должно превышать 8 символов",
     "this pool item already exists": "элемент пула с таким названием уже существует",
-    "nothing to update": "нечего обновлять"
+    "nothing to update": "нечего обновлять",
+    "Failed to start rawdata download": "Не удалось начать загрузку Rawdata"
   }
 }

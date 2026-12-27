@@ -351,7 +351,8 @@ it('shows upload errors and allows retrying a failed chunk', async () => {
   )
 })
 
-it('provides direct browser download links for ready and uploaded chunks', async () => {
+it('requests short-lived download tokens and downloads ready and uploaded chunks', async () => {
+  const user = userEvent.setup()
   vi.spyOn(api, 'get').mockResolvedValue({
     data: {
       success: true,
@@ -368,17 +369,71 @@ it('provides direct browser download links for ready and uploaded chunks', async
       },
     },
   })
+  const post = vi.spyOn(api, 'post').mockImplementation(async (url) => {
+    const chunkID = url.split('/').at(-2) ?? ''
+    return {
+      data: {
+        success: true,
+        data: {
+          token: `tok-${chunkID}`,
+          url: `/api/conversation-traces/raw/upload/download?token=tok-${chunkID}`,
+          expires_at: '2026-12-26T01:10:00Z',
+        },
+      },
+    }
+  })
+  const clicks: Array<{ href: string; download: string }> = []
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+    this: HTMLAnchorElement
+  ) {
+    clicks.push({
+      href: this.getAttribute('href') ?? '',
+      download: this.getAttribute('download') ?? '',
+    })
+  })
   renderPanel()
   await screen.findByText(readyChunk.file_name)
   for (const chunk of [readyChunk, uploadedChunk]) {
-    const link = screen.getByLabelText(`Download ${chunk.file_name}`)
-    expect(link.tagName).toBe('A')
-    expect(link).toHaveAttribute(
-      'href',
-      `/api/conversation-traces/raw/upload/chunks/${chunk.id}/download`
+    await user.click(
+      screen.getByRole('button', { name: `Download ${chunk.file_name}` })
     )
-    expect(link).toHaveAttribute('download', chunk.file_name)
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith(
+        `/api/conversation-traces/raw/upload/chunks/${chunk.id}/download-token`,
+        {},
+        expect.objectContaining({ skipAuthRefresh: true })
+      )
+    )
+    await waitFor(() =>
+      expect(clicks.at(-1)).toEqual({
+        href: `/api/conversation-traces/raw/upload/download?token=tok-${chunk.id}`,
+        download: chunk.file_name,
+      })
+    )
   }
+  expect(clicks).toHaveLength(2)
+})
+
+it('reports an error when starting a rawdata download fails', async () => {
+  const user = userEvent.setup()
+  vi.spyOn(api, 'get').mockResolvedValue({
+    data: {
+      success: true,
+      data: { settings, chunks: [readyChunk], summary },
+    },
+  })
+  vi.spyOn(api, 'post').mockRejectedValue(new Error('token failed'))
+  const error = vi.spyOn(toast, 'error')
+  const click = vi
+    .spyOn(HTMLAnchorElement.prototype, 'click')
+    .mockImplementation(() => undefined)
+  renderPanel()
+  await screen.findByText(readyChunk.file_name)
+  await user.click(
+    screen.getByRole('button', { name: `Download ${readyChunk.file_name}` })
+  )
+  await waitFor(() => expect(error).toHaveBeenCalled())
+  expect(click).not.toHaveBeenCalled()
 })
 
 it('does not show an upload action for already uploaded chunks', async () => {

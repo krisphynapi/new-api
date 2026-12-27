@@ -11808,6 +11808,7 @@
     "hint must be under 160 characters": "説明は160文字以内にしてください",
     "unit must be under 8 characters": "助数詞は8文字以内にしてください",
     "this pool item already exists": "同じ名前のプール項目が既に存在します",
-    "nothing to update": "更新する内容がありません"
+    "nothing to update": "更新する内容がありません",
+    "Failed to start rawdata download": "Rawdata のダウンロードを開始できませんでした"
   }
 }

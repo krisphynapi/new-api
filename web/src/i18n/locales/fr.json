@@ -11808,6 +11808,7 @@
     "hint must be under 160 characters": "l’indice est limité à 160 caractères",
     "unit must be under 8 characters": "le classificateur est limité à 8 caractères",
     "this pool item already exists": "cet élément de pool existe déjà",
-    "nothing to update": "rien à mettre à jour"
+    "nothing to update": "rien à mettre à jour",
+    "Failed to start rawdata download": "Échec du démarrage du téléchargement des données brutes"
   }
 }

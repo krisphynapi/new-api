@@ -11808,6 +11808,7 @@
     "hint must be under 160 characters": "mô tả không quá 160 ký tự",
     "unit must be under 8 characters": "lượng từ không quá 8 ký tự",
     "this pool item already exists": "mục trong bể này đã tồn tại",
-    "nothing to update": "không có nội dung cần cập nhật"
+    "nothing to update": "không có nội dung cần cập nhật",
+    "Failed to start rawdata download": "Không thể bắt đầu tải xuống Rawdata"
   }
 }

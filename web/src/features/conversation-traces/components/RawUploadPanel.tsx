@@ -34,11 +34,11 @@ import { handleServerError } from '@/lib/handle-server-error'
 import { getServerErrorMessage } from '@/lib/server-error-message'
 
 import {
+  createRawUploadDownloadToken,
   deleteGeneratedRawUpload,
   deleteUploadedRawData,
   getRawUploadStatus,
   prepareRawUpload,
-  rawUploadChunkDownloadUrl,
   rawUploadQueryKey,
   saveRawUploadSettings,
   uploadRawChunk,
@@ -227,6 +227,23 @@ export function RawUploadPanel(props: { onChanged?: () => void }) {
     onError: (error) =>
       handleServerError(error, t('Failed to start rawdata upload')),
   })
+  const downloadChunk = useMutation({
+    mutationFn: async (chunk: RawUploadChunk) => ({
+      chunk,
+      token: await createRawUploadDownloadToken(chunk.id),
+    }),
+    onSuccess: ({ chunk, token }) => {
+      const anchor = document.createElement('a')
+      anchor.href = token.url
+      anchor.download = chunk.file_name
+      anchor.style.display = 'none'
+      document.body.appendChild(anchor)
+      anchor.click()
+      anchor.remove()
+    },
+    onError: (error) =>
+      handleServerError(error, t('Failed to start rawdata download')),
+  })
   const removeGenerated = useMutation({
     mutationFn: deleteGeneratedRawUpload,
     onSuccess: (result) => {
@@ -401,22 +418,19 @@ export function RawUploadPanel(props: { onChanged?: () => void }) {
   }
 
   const renderChunkAction = (chunk: RawUploadChunk) => {
+    const downloading =
+      downloadChunk.isPending && downloadChunk.variables?.id === chunk.id
     const download = (
       <Button
         size='sm'
         variant='outline'
-        nativeButton={false}
-        render={
-          <a
-            href={rawUploadChunkDownloadUrl(chunk.id)}
-            download={chunk.file_name}
-            aria-label={`${t('Download')} ${chunk.file_name}`}
-            title={chunk.file_name}
-          />
-        }
+        disabled={downloading}
+        aria-label={`${t('Download')} ${chunk.file_name}`}
+        title={chunk.file_name}
+        onClick={() => downloadChunk.mutate(chunk)}
       >
         <Download aria-hidden='true' />
-        {t('Download')}
+        {downloading ? t('Loading...') : t('Download')}
       </Button>
     )
     if (chunk.status === 'uploaded' || chunk.status === 'uploading') {
