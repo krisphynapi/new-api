@@ -729,7 +729,6 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	"PATCH /api/market/admin/deposit":                  accessTokenScopeRule(service.AccessTokenScopeOf(authz.MarketWrite)),
 	"POST /api/market/admin/products/:id/audit":        accessTokenScopeRule(service.AccessTokenScopeOf(authz.MarketWrite)),
 	"GET /api/market/admin/products/:id/test-content":  accessTokenScopeRule(service.AccessTokenScopeOf(authz.MarketContentRead)),
-	"PATCH /api/market/admin/commission":               accessTokenScopeRule(service.AccessTokenScopeOf(authz.MarketWrite)),
 	"GET /api/market/admin/products":                   accessTokenScopeRule(service.AccessTokenScopeOf(authz.MarketRead)),
 	"GET /api/market/admin/products/:id":               accessTokenScopeRule(service.AccessTokenScopeOf(authz.MarketRead)),
 	"GET /api/market/admin/products/:id/preview":       accessTokenScopeRule(service.AccessTokenScopeOf(authz.MarketRead)),
