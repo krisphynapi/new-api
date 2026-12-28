@@ -37,8 +37,6 @@ describe('admin order financial display', () => {
         })
       )
     ).toEqual({
-      commissionAmount: '—',
-      commissionPercent: null,
       sellerIncome: '—',
       siteRevenue: 'amount:250',
     })
@@ -55,7 +53,7 @@ describe('admin order financial display', () => {
     }
   )
 
-  test('preserves seller commission and income and leaves site revenue blank', () => {
+  test('preserves seller income and leaves site revenue blank', () => {
     expect(
       getOrderFinancials(
         order({
@@ -66,8 +64,6 @@ describe('admin order financial display', () => {
         })
       )
     ).toEqual({
-      commissionAmount: 'amount:10',
-      commissionPercent: 5,
       sellerIncome: 'amount:190',
       siteRevenue: '—',
     })

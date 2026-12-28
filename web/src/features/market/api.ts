@@ -946,16 +946,6 @@ export async function getAdminTestContent(id: number) {
   return unwrap(res)
 }
 
-export async function setMarketCommission(percent: number) {
-  const res = await api.patch<Envelope<{ percent: number }>>(
-    '/api/market/admin/commission',
-    {
-      percent,
-    }
-  )
-  return unwrap(res)
-}
-
 export function useMarketLedger(enabled: boolean, page: number) {
   return useQuery({
     queryKey: ['market-ledger', page],

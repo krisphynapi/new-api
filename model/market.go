@@ -590,24 +590,10 @@ func WriteMarketAdminLog(actor int, action string, productId, orderId int, detai
 	}).Error
 }
 
-// MarketCommissionPercent 返回平台抽成百分比（0-50），未配置时默认 10。
-// 值存在 options 表 key=market_commission_percent，管理员可在市场管理里调整。
+// MarketCommissionPercent 本站不收取平台抽成，始终返回 0。
+// 保留函数以兼容历史订单字段与卖家结算结构；新订单卖家实收即成交额。
 func MarketCommissionPercent() int {
-	raw := strings.TrimSpace(common.OptionMap["market_commission_percent"])
-	if raw == "" {
-		return 10
-	}
-	v, err := strconv.Atoi(raw)
-	if err != nil {
-		return 10
-	}
-	if v < 0 {
-		return 0
-	}
-	if v > 50 {
-		return 50
-	}
-	return v
+	return 0
 }
 
 // MarketSplitIncome 按当前抽成把成交额拆成卖家收入与平台抽成。

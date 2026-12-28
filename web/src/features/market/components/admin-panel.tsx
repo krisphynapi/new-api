@@ -62,7 +62,6 @@ import {
   revealMarketOrderContent,
   setMarketProductStatus,
   useInvalidateMarket,
-  setMarketCommission,
   setMarketDeposit,
   useMarketAdminDeposit,
   useMarketAdminOrders,
@@ -379,7 +378,6 @@ export function AdminPanel() {
   const [previewBusy, setPreviewBusy] = useState(false)
   const [orderAction, setOrderAction] = useState<OrderAction>(null)
   const [revealOrder, setRevealOrder] = useState<number | null>(null)
-  const [commissionOpen, setCommissionOpen] = useState(false)
   const [depositOpen, setDepositOpen] = useState(false)
   // 手动记账：录入弹窗 + 流水分页
   const [ledgerOpen, setLedgerOpen] = useState(false)
@@ -402,8 +400,6 @@ export function AdminPanel() {
   const [depositValue, setDepositValue] = useState('')
   const [depositBusy, setDepositBusy] = useState(false)
   const depositSetting = useMarketAdminDeposit(true)
-  const [commissionValue, setCommissionValue] = useState('')
-  const [commissionBusy, setCommissionBusy] = useState(false)
 
   const stats = useMarketStats(true)
   const products = useMarketAdminProducts(true)
@@ -557,10 +553,6 @@ export function AdminPanel() {
             }
           />
           <StatPill
-            label={t('Platform commission')}
-            value={grass(statsData?.commission_total ?? 0)}
-          />
-          <StatPill
             label={t('Seller payout')}
             value={grass(statsData?.seller_payout ?? 0)}
           />
@@ -580,16 +572,6 @@ export function AdminPanel() {
           <div className='flex items-center justify-between'>
             <span className='text-[11px] font-medium'>{t('Top products')}</span>
             <div className='flex items-center gap-1'>
-              <button
-                type='button'
-                className='hover:bg-muted rounded-sm border px-2 py-0.5 text-[10px] transition-colors'
-                onClick={() => {
-                  setCommissionValue(String(statsData?.commission_pct ?? 10))
-                  setCommissionOpen(true)
-                }}
-              >
-                {t('Commission')} {statsData?.commission_pct ?? 0}%
-              </button>
               <button
                 type='button'
                 className='hover:bg-muted flex items-center gap-1 rounded-sm border px-2 py-0.5 text-[10px] transition-colors'
@@ -1025,9 +1007,6 @@ export function AdminPanel() {
                     {t('Amount')}
                   </th>
                   <th className='px-2 py-2 text-right font-medium'>
-                    {t('Commission')}
-                  </th>
-                  <th className='px-2 py-2 text-right font-medium'>
                     {t('Seller income')}
                   </th>
                   <th className='px-2 py-2 text-right font-medium'>
@@ -1103,16 +1082,6 @@ export function AdminPanel() {
                           <div className='text-muted-foreground font-mono text-[10px]'>
                             {grass(order.unit_price)} × {order.quantity}
                           </div>
-                        </td>
-                        <td className='px-2 py-2 text-right'>
-                          <div className='font-mono'>
-                            {financials.commissionAmount}
-                          </div>
-                          {financials.commissionPercent !== null ? (
-                            <div className='text-muted-foreground font-mono text-[10px]'>
-                              {financials.commissionPercent}%
-                            </div>
-                          ) : null}
                         </td>
                         <td className='px-2 py-2 text-right font-mono'>
                           {financials.sellerIncome}
@@ -1193,17 +1162,6 @@ export function AdminPanel() {
                         </span>
                         <span className='font-mono'>
                           {grass(order.total_price)}
-                        </span>
-                      </div>
-                      <div>
-                        <span className='text-muted-foreground'>
-                          {t('Commission')}{' '}
-                        </span>
-                        <span className='font-mono'>
-                          {financials.commissionAmount}
-                          {financials.commissionPercent !== null
-                            ? ` (${financials.commissionPercent}%)`
-                            : ''}
                         </span>
                       </div>
                       <div>
@@ -1509,60 +1467,6 @@ export function AdminPanel() {
               onClick={() => void submitLedger()}
             >
               {ledgerBusy ? <Loader2 className='size-4 animate-spin' /> : null}
-              {t('Save')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={commissionOpen} onOpenChange={setCommissionOpen}>
-        <DialogContent className='sm:max-w-sm'>
-          <DialogHeader>
-            <DialogTitle className='text-base'>
-              {t('Platform commission')}
-            </DialogTitle>
-            <DialogDescription className='text-xs'>
-              {t(
-                'Percent taken from each seller sale; affects new orders only'
-              )}
-            </DialogDescription>
-          </DialogHeader>
-          <Input
-            value={commissionValue}
-            inputMode='numeric'
-            onChange={(e) =>
-              setCommissionValue(e.target.value.replaceAll(/[^\d]/g, ''))
-            }
-            placeholder='10'
-          />
-          <DialogFooter className='gap-2'>
-            <Button variant='outline' onClick={() => setCommissionOpen(false)}>
-              {t('Cancel')}
-            </Button>
-            <Button
-              className='gap-1.5'
-              disabled={commissionBusy}
-              onClick={async () => {
-                setCommissionBusy(true)
-                try {
-                  await setMarketCommission(Number(commissionValue || 0))
-                  toast.success(t('Saved'))
-                  setCommissionOpen(false)
-                  void invalidate()
-                } catch (error) {
-                  toast.error(
-                    error instanceof Error
-                      ? error.message
-                      : t('Operation failed')
-                  )
-                } finally {
-                  setCommissionBusy(false)
-                }
-              }}
-            >
-              {commissionBusy ? (
-                <Loader2 className='size-4 animate-spin' />
-              ) : null}
               {t('Save')}
             </Button>
           </DialogFooter>

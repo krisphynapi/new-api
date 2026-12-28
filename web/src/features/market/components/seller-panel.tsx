@@ -23,7 +23,6 @@ import {
   Eye,
   Loader2,
   PackagePlus,
-  Percent,
   Pencil,
   Plus,
   RefreshCw,
@@ -398,13 +397,6 @@ export function SellerPanel(props: { onOpenAdmin?: () => void } = {}) {
             value={grass(stat?.income ?? 0)}
             icon={<Wallet className='size-4' />}
             tone='bg-emerald-500/10 text-emerald-600'
-          />
-          <MiniStat
-            label={t('Commission')}
-            value={`${stat?.commission_pct ?? 0}%`}
-            hint={grass(stat?.commission ?? 0)}
-            icon={<Percent className='size-4' />}
-            tone='bg-slate-500/10 text-slate-600'
           />
         </div>
       </div>

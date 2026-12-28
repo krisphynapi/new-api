@@ -1363,31 +1363,6 @@ func AdminMarketTestContent(c *gin.Context) {
 	common.ApiSuccess(c, gin.H{"content": plain})
 }
 
-// AdminMarketCommissionPATCH PATCH /api/market/admin/commission {percent}
-// 调整平台抽成比例（0-50），写入 options 表并即时生效。
-func AdminMarketCommission(c *gin.Context) {
-	actor := c.GetInt("id")
-	var body struct {
-		Percent int `json:"percent"`
-	}
-	if err := c.ShouldBindJSON(&body); err != nil {
-		common.ApiErrorMsg(c, "请求参数不合法")
-		return
-	}
-	if body.Percent < 0 {
-		body.Percent = 0
-	}
-	if body.Percent > 50 {
-		body.Percent = 50
-	}
-	if err := model.UpdateOption("market_commission_percent", strconv.Itoa(body.Percent)); err != nil {
-		common.ApiError(c, err)
-		return
-	}
-	model.WriteMarketAdminLog(actor, "market.commission", 0, 0, "percent="+strconv.Itoa(body.Percent))
-	common.ApiSuccess(c, gin.H{"percent": body.Percent})
-}
-
 // AdminMarketDepositInfo GET /api/market/admin/deposit
 func AdminMarketDepositInfo(c *gin.Context) {
 	common.ApiSuccess(c, gin.H{
