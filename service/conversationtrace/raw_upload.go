@@ -151,14 +151,16 @@ type RawUploadDeleteGeneratedResult struct {
 }
 
 var rawUploadStore = struct {
-	sync.Mutex
-	loaded bool
-	chunks map[string]RawUploadChunk
-}{chunks: make(map[string]RawUploadChunk)}
+	*rawDataMutex
+	loaded    bool
+	indexPath string
+	stamp     rawIndexStamp
+	chunks    map[string]RawUploadChunk
+}{rawDataMutex: newRawDataMutex("upload-index.lock"), chunks: make(map[string]RawUploadChunk)}
 
 var (
 	rawUploadTaskOnce     sync.Once
-	rawUploadPrepareMu    sync.Mutex
+	rawUploadPrepareMu    = newRawDataMutex("raw-prepare.lock")
 	rawUploadPrepareState = struct {
 		sync.Mutex
 		loaded bool
@@ -367,14 +369,22 @@ func SaveRawUploadSettings(settings RawUploadSettings) (RawUploadSettingsView, e
 }
 
 func loadRawUploadIndexLocked() error {
-	if rawUploadStore.loaded {
+	path := rawUploadIndexPath()
+	stamp, err := readRawIndexStamp(path)
+	if err != nil {
+		return err
+	}
+	if rawUploadStore.loaded && rawUploadStore.indexPath == path && rawUploadStore.stamp.matches(stamp) {
 		return nil
 	}
-	data, err := os.ReadFile(rawUploadIndexPath())
-	if errors.Is(err, os.ErrNotExist) {
+	if !stamp.exists {
+		rawUploadStore.chunks = make(map[string]RawUploadChunk)
 		rawUploadStore.loaded = true
+		rawUploadStore.indexPath = path
+		rawUploadStore.stamp = stamp
 		return nil
 	}
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return err
 	}
@@ -382,13 +392,17 @@ func loadRawUploadIndexLocked() error {
 	if err := common.Unmarshal(data, &chunks); err != nil {
 		return err
 	}
+	next := make(map[string]RawUploadChunk, len(chunks))
 	for id, chunk := range chunks {
 		if !validTraceID(id) || chunk.ID != id {
 			continue
 		}
-		rawUploadStore.chunks[id] = chunk
+		next[id] = chunk
 	}
+	rawUploadStore.chunks = next
 	rawUploadStore.loaded = true
+	rawUploadStore.indexPath = path
+	rawUploadStore.stamp = stamp
 	return nil
 }
 
@@ -396,11 +410,22 @@ func saveRawUploadIndexLocked() error {
 	if err := ensureRawUploadDir(); err != nil {
 		return err
 	}
+	path := rawUploadIndexPath()
 	data, err := common.Marshal(rawUploadStore.chunks)
 	if err != nil {
 		return err
 	}
-	return writeAtomic(rawUploadIndexPath(), data, 0o600)
+	if err := writeAtomic(path, data, 0o600); err != nil {
+		return err
+	}
+	stamp, err := readRawIndexStamp(path)
+	if err != nil {
+		return err
+	}
+	rawUploadStore.indexPath = path
+	rawUploadStore.stamp = stamp
+	rawUploadStore.loaded = true
+	return nil
 }
 
 func rawUploadPrepareStatePath() string {
