@@ -55,6 +55,7 @@ import {
   type MarketProduct,
 } from '../api'
 import { grass, marketText } from '../format'
+import '../market-white.css'
 import { DeliveryContentView } from './delivery-content'
 
 type GalleryItem = { url: string; caption?: string }

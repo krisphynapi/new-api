@@ -13,10 +13,12 @@ function MarketProductRoute() {
     return null
   }
   return (
-    <ProductDetailPage
-      productId={productId}
-      onBack={() => void navigate({ to: '/market' })}
-    />
+    <div className='mw-market-shell mw-market-route'>
+      <ProductDetailPage
+        productId={productId}
+        onBack={() => void navigate({ to: '/market' })}
+      />
+    </div>
   )
 }
 

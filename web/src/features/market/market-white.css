@@ -19,55 +19,43 @@ For commercial licensing, please contact support@quantumnous.com
 /* Krisphyn Market · 极简白 storefront skin (scoped to /market) */
 
 .mw-market-shell {
-  --mw-bg: #f7f7f4;
-  --mw-surface: #ffffff;
-  --mw-ink: #111316;
-  --mw-ink-2: #2c2f34;
-  --mw-muted: #6d7178;
-  --mw-faint: #9da0a7;
-  --mw-line: #e7e7e1;
-  --mw-line-strong: #d4d4cd;
-  --mw-soft: #f2f2ee;
-  --mw-accent: #3157ff;
-  --mw-green: #188a59;
-  --mw-green-bg: #e9f6ef;
-  --mw-blue-bg: #edf1ff;
-  --mw-warm: #a36d1d;
-  --mw-warm-bg: #fbf2e5;
-  --mw-radius: 20px;
-  --mw-shadow-sm: 0 1px 2px rgba(17, 19, 22, 0.04);
-  --mw-shadow-md: 0 16px 40px rgba(17, 19, 22, 0.08);
-  --mw-shadow-lg: 0 30px 70px rgba(17, 19, 22, 0.13);
-  --mw-sans: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui,
-    -apple-system, sans-serif;
-  --mw-latin: 'Manrope', 'Noto Sans SC', 'PingFang SC', system-ui, sans-serif;
-
-  /* Re-map shadcn/Tailwind tokens so panels, dialogs and forms inherit the storefront look */
-  --background: #f7f7f4;
-  --foreground: #111316;
-  --card: #ffffff;
-  --card-foreground: #111316;
-  --popover: #ffffff;
-  --popover-foreground: #111316;
-  --primary: #111316;
-  --primary-foreground: #ffffff;
-  --secondary: #f2f2ee;
-  --secondary-foreground: #111316;
-  --muted: #f2f2ee;
-  --muted-foreground: #6d7178;
-  --accent: #edf1ff;
-  --accent-foreground: #3157ff;
-  --border: #e7e7e1;
-  --input: #e7e7e1;
-  --ring: #3157ff;
-  color-scheme: light;
-  min-height: 100vh;
-  background: var(--mw-bg);
-  color: var(--mw-ink);
-  font-family: var(--mw-sans);
+  --mw-bg: var(--background);
+  --mw-surface: var(--card);
+  --mw-ink: var(--foreground);
+  --mw-ink-2: color-mix(in oklab, var(--foreground) 86%, var(--background));
+  --mw-muted: var(--muted-foreground);
+  --mw-faint: color-mix(in oklab, var(--muted-foreground) 76%, var(--background));
+  --mw-line: var(--border);
+  --mw-line-strong: color-mix(in oklab, var(--border) 55%, var(--foreground));
+  --mw-soft: var(--muted);
+  --mw-accent: var(--primary);
+  --mw-green: #10a36f;
+  --mw-green-bg: color-mix(in oklab, #10a36f 12%, var(--background));
+  --mw-blue-bg: color-mix(in oklab, var(--primary) 10%, var(--background));
+  --mw-warm: #b45309;
+  --mw-warm-bg: color-mix(in oklab, #f59e0b 14%, var(--background));
+  --mw-radius: var(--radius);
+  --mw-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.04);
+  --mw-shadow-md: 0 14px 36px rgb(0 0 0 / 0.09);
+  --mw-shadow-lg: 0 26px 64px rgb(0 0 0 / 0.14);
+  --mw-sans: inherit;
+  --mw-latin: inherit;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 18px clamp(16px, 2.2vw, 30px) 34px;
+  background: transparent;
+  color: var(--foreground);
+  font-family: inherit;
   -webkit-font-smoothing: antialiased;
-  display: flex;
-  flex-direction: column;
+  animation: none;
+}
+
+.mw-market-shell > * {
+  width: 100%;
+  max-width: 1240px;
+  margin-left: auto;
+  margin-right: auto;
 }
 
 .mw-market-shell *,
@@ -1133,3 +1121,288 @@ For commercial licensing, please contact support@quantumnous.com
     transition-duration: 0.001ms !important;
   }
 }
+
+/* ===== Integrated with New API console: keep sidebar/header, use console tokens ===== */
+.mw-market-shell .mw-market-hero {
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 28px;
+  padding: 8px 2px 26px;
+}
+
+.mw-market-shell .mw-market-kicker {
+  margin-bottom: 10px;
+  color: var(--primary);
+  letter-spacing: 0.12em;
+}
+
+.mw-market-shell .mw-market-hero h1 {
+  font-family: inherit;
+  font-size: clamp(26px, 2.6vw, 34px);
+  line-height: 1.25;
+  letter-spacing: -0.025em;
+  font-weight: 700;
+}
+
+.mw-market-shell .mw-market-hero h1 span {
+  color: var(--muted-foreground);
+  font-weight: 500;
+}
+
+.mw-market-shell .mw-market-hero p {
+  max-width: 520px;
+  margin-top: 10px;
+  color: var(--muted-foreground);
+  font-size: 13.5px;
+  line-height: 1.7;
+}
+
+.mw-market-shell .mw-market-hero-pills {
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.mw-market-shell .mw-market-hero-pills span {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: calc(var(--radius) * 0.6);
+  border-color: var(--border);
+  background: color-mix(in oklab, var(--card) 82%, transparent);
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+
+.mw-market-shell .mw-market-hero-orbit {
+  height: 216px;
+  border-radius: calc(var(--radius) + 4px);
+  border-color: var(--border);
+  background:
+    radial-gradient(
+      circle at 72% 24%,
+      color-mix(in oklab, var(--primary) 20%, transparent),
+      transparent 48%
+    ),
+    radial-gradient(
+      circle at 22% 80%,
+      color-mix(in oklab, var(--mw-green) 12%, transparent),
+      transparent 50%
+    ),
+    var(--card);
+  box-shadow: var(--mw-shadow-sm);
+}
+
+.mw-market-shell .mw-market-orbit-ring--a {
+  width: 140px;
+  height: 140px;
+  border-color: color-mix(in oklab, var(--primary) 35%, var(--border));
+}
+
+.mw-market-shell .mw-market-orbit-ring--b {
+  width: 200px;
+  height: 200px;
+  border-color: var(--border);
+}
+
+.mw-market-shell .mw-market-orbit-core {
+  width: 74px;
+  height: 74px;
+  margin: -37px 0 0 -37px;
+  border-radius: calc(var(--radius) + 2px);
+  background: linear-gradient(
+    135deg,
+    var(--primary),
+    color-mix(in oklab, var(--primary) 58%, #8b5cf6)
+  );
+  box-shadow: 0 16px 32px color-mix(in oklab, var(--primary) 30%, transparent);
+  font-size: 28px;
+}
+
+.mw-market-shell .mw-market-orbit-dot--a {
+  top: calc(50% - 68px);
+  left: calc(50% + 44px);
+  background: var(--primary);
+}
+
+.mw-market-shell .mw-market-orbit-dot--b {
+  top: calc(50% + 58px);
+  left: calc(50% - 58px);
+  background: var(--mw-green);
+}
+
+.mw-market-shell .mw-market-orbit-label {
+  left: 14px;
+  bottom: 11px;
+  color: var(--mw-faint);
+}
+
+.mw-market-shell .mw-market-tabs {
+  gap: 12px;
+}
+
+.mw-market-shell .mw-market-tabs-bar {
+  top: 0;
+  padding: 8px 0 12px;
+  margin-bottom: 0;
+  background: color-mix(in oklab, var(--background) 86%, transparent);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid color-mix(in oklab, var(--border) 55%, transparent);
+}
+
+.mw-market-shell .mw-market-tablist {
+  padding: 4px;
+  gap: 4px;
+  border-radius: calc(var(--radius) * 0.8);
+  border-color: var(--border);
+  background: color-mix(in oklab, var(--muted) 58%, var(--card));
+  box-shadow: none;
+}
+
+.mw-market-shell .mw-market-tab {
+  height: 32px;
+  padding: 0 13px;
+  border-radius: calc(var(--radius) * 0.65);
+  color: var(--muted-foreground);
+  font-size: 12.5px;
+}
+
+.mw-market-shell .mw-market-tab[data-state='active'] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow: 0 4px 12px color-mix(in oklab, var(--primary) 28%, transparent);
+}
+
+.mw-market-shell .mw-market-tab[data-state='active']:hover {
+  color: var(--primary-foreground);
+}
+
+.mw-market-shell .mw-market-catalog-bar {
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) * 0.85);
+  background: color-mix(in oklab, var(--card) 92%, transparent);
+  box-shadow: var(--mw-shadow-sm);
+}
+
+.mw-market-shell .mw-market-card {
+  border-color: var(--border);
+  border-radius: calc(var(--radius) + 2px);
+  background: var(--card);
+  box-shadow: var(--mw-shadow-sm);
+}
+
+.mw-market-shell .mw-market-card:hover {
+  border-color: color-mix(in oklab, var(--primary) 35%, var(--border));
+  box-shadow: var(--mw-shadow-md);
+}
+
+.mw-market-shell .mw-market-card-media {
+  background: color-mix(in oklab, var(--muted) 55%, var(--card));
+}
+
+.mw-market-shell .mw-market-card-badge {
+  border: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
+  background: color-mix(in oklab, var(--card) 90%, transparent);
+  color: var(--foreground);
+  backdrop-filter: blur(8px);
+}
+
+.mw-market-shell .mw-market-card-badge.is-official {
+  border-color: color-mix(in oklab, var(--primary) 25%, var(--border));
+  background: color-mix(in oklab, var(--primary) 12%, var(--card));
+  color: var(--primary);
+}
+
+.mw-market-shell .mw-market-card-badge.is-soldout {
+  border-color: transparent;
+  background: var(--mw-warm-bg);
+  color: var(--mw-warm);
+}
+
+.mw-market-shell .mw-market-card-open {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.mw-market-shell .mw-market-card-price {
+  color: var(--primary);
+}
+
+.mw-market-shell .mw-market-card-placeholder {
+  background: color-mix(in oklab, var(--primary) 8%, var(--muted));
+  color: color-mix(in oklab, var(--primary) 55%, var(--muted-foreground));
+}
+
+.mw-market-shell .mw-market-tab-content [data-slot='card'] {
+  border-color: var(--border);
+  border-radius: calc(var(--radius) + 2px);
+  box-shadow: var(--mw-shadow-sm);
+}
+
+.mw-market-shell .mw-market-detail {
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) + 4px);
+  background: var(--card);
+  box-shadow: var(--mw-shadow-sm);
+}
+
+.mw-market-shell .mw-market-detail > button:first-child {
+  border-radius: calc(var(--radius) * 0.6);
+  border-color: var(--border);
+  background: color-mix(in oklab, var(--card) 85%, transparent);
+  color: var(--muted-foreground);
+}
+
+.mw-market-shell .mw-market-detail > button:first-child:hover {
+  border-color: color-mix(in oklab, var(--primary) 40%, var(--border));
+  color: var(--primary);
+}
+
+.mw-market-shell .mw-market-detail h1 {
+  font-size: clamp(22px, 2.2vw, 28px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.mw-market-shell.mw-market-route {
+  padding: 18px clamp(16px, 2.2vw, 30px) 32px;
+}
+
+.mw-market-route > .mw-market-detail {
+  flex: 0 0 auto;
+  min-height: auto;
+  overflow: visible;
+  padding: 2px 0 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+@media (max-width: 900px) {
+  .mw-market-shell {
+    padding: 14px 14px 28px;
+  }
+
+  .mw-market-shell .mw-market-hero {
+    grid-template-columns: 1fr;
+    gap: 16px;
+    padding: 6px 0 20px;
+  }
+
+  .mw-market-shell .mw-market-hero-orbit {
+    display: none;
+  }
+
+  .mw-market-shell .mw-market-tabs-bar {
+    top: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .mw-market-shell .mw-market-tablist {
+    flex-wrap: nowrap;
+  }
+
+  .mw-market-shell.mw-market-route {
+    padding: 12px 14px 28px;
+  }
+}
+

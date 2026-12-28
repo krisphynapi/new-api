@@ -18,7 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useNavigate } from '@tanstack/react-router'
 import { ReceiptText, Settings, Store, Tag } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Badge } from '@/components/ui/badge'
@@ -57,8 +57,16 @@ export function MarketPage() {
   const adminUnread = inbox.data?.admin ?? 0
   const [tab, setTab] = useState<MarketTab>('browse')
 
+  useEffect(() => {
+    const previous = document.title
+    document.title = '商品市场 · Krisphyn API'
+    return () => {
+      document.title = previous
+    }
+  }, [])
+
   return (
-    <div className='mw-market-page'>
+    <div className='mw-market-shell mw-market-page'>
       {tab === 'browse' ? (
       <section className='mw-market-hero'>
         <div className='mw-market-hero-copy'>
