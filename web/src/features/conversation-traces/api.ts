@@ -602,6 +602,19 @@ export async function deleteGeneratedRawUpload(): Promise<RawUploadDeleteGenerat
   )
 }
 
+export async function deleteRawUploadChunk(
+  id: string
+): Promise<RawUploadDeleteGeneratedResult> {
+  await getFreshAuthHeaders()
+  return value(
+    await api.post(
+      `${TRACE_API}/raw/upload/chunks/${encodeURIComponent(id)}/delete`,
+      {},
+      TRACE_REQUEST
+    )
+  )
+}
+
 export async function getTraceGroups(): Promise<string[]> {
   return value(await api.get('/api/group/'))
 }

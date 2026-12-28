@@ -176,6 +176,7 @@ var accessTokenHelperRoutes = map[string]authz.Permission{
 	"GET /api/conversation-traces/raw/upload/chunks/:id/download":        authz.OpsRead,
 	"POST /api/conversation-traces/raw/upload/chunks/:id/download-token": authz.OpsRead,
 	"POST /api/conversation-traces/raw/upload/chunks/:id/upload":         authz.OpsWrite,
+	"POST /api/conversation-traces/raw/upload/chunks/:id/delete":         authz.OpsWrite,
 	"POST /api/conversation-traces/raw/upload/delete-generated":          authz.OpsWrite,
 	"POST /api/conversation-traces/raw/upload/delete-uploaded":           authz.OpsWrite,
 	"GET /api/conversation-traces/raw/:id":                               authz.OpsRead,

@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode"
 
@@ -1246,34 +1247,83 @@ func DeleteGeneratedRawUpload() (RawUploadDeleteGeneratedResult, error) {
 	if err := loadRawUploadIndexLocked(); err != nil {
 		return RawUploadDeleteGeneratedResult{}, err
 	}
-	for _, chunk := range rawUploadStore.chunks {
+	readyIDs := make([]string, 0, len(rawUploadStore.chunks))
+	for id, chunk := range rawUploadStore.chunks {
 		if chunk.Status == RawUploadStatusUploading {
 			return RawUploadDeleteGeneratedResult{}, errors.New("rawdata upload is running")
 		}
+		if chunk.Status == RawUploadStatusReady {
+			readyIDs = append(readyIDs, id)
+		}
 	}
+	return deleteRawUploadChunksLocked(readyIDs)
+}
+
+// DeleteGeneratedRawUploadChunk deletes one generated JSONL file. Removing a
+// ready chunk returns its records to the unexported pool; removing an uploaded
+// chunk also removes the local raw logs marked as uploaded by that chunk.
+func DeleteGeneratedRawUploadChunk(id string) (RawUploadDeleteGeneratedResult, error) {
+	if rawUploadPrepareIsRunning() {
+		return RawUploadDeleteGeneratedResult{}, errors.New("rawdata prepare is running")
+	}
+	rawUploadStore.Lock()
+	defer rawUploadStore.Unlock()
+	if err := loadRawUploadIndexLocked(); err != nil {
+		return RawUploadDeleteGeneratedResult{}, err
+	}
+	chunk, ok := rawUploadStore.chunks[id]
+	if !ok || chunk.Status == RawUploadStatusDeleted {
+		return RawUploadDeleteGeneratedResult{}, os.ErrNotExist
+	}
+	if chunk.Status == RawUploadStatusUploading {
+		return RawUploadDeleteGeneratedResult{}, errors.New("rawdata upload is running")
+	}
+	return deleteRawUploadChunksLocked([]string{id})
+}
+
+func deleteRawUploadChunksLocked(ids []string) (RawUploadDeleteGeneratedResult, error) {
 	result := RawUploadDeleteGeneratedResult{}
-	removed := make(map[string]RawUploadChunk)
-	for id, chunk := range rawUploadStore.chunks {
-		if chunk.Status != RawUploadStatusReady {
+	removedReady := make(map[string]RawUploadChunk)
+	removedUploaded := make(map[string]RawUploadChunk)
+	for _, id := range ids {
+		chunk, ok := rawUploadStore.chunks[id]
+		if !ok {
 			continue
 		}
-		if err := os.Remove(rawUploadChunkPath(chunk)); err != nil && !errors.Is(err, os.ErrNotExist) {
-			result.Failed++
+		switch chunk.Status {
+		case RawUploadStatusReady:
+			if err := os.Remove(rawUploadChunkPath(chunk)); err != nil && !errors.Is(err, os.ErrNotExist) {
+				result.Failed++
+				continue
+			}
+			delete(rawUploadStore.chunks, id)
+			removedReady[id] = chunk
+		case RawUploadStatusUploaded:
+			if err := os.Remove(rawUploadChunkPath(chunk)); err != nil && !errors.Is(err, os.ErrNotExist) {
+				result.Failed++
+				continue
+			}
+			chunk.Status = RawUploadStatusDeleted
+			rawUploadStore.chunks[id] = chunk
+			removedUploaded[id] = chunk
+		default:
 			continue
 		}
-		delete(rawUploadStore.chunks, id)
-		removed[id] = chunk
 		result.DeletedChunks++
 		result.Size += chunk.Size
 	}
-	if len(removed) == 0 {
+	if len(removedReady) == 0 && len(removedUploaded) == 0 {
 		return result, nil
 	}
 	if err := saveRawUploadIndexLocked(); err != nil {
-		for id, chunk := range removed {
+		for id, chunk := range removedReady {
 			rawUploadStore.chunks[id] = chunk
 		}
-		return result, err
+		for id, chunk := range removedUploaded {
+			chunk.Status = RawUploadStatusUploaded
+			rawUploadStore.chunks[id] = chunk
+		}
+		return RawUploadDeleteGeneratedResult{}, err
 	}
 	rawStore.Lock()
 	defer rawStore.Unlock()
@@ -1282,9 +1332,19 @@ func DeleteGeneratedRawUpload() (RawUploadDeleteGeneratedResult, error) {
 	}
 	changed := false
 	for id, summary := range rawStore.summaries {
-		if _, ok := removed[summary.UploadChunk]; ok {
+		if _, ok := removedReady[summary.UploadChunk]; ok {
 			summary.UploadChunk = ""
 			rawStore.summaries[id] = summary
+			result.Records++
+			changed = true
+			continue
+		}
+		if _, ok := removedUploaded[summary.UploadChunk]; ok && summary.UploadedAt != nil {
+			if err := os.Remove(filepath.Join(RawDirectory(), id+".json")); err != nil && !errors.Is(err, os.ErrNotExist) {
+				result.Failed++
+				continue
+			}
+			delete(rawStore.summaries, id)
 			result.Records++
 			changed = true
 		}
@@ -1609,30 +1669,54 @@ func rawUploadUpdateProgress(id string, uploadedBytes int64) {
 type rawUploadProgressReader struct {
 	*os.File
 	total      int64
-	read       int64
+	read       atomic.Int64
+	sequential atomic.Int64
+	reportMu   sync.Mutex
 	lastReport time.Time
 	onProgress func(int64)
+}
+
+func (reader *rawUploadProgressReader) advance(readBytes int64) {
+	if readBytes <= 0 || reader.onProgress == nil {
+		return
+	}
+	if reader.total > 0 {
+		readBytes = min(readBytes, reader.total)
+	}
+	for current := reader.read.Load(); readBytes > current; current = reader.read.Load() {
+		if reader.read.CompareAndSwap(current, readBytes) {
+			break
+		}
+	}
+	progress := reader.read.Load()
+	reader.reportMu.Lock()
+	now := time.Now()
+	if progress < reader.total && !reader.lastReport.IsZero() && now.Sub(reader.lastReport) < time.Second {
+		reader.reportMu.Unlock()
+		return
+	}
+	reader.lastReport = now
+	reader.reportMu.Unlock()
+	reader.onProgress(progress)
 }
 
 func (reader *rawUploadProgressReader) Read(p []byte) (int, error) {
 	n, err := reader.File.Read(p)
 	if n > 0 {
-		reader.read += int64(n)
-		now := time.Now()
-		if reader.onProgress != nil && (now.Sub(reader.lastReport) >= time.Second || reader.read >= reader.total) {
-			reader.lastReport = now
-			reader.onProgress(reader.read)
-		}
+		reader.advance(reader.sequential.Add(int64(n)))
 	}
 	return n, err
 }
 
-func (reader *rawUploadProgressReader) Seek(offset int64, whence int) (int64, error) {
-	position, err := reader.File.Seek(offset, whence)
-	if err == nil && position < reader.read {
-		reader.read = position
+// The S3 upload manager serves multipart parts through io.SectionReader when
+// the body implements io.ReaderAt, so part data is read with ReadAt and never
+// passes through Read. Track both paths to keep uploaded_bytes up to date.
+func (reader *rawUploadProgressReader) ReadAt(p []byte, offset int64) (int, error) {
+	n, err := reader.File.ReadAt(p, offset)
+	if n > 0 {
+		reader.advance(offset + int64(n))
 	}
-	return position, err
+	return n, err
 }
 
 func rawUploadChunkInState(ctx context.Context, id string) (RawUploadChunk, error) {

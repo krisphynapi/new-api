@@ -688,3 +688,113 @@ it('marks uploaded and prepared raw logs in the raw list status column', async (
   expect(within(plainRow).queryByText('Uploaded')).not.toBeInTheDocument()
   expect(within(plainRow).queryByText('Prepared')).not.toBeInTheDocument()
 })
+
+it('deletes only the manually selected JSONL file after confirmation', async () => {
+  const user = userEvent.setup()
+  const secondReadyChunk = {
+    ...readyChunk,
+    id: 'chunk-ready-2',
+    file_name: 'gpt-6.2-sol-2026-12-27.jsonl',
+    s3_key: '2026-12-27/gpt-6.2-sol/gpt-6.2-sol-2026-12-27.jsonl',
+    s3_uri:
+      's3://incoming-feige-41-20261226/2026-12-27/gpt-6.2-sol/gpt-6.2-sol-2026-12-27.jsonl',
+  }
+  vi.spyOn(api, 'get').mockResolvedValue({
+    data: {
+      success: true,
+      data: {
+        settings,
+        chunks: [readyChunk, secondReadyChunk, uploadedChunk],
+        summary: {
+          ...summary,
+          ready_chunks: 2,
+          uploaded_chunks: 1,
+          uploaded_records: 10,
+          uploaded_size: 2048,
+        },
+      },
+    },
+  })
+  const post = vi.spyOn(api, 'post').mockResolvedValue({
+    data: {
+      success: true,
+      data: { deleted_chunks: 1, records: 10, size: 2048, failed: 0 },
+    },
+  })
+  const success = vi.spyOn(toast, 'success')
+  renderPanel()
+  await screen.findByText(readyChunk.file_name)
+  expect(
+    screen.getByRole('button', { name: 'Delete selected (0)' })
+  ).toBeDisabled()
+  await user.click(
+    screen.getByRole('checkbox', { name: `Select ${readyChunk.file_name}` })
+  )
+  await user.click(
+    screen.getByRole('button', { name: 'Delete selected (1)' })
+  )
+  const dialog = await screen.findByRole('alertdialog', {
+    name: 'Delete selected JSONL files?',
+  })
+  expect(dialog).toHaveTextContent('1 selected JSONL files')
+  expect(post).not.toHaveBeenCalled()
+  await user.click(within(dialog).getByRole('button', { name: 'Delete' }))
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      `/api/conversation-traces/raw/upload/chunks/${readyChunk.id}/delete`,
+      {},
+      expect.objectContaining({ skipAuthRefresh: true })
+    )
+  )
+  expect(post).toHaveBeenCalledTimes(1)
+  expect(success).toHaveBeenCalledWith(
+    'Deleted 1 JSONL files and unlinked 10 raw logs (2 KB).'
+  )
+  await waitFor(() =>
+    expect(
+      screen.getByRole('button', { name: 'Delete selected (0)' })
+    ).toBeDisabled()
+  )
+})
+
+it('select-all picks only deletable JSONL files and skips uploading ones', async () => {
+  const user = userEvent.setup()
+  const uploadingDistinct = {
+    ...uploadingChunk,
+    id: 'chunk-uploading',
+    file_name: 'gpt-6.2-sol-2026-12-27-uploading.jsonl',
+  }
+  vi.spyOn(api, 'get').mockResolvedValue({
+    data: {
+      success: true,
+      data: {
+        settings,
+        chunks: [readyChunk, uploadedChunk, uploadingDistinct],
+        summary: {
+          ...summary,
+          ready_chunks: 1,
+          uploaded_chunks: 1,
+        },
+      },
+    },
+  })
+  renderPanel()
+  await screen.findByText(readyChunk.file_name)
+  expect(
+    screen.getByRole('checkbox', {
+      name: `Select ${uploadingDistinct.file_name}`,
+    })
+  ).toHaveAttribute('aria-disabled', 'true')
+  await user.click(
+    screen.getByRole('checkbox', { name: 'Select all JSONL files' })
+  )
+  expect(
+    screen.getByRole('button', { name: 'Delete selected (2)' })
+  ).toBeEnabled()
+  await user.click(
+    screen.getByRole('checkbox', { name: 'Select all JSONL files' })
+  )
+  expect(
+    screen.getByRole('button', { name: 'Delete selected (0)' })
+  ).toBeDisabled()
+})
