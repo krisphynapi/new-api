@@ -937,6 +937,121 @@ func TestDeleteGeneratedRawUploadKeepsUploadedAndRejectsBusy(t *testing.T) {
 	assert.Equal(t, 1, unexported)
 }
 
+func TestDeleteGeneratedRawUploadChunkOnlyRemovesSelectedFile(t *testing.T) {
+	resetRawStore(t)
+	resetRawUploadStore(t)
+	setRawSettings(t, ModeRawdata)
+	previousBytes := rawUploadChunkBytes
+	rawUploadChunkBytes = 1
+	t.Cleanup(func() { rawUploadChunkBytes = previousBytes })
+	server := newRawUploadTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("ETag", `"etag"`)
+		w.WriteHeader(http.StatusOK)
+	})
+	setRawUploadSettingsForTest(t, rawUploadTestSettings(server.URL))
+
+	dayStart, _, _, _ := rawUploadTestDay()
+	createdAt := dayStart.Add(time.Hour).UTC()
+	for i := range 3 {
+		require.NoError(t, storeRawRecord(rawUploadTestRecord(t, "42000000-0000-4000-8000-00000000000"+string(rune('1'+i)), "model-a", createdAt.Add(time.Duration(i)*time.Second), "payload"), "alice"))
+	}
+	prepared, err := PrepareRawUpload(true)
+	require.NoError(t, err)
+	require.Len(t, prepared.Chunks, 3)
+	uploaded := prepared.Chunks[0]
+	readyA := prepared.Chunks[1]
+	readyB := prepared.Chunks[2]
+	_, err = UploadRawChunk(context.Background(), uploaded.ID)
+	require.NoError(t, err)
+
+	rawUploadStore.Lock()
+	chunk := rawUploadStore.chunks[readyA.ID]
+	chunk.Status = RawUploadStatusUploading
+	rawUploadStore.chunks[readyA.ID] = chunk
+	rawUploadStore.Unlock()
+	_, err = DeleteGeneratedRawUploadChunk(readyA.ID)
+	require.ErrorContains(t, err, "upload is running")
+	rawUploadStore.Lock()
+	chunk = rawUploadStore.chunks[readyA.ID]
+	chunk.Status = RawUploadStatusReady
+	rawUploadStore.chunks[readyA.ID] = chunk
+	rawUploadStore.Unlock()
+
+	result, err := DeleteGeneratedRawUploadChunk(readyA.ID)
+	require.NoError(t, err)
+	assert.Equal(t, 1, result.DeletedChunks)
+	assert.Equal(t, 1, result.Records)
+	assert.Equal(t, readyA.Size, result.Size)
+	assert.Zero(t, result.Failed)
+	_, err = os.Stat(rawUploadChunkPath(readyA))
+	assert.ErrorIs(t, err, os.ErrNotExist)
+	_, err = os.Stat(rawUploadChunkPath(readyB))
+	require.NoError(t, err)
+	_, err = os.Stat(rawUploadChunkPath(uploaded))
+	require.NoError(t, err)
+
+	uploadedResult, err := DeleteGeneratedRawUploadChunk(uploaded.ID)
+	require.NoError(t, err)
+	assert.Equal(t, 1, uploadedResult.DeletedChunks)
+	assert.Equal(t, 1, uploadedResult.Records)
+	_, err = os.Stat(rawUploadChunkPath(uploaded))
+	assert.ErrorIs(t, err, os.ErrNotExist)
+	_, err = DeleteGeneratedRawUploadChunk(uploaded.ID)
+	assert.ErrorIs(t, err, os.ErrNotExist)
+
+	status, err := GetRawUploadStatus()
+	require.NoError(t, err)
+	require.Len(t, status.Chunks, 1)
+	assert.Equal(t, readyB.ID, status.Chunks[0].ID)
+	assert.Equal(t, RawUploadStatusReady, status.Chunks[0].Status)
+	items, _, err := ListRaw(RawQuery{})
+	require.NoError(t, err)
+	require.Len(t, items, 2)
+	for _, item := range items {
+		assert.Nil(t, item.UploadedAt)
+		assert.NotEqual(t, readyA.ID, item.UploadChunk)
+	}
+}
+
+func TestRawUploadProgressReaderTracksSectionReads(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "chunk.jsonl")
+	payload := strings.Repeat("a", 8192)
+	require.NoError(t, os.WriteFile(path, []byte(payload), 0o600))
+	file, err := os.Open(path)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = file.Close() })
+
+	var mu sync.Mutex
+	var reports []int64
+	reader := &rawUploadProgressReader{
+		File:  file,
+		total: int64(len(payload)),
+		onProgress: func(uploaded int64) {
+			mu.Lock()
+			reports = append(reports, uploaded)
+			mu.Unlock()
+		},
+	}
+
+	// The S3 upload manager reads multipart bodies through io.SectionReader.
+	firstPart := io.NewSectionReader(reader, 0, 4096)
+	_, err = io.ReadAll(firstPart)
+	require.NoError(t, err)
+	assert.Equal(t, int64(4096), reader.read.Load())
+	mu.Lock()
+	require.NotEmpty(t, reports)
+	assert.Positive(t, reports[0])
+	mu.Unlock()
+
+	secondPart := io.NewSectionReader(reader, 4096, 4096)
+	_, err = io.ReadAll(secondPart)
+	require.NoError(t, err)
+	assert.Equal(t, int64(len(payload)), reader.read.Load())
+	mu.Lock()
+	assert.Equal(t, int64(len(payload)), reports[len(reports)-1])
+	mu.Unlock()
+}
+
 func TestPrepareRawUploadCombinesCrossDateModelLeftovers(t *testing.T) {
 	resetRawStore(t)
 	resetRawUploadStore(t)

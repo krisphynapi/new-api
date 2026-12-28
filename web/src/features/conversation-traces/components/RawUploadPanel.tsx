@@ -9,6 +9,7 @@ import { ErrorState } from '@/components/error-state'
 import { LoadingState } from '@/components/loading-state'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   Card,
   CardContent,
@@ -36,6 +37,7 @@ import { getServerErrorMessage } from '@/lib/server-error-message'
 import {
   createRawUploadDownloadToken,
   deleteGeneratedRawUpload,
+  deleteRawUploadChunk,
   deleteUploadedRawData,
   getRawUploadStatus,
   prepareRawUpload,
@@ -112,6 +114,8 @@ export function RawUploadPanel(props: { onChanged?: () => void }) {
   const [uploadTarget, setUploadTarget] = useState<RawUploadChunk | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [confirmDeleteGenerated, setConfirmDeleteGenerated] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  const [confirmDeleteSelected, setConfirmDeleteSelected] = useState(false)
   const uploadingRef = useRef<Set<string>>(new Set())
   const prepareRunningRef = useRef(false)
   const onChangedRef = useRef(props.onChanged)
@@ -124,10 +128,10 @@ export function RawUploadPanel(props: { onChanged?: () => void }) {
     meta: { errorToast: false },
     refetchInterval: (query) => {
       const data = query.state.data
-      return data?.prepare?.running ||
-        data?.chunks?.some((chunk) => chunk.status === 'uploading')
-        ? 2500
-        : false
+      if (data?.chunks?.some((chunk) => chunk.status === 'uploading')) {
+        return 1000
+      }
+      return data?.prepare?.running ? 2500 : false
     },
   })
   const settings = statusQuery.data?.settings
@@ -146,6 +150,22 @@ export function RawUploadPanel(props: { onChanged?: () => void }) {
     )
     uploadingRef.current = uploading
     if (completed) onChangedRef.current?.()
+  }, [statusQuery.data?.chunks])
+
+  useEffect(() => {
+    const chunks = statusQuery.data?.chunks
+    if (!chunks) return
+    const selectable = new Set(
+      chunks
+        .filter(
+          (chunk) => chunk.status !== 'deleted' && chunk.status !== 'uploading'
+        )
+        .map((chunk) => chunk.id)
+    )
+    setSelectedIds((current) => {
+      const next = new Set([...current].filter((id) => selectable.has(id)))
+      return next.size === current.size ? current : next
+    })
   }, [statusQuery.data?.chunks])
 
   useEffect(() => {
@@ -310,6 +330,48 @@ export function RawUploadPanel(props: { onChanged?: () => void }) {
       handleServerError(error, t('Failed to delete uploaded raw data')),
   })
 
+  const removeSelected = useMutation({
+    mutationFn: async (chunks: RawUploadChunk[]) => {
+      const total = { deleted_chunks: 0, records: 0, size: 0, failed: 0 }
+      for (const chunk of chunks) {
+        const result = await deleteRawUploadChunk(chunk.id)
+        total.deleted_chunks += result.deleted_chunks
+        total.records += result.records
+        total.size += result.size
+        total.failed += result.failed
+      }
+      return total
+    },
+    onSuccess: (result) => {
+      setConfirmDeleteSelected(false)
+      setSelectedIds(new Set())
+      const message = t(
+        'Deleted {{chunks}} JSONL files and unlinked {{records}} raw logs ({{size}}).',
+        {
+          chunks: formatNumber(result.deleted_chunks, locale),
+          records: formatNumber(result.records, locale),
+          size: formatBytes(result.size, locale),
+        }
+      )
+      if (result.failed > 0) toast.warning(message)
+      else toast.success(message)
+      if (result.failed > 0) {
+        toast.warning(
+          t('Selected JSONL deletion had {{failed}} failed.', {
+            failed: formatNumber(result.failed, locale),
+          })
+        )
+      }
+      void queryClient.invalidateQueries({ queryKey: rawUploadQueryKey })
+      props.onChanged?.()
+    },
+    onError: (error) => {
+      handleServerError(error, t('Failed to delete selected JSONL files'))
+      void queryClient.invalidateQueries({ queryKey: rawUploadQueryKey })
+      props.onChanged?.()
+    },
+  })
+
   if (statusQuery.isError) {
     return (
       <Card>
@@ -346,6 +408,32 @@ export function RawUploadPanel(props: { onChanged?: () => void }) {
   const chunks = (statusQuery.data.chunks ?? []).filter(
     (chunk) => chunk.status !== 'deleted'
   )
+  const selectableChunks = chunks.filter(
+    (chunk) => chunk.status !== 'uploading'
+  )
+  const selectedChunks = selectableChunks.filter((chunk) =>
+    selectedIds.has(chunk.id)
+  )
+  const allSelected =
+    selectableChunks.length > 0 &&
+    selectedChunks.length === selectableChunks.length
+  const selectedSize = selectedChunks.reduce(
+    (total, chunk) => total + chunk.size,
+    0
+  )
+  const toggleChunk = (id: string, checked: boolean) => {
+    setSelectedIds((current) => {
+      const next = new Set(current)
+      if (checked) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  }
+  const toggleAll = (checked: boolean) => {
+    setSelectedIds(
+      checked ? new Set(selectableChunks.map((chunk) => chunk.id)) : new Set()
+    )
+  }
   const prepareState = statusQuery.data.prepare
   const prepareRunning = prepareState?.running ?? false
   const preparePercent = prepareProgressPercent(prepareState)
@@ -361,7 +449,8 @@ export function RawUploadPanel(props: { onChanged?: () => void }) {
     prepare.isPending ||
     upload.isPending ||
     removeGenerated.isPending ||
-    removeUploaded.isPending
+    removeUploaded.isPending ||
+    removeSelected.isPending
   const refreshPending = statusQuery.isFetching || busy
   const metrics = [
     {
@@ -491,6 +580,18 @@ export function RawUploadPanel(props: { onChanged?: () => void }) {
               {prepare.isPending || prepareRunning
                 ? t('Preparing...')
                 : t('Prepare JSONL files')}
+            </Button>
+            <Button
+              size='sm'
+              variant='outline'
+              className='text-destructive'
+              disabled={busy || prepareRunning || selectedChunks.length <= 0}
+              onClick={() => setConfirmDeleteSelected(true)}
+            >
+              <Trash2 aria-hidden='true' />
+              {t('Delete selected ({{count}})', {
+                count: selectedChunks.length,
+              })}
             </Button>
             <Button
               size='sm'
@@ -700,6 +801,15 @@ export function RawUploadPanel(props: { onChanged?: () => void }) {
           </TableCaption>
           <TableHeader>
             <TableRow>
+              <TableHead className='w-8'>
+                <Checkbox
+                  aria-label={t('Select all JSONL files')}
+                  checked={allSelected}
+                  indeterminate={selectedChunks.length > 0 && !allSelected}
+                  disabled={selectableChunks.length === 0}
+                  onCheckedChange={(checked) => toggleAll(Boolean(checked))}
+                />
+              </TableHead>
               <TableHead>{t('Date')}</TableHead>
               <TableHead>{t('Model')}</TableHead>
               <TableHead>{t('File')}</TableHead>
@@ -712,7 +822,22 @@ export function RawUploadPanel(props: { onChanged?: () => void }) {
           </TableHeader>
           <TableBody>
             {chunks.map((chunk) => (
-              <TableRow key={chunk.id}>
+              <TableRow
+                key={chunk.id}
+                data-state={selectedIds.has(chunk.id) ? 'selected' : undefined}
+              >
+                <TableCell>
+                  <Checkbox
+                    aria-label={t('Select {{file}}', {
+                      file: chunk.file_name,
+                    })}
+                    checked={selectedIds.has(chunk.id)}
+                    disabled={chunk.status === 'uploading'}
+                    onCheckedChange={(checked) =>
+                      toggleChunk(chunk.id, Boolean(checked))
+                    }
+                  />
+                </TableCell>
                 <TableCell>{chunk.date}</TableCell>
                 <TableCell>{chunk.model}</TableCell>
                 <TableCell className='max-w-[220px] truncate font-mono text-xs'>
@@ -755,6 +880,26 @@ export function RawUploadPanel(props: { onChanged?: () => void }) {
         handleConfirm={() => {
           if (uploadTarget) upload.mutate(uploadTarget.id)
         }}
+      />
+      <ConfirmDialog
+        destructive
+        open={confirmDeleteSelected}
+        onOpenChange={(open) => {
+          if (!open && !removeSelected.isPending) {
+            setConfirmDeleteSelected(false)
+          }
+        }}
+        title={t('Delete selected JSONL files?')}
+        desc={t(
+          'Delete {{chunks}} selected JSONL files ({{size}})? Local raw logs tied to them are unlinked or removed, while objects already uploaded to S3 are kept. This cannot be undone.',
+          {
+            chunks: formatNumber(selectedChunks.length, locale),
+            size: formatBytes(selectedSize, locale),
+          }
+        )}
+        confirmText={removeSelected.isPending ? t('Deleting...') : t('Delete')}
+        isLoading={removeSelected.isPending}
+        handleConfirm={() => removeSelected.mutate(selectedChunks)}
       />
       <ConfirmDialog
         destructive

@@ -128,6 +128,27 @@ func DeleteGeneratedRawUpload(c *gin.Context) {
 	common.ApiSuccess(c, result)
 }
 
+func DeleteRawUploadChunk(c *gin.Context) {
+	result, err := conversationtrace.DeleteGeneratedRawUploadChunk(strings.TrimSpace(c.Param("id")))
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			common.ApiErrorStatus(c, http.StatusNotFound, common.NewMessage("Rawdata JSONL file not found"))
+			return
+		}
+		message := strings.ToLower(err.Error())
+		if strings.Contains(message, "running") ||
+			strings.Contains(message, "uploading") ||
+			strings.Contains(message, "in progress") {
+			common.ApiErrorStatus(c, http.StatusConflict, common.NewMessage(err.Error()))
+			return
+		}
+		logger.LogError(c, common.LogText("failed to delete rawdata JSONL file: %v", err))
+		common.ApiErrorStatus(c, http.StatusInternalServerError, common.NewMessage("Failed to delete rawdata JSONL file"))
+		return
+	}
+	common.ApiSuccess(c, result)
+}
+
 func DeleteUploadedRawData(c *gin.Context) {
 	result, err := conversationtrace.DeleteUploadedRawData()
 	if err != nil {
