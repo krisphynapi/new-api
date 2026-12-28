@@ -360,10 +360,12 @@ type RawFilterOptions struct {
 var (
 	rawReconcileMu sync.Mutex
 	rawStore       = struct {
-		sync.Mutex
+		*rawDataMutex
 		loaded    bool
+		indexPath string
+		stamp     rawIndexStamp
 		summaries map[string]RawSummary
-	}{summaries: make(map[string]RawSummary)}
+	}{rawDataMutex: newRawDataMutex("raw-index.lock"), summaries: make(map[string]RawSummary)}
 )
 
 func RawDirectory() string {
@@ -378,14 +380,22 @@ func ensureRawDir() error {
 }
 
 func loadRawIndexLocked() error {
-	if rawStore.loaded {
+	path := filepath.Join(RawDirectory(), rawIndexName)
+	stamp, err := readRawIndexStamp(path)
+	if err != nil {
+		return err
+	}
+	if rawStore.loaded && rawStore.indexPath == path && rawStore.stamp.matches(stamp) {
 		return nil
 	}
-	data, err := os.ReadFile(filepath.Join(RawDirectory(), rawIndexName))
-	if errors.Is(err, os.ErrNotExist) {
+	if !stamp.exists {
+		rawStore.summaries = make(map[string]RawSummary)
 		rawStore.loaded = true
+		rawStore.indexPath = path
+		rawStore.stamp = stamp
 		return nil
 	}
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return err
 	}
@@ -393,6 +403,7 @@ func loadRawIndexLocked() error {
 	if err := common.Unmarshal(data, &summaries); err != nil {
 		return err
 	}
+	next := make(map[string]RawSummary, len(summaries))
 	for id, summary := range summaries {
 		if !validTraceID(id) || id != summary.ID {
 			continue
@@ -400,18 +411,32 @@ func loadRawIndexLocked() error {
 		if !summary.UsageReported && len(summary.Usage) > 0 {
 			summary.InputTokens, summary.OutputTokens, summary.TotalTokens, summary.UsageReported = rawUsageTotals(summary.Usage)
 		}
-		rawStore.summaries[id] = summary
+		next[id] = summary
 	}
+	rawStore.summaries = next
 	rawStore.loaded = true
+	rawStore.indexPath = path
+	rawStore.stamp = stamp
 	return nil
 }
 
 func saveRawIndexLocked() error {
+	path := filepath.Join(RawDirectory(), rawIndexName)
 	data, err := common.Marshal(rawStore.summaries)
 	if err != nil {
 		return err
 	}
-	return writeAtomic(filepath.Join(RawDirectory(), rawIndexName), data, 0o600)
+	if err := writeAtomic(path, data, 0o600); err != nil {
+		return err
+	}
+	stamp, err := readRawIndexStamp(path)
+	if err != nil {
+		return err
+	}
+	rawStore.indexPath = path
+	rawStore.stamp = stamp
+	rawStore.loaded = true
+	return nil
 }
 
 func rawSummaryFromRecord(record *RawRecord, size int64) RawSummary {
