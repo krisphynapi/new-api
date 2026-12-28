@@ -182,6 +182,13 @@ export function Rice() {
       ? Math.min(100, (global.used_tokens / global.total_tokens) * 100)
       : 0
 
+  const permanentRemaining = my?.permanent.remaining_tokens ?? 0
+  const permanentUsed = my?.permanent.used_tokens ?? 0
+  const permanentTotal = permanentRemaining + permanentUsed
+  const globalRemaining = global?.remaining_tokens ?? 0
+  const globalTotal = global?.total_tokens ?? globalRemaining + (global?.used_tokens ?? 0)
+  const globalUsed = global?.used_tokens ?? Math.max(0, globalTotal - globalRemaining)
+
   const sortedModels = [...models].sort((a, b) =>
     rankingMetric === 'tokens' ? b.tokens - a.tokens : b.requests - a.requests
   )
@@ -352,20 +359,34 @@ export function Rice() {
                 <HeroStat
                   icon={<Coins className='size-3.5' />}
                   label={t('Permanent Quota')}
-                  value={
-                    <AnimatedNumber value={my?.permanent.remaining_tokens ?? 0} />
-                  }
+                  value={<AnimatedNumber value={permanentRemaining} />}
                   hint={t('Never resets')}
                   tone='bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                  ring={
+                    <QuotaRing
+                      remaining={permanentRemaining}
+                      used={permanentUsed}
+                      total={permanentTotal}
+                      ringClass='stroke-amber-500 dark:stroke-amber-400'
+                      dotClass='bg-amber-500'
+                    />
+                  }
                 />
                 <HeroStat
                   icon={<Globe className='size-3.5' />}
                   label={t('Global rice')}
-                  value={
-                    <AnimatedNumber value={global?.remaining_tokens ?? 0} />
-                  }
-                  hint={`${t('Used')} ${globalUsedPct.toFixed(1)}% · ${fmt(global?.total_tokens ?? 0)}`}
+                  value={<AnimatedNumber value={globalRemaining} />}
+                  hint={`${t('Used')} ${globalUsedPct.toFixed(1)}% · ${fmt(globalTotal)}`}
                   tone='bg-sky-500/10 text-sky-600 dark:text-sky-400'
+                  ring={
+                    <QuotaRing
+                      remaining={globalRemaining}
+                      used={globalUsed}
+                      total={globalTotal}
+                      ringClass='stroke-sky-500 dark:stroke-sky-400'
+                      dotClass='bg-sky-500'
+                    />
+                  }
                 />
               </div>
             </div>
@@ -836,15 +857,17 @@ function HeroStat({
   value,
   hint,
   tone,
+  ring,
 }: {
   icon: ReactNode
   label: string
   value: ReactNode
   hint?: string
   tone: string
+  ring?: ReactNode
 }) {
   return (
-    <div className='min-w-0 p-4 sm:p-5'>
+    <div className='flex min-w-0 flex-col p-4 sm:p-5'>
       <div className='text-muted-foreground flex items-center gap-1.5 text-[11px] font-medium tracking-wider uppercase'>
         <span
           className={cn(
@@ -864,6 +887,92 @@ function HeroStat({
           {hint}
         </div>
       ) : null}
+      {ring}
+    </div>
+  )
+}
+
+function QuotaRing({
+  remaining,
+  used,
+  total,
+  ringClass,
+  dotClass,
+}: {
+  remaining: number
+  used: number
+  total: number
+  ringClass: string
+  dotClass: string
+}) {
+  const { t } = useTranslation()
+  const safeTotal = total > 0 ? total : remaining + used
+  const remainingPct =
+    safeTotal > 0
+      ? Math.min(100, Math.max(0, (remaining / safeTotal) * 100))
+      : 0
+  const usedPct = Math.max(0, 100 - remainingPct)
+  const radius = 32
+  const circumference = 2 * Math.PI * radius
+  const dashLength = (remainingPct / 100) * circumference
+
+  return (
+    <div className='mt-4 flex min-w-0 items-center gap-3.5'>
+      <div className='relative size-[88px] shrink-0'>
+        <svg viewBox='0 0 88 88' className='size-full -rotate-90' role='img' aria-label={`${t('Remaining')} ${remainingPct.toFixed(1)}%`}>
+          <circle
+            cx='44'
+            cy='44'
+            r={radius}
+            fill='none'
+            strokeWidth='8'
+            className='stroke-muted'
+          />
+          <circle
+            cx='44'
+            cy='44'
+            r={radius}
+            fill='none'
+            strokeWidth='8'
+            strokeDasharray={`${dashLength} ${circumference - dashLength}`}
+            className={ringClass}
+          />
+        </svg>
+        <div className='absolute inset-0 flex flex-col items-center justify-center'>
+          <span className='text-base font-bold tracking-tight tabular-nums'>
+            {remainingPct.toFixed(1)}%
+          </span>
+          <span className='text-muted-foreground text-[9px] leading-tight'>
+            {t('Remaining')}
+          </span>
+        </div>
+      </div>
+      <div className='min-w-0 flex-1 space-y-2.5 text-[11px]'>
+        <div className='min-w-0'>
+          <div className='text-muted-foreground flex items-center gap-1.5'>
+            <span className={cn('size-2 shrink-0 rounded-[2px]', dotClass)} />
+            <span className='truncate'>{t('Remaining')}</span>
+          </div>
+          <div className='mt-0.5 truncate font-semibold tabular-nums'>
+            {fmt(remaining)}
+            <span className='text-muted-foreground ms-1 font-normal'>
+              {remainingPct.toFixed(1)}%
+            </span>
+          </div>
+        </div>
+        <div className='min-w-0'>
+          <div className='text-muted-foreground flex items-center gap-1.5'>
+            <span className='bg-muted-foreground/25 size-2 shrink-0 rounded-[2px]' />
+            <span className='truncate'>{t('Used')}</span>
+          </div>
+          <div className='mt-0.5 truncate font-semibold tabular-nums'>
+            {fmt(used)}
+            <span className='text-muted-foreground ms-1 font-normal'>
+              {usedPct.toFixed(1)}%
+            </span>
+          </div>
+        </div>
+      </div>
     </div>
   )
 }
