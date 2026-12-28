@@ -10,7 +10,8 @@ Keep replies to what the task needs; leave out unrequested asides and suggestion
 
 ## Production Operations
 
-- The current production deployment is a single standalone host at `38.246.233.206` (`release_role: standalone`). `api.krisphyn.cc` and `test.krisphyn.cc` resolve there. The test site currently shares the production PostgreSQL database, Redis, Docker network, and `/data/new-api-data` volume, so treat test work as production-affecting. Do not run destructive tests or start a second `master` worker without explicit approval and a real isolated test stack.
+- The current production deployment is a single standalone host at `156.233.227.133` (hostname `ser223179972042`, `release_role: standalone`). `api.krisphyn.cc`, `krisphyn.cc`, `www.krisphyn.cc`, and `shop.krisphyn.cc` resolve there as DNS-only records; `edge.krisphyn.cc` is the Cloudflare-proxied entry and also points there. `test.krisphyn.cc` and `transfer.krisphyn.cc` have been retired. The previous production host `38.244.15.18` is stopped and kept only as a cold backup; do not send it production traffic or run production work on it without explicit approval. Do not run destructive tests or start a second `master` worker without explicit approval and a real isolated test stack.
+- Conversation rawdata automation runs on the production host through `conversation-raw-auto.timer` / `conversation-raw-auto.service` (`/usr/local/libexec/conversation-raw-auto.py`). It prepares JSONL chunks, uploads them to S3, compresses and uploads an encrypted tar.xz copy to tgvault under `/轨迹备份/`, verifies both copies, then deletes the local JSONL and matching raw records. Records live in `/data/new-api-data/conversation-rawdata/upload/auto-upload-history.json` and `auto-upload.jsonl`. The historical 5×10GB chunks are marked as already uploaded. The service uses the long-lived `conversation-raw-auto` ops PAT from `/etc/new-api-release/conversation-raw-auto.token` (`0600`); do not print or commit that token. tgvault is installed at `/opt/tgvault` with data in `/root/.tgvault` and reaches Telegram directly without a proxy.
 - `154.12.50.60` and `38.97.254.1` are legacy hosts retained as cold backups until their remaining terms expire. They must not receive production DNS, signed release traffic, or CI deployments. Their old PostgreSQL and Redis replication pair is decoupled from current production and is not a hot standby for it. Do not stop, wipe, or change unrelated services on those hosts without explicit approval.
 - On the production host, Docker and containerd data, 1Panel, the release configuration and state, application data, backups, and swap belong on `/data`. Verify `/data` is mounted before starting or restarting these services, and keep images, databases, logs, and backups off the root filesystem.
 - Production uses the 1Panel-managed OpenResty, PostgreSQL, and Redis. Keep the primary PostgreSQL container on the Debian `postgres:16.15` image. Do not switch to Alpine, because the different collation implementation breaks unique-index ordering for the migrated database. Verify the running image rather than relying only on the 1Panel application version label.
@@ -18,6 +19,13 @@ Keep replies to what the task needs; leave out unrequested asides and suggestion
 - The signed release smoke check reads `/etc/new-api-release/smoke.json` with the dedicated CI token. When the CI user's group changes, update the token group, the token model allowlist, and the smoke request model together, clear the token and user caches, and verify a real streaming request against the production URL before releasing.
 
 - `edge.krisphyn.cc` is the Cloudflare-proxied model API hostname. Its own OpenResty virtual host follows the active `newapi_app` upstream and allows `/v1/` and `/v1beta/`. Maintain the entry through the [production runbook](scripts/ci/README.md#cloudflare-api-入口).
+
+### Cloudflare DNS（krisphyn.cc）
+
+- `krisphyn.cc` 的 DNS 托管在 Cloudflare。凭据在 QArch 本机 `~/.config/cloudflare/krisphyn.cc.env`（`CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ZONE_ID`、`CLOUDFLARE_ZONE_NAME`，目录 700、文件 600）。不要在输出里打印 token，不要复制进仓库、git、聊天或凭据以外的文件。
+- 改 DNS 优先用本机 helper：`cf-dns list`、`cf-dns get <host>`、`cf-dns set <host> <ipv4> [--proxied]`、`cf-dns delete <host>`（脚本 `~/.local/bin/cf-dns`，直接读上面的 env 文件）。需要自己调 API 时：`set -a; . ~/.config/cloudflare/krisphyn.cc.env; set +a`，再请求 `https://api.cloudflare.com/client/v4/zones/$CLOUDFLARE_ZONE_ID/dns_records`，头 `Authorization: Bearer $CLOUDFLARE_API_TOKEN`。
+- 记录约定：直接对源站的域名用 DNS-only A 记录（如 `krisphyn.cc`、`www`、`api`、`test`、`shop`）；需要隐藏源站并走 Cloudflare 的才用橙云（`proxied: true`，如 `edge.krisphyn.cc`）。改完 DNS 后用公网解析和实际 HTTPS 验证，不要只看控制面板。
+- token 若轮换，只需替换 `~/.config/cloudflare/krisphyn.cc.env` 里的 `CLOUDFLARE_API_TOKEN`，脚本和文档不用改。
 
 ## Overview
 
