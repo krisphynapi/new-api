@@ -912,52 +912,57 @@ function QuotaRing({
       ? Math.min(100, Math.max(0, (remaining / safeTotal) * 100))
       : 0
   const usedPct = Math.max(0, 100 - remainingPct)
-  const radius = 32
+  const radius = 27
   const circumference = 2 * Math.PI * radius
   const dashLength = (remainingPct / 100) * circumference
 
   return (
-    <div className='mt-4 flex min-w-0 items-center gap-3.5'>
-      <div className='relative size-[88px] shrink-0'>
-        <svg viewBox='0 0 88 88' className='size-full -rotate-90' role='img' aria-label={`${t('Remaining')} ${remainingPct.toFixed(1)}%`}>
+    <div className='mt-3.5 flex min-w-0 items-center gap-3'>
+      <div className='relative size-[76px] shrink-0'>
+        <svg
+          viewBox='0 0 76 76'
+          className='size-full -rotate-90'
+          role='img'
+          aria-label={`${t('Remaining')} ${remainingPct.toFixed(1)}%`}
+        >
           <circle
-            cx='44'
-            cy='44'
+            cx='38'
+            cy='38'
             r={radius}
             fill='none'
-            strokeWidth='8'
+            strokeWidth='7'
             className='stroke-muted'
           />
           <circle
-            cx='44'
-            cy='44'
+            cx='38'
+            cy='38'
             r={radius}
             fill='none'
-            strokeWidth='8'
+            strokeWidth='7'
             strokeDasharray={`${dashLength} ${circumference - dashLength}`}
             className={ringClass}
           />
         </svg>
         <div className='absolute inset-0 flex flex-col items-center justify-center'>
-          <span className='text-base font-bold tracking-tight tabular-nums'>
+          <span className='text-sm font-bold tracking-tight tabular-nums'>
             {remainingPct.toFixed(1)}%
           </span>
-          <span className='text-muted-foreground text-[9px] leading-tight'>
+          <span className='text-muted-foreground text-[8px] leading-tight'>
             {t('Remaining')}
           </span>
         </div>
       </div>
-      <div className='min-w-0 flex-1 space-y-2.5 text-[11px]'>
+      <div className='min-w-0 flex-1 space-y-2 text-[11px]'>
         <div className='min-w-0'>
           <div className='text-muted-foreground flex items-center gap-1.5'>
             <span className={cn('size-2 shrink-0 rounded-[2px]', dotClass)} />
             <span className='truncate'>{t('Remaining')}</span>
           </div>
-          <div className='mt-0.5 truncate font-semibold tabular-nums'>
+          <div className='mt-0.5 truncate text-xs leading-tight font-semibold tabular-nums'>
             {fmt(remaining)}
-            <span className='text-muted-foreground ms-1 font-normal'>
-              {remainingPct.toFixed(1)}%
-            </span>
+          </div>
+          <div className='text-muted-foreground text-[10px] leading-tight tabular-nums'>
+            {remainingPct.toFixed(1)}%
           </div>
         </div>
         <div className='min-w-0'>
@@ -965,122 +970,13 @@ function QuotaRing({
             <span className='bg-muted-foreground/25 size-2 shrink-0 rounded-[2px]' />
             <span className='truncate'>{t('Used')}</span>
           </div>
-          <div className='mt-0.5 truncate font-semibold tabular-nums'>
+          <div className='mt-0.5 truncate text-xs leading-tight font-semibold tabular-nums'>
             {fmt(used)}
-            <span className='text-muted-foreground ms-1 font-normal'>
-              {usedPct.toFixed(1)}%
-            </span>
+          </div>
+          <div className='text-muted-foreground text-[10px] leading-tight tabular-nums'>
+            {usedPct.toFixed(1)}%
           </div>
         </div>
-      </div>
-    </div>
-  )
-}
-
-function InviteMetric({
-  label,
-  value,
-}: {
-  label: string
-  value: ReactNode
-}) {
-  return (
-    <div className='min-w-0 p-4 sm:p-5'>
-      <div className='text-muted-foreground text-[11px] font-medium tracking-wider uppercase'>
-        {label}
-      </div>
-      <div className='mt-2 text-2xl font-bold tracking-tight break-all tabular-nums'>
-        {value}
-      </div>
-    </div>
-  )
-}
-
-function RulePoint({ icon, text }: { icon: ReactNode; text: string }) {
-  return (
-    <div className='flex items-start gap-2.5'>
-      <span className='text-primary mt-0.5 shrink-0'>{icon}</span>
-      <span className='text-muted-foreground text-xs leading-relaxed'>
-        {text}
-      </span>
-    </div>
-  )
-}
-
-/** 数字变化时做 550ms 缓动，避免每 5 秒刷新时生硬跳变。 */
-function AnimatedNumber({
-  value,
-  format = fmt,
-  className,
-}: {
-  value: number
-  format?: (n: number) => string
-  className?: string
-}) {
-  const target = Number.isFinite(value) ? value : 0
-  const [display, setDisplay] = useState(target)
-  const displayRef = useRef(target)
-
-  useEffect(() => {
-    const from = displayRef.current
-    if (from === target) return
-    const startedAt = performance.now()
-    const duration = 550
-    let raf = 0
-    const tick = (now: number) => {
-      const progress = Math.min(1, (now - startedAt) / duration)
-      const eased = 1 - Math.pow(1 - progress, 3)
-      const next = from + (target - from) * eased
-      displayRef.current = next
-      setDisplay(next)
-      if (progress < 1) raf = requestAnimationFrame(tick)
-    }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
-  }, [target])
-
-  return <span className={className}>{format(display)}</span>
-}
-
-function RiceBar({
-  value,
-  remainingPct,
-}: {
-  value: number
-  remainingPct: number
-}) {
-  return (
-    <div className='bg-muted relative flex h-1.5 w-full items-center overflow-hidden rounded-full'>
-      <div
-        className={cn(
-          'h-full rounded-full transition-[width] duration-700 ease-out',
-          remainingColor(remainingPct)
-        )}
-        style={{ width: `${value}%` }}
-      />
-    </div>
-  )
-}
-
-function RuleItem({
-  label,
-  value,
-  highlight,
-}: {
-  label: string
-  value: string
-  highlight?: boolean
-}) {
-  return (
-    <div className='min-w-0 p-3 sm:p-4'>
-      <div className='text-muted-foreground truncate text-[11px]'>{label}</div>
-      <div
-        className={cn(
-          'mt-1 truncate text-sm font-semibold tabular-nums',
-          highlight && 'text-emerald-600 dark:text-emerald-400'
-        )}
-      >
-        {value}
       </div>
     </div>
   )
