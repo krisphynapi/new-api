@@ -52,6 +52,7 @@ const (
 	rawArchiveAutoDeleteEnv      = "CONVERSATION_RAW_ARCHIVE_AUTO_DELETE"
 	rawArchiveDefaultConfigFile  = "/data/rawdata-archive/config.json"
 	rawArchiveSSHTimeout         = 30 * time.Second
+	rawArchiveVerifyTimeout      = 10 * time.Minute
 	rawArchiveTransferTimeout    = 12 * time.Hour
 	rawArchiveTgvaultTimeout     = 24 * time.Hour
 	rawArchiveHistoryLimit       = 50
@@ -571,7 +572,7 @@ func verifyRawArchiveTG(ctx context.Context, cfg rawArchiveConfig, remoteTGPath 
 }
 
 func verifyRawArchiveRemoteFile(ctx context.Context, cfg rawArchiveConfig, remotePath string, archiveSize int64, archiveSHA string) error {
-	sizeOutput, err := runRawArchiveSSH(ctx, cfg, rawArchiveSSHTimeout, "stat -c %s -- "+rawArchiveShellQuote(remotePath))
+	sizeOutput, err := runRawArchiveSSH(ctx, cfg, rawArchiveVerifyTimeout, "stat -c %s -- "+rawArchiveShellQuote(remotePath))
 	if err != nil {
 		return err
 	}
@@ -583,7 +584,7 @@ func verifyRawArchiveRemoteFile(ctx context.Context, cfg rawArchiveConfig, remot
 	if err != nil || remoteSize != archiveSize {
 		return fmt.Errorf("remote archive size mismatch: remote=%s local=%d", match[1], archiveSize)
 	}
-	shaOutput, err := runRawArchiveSSH(ctx, cfg, rawArchiveSSHTimeout, "sha256sum -- "+rawArchiveShellQuote(remotePath))
+	shaOutput, err := runRawArchiveSSH(ctx, cfg, rawArchiveVerifyTimeout, "sha256sum -- "+rawArchiveShellQuote(remotePath))
 	if err != nil {
 		return err
 	}
