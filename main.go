@@ -81,7 +81,8 @@ func main() {
 			common.SysError("qqbind: init table failed: " + err.Error())
 		}
 	}
-	if !*common.WorkerOnly {
+	edgeLightweight := os.Getenv("EDGE_LIGHTWEIGHT") == "true"
+	if !*common.WorkerOnly && !edgeLightweight {
 		model.StartChannelSmartHealthPersistence()
 	}
 	runGlobalJobs := common.IsMasterNode || !*common.SkipMigrations
@@ -237,7 +238,11 @@ func main() {
 	service.StartSystemInstanceReporter()
 
 	// Persist whole-server live metrics to DB for long-term history.
-	service.StartSystemLiveMetricRecorder()
+	// An edge/lightweight node skips this high-frequency write to the shared
+	// database; the master keeps recording for the cluster.
+	if !edgeLightweight {
+		service.StartSystemLiveMetricRecorder()
+	}
 
 	// Wire task polling adaptor factory (breaks service -> relay import cycle).
 	// Must run before the system task runner starts: the async_task_poll handler

@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -17,7 +19,22 @@ import (
 	"github.com/bytedance/gopkg/util/gopool"
 )
 
-const nodeSyncInterval = 3 * time.Second
+const defaultNodeSyncInterval = 3 * time.Second
+
+// nodeSyncInterval can be raised on a cross-region / edge instance via
+// NODE_SYNC_INTERVAL_SECONDS to avoid polling a distant shared database every
+// three seconds. The default keeps the original 3s propagation latency.
+func nodeSyncInterval() time.Duration {
+	raw := strings.TrimSpace(os.Getenv("NODE_SYNC_INTERVAL_SECONDS"))
+	if raw == "" {
+		return defaultNodeSyncInterval
+	}
+	seconds, err := strconv.Atoi(raw)
+	if err != nil || seconds < 1 || seconds > 300 {
+		return defaultNodeSyncInterval
+	}
+	return time.Duration(seconds) * time.Second
+}
 
 // The caps keep a node's registry row small: its info is a TEXT column, which
 // holds 64 KiB on MySQL.
@@ -123,7 +140,7 @@ func SyncTopicLoadFailed(topic string, err error) {
 func StartNodeSync() {
 	applyStartupSyncRevisions()
 	gopool.Go(func() {
-		ticker := time.NewTicker(nodeSyncInterval)
+		ticker := time.NewTicker(nodeSyncInterval())
 		defer ticker.Stop()
 		for range ticker.C {
 			if syncNodeTopics(context.Background()) {

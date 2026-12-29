@@ -373,6 +373,7 @@ func SetApiRouter(router *gin.Engine) {
 			// 商城 SSO：浏览器跳转入口读取 refresh cookie 签发一次性 code；商城服务端用 code 换用户资料。
 			userRoute.GET("/auth/shop-sso/start", middleware.OAuthRateLimit(), middleware.DisableCache(), controller.ShopSSOStart)
 			userRoute.POST("/auth/shop-sso/exchange", middleware.OAuthRateLimit(), middleware.DisableCache(), anonymousRequestBodyLimit, controller.ShopSSOExchange)
+			userRoute.POST("/auth/shop-sso/password-login", middleware.OAuthRateLimit(), middleware.DisableCache(), anonymousRequestBodyLimit, controller.ShopSSOPasswordLogin)
 			userRoute.POST("/auth/shop-sso/wallet", middleware.DisableCache(), anonymousRequestBodyLimit, controller.ShopSSOWalletAdjust)
 			userRoute.POST("/register", middleware.CriticalRateLimit(), anonymousRequestBodyLimit, middleware.TurnstileCheck(), controller.Register)
 			userRoute.GET("/login/encryption-key", middleware.DisableCache(), controller.GetPasswordEncryptionKey)

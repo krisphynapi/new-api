@@ -17,6 +17,7 @@ func shopSSOTestRouter() *gin.Engine {
 	r := gin.New()
 	r.GET("/api/user/auth/shop-sso/start", ShopSSOStart)
 	r.POST("/api/user/auth/shop-sso/exchange", ShopSSOExchange)
+	r.POST("/api/user/auth/shop-sso/password-login", ShopSSOPasswordLogin)
 	r.POST("/api/user/auth/shop-sso/wallet", ShopSSOWalletAdjust)
 	return r
 }
@@ -33,11 +34,17 @@ func setupShopSSOTestEnv(t *testing.T) {
 	shopSSOMemoryMu.Lock()
 	shopSSOMemoryCodes = map[string]shopSSOCodePayload{}
 	shopSSOMemoryMu.Unlock()
+	shopSSOPasswordThrottleMu.Lock()
+	shopSSOPasswordThrottle = map[string]shopSSOPasswordThrottleEntry{}
+	shopSSOPasswordThrottleMu.Unlock()
 	t.Cleanup(func() {
 		common.RedisEnabled, common.RDB = oldEnabled, oldRDB
 		shopSSOMemoryMu.Lock()
 		shopSSOMemoryCodes = map[string]shopSSOCodePayload{}
 		shopSSOMemoryMu.Unlock()
+		shopSSOPasswordThrottleMu.Lock()
+		shopSSOPasswordThrottle = map[string]shopSSOPasswordThrottleEntry{}
+		shopSSOPasswordThrottleMu.Unlock()
 	})
 }
 
@@ -166,5 +173,63 @@ func TestShopSSOWalletRequiresConfiguredSecret(t *testing.T) {
 	r.ServeHTTP(w, req)
 	if w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d, want 503", w.Code)
+	}
+}
+
+func TestShopSSOPasswordLoginRejectsBadClientCredentials(t *testing.T) {
+	setupShopSSOTestEnv(t)
+	r := shopSSOTestRouter()
+	form := url.Values{
+		"username":      {"someone"},
+		"password":      {"not-checked-before-client-auth"},
+		"client_id":     {"test-shop"},
+		"client_secret": {"wrong-secret"},
+	}
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/api/user/auth/shop-sso/password-login", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want 401", w.Code)
+	}
+}
+
+func TestShopSSOPasswordLoginRequiresConfiguredSecret(t *testing.T) {
+	setupShopSSOTestEnv(t)
+	t.Setenv(shopSSOClientSecret, "")
+	r := shopSSOTestRouter()
+	form := url.Values{"username": {"someone"}, "password": {"pw"}, "client_id": {"test-shop"}}
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/api/user/auth/shop-sso/password-login", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want 503", w.Code)
+	}
+}
+
+func TestShopSSOPasswordThrottleCapsAttemptsPerAccount(t *testing.T) {
+	shopSSOPasswordThrottleMu.Lock()
+	shopSSOPasswordThrottle = map[string]shopSSOPasswordThrottleEntry{}
+	shopSSOPasswordThrottleMu.Unlock()
+	t.Cleanup(func() {
+		shopSSOPasswordThrottleMu.Lock()
+		shopSSOPasswordThrottle = map[string]shopSSOPasswordThrottleEntry{}
+		shopSSOPasswordThrottleMu.Unlock()
+	})
+	for i := 0; i < shopSSOPasswordMaxAttempts; i++ {
+		if !shopSSOPasswordThrottleAllow("Alice@Example.test") {
+			t.Fatalf("attempt %d unexpectedly throttled", i+1)
+		}
+	}
+	if shopSSOPasswordThrottleAllow("alice@example.test") {
+		t.Fatal("attempt beyond limit should be throttled (identifier is case-insensitive)")
+	}
+	if !shopSSOPasswordThrottleAllow("another-user") {
+		t.Fatal("a different account must not inherit the throttle")
+	}
+	shopSSOPasswordThrottleReset("ALICE@example.test")
+	if !shopSSOPasswordThrottleAllow("alice@example.test") {
+		t.Fatal("reset should allow the account again")
 	}
 }
