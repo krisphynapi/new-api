@@ -114,7 +114,7 @@ function Gallery(props: { product: MarketProduct }) {
               type='button'
               onClick={() => setActive(url)}
               className={cn(
-                'bg-muted size-16 shrink-0 overflow-hidden rounded-sm border transition-colors',
+                'mw-market-thumb bg-muted size-16 shrink-0 overflow-hidden rounded-sm border transition-colors',
                 active === url
                   ? 'border-primary'
                   : 'border-transparent opacity-75 hover:opacity-100'
@@ -195,7 +195,7 @@ function FaqList(props: { faq: FaqItem[] }) {
             />
           </button>
           {openIndex === i ? (
-            <div className='text-muted-foreground pb-3 text-xs leading-relaxed whitespace-pre-wrap'>
+            <div className='mw-market-faq-answer text-muted-foreground pb-3 text-xs leading-relaxed whitespace-pre-wrap'>
               {f.a}
             </div>
           ) : null}

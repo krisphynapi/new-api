@@ -42,6 +42,12 @@ For commercial licensing, please contact support@quantumnous.com
     --dialog-viewport-center: calc(
       (100dvh + var(--dialog-inset-top) - var(--dialog-inset-bottom)) / 2
     );
+    /* Shared motion tokens: quick, calm, consistent across themes. */
+    --motion-duration-fast: 120ms;
+    --motion-duration-base: 180ms;
+    --motion-duration-slow: 280ms;
+    --motion-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    --motion-ease-soft: cubic-bezier(0.4, 0, 0.2, 1);
   }
 }
 
@@ -128,6 +134,63 @@ For commercial licensing, please contact support@quantumnous.com
     cursor: pointer;
   }
 
+  /* Touch feedback comes from our own pressed states; never draw the UA
+     blue tap flash on iOS / Android. */
+  html,
+  body,
+  a,
+  button,
+  [role='button'],
+  [role='tab'],
+  [role='radio'],
+  [role='switch'],
+  [role='checkbox'],
+  [role='menuitem'],
+  [role='option'],
+  summary,
+  label,
+  input,
+  select,
+  textarea,
+  [tabindex] {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Mouse / touch focus should not leave a lingering outline; keyboard
+     users keep a soft brand-colored focus-visible ring below. */
+  :where(
+      a,
+      button,
+      [role='button'],
+      [role='tab'],
+      [role='radio'],
+      [role='switch'],
+      [role='checkbox'],
+      [role='menuitem'],
+      [role='option'],
+      summary,
+      [tabindex]
+    ):focus:not(:focus-visible) {
+    outline: none;
+  }
+
+  :where(
+      a,
+      button,
+      [role='button'],
+      [role='tab'],
+      [role='radio'],
+      [role='switch'],
+      [role='checkbox'],
+      [role='menuitem'],
+      [role='option'],
+      summary,
+      [tabindex]
+    ):focus-visible {
+    outline: 2px solid color-mix(in oklab, var(--primary) 55%, transparent);
+    outline-offset: 2px;
+  }
+
   /* Prevent focus zoom on mobile devices */
   @media screen and (max-width: 767px) {
     input,
@@ -180,6 +243,19 @@ For commercial licensing, please contact support@quantumnous.com
   .auto-skeleton-fade [class^='skeleton-'] {
     animation: none !important;
     background: var(--skeleton-base) !important;
+  }
+}
+
+/* Respect the OS reduced-motion preference site-wide: state changes stay
+   instant, loading spinners keep spinning. */
+@media (prefers-reduced-motion: reduce) {
+  *:not(.animate-spin),
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
   }
 }
 

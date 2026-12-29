@@ -174,7 +174,11 @@ export function ProductGrid(props: { onOpen: (id: number) => void }) {
       ) : (
         <div className='mw-market-grid'>
           {filtered.map((p) => (
-            <ProductCard key={p.id} product={p} onOpen={props.onOpen} />
+            <ProductCard
+              key={`${category}|${p.id}`}
+              product={p}
+              onOpen={props.onOpen}
+            />
           ))}
         </div>
       )}

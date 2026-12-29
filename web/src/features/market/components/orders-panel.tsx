@@ -366,7 +366,7 @@ export function OrdersPanel() {
               if (event.key === 'Enter' || event.key === ' ')
                 setOpenId(order.id)
             }}
-            className='bg-card hover:bg-muted/40 flex cursor-pointer items-center gap-3 px-3 py-2.5 text-left transition-colors'
+            className='bg-card hover:bg-muted/40 active:bg-muted/60 flex cursor-pointer items-center gap-3 px-3 py-2.5 text-left transition-colors'
           >
             <div className='min-w-0 flex-1'>
               <div className='flex items-center gap-2'>

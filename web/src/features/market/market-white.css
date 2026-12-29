@@ -38,6 +38,11 @@ For commercial licensing, please contact support@quantumnous.com
   --mw-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.04);
   --mw-shadow-md: 0 14px 36px rgb(0 0 0 / 0.09);
   --mw-shadow-lg: 0 26px 64px rgb(0 0 0 / 0.14);
+  --mw-dur-fast: 130ms;
+  --mw-dur: 200ms;
+  --mw-dur-slow: 360ms;
+  --mw-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --mw-ease-soft: cubic-bezier(0.4, 0, 0.2, 1);
   --mw-sans: inherit;
   --mw-latin: inherit;
   flex: 1 1 auto;
@@ -72,6 +77,79 @@ For commercial licensing, please contact support@quantumnous.com
 .mw-market-shell a {
   color: inherit;
   text-decoration: none;
+  transition:
+    color var(--mw-dur) var(--mw-ease-soft),
+    opacity var(--mw-dur) var(--mw-ease-soft);
+}
+
+/* Never show the browser's tap flash inside the storefront. */
+.mw-market-shell,
+.mw-market-shell * {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Pointer / touch focus stays clean; keyboard focus gets one consistent,
+   soft brand ring instead of the browser's default blue outline. */
+.mw-market-shell
+  :where(
+    a,
+    button,
+    [role='button'],
+    [role='tab'],
+    [role='radio'],
+    [role='switch'],
+    [role='checkbox'],
+    [role='menuitem'],
+    summary,
+    [tabindex]
+  ):focus:not(:focus-visible) {
+  outline: none;
+}
+
+.mw-market-shell
+  :where(
+    a,
+    button,
+    [role='button'],
+    [role='tab'],
+    [role='radio'],
+    [role='switch'],
+    [role='checkbox'],
+    [role='menuitem'],
+    summary,
+    [tabindex]
+  ):focus-visible {
+  outline: 2px solid color-mix(in oklab, var(--mw-accent) 55%, transparent);
+  outline-offset: 2px;
+}
+
+/* Full-width list rows sit inside overflow-hidden containers, so keep the
+   keyboard ring inside the row bounds. */
+.mw-market-shell [role='button'][tabindex]:focus-visible {
+  outline-offset: -2px;
+}
+
+/* Segmented tabs already draw a ring from the shared component; keep a
+   single crisp outline instead of stacking both. */
+.mw-market-shell .mw-market-tab:focus-visible {
+  outline: 2px solid color-mix(in oklab, var(--mw-accent) 55%, transparent);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+/* Console buttons inside the storefront share one crisp press response. */
+.mw-market-shell [data-slot='button'] {
+  transition:
+    color var(--mw-dur) var(--mw-ease-soft),
+    background-color var(--mw-dur) var(--mw-ease-soft),
+    border-color var(--mw-dur) var(--mw-ease-soft),
+    opacity var(--mw-dur) var(--mw-ease-soft),
+    box-shadow var(--mw-dur) var(--mw-ease-soft),
+    transform var(--mw-dur-fast) var(--mw-ease);
+}
+
+.mw-market-shell [data-slot='button']:active:not(:disabled) {
+  transform: scale(0.97);
 }
 
 .mw-market-wrap {
@@ -249,7 +327,7 @@ For commercial licensing, please contact support@quantumnous.com
 
 /* Hero */
 .mw-market-page {
-  animation: mwFadeUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: mwFadeUp 0.45s var(--mw-ease) backwards;
 }
 
 .mw-market-hero {
@@ -454,9 +532,10 @@ For commercial licensing, please contact support@quantumnous.com
   font-weight: 500;
   white-space: nowrap;
   transition:
-    color 0.2s ease,
-    background-color 0.2s ease,
-    box-shadow 0.2s ease;
+    color var(--mw-dur) var(--mw-ease-soft),
+    background-color var(--mw-dur) var(--mw-ease-soft),
+    box-shadow var(--mw-dur) var(--mw-ease-soft),
+    transform var(--mw-dur) var(--mw-ease);
 }
 
 .mw-market-shell .mw-market-tab svg {
@@ -468,19 +547,25 @@ For commercial licensing, please contact support@quantumnous.com
   color: var(--mw-ink);
 }
 
-.mw-market-shell .mw-market-tab[data-state='active'] {
+.mw-market-shell .mw-market-tab:active {
+  transform: scale(0.96);
+}
+
+.mw-market-shell .mw-market-tab[data-state='active'],
+.mw-market-shell .mw-market-tab[data-active] {
   background: var(--mw-ink);
   color: #fff;
   box-shadow: 0 6px 14px rgba(17, 19, 22, 0.16);
 }
 
-.mw-market-shell .mw-market-tab[data-state='active'] .bg-muted {
+.mw-market-shell .mw-market-tab[data-state='active'] .bg-muted,
+.mw-market-shell .mw-market-tab[data-active] .bg-muted {
   background: rgba(255, 255, 255, 0.18);
   color: #fff;
 }
 
 .mw-market-shell .mw-market-tab-content {
-  animation: mwFadeUp 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: mwFadeUp 0.36s var(--mw-ease) backwards;
 }
 
 .mw-market-shell .mw-market-tab-content [data-slot='card'] {
@@ -565,9 +650,11 @@ For commercial licensing, please contact support@quantumnous.com
   font-size: 12px;
   cursor: pointer;
   transition:
-    color 0.2s ease,
-    background-color 0.2s ease,
-    border-color 0.2s ease;
+    color var(--mw-dur) var(--mw-ease-soft),
+    background-color var(--mw-dur) var(--mw-ease-soft),
+    border-color var(--mw-dur) var(--mw-ease-soft),
+    transform var(--mw-dur) var(--mw-ease),
+    box-shadow var(--mw-dur) var(--mw-ease-soft);
 }
 
 .mw-market-cat:hover {
@@ -575,11 +662,16 @@ For commercial licensing, please contact support@quantumnous.com
   background: var(--mw-soft);
 }
 
+.mw-market-cat:active {
+  transform: scale(0.95);
+}
+
 .mw-market-cat.is-active {
   color: var(--mw-ink);
   background: var(--mw-blue-bg);
   border-color: rgba(49, 87, 255, 0.18);
   font-weight: 600;
+  box-shadow: 0 1px 2px rgb(49 87 255 / 0.08);
 }
 
 .mw-market-count {
@@ -616,7 +708,7 @@ For commercial licensing, please contact support@quantumnous.com
     transform 0.35s cubic-bezier(0.22, 1, 0.36, 1),
     border-color 0.25s ease,
     box-shadow 0.35s ease;
-  animation: mwCardIn 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: mwCardIn 0.5s var(--mw-ease) backwards;
 }
 
 .mw-market-card:nth-child(2) {
@@ -868,6 +960,7 @@ For commercial licensing, please contact support@quantumnous.com
   background: rgba(255, 255, 255, 0.62);
   color: var(--mw-muted);
   font-size: 13px;
+  animation: mwFadeUp 0.3s var(--mw-ease) backwards;
 }
 
 .mw-market-empty-icon {
@@ -887,7 +980,7 @@ For commercial licensing, please contact support@quantumnous.com
   border-radius: 24px;
   padding: 20px 22px 26px;
   box-shadow: var(--mw-shadow-sm);
-  animation: mwFadeUp 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: mwFadeUp 0.4s var(--mw-ease) backwards;
 }
 
 .mw-market-shell .mw-market-detail > button:first-child {
@@ -909,6 +1002,30 @@ For commercial licensing, please contact support@quantumnous.com
   transform: translateX(-2px);
 }
 
+.mw-market-shell .mw-market-detail > button:first-child:active {
+  transform: translateX(-2px) scale(0.96);
+}
+
+/* Gallery thumbnails + FAQ rows */
+.mw-market-thumb {
+  transition:
+    border-color var(--mw-dur) var(--mw-ease-soft),
+    opacity var(--mw-dur) var(--mw-ease-soft),
+    transform var(--mw-dur) var(--mw-ease);
+}
+
+.mw-market-thumb:hover {
+  transform: translateY(-2px);
+}
+
+.mw-market-thumb:active {
+  transform: scale(0.95);
+}
+
+.mw-market-faq-answer {
+  animation: mwFaqIn 0.22s var(--mw-ease-soft) backwards;
+}
+
 .mw-market-shell .mw-market-detail h1 {
   font-size: 26px;
   line-height: 1.28;
@@ -918,7 +1035,7 @@ For commercial licensing, please contact support@quantumnous.com
 
 /* Staggered content reveal inside admin/seller/orders panels */
 .mw-market-shell .mw-market-tab-content > * {
-  animation: mwFadeUp 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: mwFadeUp 0.4s var(--mw-ease) backwards;
 }
 
 /* Motion */
@@ -941,6 +1058,17 @@ For commercial licensing, please contact support@quantumnous.com
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes mwFaqIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 
@@ -1264,13 +1392,15 @@ For commercial licensing, please contact support@quantumnous.com
   font-size: 12.5px;
 }
 
-.mw-market-shell .mw-market-tab[data-state='active'] {
+.mw-market-shell .mw-market-tab[data-state='active'],
+.mw-market-shell .mw-market-tab[data-active] {
   background: var(--primary);
   color: var(--primary-foreground);
   box-shadow: 0 4px 12px color-mix(in oklab, var(--primary) 28%, transparent);
 }
 
-.mw-market-shell .mw-market-tab[data-state='active']:hover {
+.mw-market-shell .mw-market-tab[data-state='active']:hover,
+.mw-market-shell .mw-market-tab[data-active]:hover {
   color: var(--primary-foreground);
 }
 
@@ -1406,3 +1536,52 @@ For commercial licensing, please contact support@quantumnous.com
   }
 }
 
+
+/* Touch devices: hovers triggered by a tap must not stick after release. */
+@media (hover: none), (pointer: coarse) {
+  .mw-market-shell .mw-market-cat:hover {
+    color: var(--mw-muted);
+    background: transparent;
+  }
+
+  .mw-market-shell .mw-market-cat.is-active:hover {
+    color: var(--mw-ink);
+    background: var(--mw-blue-bg);
+  }
+
+  .mw-market-shell .mw-market-tab:hover {
+    color: var(--mw-muted);
+  }
+
+  .mw-market-shell .mw-market-tab[data-state='active']:hover,
+  .mw-market-shell .mw-market-tab[data-active]:hover {
+    color: var(--primary-foreground);
+  }
+
+  .mw-market-shell .mw-market-card:hover {
+    transform: none;
+    box-shadow: var(--mw-shadow-sm);
+  }
+
+  .mw-market-shell .mw-market-card:hover .mw-market-card-cover,
+  .mw-market-shell .mw-market-card:hover .mw-market-card-placeholder {
+    transform: none;
+  }
+
+  .mw-market-shell .mw-market-card:hover .mw-market-card-open {
+    opacity: 0;
+    transform: translateY(4px) scale(0.92);
+  }
+
+  .mw-market-shell .mw-market-detail > button:first-child:hover {
+    transform: none;
+  }
+
+  .mw-market-thumb:hover {
+    transform: none;
+  }
+
+  .mw-market-brand:hover .mw-market-mark {
+    transform: none;
+  }
+}
