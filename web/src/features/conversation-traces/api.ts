@@ -486,6 +486,13 @@ export type RawUploadChunk = {
   uploaded_at?: string
   uploaded_bytes?: number
   error?: string
+  archive_status?: string
+  archive_path?: string
+  archive_size?: number
+  archive_sha256?: string
+  tg_path?: string
+  tg_uploaded_at?: string
+  archive_error?: string
 }
 
 export type RawUploadSummary = {
@@ -510,11 +517,42 @@ export type RawUploadPrepareStatus = {
   error?: string
 }
 
+export type RawUploadArchiveRecord = {
+  time: string
+  chunk_id: string
+  file_name: string
+  size: number
+  records: number
+  s3_uri: string
+  archive_size: number
+  archive_sha256: string
+  remote_path: string
+  tg_path: string
+  status: string
+  error?: string
+}
+
+export type RawUploadArchiveStatus = {
+  configured: boolean
+  running: boolean
+  stage?: string
+  chunk_id?: string
+  file_name?: string
+  archive_size?: number
+  archive_sha256?: string
+  remote_path?: string
+  tg_path?: string
+  error?: string
+  updated_at?: string
+  history?: RawUploadArchiveRecord[]
+}
+
 export type RawUploadStatus = {
   settings: RawUploadSettingsView
   chunks: RawUploadChunk[]
   summary: RawUploadSummary
   prepare?: RawUploadPrepareStatus
+  archive?: RawUploadArchiveStatus
 }
 
 export type RawUploadDeleteResult = {

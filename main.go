@@ -88,9 +88,10 @@ func main() {
 	if runGlobalJobs {
 		model.StartRiceDailyResetTask()
 		model.StartRiceInviteReconcileTask()
-		if !*common.WorkerOnly {
-			conversationtrace.StartRawUploadTask()
-		}
+	}
+	// 自动归档流水线在 HTTP 主进程和 worker-only 进程中都要启动；跨进程文件锁保证同一时间只有一个实例真正执行。
+	if runGlobalJobs || *common.WorkerOnly {
+		conversationtrace.StartRawUploadTask()
 	}
 	// access_v2：启动期只读灌入最近令牌名（不写库/option），避免冷启动观察器为空。
 	controller.InitAccessV2Observer()
