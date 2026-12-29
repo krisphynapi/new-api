@@ -11872,5 +11872,10 @@
     "Paste SVG code": "粘贴 SVG 代码",
     "Paste complete SVG code here. A preview appears automatically.": "在此粘贴完整的 SVG 代码，预览会自动出现。",
     "Please upload a file or paste SVG code": "请上传文件或粘贴 SVG 代码",
-    "Upload an external SVG file or paste SVG code without calling upstream.": "上传外部 SVG 文件或直接粘贴 SVG 代码，不会调用上游。"   }
+    "Upload an external SVG file or paste SVG code without calling upstream.": "上传外部 SVG 文件或直接粘贴 SVG 代码，不会调用上游。",
+    "Auto-delete after archive": "归档后自动删除",
+    "Delete local Rawdata and generated JSONL only after S3 upload, archive server transfer and tgvault upload are fully verified.": "仅在 S3 上传、归档服务器传输和 tgvault 上传全部校验成功后，才删除本地 Rawdata 和已生成的 JSONL。",
+    "Archive auto-delete setting updated": "归档自动删除设置已更新",
+    "Failed to save archive settings": "保存归档设置失败"
+}
 }

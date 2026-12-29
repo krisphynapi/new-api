@@ -20,6 +20,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Progress } from '@/components/ui/progress'
+import { Switch } from '@/components/ui/switch'
 import {
   Table,
   TableBody,
@@ -42,6 +43,7 @@ import {
   getRawUploadStatus,
   prepareRawUpload,
   rawUploadQueryKey,
+  saveRawUploadArchiveSettings,
   saveRawUploadSettings,
   uploadRawChunk,
   type RawUploadChunk,
@@ -255,6 +257,17 @@ export function RawUploadPanel(props: { onChanged?: () => void }) {
     },
     onError: (error) =>
       handleServerError(error, t('Failed to save rawdata upload settings')),
+  })
+  const saveArchiveSettings = useMutation({
+    mutationFn: saveRawUploadArchiveSettings,
+    onSuccess: (next) => {
+      queryClient.setQueryData<RawUploadStatus>(rawUploadQueryKey, (current) =>
+        current ? { ...current, archive: next } : current
+      )
+      toast.success(t('Archive auto-delete setting updated'))
+    },
+    onError: (error) =>
+      handleServerError(error, t('Failed to save archive settings')),
   })
   const prepare = useMutation({
     mutationFn: prepareRawUpload,
@@ -769,6 +782,26 @@ export function RawUploadPanel(props: { onChanged?: () => void }) {
                 })}
               </div>
             )}
+            <div className='flex items-start justify-between gap-4 border-t pt-3'>
+              <div className='space-y-1'>
+                <Label htmlFor='raw-archive-auto-delete'>
+                  {t('Auto-delete after archive')}
+                </Label>
+                <p className='text-muted-foreground text-xs'>
+                  {t(
+                    'Delete local Rawdata and generated JSONL only after S3 upload, archive server transfer and tgvault upload are fully verified.'
+                  )}
+                </p>
+              </div>
+              <Switch
+                id='raw-archive-auto-delete'
+                checked={archive.auto_delete}
+                disabled={saveArchiveSettings.isPending}
+                onCheckedChange={(checked) =>
+                  saveArchiveSettings.mutate(Boolean(checked))
+                }
+              />
+            </div>
           </div>
         )}
 

@@ -306,6 +306,7 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	"GET /api/conversation-traces/raw/filters":                           accessTokenScopeRule("ops:read"),
 	"GET /api/conversation-traces/raw/upload":                            accessTokenScopeRule("ops:read"),
 	"PUT /api/conversation-traces/raw/upload/settings":                   accessTokenScopeRule("ops:write"),
+	"PUT /api/conversation-traces/raw/upload/archive/settings":           accessTokenScopeRule("ops:write"),
 	"POST /api/conversation-traces/raw/upload/prepare":                   accessTokenScopeRule("ops:write"),
 	"GET /api/conversation-traces/raw/upload/chunks/:id/download":        accessTokenScopeRule("ops:read"),
 	"POST /api/conversation-traces/raw/upload/chunks/:id/download-token": accessTokenScopeRule("ops:read"),

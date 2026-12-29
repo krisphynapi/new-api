@@ -11872,5 +11872,10 @@
     "Paste SVG code": "SVG コードを貼り付け",
     "Paste complete SVG code here. A preview appears automatically.": "完全な SVG コードをここに貼り付けると、プレビューが自動的に表示されます。",
     "Please upload a file or paste SVG code": "ファイルをアップロードするか、SVG コードを貼り付けてください",
-    "Upload an external SVG file or paste SVG code without calling upstream.": "外部の SVG ファイルをアップロードするか、SVG コードを貼り付けてください。上流は呼び出しません。"   }
+    "Upload an external SVG file or paste SVG code without calling upstream.": "外部の SVG ファイルをアップロードするか、SVG コードを貼り付けてください。上流は呼び出しません。",
+    "Auto-delete after archive": "アーカイブ後に自動削除",
+    "Delete local Rawdata and generated JSONL only after S3 upload, archive server transfer and tgvault upload are fully verified.": "S3 アップロード、アーカイブサーバーへの転送、tgvault へのアップロードがすべて検証された後にのみ、ローカル Rawdata と生成済み JSONL を削除します。",
+    "Archive auto-delete setting updated": "アーカイブの自動削除設定を更新しました",
+    "Failed to save archive settings": "アーカイブ設定の保存に失敗しました"
+}
 }

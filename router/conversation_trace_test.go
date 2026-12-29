@@ -112,7 +112,7 @@ func TestConversationTraceManagement(t *testing.T) {
 			{"GET", "/filters"}, {"GET", "/settings"}, {"PUT", "/settings"}, {"GET", "/"}, {"GET", "/" + first}, {"GET", "/" + first + "/export"}, {"POST", "/export"}, {"POST", "/delete"}, {"POST", "/reconcile"}, {"GET", "/" + first + "?view=stream"},
 			{"POST", "/cleanup/preview"}, {"POST", "/cleanup"},
 			{"GET", "/raw"}, {"GET", "/raw/filters"}, {"GET", "/raw/" + first}, {"GET", "/raw/" + first + "/export"}, {"POST", "/raw/export"}, {"POST", "/raw/delete"}, {"POST", "/raw/reconcile"},
-			{"GET", "/raw/upload"}, {"PUT", "/raw/upload/settings"}, {"POST", "/raw/upload/prepare"}, {"POST", "/raw/upload/chunks/" + first + "/upload"}, {"GET", "/raw/upload/chunks/" + first + "/download"}, {"POST", "/raw/upload/chunks/" + first + "/download-token"}, {"POST", "/raw/upload/chunks/" + first + "/delete"}, {"POST", "/raw/upload/delete-generated"}, {"POST", "/raw/upload/delete-uploaded"},
+			{"GET", "/raw/upload"}, {"PUT", "/raw/upload/settings"}, {"PUT", "/raw/upload/archive/settings"}, {"POST", "/raw/upload/prepare"}, {"POST", "/raw/upload/chunks/" + first + "/upload"}, {"GET", "/raw/upload/chunks/" + first + "/download"}, {"POST", "/raw/upload/chunks/" + first + "/download-token"}, {"POST", "/raw/upload/chunks/" + first + "/delete"}, {"POST", "/raw/upload/delete-generated"}, {"POST", "/raw/upload/delete-uploaded"},
 		} {
 			for _, bearer := range []string{"", "invalid", memberSession.AccessToken, expiredToken} {
 				result := call(target.method, base+target.path, bearer, "", "")
@@ -174,6 +174,11 @@ func TestConversationTraceManagement(t *testing.T) {
 		generatedDelete := call("POST", base+"/raw/upload/delete-generated", writeToken, "", "{}")
 		require.Equal(t, http.StatusOK, generatedDelete.Code, generatedDelete.Body.String())
 		assert.Contains(t, generatedDelete.Body.String(), `"deleted_chunks":0`)
+		readOnlyArchiveSettings := call("PUT", base+"/raw/upload/archive/settings", readToken, "", `{"auto_delete":false}`)
+		require.Equal(t, http.StatusNotFound, readOnlyArchiveSettings.Code, readOnlyArchiveSettings.Body.String())
+		archiveSettings := call("PUT", base+"/raw/upload/archive/settings", writeToken, "", `{"auto_delete":false}`)
+		require.Equal(t, http.StatusOK, archiveSettings.Code, archiveSettings.Body.String())
+		assert.Contains(t, archiveSettings.Body.String(), `"auto_delete":false`)
 		prepare := call("POST", base+"/raw/upload/prepare", writeToken, "", "{}")
 		require.Equal(t, http.StatusOK, prepare.Code, prepare.Body.String())
 		assert.Contains(t, prepare.Body.String(), `"running":`)

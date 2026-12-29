@@ -22,8 +22,9 @@ import (
 )
 
 const (
-	rawArchiveStateName   = "archive-state.json"
-	rawArchiveHistoryName = "archive-history.json"
+	rawArchiveStateName    = "archive-state.json"
+	rawArchiveHistoryName  = "archive-history.json"
+	rawArchiveSettingsName = "archive-settings.json"
 
 	rawArchiveStagePreparing    = "preparing"
 	rawArchiveStageS3Upload     = "s3_upload"
@@ -80,6 +81,7 @@ var (
 
 type RawUploadArchiveStatus struct {
 	Configured    bool                     `json:"configured"`
+	AutoDelete    bool                     `json:"auto_delete"`
 	Running       bool                     `json:"running"`
 	Stage         string                   `json:"stage,omitempty"`
 	ChunkID       string                   `json:"chunk_id,omitempty"`
@@ -120,6 +122,10 @@ type rawArchiveConfig struct {
 	TGVaultDataDir   string
 	TGVaultRemoteDir string
 	AutoDelete       bool
+}
+
+type rawArchiveSettingsFile struct {
+	AutoDelete *bool `json:"auto_delete,omitempty"`
 }
 
 type rawArchiveConfigFile struct {
@@ -201,6 +207,12 @@ func loadRawArchiveConfig() rawArchiveConfig {
 			cfg.AutoDelete = parsed
 		}
 	}
+	if data, err := os.ReadFile(rawArchiveSettingsPath()); err == nil {
+		var settings rawArchiveSettingsFile
+		if common.Unmarshal(data, &settings) == nil && settings.AutoDelete != nil {
+			cfg.AutoDelete = *settings.AutoDelete
+		}
+	}
 	return cfg
 }
 
@@ -256,6 +268,10 @@ func rawArchiveStatePath() string {
 
 func rawArchiveHistoryPath() string {
 	return filepath.Join(rawUploadDir(), rawArchiveHistoryName)
+}
+
+func rawArchiveSettingsPath() string {
+	return filepath.Join(rawUploadDir(), rawArchiveSettingsName)
 }
 
 func loadRawArchiveStateLocked() RawUploadArchiveStatus {
@@ -341,8 +357,23 @@ func getRawUploadArchiveStatus(cfg rawArchiveConfig) RawUploadArchiveStatus {
 	defer rawArchiveState.Unlock()
 	status := loadRawArchiveStateLocked()
 	status.Configured = cfg.Configured()
+	status.AutoDelete = cfg.AutoDelete
 	status.History = loadRawArchiveHistory()
 	return status
+}
+
+func SaveRawUploadArchiveSettings(autoDelete bool) (RawUploadArchiveStatus, error) {
+	if err := ensureRawUploadDir(); err != nil {
+		return RawUploadArchiveStatus{}, err
+	}
+	payload, err := common.Marshal(rawArchiveSettingsFile{AutoDelete: &autoDelete})
+	if err != nil {
+		return RawUploadArchiveStatus{}, err
+	}
+	if err := writeAtomic(rawArchiveSettingsPath(), payload, 0o600); err != nil {
+		return RawUploadArchiveStatus{}, err
+	}
+	return getRawUploadArchiveStatus(loadRawArchiveConfig()), nil
 }
 
 func rawUploadChunkArchivePath(chunk RawUploadChunk) string {
@@ -701,6 +732,7 @@ func archiveUploadedRawChunk(ctx context.Context, cfg rawArchiveConfig, chunk Ra
 	if err != nil {
 		return err
 	}
+	historyStatus := "archived"
 	if cfg.AutoDelete {
 		updateRawArchiveState(func(status *RawUploadArchiveStatus) {
 			status.Stage = rawArchiveStageCleanup
@@ -708,20 +740,21 @@ func archiveUploadedRawChunk(ctx context.Context, cfg rawArchiveConfig, chunk Ra
 		if _, err := DeleteGeneratedRawUploadChunk(chunk.ID); err != nil {
 			return err
 		}
-		appendRawArchiveHistory(RawUploadArchiveRecord{
-			Time:          time.Now().UTC(),
-			ChunkID:       chunk.ID,
-			FileName:      chunk.FileName,
-			Size:          chunk.Size,
-			Records:       chunk.Records,
-			S3URI:         chunk.S3URI,
-			ArchiveSize:   archiveSize,
-			ArchiveSHA256: archiveSHA,
-			RemotePath:    remoteArchivePath,
-			TGPath:        remoteTGPath,
-			Status:        rawArchiveStatusVerified,
-		})
+		historyStatus = rawArchiveStatusVerified
 	}
+	appendRawArchiveHistory(RawUploadArchiveRecord{
+		Time:          time.Now().UTC(),
+		ChunkID:       chunk.ID,
+		FileName:      chunk.FileName,
+		Size:          chunk.Size,
+		Records:       chunk.Records,
+		S3URI:         chunk.S3URI,
+		ArchiveSize:   archiveSize,
+		ArchiveSHA256: archiveSHA,
+		RemotePath:    remoteArchivePath,
+		TGPath:        remoteTGPath,
+		Status:        historyStatus,
+	})
 	_ = os.Remove(archivePath)
 	updateRawArchiveState(func(status *RawUploadArchiveStatus) {
 		status.Running = false

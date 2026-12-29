@@ -11872,5 +11872,10 @@
     "Paste SVG code": "Paste SVG code",
     "Paste complete SVG code here. A preview appears automatically.": "Paste complete SVG code here. A preview appears automatically.",
     "Please upload a file or paste SVG code": "Please upload a file or paste SVG code",
-    "Upload an external SVG file or paste SVG code without calling upstream.": "Upload an external SVG file or paste SVG code without calling upstream."   }
+    "Upload an external SVG file or paste SVG code without calling upstream.": "Upload an external SVG file or paste SVG code without calling upstream.",
+    "Auto-delete after archive": "Auto-delete after archive",
+    "Delete local Rawdata and generated JSONL only after S3 upload, archive server transfer and tgvault upload are fully verified.": "Delete local Rawdata and generated JSONL only after S3 upload, archive server transfer and tgvault upload are fully verified.",
+    "Archive auto-delete setting updated": "Archive auto-delete setting updated",
+    "Failed to save archive settings": "Failed to save archive settings"
+}
 }

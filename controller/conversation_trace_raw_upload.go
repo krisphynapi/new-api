@@ -38,6 +38,24 @@ func UpdateRawUploadSettings(c *gin.Context) {
 	common.ApiSuccess(c, view)
 }
 
+func UpdateRawUploadArchiveSettings(c *gin.Context) {
+	var payload struct {
+		AutoDelete *bool `json:"auto_delete"`
+	}
+	body := http.MaxBytesReader(c.Writer, c.Request.Body, 4<<10)
+	if err := common.DecodeJson(body, &payload); err != nil || payload.AutoDelete == nil {
+		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Invalid archive settings"))
+		return
+	}
+	status, err := conversationtrace.SaveRawUploadArchiveSettings(*payload.AutoDelete)
+	if err != nil {
+		logger.LogError(c, common.LogText("failed to save rawdata archive settings: %v", err))
+		common.ApiErrorStatus(c, http.StatusInternalServerError, common.NewMessage("Failed to save archive settings"))
+		return
+	}
+	common.ApiSuccess(c, status)
+}
+
 func PrepareRawUpload(c *gin.Context) {
 	status, err := conversationtrace.StartRawUploadPrepare()
 	if err != nil {

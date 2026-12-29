@@ -11872,5 +11872,10 @@
     "Paste SVG code": "貼上 SVG 程式碼",
     "Paste complete SVG code here. A preview appears automatically.": "在此貼上完整的 SVG 程式碼，預覽會自動出現。",
     "Please upload a file or paste SVG code": "請上傳檔案或貼上 SVG 程式碼",
-    "Upload an external SVG file or paste SVG code without calling upstream.": "上傳外部 SVG 檔案或直接貼上 SVG 程式碼，不會呼叫上游。"   }
+    "Upload an external SVG file or paste SVG code without calling upstream.": "上傳外部 SVG 檔案或直接貼上 SVG 程式碼，不會呼叫上游。",
+    "Auto-delete after archive": "歸檔後自動刪除",
+    "Delete local Rawdata and generated JSONL only after S3 upload, archive server transfer and tgvault upload are fully verified.": "僅在 S3 上傳、歸檔伺服器傳輸和 tgvault 上傳全部校驗成功後，才刪除本地 Rawdata 和已產生的 JSONL。",
+    "Archive auto-delete setting updated": "歸檔自動刪除設定已更新",
+    "Failed to save archive settings": "儲存歸檔設定失敗"
+}
 }
