@@ -9,7 +9,6 @@ import { ErrorState } from '@/components/error-state'
 import { LoadingState } from '@/components/loading-state'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
 import {
   Card,
   CardContent,
@@ -17,6 +16,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Progress } from '@/components/ui/progress'
@@ -50,6 +50,17 @@ import {
   type RawUploadStatus,
   type RawUploadSummary,
 } from '../api'
+
+const ARCHIVE_STAGE_LABELS: Record<string, string> = {
+  preparing: 'Preparing JSONL',
+  s3_upload: 'Uploading to S3',
+  compressing: 'Compressing with xz',
+  transferring: 'Transferring to archive server',
+  tgvault: 'Uploading to tgvault',
+  verifying: 'Verifying archives',
+  cleanup: 'Removing local rawdata',
+  idle: 'Archive idle',
+}
 
 const EMPTY_SUMMARY: RawUploadSummary = {
   unexported_records: 0,
@@ -128,9 +139,19 @@ export function RawUploadPanel(props: { onChanged?: () => void }) {
     meta: { errorToast: false },
     refetchInterval: (query) => {
       const data = query.state.data
-      if (data?.chunks?.some((chunk) => chunk.status === 'uploading')) {
+      if (
+        data?.chunks?.some(
+          (chunk) =>
+            chunk.status === 'uploading' ||
+            chunk.archive_status === 'compressing' ||
+            (chunk.archive_status &&
+              chunk.archive_status !== 'uploaded' &&
+              chunk.archive_status !== 'error')
+        )
+      ) {
         return 1000
       }
+      if (data?.archive?.running) return 2000
       return data?.prepare?.running ? 2500 : false
     },
   })
@@ -405,6 +426,20 @@ export function RawUploadPanel(props: { onChanged?: () => void }) {
   if (!statusQuery.data?.settings) return null
 
   const summary = statusQuery.data.summary ?? EMPTY_SUMMARY
+  const archive = statusQuery.data.archive
+  let archiveBadgeVariant: 'destructive' | 'warning' | 'secondary' | 'outline' =
+    'outline'
+  let archiveBadgeLabel = t('Archive not configured')
+  if (archive?.error) {
+    archiveBadgeVariant = 'destructive'
+    archiveBadgeLabel = t('Archive error')
+  } else if (archive?.running) {
+    archiveBadgeVariant = 'warning'
+    archiveBadgeLabel = t('Archiving...')
+  } else if (archive?.configured) {
+    archiveBadgeVariant = 'secondary'
+    archiveBadgeLabel = t('Archive enabled')
+  }
   const chunks = (statusQuery.data.chunks ?? []).filter(
     (chunk) => chunk.status !== 'deleted'
   )
@@ -617,7 +652,7 @@ export function RawUploadPanel(props: { onChanged?: () => void }) {
         </div>
         <CardDescription>
           {t(
-            'Group complete Rawdata records by Beijing date and model into JSONL files. Only files that reach 10 GiB are generated; smaller data stays in local rawdata until enough accumulates. Uploads require manual confirmation.'
+            'When unexported Rawdata reaches 10 GiB per model, a JSONL chunk is generated and uploaded to S3 automatically, then compressed with xz and archived to tgvault and the archive server before local rawdata is removed. Manual controls remain available for recovery.'
           )}
         </CardDescription>
       </CardHeader>
@@ -679,6 +714,60 @@ export function RawUploadPanel(props: { onChanged?: () => void }) {
               <p className='text-destructive text-sm wrap-anywhere'>
                 {prepareState.error}
               </p>
+            )}
+          </div>
+        )}
+
+        {archive && (
+          <div
+            className='space-y-2 rounded-lg border p-4'
+            role='status'
+            aria-live='polite'
+          >
+            <div className='flex flex-wrap items-center justify-between gap-2'>
+              <span className='text-sm font-medium'>
+                {t('Automatic archive pipeline')}
+              </span>
+              <Badge variant={archiveBadgeVariant}>{archiveBadgeLabel}</Badge>
+            </div>
+            {archive.running && (
+              <div className='text-muted-foreground flex flex-wrap gap-x-3 gap-y-1 text-xs'>
+                <span>
+                  {t('Archive stage: {{stage}}', {
+                    stage: t(
+                      ARCHIVE_STAGE_LABELS[archive.stage ?? 'idle'] ??
+                        archive.stage ??
+                        ''
+                    ),
+                  })}
+                </span>
+                {archive.file_name && (
+                  <span className='font-mono wrap-anywhere'>
+                    {archive.file_name}
+                  </span>
+                )}
+                {archive.archive_size ? (
+                  <span>{formatBytes(archive.archive_size, locale)}</span>
+                ) : null}
+              </div>
+            )}
+            {archive.tg_path && (
+              <div className='text-muted-foreground text-xs wrap-anywhere'>
+                {t('tgvault path: {{path}}', { path: archive.tg_path })}
+              </div>
+            )}
+            {archive.error && (
+              <p className='text-destructive text-sm wrap-anywhere'>
+                {archive.error}
+              </p>
+            )}
+            {archive.history && archive.history.length > 0 && (
+              <div className='text-muted-foreground text-xs'>
+                {t('Archived {{count}} chunks. Latest: {{file}}', {
+                  count: formatNumber(archive.history.length, locale),
+                  file: archive.history.at(-1)?.file_name ?? '',
+                })}
+              </div>
             )}
           </div>
         )}
