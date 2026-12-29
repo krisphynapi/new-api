@@ -91,6 +91,8 @@ func buildMarketProductView(p model.MarketProduct) marketProductView {
 }
 
 // ListMarketProducts GET /api/market/products
+// stock=all 返回全部在架商品；默认（stock=in 或缺省）只返回有货商品，
+// 与市场前台「默认仅看有货」口径一致。缺货商品仍可通过 stock=all 或详情页访问。
 func ListMarketProducts(c *gin.Context) {
 	group := c.GetString("group")
 	keyword := strings.TrimSpace(c.Query("keyword"))
@@ -98,6 +100,7 @@ func ListMarketProducts(c *gin.Context) {
 	if len([]rune(keyword)) > 40 {
 		keyword = ""
 	}
+	onlyInStock := !strings.EqualFold(strings.TrimSpace(c.Query("stock")), "all")
 	list, err := model.ListMarketProducts(group, keyword, category)
 	if err != nil {
 		common.ApiError(c, err)
@@ -105,7 +108,11 @@ func ListMarketProducts(c *gin.Context) {
 	}
 	views := make([]marketProductView, 0, len(list))
 	for _, p := range list {
-		views = append(views, buildMarketProductView(p))
+		view := buildMarketProductView(p)
+		if onlyInStock && view.SoldOut {
+			continue
+		}
+		views = append(views, view)
 	}
 	common.ApiSuccess(c, gin.H{"items": views})
 }

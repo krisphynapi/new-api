@@ -59,6 +59,7 @@ const PATCH_FIELD_NAMES: Record<string, string> = {
   deliver_type: '发货方式',
   stock_mode: '库存模式',
   quota_per_code: '每码额度',
+  remain_stock: '库存数量',
   purchase_limit: '限购',
   visible_groups: '可见分组',
   success_tips: '成功提示',

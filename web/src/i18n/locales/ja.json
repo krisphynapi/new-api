@@ -2708,7 +2708,7 @@
     "Delete Request Header": "リクエストヘッダーを削除",
     "Delete rule": "ルールを削除",
     "Delete Rule": "ルールを削除",
-    "Delete selected ({{count}})": "選択を削除（{{count}}）",
+    "Delete selected ({{count}})": "選択項目を削除 ({{count}})",
     "Delete selected API keys": "選択したAPIキーを削除",
     "Delete selected channels": "選択したチャネルを削除",
     "Delete selected models": "選択したモデルを削除",
@@ -11769,7 +11769,6 @@
     "Upload progress": "アップロード進捗",
     "Select all JSONL files": "すべての JSONL ファイルを選択",
     "Select {{file}}": "{{file}} を選択",
-    "Delete selected ({{count}})": "選択項目を削除 ({{count}})",
     "Delete selected JSONL files?": "選択した JSONL ファイルを削除しますか？",
     "Delete {{chunks}} selected JSONL files ({{size}})? Local raw logs tied to them are unlinked or removed, while objects already uploaded to S3 are kept. This cannot be undone.": "選択した {{chunks}} 件の JSONL ファイル（{{size}}）を削除しますか？関連するローカル生ログは紐付け解除または削除されますが、S3 にアップロード済みのオブジェクトは保持されます。この操作は元に戻せません。",
     "Deleted {{chunks}} JSONL files and unlinked {{records}} raw logs ({{size}}).": "{{chunks}} 件の JSONL ファイルを削除し、{{records}} 件の生ログの紐付けを解除しました（{{size}}）。",
@@ -11855,5 +11854,13 @@
     "Paste SVG code": "SVG コードを貼り付け",
     "Paste complete SVG code here. A preview appears automatically.": "完全な SVG コードをここに貼り付けると、プレビューが自動的に表示されます。",
     "Please upload a file or paste SVG code": "ファイルをアップロードするか、SVG コードを貼り付けてください",
-    "Upload an external SVG file or paste SVG code without calling upstream.": "外部の SVG ファイルをアップロードするか、SVG コードを貼り付けてください。上流は呼び出しません。"   }
+    "Upload an external SVG file or paste SVG code without calling upstream.": "外部の SVG ファイルをアップロードするか、SVG コードを貼り付けてください。上流は呼び出しません。",
+    "Stock filter": "Stock filter",
+    "In stock only": "In stock only",
+    "Include sold out": "Include sold out",
+    "No products in stock": "No products in stock",
+    "Show sold out": "Show sold out",
+    "Stock quantity must be between 0 and 100000": "Stock quantity must be between 0 and 100000",
+    "Stock updated": "Stock updated"
+  }
 }

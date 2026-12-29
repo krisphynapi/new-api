@@ -272,8 +272,11 @@ func SellerUpdateMarketProduct(c *gin.Context) {
 	}
 
 	// 已经上架过的商品：只把「真正改动的字段」存成待审补丁。
-	// 审核通过后按字段覆盖旧版；库存行、已售卡密、remain_stock 永远不进补丁，
+	// 审核通过后按字段覆盖旧版；库存行与已售卡密永远不进补丁，
 	// 所以不会出现「改一次商品把用过的卡密又放回去卖」的情况。
+	// pool 模式的 remain_stock 由池内可用行数派生，也不进补丁；
+	// 但 copyable（同一份内容卖 N 份）与 bundle 的 remain_stock 是卖家直接设置
+	// 的可售份数，必须进补丁，否则卖家改库存永远不会生效。
 	patch := marketPatchDiff(p, &payload)
 	if len(patch) == 0 {
 		common.ApiErrorMsg(c, "没有需要提交的修改")
@@ -364,7 +367,9 @@ func marketPatchDiff(p *model.MarketProduct, payload *marketProductPayload) map[
 	if payload.SortOrder != p.SortOrder {
 		diff["sort_order"] = payload.SortOrder
 	}
-	if payload.DeliverType == model.MarketDeliverBundle && payload.RemainStock != p.RemainStock {
+	if (payload.DeliverType == model.MarketDeliverBundle ||
+		(payload.DeliverType == model.MarketDeliverText && payload.StockMode == model.MarketStockCopyable)) &&
+		payload.RemainStock != p.RemainStock {
 		diff["remain_stock"] = payload.RemainStock
 	}
 	if strings.TrimSpace(payload.TestContent) != "" {

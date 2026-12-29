@@ -37,7 +37,7 @@ async function renderMarket(role: number) {
       <RouterProvider router={router} />
     </QueryClientProvider>
   )
-  await screen.findByText('No products yet')
+  await screen.findByText('No products in stock')
 }
 
 test('uses segmented tabs and lets extra admin tabs wrap on narrow screens', async () => {

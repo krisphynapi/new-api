@@ -687,6 +687,7 @@ func SetApiRouter(router *gin.Engine) {
 			marketAdminRoute.PATCH("/products/:id/status", middleware.RequireMarketPermission(authz.MarketWrite), controller.AdminMarketProductStatus)
 			marketAdminRoute.DELETE("/products/:id", middleware.RequireMarketPermission(authz.MarketWrite), controller.AdminDeleteMarketProduct)
 			marketAdminRoute.POST("/products/:id/stock", middleware.RequireMarketPermission(authz.MarketWrite), controller.AdminImportMarketStock)
+			marketAdminRoute.POST("/products/:id/stock-quantity", middleware.RequireMarketPermission(authz.MarketWrite), controller.AdminSetMarketCopyableStock)
 			marketAdminRoute.GET("/products/:id/stock", middleware.RequireMarketPermission(authz.MarketRead), controller.AdminListMarketStock)
 			marketAdminRoute.DELETE("/stock/:id", middleware.RequireMarketPermission(authz.MarketWrite), controller.AdminVoidMarketStock)
 			marketAdminRoute.GET("/orders", middleware.RequireMarketPermission(authz.MarketRead), controller.AdminListMarketOrders)

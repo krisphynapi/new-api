@@ -2509,7 +2509,7 @@
     "Delete product": "删除商品",
     "Delete prompt": "删除提示词",
     "Delete rule": "删除规则",
-    "Delete selected ({{count}})": "删除选中（{{count}}）",
+    "Delete selected ({{count}})": "删除所选（{{count}}）",
     "Delete selected API keys": "删除选定的 API 密钥",
     "Delete selected channels": "删除所选渠道",
     "Delete selected models": "删除选定的模型",
@@ -11769,7 +11769,6 @@
     "Upload progress": "上传进度",
     "Select all JSONL files": "全选 JSONL 文件",
     "Select {{file}}": "选择 {{file}}",
-    "Delete selected ({{count}})": "删除所选（{{count}}）",
     "Delete selected JSONL files?": "删除所选的 JSONL 文件？",
     "Delete {{chunks}} selected JSONL files ({{size}})? Local raw logs tied to them are unlinked or removed, while objects already uploaded to S3 are kept. This cannot be undone.": "删除所选的 {{chunks}} 个 JSONL 文件（{{size}}）？与它们关联的本地原始日志会解除关联或被删除，已上传到 S3 的对象会保留。此操作无法撤销。",
     "Deleted {{chunks}} JSONL files and unlinked {{records}} raw logs ({{size}}).": "已删除 {{chunks}} 个 JSONL 文件，并解除关联 {{records}} 条原始日志（{{size}}）。",
@@ -11855,5 +11854,13 @@
     "Paste SVG code": "粘贴 SVG 代码",
     "Paste complete SVG code here. A preview appears automatically.": "在此粘贴完整的 SVG 代码，预览会自动出现。",
     "Please upload a file or paste SVG code": "请上传文件或粘贴 SVG 代码",
-    "Upload an external SVG file or paste SVG code without calling upstream.": "上传外部 SVG 文件或直接粘贴 SVG 代码，不会调用上游。"   }
+    "Upload an external SVG file or paste SVG code without calling upstream.": "上传外部 SVG 文件或直接粘贴 SVG 代码，不会调用上游。",
+    "Stock filter": "库存筛选",
+    "In stock only": "仅看有货",
+    "Include sold out": "含缺货商品",
+    "No products in stock": "暂无有货商品",
+    "Show sold out": "显示缺货商品",
+    "Stock quantity must be between 0 and 100000": "库存数量需在 0 到 100000 之间",
+    "Stock updated": "库存已更新"
+  }
 }

@@ -263,6 +263,7 @@ export interface MarketAdminLog {
 export function useMarketProducts(params: {
   keyword?: string
   category?: string
+  stock?: 'in' | 'all'
 }) {
   return useQuery({
     queryKey: ['market-products', params],
@@ -508,6 +509,17 @@ export async function importMarketStock(productId: number, text: string) {
 export async function voidMarketStock(itemId: number) {
   const res = await api.delete<Envelope<{ id: number }>>(
     `/api/market/admin/stock/${itemId}`
+  )
+  return unwrap(res)
+}
+
+export async function setMarketCopyableStock(
+  productId: number,
+  remainStock: number
+) {
+  const res = await api.post<Envelope<MarketAdminProduct>>(
+    `/api/market/admin/products/${productId}/stock-quantity`,
+    { remain_stock: remainStock }
   )
   return unwrap(res)
 }

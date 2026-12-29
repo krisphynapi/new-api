@@ -775,6 +775,56 @@ func AdminImportMarketStock(c *gin.Context) {
 	})
 }
 
+// AdminSetMarketCopyableStock POST /api/market/admin/products/:id/stock-quantity
+// 调整「同一份内容卖 N 份」(copyable) 文本商品的可售份数。
+// pool 模式库存来自卡密池（走导入/作废），bundle/file 走商品编辑，这里只接受 text+copyable，
+// 且只更新 remain_stock，不触碰发货内容、价格或其他字段。
+func AdminSetMarketCopyableStock(c *gin.Context) {
+	actor := c.GetInt("id")
+	id, _ := strconv.Atoi(c.Param("id"))
+	var body struct {
+		RemainStock int `json:"remain_stock"`
+	}
+	if err := c.ShouldBindJSON(&body); err != nil || id <= 0 {
+		common.ApiErrorMsg(c, "请求参数不合法")
+		return
+	}
+	if body.RemainStock < 0 || body.RemainStock > 100000 {
+		common.ApiErrorMsg(c, "库存数量不合法")
+		return
+	}
+	p, err := model.GetMarketProduct(id)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	if p.DeliverType != model.MarketDeliverText || p.StockMode != model.MarketStockCopyable {
+		common.ApiErrorMsg(c, "该商品不支持直接设置库存数量")
+		return
+	}
+	old := p.RemainStock
+	now := common.GetTimestamp()
+	res := model.DB.Model(&model.MarketProduct{}).
+		Where("id = ? AND deliver_type = ? AND stock_mode = ?", id, model.MarketDeliverText, model.MarketStockCopyable).
+		Updates(map[string]any{"remain_stock": body.RemainStock, "updated_at": now})
+	if res.Error != nil {
+		common.ApiError(c, res.Error)
+		return
+	}
+	if res.RowsAffected != 1 {
+		common.ApiErrorMsg(c, "商品状态已变化，请刷新后重试")
+		return
+	}
+	model.WriteMarketAdminLog(actor, "stock.set", id, 0,
+		"remain_stock "+strconv.Itoa(old)+" -> "+strconv.Itoa(body.RemainStock))
+	updated, err := model.GetMarketProduct(id)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, buildMarketAdminView(*updated))
+}
+
 // AdminListMarketStock GET /api/market/admin/products/:id/stock
 func AdminListMarketStock(c *gin.Context) {
 	id, _ := strconv.Atoi(c.Param("id"))
@@ -1160,6 +1210,14 @@ func buildMarketPatchUpdates(raw string) (map[string]any, error) {
 			if err := json.Unmarshal(value, &n); err != nil {
 				return nil, err
 			}
+			if key == "remain_stock" {
+				if n < 0 {
+					n = 0
+				}
+				if n > 100000 {
+					n = 100000
+				}
+			}
 			out[key] = n
 			continue
 		}
@@ -1261,7 +1319,8 @@ func AdminAuditMarketProduct(c *gin.Context) {
 	switch body.Action {
 	case "approve":
 		if hasPatch {
-			// 修改申请通过：只覆盖补丁里的字段，库存与卡密保持原样。
+			// 修改申请通过：只覆盖补丁里的字段，未改动的库存款/卡密保持原样
+			// （copyable/bundle 的 remain_stock 属于卖家显式改动，只会在补丁里显式出现时覆盖）。
 			updates, err := buildMarketPatchUpdates(p.PendingPatch)
 			if err != nil {
 				common.ApiErrorMsg(c, "修改内容解析失败")

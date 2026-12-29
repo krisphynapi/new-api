@@ -16,30 +16,47 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { render } from '@testing-library/react'
+import { fireEvent, render } from '@testing-library/react'
 import { describe, expect, test, vi } from 'vitest'
 
 import { ProductGrid } from './product-grid'
 
+const products = [
+  {
+    id: 1,
+    name: '一个名字稍微长一点点的测试商品',
+    subtitle: '副标题也稍微长一点，用来验证移动端不再只显示一行省略号',
+    price_quota: 4000000,
+    cover_url: '',
+    gallery: '',
+    category: 'test',
+    sold_out: false,
+    is_official: true,
+    purchase_limit: 0,
+    stock: 10,
+    remain: 10,
+    sold: 0,
+  },
+  {
+    id: 2,
+    name: '已经卖光的测试商品',
+    subtitle: '',
+    price_quota: 5000,
+    cover_url: '',
+    gallery: '',
+    category: 'test',
+    sold_out: true,
+    is_official: false,
+    purchase_limit: 0,
+    stock: 0,
+    remain: 0,
+    sold: 3,
+  },
+]
+
 vi.mock('../api', () => ({
   useMarketProducts: () => ({
-    data: [
-      {
-        id: 1,
-        name: '一个名字稍微长一点点的测试商品',
-        subtitle: '副标题也稍微长一点，用来验证移动端不再只显示一行省略号',
-        price_quota: 4000000,
-        cover_url: '',
-        gallery: '',
-        category: 'test',
-        sold_out: false,
-        is_official: true,
-        purchase_limit: 0,
-        stock: 10,
-        remain: 10,
-        sold: 0,
-      },
-    ],
+    data: products,
     isLoading: false,
   }),
 }))
@@ -56,5 +73,27 @@ describe('ProductGrid catalog layout', () => {
     expect(card?.textContent).toContain('副标题也稍微长一点')
     expect(card?.querySelector('.mw-market-card-badge.is-official')).toBeTruthy()
     expect(card?.querySelector('.mw-market-card-price')).toBeTruthy()
+  })
+
+  test('hides sold-out products by default and reveals them via the stock filter', () => {
+    const { container, getByRole } = render(
+      <ProductGrid onOpen={() => undefined} />
+    )
+    expect(container.textContent).not.toContain('已经卖光的测试商品')
+    expect(
+      getByRole('button', { name: /In stock only/i }).getAttribute('aria-pressed')
+    ).toBe('true')
+
+    fireEvent.click(getByRole('button', { name: /Include sold out/i }))
+
+    expect(container.textContent).toContain('已经卖光的测试商品')
+    const soldOutCard = container.querySelector('button.mw-market-card.is-soldout')
+    expect(soldOutCard).toBeTruthy()
+    expect(soldOutCard?.textContent).toContain('Sold out')
+    expect(
+      getByRole('button', { name: /Include sold out/i }).getAttribute(
+        'aria-pressed'
+      )
+    ).toBe('true')
   })
 })

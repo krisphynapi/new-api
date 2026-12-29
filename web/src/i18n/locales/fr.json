@@ -11769,7 +11769,6 @@
     "Upload progress": "Progression de l’envoi",
     "Select all JSONL files": "Sélectionner tous les fichiers JSONL",
     "Select {{file}}": "Sélectionner {{file}}",
-    "Delete selected ({{count}})": "Supprimer la sélection ({{count}})",
     "Delete selected JSONL files?": "Supprimer les fichiers JSONL sélectionnés ?",
     "Delete {{chunks}} selected JSONL files ({{size}})? Local raw logs tied to them are unlinked or removed, while objects already uploaded to S3 are kept. This cannot be undone.": "Supprimer les {{chunks}} fichiers JSONL sélectionnés ({{size}}) ? Les journaux bruts locaux associés sont dissociés ou supprimés, tandis que les objets déjà envoyés sur S3 sont conservés. Cette action est irréversible.",
     "Deleted {{chunks}} JSONL files and unlinked {{records}} raw logs ({{size}}).": "{{chunks}} fichiers JSONL supprimés et {{records}} journaux bruts dissociés ({{size}}).",
@@ -11855,5 +11854,13 @@
     "Paste SVG code": "Coller le code SVG",
     "Paste complete SVG code here. A preview appears automatically.": "Collez ici le code SVG complet ; l’aperçu apparaît automatiquement.",
     "Please upload a file or paste SVG code": "Veuillez importer un fichier ou coller le code SVG",
-    "Upload an external SVG file or paste SVG code without calling upstream.": "Importez un fichier SVG externe ou collez le code SVG, sans appeler le service en amont."   }
+    "Upload an external SVG file or paste SVG code without calling upstream.": "Importez un fichier SVG externe ou collez le code SVG, sans appeler le service en amont.",
+    "Stock filter": "Stock filter",
+    "In stock only": "In stock only",
+    "Include sold out": "Include sold out",
+    "No products in stock": "No products in stock",
+    "Show sold out": "Show sold out",
+    "Stock quantity must be between 0 and 100000": "Stock quantity must be between 0 and 100000",
+    "Stock updated": "Stock updated"
+  }
 }

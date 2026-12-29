@@ -683,6 +683,59 @@ For commercial licensing, please contact support@quantumnous.com
   padding-right: 4px;
 }
 
+/* In-stock / include-sold-out segmented filter */
+.mw-market-stock-filter {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 34px;
+  padding: 2px;
+  border: 1px solid var(--mw-line);
+  border-radius: 999px;
+  background: var(--mw-soft);
+}
+
+.mw-market-stock-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--mw-muted);
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color var(--mw-dur) var(--mw-ease-soft),
+    background-color var(--mw-dur) var(--mw-ease-soft),
+    box-shadow var(--mw-dur) var(--mw-ease-soft),
+    transform var(--mw-dur) var(--mw-ease);
+}
+
+.mw-market-stock-chip:hover {
+  color: var(--mw-ink);
+}
+
+.mw-market-stock-chip:active {
+  transform: scale(0.96);
+}
+
+.mw-market-stock-chip.is-active {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 600;
+  box-shadow: 0 1px 4px color-mix(in oklab, var(--primary) 30%, transparent);
+}
+
+.mw-market-stock-chip.is-active:hover {
+  color: var(--primary-foreground);
+}
+
 /* Product cards */
 .mw-market-grid {
   display: grid;
@@ -973,6 +1026,12 @@ For commercial licensing, please contact support@quantumnous.com
   color: var(--mw-faint);
 }
 
+.mw-market-empty-action {
+  margin-top: 4px;
+  height: 32px;
+  padding: 0 14px;
+}
+
 /* Product detail */
 .mw-market-shell .mw-market-detail {
   background: var(--mw-surface);
@@ -1211,6 +1270,16 @@ For commercial licensing, please contact support@quantumnous.com
     flex: 1 1 auto;
   }
 
+  .mw-market-stock-filter {
+    flex: 1 1 100%;
+    justify-content: center;
+  }
+
+  .mw-market-stock-chip {
+    flex: 1 1 50%;
+    justify-content: center;
+  }
+
   .mw-market-count {
     padding-right: 2px;
   }
@@ -1411,6 +1480,25 @@ For commercial licensing, please contact support@quantumnous.com
   box-shadow: var(--mw-shadow-sm);
 }
 
+.mw-market-shell .mw-market-stock-filter {
+  border-color: var(--border);
+  background: color-mix(in oklab, var(--muted) 55%, transparent);
+}
+
+.mw-market-shell .mw-market-stock-chip {
+  color: var(--muted-foreground);
+}
+
+.mw-market-shell .mw-market-stock-chip:hover {
+  color: var(--foreground);
+}
+
+.mw-market-shell .mw-market-stock-chip.is-active,
+.mw-market-shell .mw-market-stock-chip.is-active:hover {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
 .mw-market-shell .mw-market-card {
   border-color: var(--border);
   border-radius: calc(var(--radius) + 2px);
@@ -1547,6 +1635,14 @@ For commercial licensing, please contact support@quantumnous.com
   .mw-market-shell .mw-market-cat.is-active:hover {
     color: var(--mw-ink);
     background: var(--mw-blue-bg);
+  }
+
+  .mw-market-shell .mw-market-stock-chip:hover {
+    color: var(--muted-foreground);
+  }
+
+  .mw-market-shell .mw-market-stock-chip.is-active:hover {
+    color: var(--primary-foreground);
   }
 
   .mw-market-shell .mw-market-tab:hover {

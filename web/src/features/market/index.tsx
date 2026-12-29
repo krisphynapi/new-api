@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useNavigate } from '@tanstack/react-router'
+import { useNavigate, useSearch } from '@tanstack/react-router'
 import { ReceiptText, Settings, Store, Tag } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -56,6 +56,15 @@ export function MarketPage() {
   const unread = inbox.data?.total ?? 0
   const adminUnread = inbox.data?.admin ?? 0
   const [tab, setTab] = useState<MarketTab>('browse')
+  const search = useSearch({ strict: false }) as { stock?: string }
+  const includeSoldOut = search.stock === 'all'
+  const setIncludeSoldOut = (next: boolean) => {
+    void navigate({
+      to: '/market',
+      search: (prev) => ({ ...prev, stock: next ? 'all' : undefined }),
+      replace: true,
+    })
+  }
 
   useEffect(() => {
     const previous = document.title
@@ -134,6 +143,8 @@ export function MarketPage() {
         <TabsContent value='browse' className='mw-market-tab-content'>
           <ProductGrid
             onOpen={(id) => void navigate({ to: `/market/p/${id}` })}
+            includeSoldOut={includeSoldOut}
+            onIncludeSoldOutChange={setIncludeSoldOut}
           />
         </TabsContent>
         <TabsContent value='orders' className='mw-market-tab-content'>

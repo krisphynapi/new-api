@@ -248,6 +248,9 @@ export function ProductEditor(props: {
   const isFile = form.deliverType === 'file'
   const isText = form.deliverType === 'text'
   const isBundle = form.deliverType === 'bundle'
+  // 文本 + copyable：同一份卡密/内容复制卖 N 份，库存由卖家直接设置可售份数。
+  const isCopyableText = isText && form.stockMode === 'copyable'
+  const stockEditable = isBundle || isFile || isCopyableText
 
   const pickFile = async (file: File | undefined) => {
     if (!file) return
@@ -375,12 +378,11 @@ export function ProductEditor(props: {
           : '',
       delivery_files:
         form.deliveryFiles.length > 0 ? JSON.stringify(form.deliveryFiles) : '',
-      remain_stock:
-        isFile || isBundle
-          ? Number(form.remainStock || 0)
-          : props.product
-            ? props.product.remain_stock
-            : 0,
+      remain_stock: stockEditable
+        ? Number(form.remainStock || 0)
+        : props.product
+          ? props.product.remain_stock
+          : 0,
       test_content: props.sellerMode ? form.testContent.trim() : '',
       offline_on_update: props.sellerMode ? form.offlineOnUpdate : false,
     }
@@ -1041,20 +1043,20 @@ export function ProductEditor(props: {
                 <Field
                   label={t('Stock on hand')}
                   hint={
-                    isBundle || isFile
+                    stockEditable
                       ? t('Number of copies available for sale')
                       : t('Adjusted via stock manager')
                   }
                 >
                   <Input
                     value={
-                      isBundle || isFile
+                      stockEditable
                         ? form.remainStock
                         : props.product
                           ? String(props.product.remain_stock)
                           : '0'
                     }
-                    disabled={!isBundle && !isFile}
+                    disabled={!stockEditable}
                     inputMode='numeric'
                     onChange={(e) =>
                       set('remainStock', e.target.value.replace(/[^\d]/g, ''))

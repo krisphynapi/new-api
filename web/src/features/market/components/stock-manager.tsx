@@ -16,8 +16,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Ban, Loader2, PackagePlus } from 'lucide-react'
-import { useState } from 'react'
+import { Ban, Loader2, PackagePlus, Save } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -27,13 +27,16 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 
 import {
   importMarketStock,
+  setMarketCopyableStock,
   useInvalidateMarket,
   useMarketStock,
   voidMarketStock,
@@ -65,6 +68,8 @@ export function StockManagerDialog(props: {
   const invalidate = useInvalidateMarket()
   const [text, setText] = useState('')
   const [importing, setImporting] = useState(false)
+  const [stockValue, setStockValue] = useState('')
+  const [savingStock, setSavingStock] = useState(false)
   const productId = props.open ? (props.product?.id ?? null) : null
   const query = useMarketStock(productId)
   const rows = query.data ?? []
@@ -72,6 +77,35 @@ export function StockManagerDialog(props: {
   const canImport = product
     ? product.deliver_type === 'text' && product.stock_mode === 'pool'
     : false
+  // 文本 + copyable：同一份卡密内容可售 N 份，这里直接设置可售份数。
+  const canSetCopyable = product
+    ? product.deliver_type === 'text' && product.stock_mode === 'copyable'
+    : false
+
+  useEffect(() => {
+    if (props.open && product) {
+      setStockValue(String(product.remain_stock ?? 0))
+    }
+  }, [props.open, product?.id, product?.remain_stock])
+
+  const doSaveStock = async () => {
+    if (!product) return
+    const value = Number(stockValue || 0)
+    if (!Number.isFinite(value) || value < 0 || value > 100000) {
+      toast.error(t('Stock quantity must be between 0 and 100000'))
+      return
+    }
+    setSavingStock(true)
+    try {
+      await setMarketCopyableStock(product.id, Math.trunc(value))
+      toast.success(t('Stock updated'))
+      void invalidate()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t('Operation failed'))
+    } finally {
+      setSavingStock(false)
+    }
+  }
 
   const doImport = async () => {
     if (!product) return
@@ -134,7 +168,42 @@ export function StockManagerDialog(props: {
         </DialogHeader>
 
         <div className='flex min-h-0 flex-1 flex-col gap-3'>
-          {canImport ? (
+          {canSetCopyable ? (
+            <div className='flex shrink-0 flex-col gap-1.5'>
+              <div className='flex items-end gap-2'>
+                <div className='flex min-w-0 flex-1 flex-col gap-1'>
+                  <span className='text-xs font-medium'>
+                    {t('Stock on hand')}
+                  </span>
+                  <Input
+                    value={stockValue}
+                    inputMode='numeric'
+                    className='h-9'
+                    onChange={(e) =>
+                      setStockValue(e.target.value.replace(/[^\d]/g, ''))
+                    }
+                  />
+                </div>
+                <Button
+                  type='button'
+                  size='sm'
+                  className='h-9 gap-1.5'
+                  disabled={savingStock}
+                  onClick={() => void doSaveStock()}
+                >
+                  {savingStock ? (
+                    <Loader2 className='size-3.5 animate-spin' />
+                  ) : (
+                    <Save className='size-3.5' />
+                  )}
+                  {t('Save')}
+                </Button>
+              </div>
+              <span className='text-muted-foreground text-[10px]'>
+                {t('Number of copies available for sale')}
+              </span>
+            </div>
+          ) : canImport ? (
             <div className='flex shrink-0 flex-col gap-2'>
               <Textarea
                 value={text}
@@ -176,6 +245,7 @@ export function StockManagerDialog(props: {
             </div>
           )}
 
+          {!canSetCopyable ? (
           <div className='min-h-0 flex-1 overflow-y-auto rounded-md border'>
             {query.isLoading ? (
               <div className='text-muted-foreground py-8 text-center text-xs'>
@@ -215,6 +285,7 @@ export function StockManagerDialog(props: {
               </div>
             )}
           </div>
+          ) : null}
         </div>
       </DialogContent>
     </Dialog>

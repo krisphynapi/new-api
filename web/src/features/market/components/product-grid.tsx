@@ -2,21 +2,25 @@
 Copyright (C) 2023-2026 QuantumNous
 
 This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU Affero General Public License as
-published by the Free Software Foundation, either version 3 of the
-License, or (at your option) any later version.
+it under the terms of the GNU Affero General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
 
 This program is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU Affero General Public License for more details.
 
 You should have received a copy of the GNU Affero General Public License
-along with this program. If not, see <https://www.gnu.org/licenses/>.
-
-For commercial licensing, please contact support@quantumnous.com
+along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
-import { ArrowUpRight, Search, Store } from 'lucide-react'
+import {
+  ArrowUpRight,
+  PackageCheck,
+  PackageX,
+  Search,
+  Store,
+} from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -98,11 +102,23 @@ function ProductCard(props: {
   )
 }
 
-export function ProductGrid(props: { onOpen: (id: number) => void }) {
+export function ProductGrid(props: {
+  onOpen: (id: number) => void
+  /** 是否包含已售罄商品；缺省 false = 默认仅看有货 */
+  includeSoldOut?: boolean
+  onIncludeSoldOutChange?: (next: boolean) => void
+}) {
   const { t } = useTranslation()
   const [keyword, setKeyword] = useState('')
   const [category, setCategory] = useState('')
-  const query = useMarketProducts({})
+  const [internalIncludeSoldOut, setInternalIncludeSoldOut] = useState(false)
+  const includeSoldOut = props.includeSoldOut ?? internalIncludeSoldOut
+  const setIncludeSoldOut = (next: boolean) => {
+    setInternalIncludeSoldOut(next)
+    props.onIncludeSoldOutChange?.(next)
+  }
+  // 默认不传 stock：接口缺省即仅返回有货商品；切到「含缺货」时显式传 stock=all。
+  const query = useMarketProducts(includeSoldOut ? { stock: 'all' } : {})
   const allProducts = query.data ?? []
 
   const categories = useMemo(() => {
@@ -116,13 +132,19 @@ export function ProductGrid(props: { onOpen: (id: number) => void }) {
   const filtered = useMemo(() => {
     const needle = keyword.trim().toLowerCase()
     return allProducts.filter((p) => {
+      if (!includeSoldOut && p.sold_out) return false
       if (category && p.category !== category) return false
       if (!needle) return true
       return p.name.toLowerCase().includes(needle)
     })
-  }, [allProducts, category, keyword])
+  }, [allProducts, category, includeSoldOut, keyword])
 
   const hasFilter = Boolean(keyword.trim() || category)
+  const emptyLabel = hasFilter
+    ? t('No results found')
+    : includeSoldOut
+      ? t('No products yet')
+      : t('No products in stock')
 
   return (
     <div className='mw-market-catalog'>
@@ -157,6 +179,34 @@ export function ProductGrid(props: { onOpen: (id: number) => void }) {
           ))}
         </div>
 
+        <div
+          className='mw-market-stock-filter'
+          role='group'
+          aria-label={t('Stock filter')}
+        >
+          <button
+            type='button'
+            aria-pressed={!includeSoldOut}
+            className={cn(
+              'mw-market-stock-chip',
+              !includeSoldOut && 'is-active'
+            )}
+            onClick={() => setIncludeSoldOut(false)}
+          >
+            <PackageCheck className='size-3.5' aria-hidden='true' />
+            {t('In stock only')}
+          </button>
+          <button
+            type='button'
+            aria-pressed={includeSoldOut}
+            className={cn('mw-market-stock-chip', includeSoldOut && 'is-active')}
+            onClick={() => setIncludeSoldOut(true)}
+          >
+            <PackageX className='size-3.5' aria-hidden='true' />
+            {t('Include sold out')}
+          </button>
+        </div>
+
         <span className='mw-market-count'>
           {t('{{n}} products', { n: filtered.length })}
         </span>
@@ -169,13 +219,22 @@ export function ProductGrid(props: { onOpen: (id: number) => void }) {
           <span className='mw-market-empty-icon'>
             <Store className='size-6' />
           </span>
-          {hasFilter ? t('No results found') : t('No products yet')}
+          {emptyLabel}
+          {!hasFilter && !includeSoldOut ? (
+            <button
+              type='button'
+              className='mw-market-cat is-active mw-market-empty-action'
+              onClick={() => setIncludeSoldOut(true)}
+            >
+              {t('Show sold out')}
+            </button>
+          ) : null}
         </div>
       ) : (
         <div className='mw-market-grid'>
           {filtered.map((p) => (
             <ProductCard
-              key={`${category}|${p.id}`}
+              key={`${category}|${includeSoldOut ? 'all' : 'in'}|${p.id}`}
               product={p}
               onOpen={props.onOpen}
             />

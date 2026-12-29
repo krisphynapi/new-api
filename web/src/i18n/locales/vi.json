@@ -2708,7 +2708,7 @@
     "Delete Request Header": "Xóa header yêu cầu",
     "Delete rule": "Xóa quy tắc",
     "Delete Rule": "Xóa quy tắc",
-    "Delete selected ({{count}})": "Xóa đã chọn ({{count}})",
+    "Delete selected ({{count}})": "Xóa mục đã chọn ({{count}})",
     "Delete selected API keys": "Xóa các khóa API đã chọn",
     "Delete selected channels": "Xóa các kênh đã chọn",
     "Delete selected models": "Xóa các mô hình đã chọn",
@@ -11769,7 +11769,6 @@
     "Upload progress": "Tiến độ tải lên",
     "Select all JSONL files": "Chọn tất cả tệp JSONL",
     "Select {{file}}": "Chọn {{file}}",
-    "Delete selected ({{count}})": "Xóa mục đã chọn ({{count}})",
     "Delete selected JSONL files?": "Xóa các tệp JSONL đã chọn?",
     "Delete {{chunks}} selected JSONL files ({{size}})? Local raw logs tied to them are unlinked or removed, while objects already uploaded to S3 are kept. This cannot be undone.": "Xóa {{chunks}} tệp JSONL đã chọn ({{size}})? Nhật ký thô cục bộ liên quan sẽ được gỡ liên kết hoặc xóa, còn các đối tượng đã tải lên S3 sẽ được giữ lại. Không thể hoàn tác thao tác này.",
     "Deleted {{chunks}} JSONL files and unlinked {{records}} raw logs ({{size}}).": "Đã xóa {{chunks}} tệp JSONL và gỡ liên kết {{records}} nhật ký thô ({{size}}).",
@@ -11855,5 +11854,13 @@
     "Paste SVG code": "Dán mã SVG",
     "Paste complete SVG code here. A preview appears automatically.": "Dán toàn bộ mã SVG vào đây, bản xem trước sẽ tự động hiển thị.",
     "Please upload a file or paste SVG code": "Vui lòng tải tệp lên hoặc dán mã SVG",
-    "Upload an external SVG file or paste SVG code without calling upstream.": "Tải tệp SVG bên ngoài lên hoặc dán mã SVG, không gọi dịch vụ thượng nguồn."   }
+    "Upload an external SVG file or paste SVG code without calling upstream.": "Tải tệp SVG bên ngoài lên hoặc dán mã SVG, không gọi dịch vụ thượng nguồn.",
+    "Stock filter": "Stock filter",
+    "In stock only": "In stock only",
+    "Include sold out": "Include sold out",
+    "No products in stock": "No products in stock",
+    "Show sold out": "Show sold out",
+    "Stock quantity must be between 0 and 100000": "Stock quantity must be between 0 and 100000",
+    "Stock updated": "Stock updated"
+  }
 }

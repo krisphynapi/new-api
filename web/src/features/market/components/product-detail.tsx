@@ -295,6 +295,7 @@ function BuyDialog(props: {
   } | null>(null)
   const [paying, setPaying] = useState(false)
   const idemRef = useRef<string>(crypto.randomUUID())
+  const queryClient = useQueryClient()
 
   const maxQuantity = Math.max(
     1,
@@ -329,6 +330,12 @@ function BuyDialog(props: {
         items: res.items ?? [],
       })
       idemRef.current = crypto.randomUUID()
+      // 成交后库存/销量已变化：刷新详情与列表，避免页面继续显示旧的剩余数量。
+      void queryClient.invalidateQueries({
+        queryKey: ['market-product', product.id],
+      })
+      void queryClient.invalidateQueries({ queryKey: ['market-products'] })
+      void queryClient.invalidateQueries({ queryKey: ['market-orders'] })
     } catch (error) {
       toast.error(error instanceof Error ? error.message : t('Purchase failed'))
     } finally {
