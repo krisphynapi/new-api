@@ -229,3 +229,33 @@ func TestRawArchiveConfigFile(t *testing.T) {
 	cfg = loadRawArchiveConfig()
 	assert.Equal(t, "override.example.test", cfg.Host)
 }
+
+func TestRawArchiveAutoDeleteSettingOverride(t *testing.T) {
+	root := t.TempDir()
+	keyPath := filepath.Join(root, "key")
+	knownHosts := filepath.Join(root, "known_hosts")
+	require.NoError(t, os.WriteFile(keyPath, []byte("key"), 0o600))
+	require.NoError(t, os.WriteFile(knownHosts, []byte(""), 0o600))
+	configPath := filepath.Join(root, "config.json")
+	require.NoError(t, os.WriteFile(configPath, []byte(`{
+		"host": "archive.example.test",
+		"user": "root",
+		"port": "49842",
+		"key": "`+keyPath+`",
+		"known_hosts": "`+knownHosts+`",
+		"remote_dir": "/data/trajectory-archive",
+		"auto_delete": true
+	}`), 0o600))
+	t.Setenv(rawArchiveConfigFileEnv, configPath)
+	t.Setenv(rawArchiveAutoDeleteEnv, "")
+	t.Setenv(rawDirEnv, root)
+	assert.True(t, loadRawArchiveConfig().AutoDelete)
+	status, err := SaveRawUploadArchiveSettings(false)
+	require.NoError(t, err)
+	assert.False(t, status.AutoDelete)
+	assert.False(t, loadRawArchiveConfig().AutoDelete)
+	status, err = SaveRawUploadArchiveSettings(true)
+	require.NoError(t, err)
+	assert.True(t, status.AutoDelete)
+	assert.True(t, loadRawArchiveConfig().AutoDelete)
+}

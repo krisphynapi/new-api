@@ -11872,5 +11872,10 @@
     "Paste SVG code": "Coller le code SVG",
     "Paste complete SVG code here. A preview appears automatically.": "Collez ici le code SVG complet ; l’aperçu apparaît automatiquement.",
     "Please upload a file or paste SVG code": "Veuillez importer un fichier ou coller le code SVG",
-    "Upload an external SVG file or paste SVG code without calling upstream.": "Importez un fichier SVG externe ou collez le code SVG, sans appeler le service en amont."   }
+    "Upload an external SVG file or paste SVG code without calling upstream.": "Importez un fichier SVG externe ou collez le code SVG, sans appeler le service en amont.",
+    "Auto-delete after archive": "Supprimer automatiquement après archivage",
+    "Delete local Rawdata and generated JSONL only after S3 upload, archive server transfer and tgvault upload are fully verified.": "Supprime les Rawdata locales et les JSONL générés uniquement après vérification complète de l’envoi S3, du transfert vers le serveur d’archive et de l’envoi tgvault.",
+    "Archive auto-delete setting updated": "Paramètre de suppression automatique mis à jour",
+    "Failed to save archive settings": "Échec de l’enregistrement des paramètres d’archivage"
+}
 }

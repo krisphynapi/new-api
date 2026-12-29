@@ -11872,5 +11872,10 @@
     "Paste SVG code": "Dán mã SVG",
     "Paste complete SVG code here. A preview appears automatically.": "Dán toàn bộ mã SVG vào đây, bản xem trước sẽ tự động hiển thị.",
     "Please upload a file or paste SVG code": "Vui lòng tải tệp lên hoặc dán mã SVG",
-    "Upload an external SVG file or paste SVG code without calling upstream.": "Tải tệp SVG bên ngoài lên hoặc dán mã SVG, không gọi dịch vụ thượng nguồn."   }
+    "Upload an external SVG file or paste SVG code without calling upstream.": "Tải tệp SVG bên ngoài lên hoặc dán mã SVG, không gọi dịch vụ thượng nguồn.",
+    "Auto-delete after archive": "Tự động xóa sau khi lưu trữ",
+    "Delete local Rawdata and generated JSONL only after S3 upload, archive server transfer and tgvault upload are fully verified.": "Chỉ xóa Rawdata cục bộ và JSONL đã tạo sau khi kiểm tra xong tải lên S3, truyền tới máy chủ lưu trữ và tải lên tgvault.",
+    "Archive auto-delete setting updated": "Đã cập nhật cài đặt tự động xóa sau lưu trữ",
+    "Failed to save archive settings": "Không thể lưu cài đặt lưu trữ"
+}
 }

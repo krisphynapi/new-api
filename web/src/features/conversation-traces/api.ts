@@ -534,6 +534,7 @@ export type RawUploadArchiveRecord = {
 
 export type RawUploadArchiveStatus = {
   configured: boolean
+  auto_delete: boolean
   running: boolean
   stage?: string
   chunk_id?: string
@@ -582,6 +583,19 @@ export async function saveRawUploadSettings(
   await getFreshAuthHeaders()
   return value(
     await api.put(`${TRACE_API}/raw/upload/settings`, settings, TRACE_REQUEST)
+  )
+}
+
+export async function saveRawUploadArchiveSettings(
+  autoDelete: boolean
+): Promise<RawUploadArchiveStatus> {
+  await getFreshAuthHeaders()
+  return value(
+    await api.put(
+      `${TRACE_API}/raw/upload/archive/settings`,
+      { auto_delete: autoDelete },
+      TRACE_REQUEST
+    )
   )
 }
 
