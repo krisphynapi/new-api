@@ -107,6 +107,7 @@ esac
 
 	t.Setenv("PATH", fakeBin+":"+os.Getenv("PATH"))
 	t.Setenv("FAKE_TGVAULT_STORE", tgStore)
+	t.Setenv(rawArchiveConfigFileEnv, filepath.Join(root, "archive-config.json"))
 	t.Setenv(rawArchiveHostEnv, "archive.example.test")
 	t.Setenv(rawArchiveUserEnv, "root")
 	t.Setenv(rawArchivePortEnv, "22")
@@ -179,6 +180,7 @@ func TestRawArchiveConfigValidationAndStatus(t *testing.T) {
 	resetRawStore(t)
 	resetRawUploadStore(t)
 	resetRawArchiveState(t)
+	t.Setenv(rawArchiveConfigFileEnv, filepath.Join(t.TempDir(), "missing.json"))
 	t.Setenv(rawArchiveHostEnv, "")
 	cfg := loadRawArchiveConfig()
 	assert.False(t, cfg.Configured())
@@ -195,4 +197,35 @@ func TestRawArchiveConfigValidationAndStatus(t *testing.T) {
 	require.NoError(t, cfg.Validate())
 	status := getRawUploadArchiveStatus(cfg)
 	assert.True(t, status.Configured)
+}
+
+func TestRawArchiveConfigFile(t *testing.T) {
+	root := t.TempDir()
+	keyPath := filepath.Join(root, "key")
+	knownHosts := filepath.Join(root, "known_hosts")
+	require.NoError(t, os.WriteFile(keyPath, []byte("key"), 0o600))
+	require.NoError(t, os.WriteFile(knownHosts, []byte(""), 0o600))
+	configPath := filepath.Join(root, "config.json")
+	require.NoError(t, os.WriteFile(configPath, []byte(`{
+		"host": "archive.example.test",
+		"user": "root",
+		"port": "49842",
+		"key": "`+keyPath+`",
+		"known_hosts": "`+knownHosts+`",
+		"remote_dir": "/data/trajectory-archive",
+		"auto_delete": false
+	}`), 0o600))
+	t.Setenv(rawArchiveConfigFileEnv, configPath)
+	t.Setenv(rawArchiveHostEnv, "")
+	t.Setenv(rawArchiveKeyEnv, "")
+	t.Setenv(rawArchiveKnownHostsEnv, "")
+	t.Setenv(rawArchivePortEnv, "")
+	t.Setenv(rawArchiveAutoDeleteEnv, "")
+	cfg := loadRawArchiveConfig()
+	require.NoError(t, cfg.Validate())
+	assert.Equal(t, "49842", cfg.Port)
+	assert.False(t, cfg.AutoDelete)
+	t.Setenv(rawArchiveHostEnv, "override.example.test")
+	cfg = loadRawArchiveConfig()
+	assert.Equal(t, "override.example.test", cfg.Host)
 }

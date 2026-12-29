@@ -38,6 +38,7 @@ const (
 )
 
 const (
+	rawArchiveConfigFileEnv      = "CONVERSATION_RAW_ARCHIVE_CONFIG"
 	rawArchiveHostEnv            = "CONVERSATION_RAW_ARCHIVE_HOST"
 	rawArchiveUserEnv            = "CONVERSATION_RAW_ARCHIVE_USER"
 	rawArchivePortEnv            = "CONVERSATION_RAW_ARCHIVE_PORT"
@@ -49,6 +50,7 @@ const (
 	rawArchiveTgvaultDataEnv     = "CONVERSATION_RAW_TGVAULT_DATA_DIR"
 	rawArchiveTgvaultRemoteEnv   = "CONVERSATION_RAW_TGVAULT_REMOTE_DIR"
 	rawArchiveAutoDeleteEnv      = "CONVERSATION_RAW_ARCHIVE_AUTO_DELETE"
+	rawArchiveDefaultConfigFile  = "/data/rawdata-archive/config.json"
 	rawArchiveSSHTimeout         = 30 * time.Second
 	rawArchiveTransferTimeout    = 12 * time.Hour
 	rawArchiveTgvaultTimeout     = 24 * time.Hour
@@ -119,6 +121,20 @@ type rawArchiveConfig struct {
 	AutoDelete       bool
 }
 
+type rawArchiveConfigFile struct {
+	Host             string `json:"host"`
+	User             string `json:"user"`
+	Port             string `json:"port"`
+	KeyPath          string `json:"key"`
+	KnownHostsPath   string `json:"known_hosts"`
+	RemoteDir        string `json:"remote_dir"`
+	TGVaultBin       string `json:"tgvault_bin"`
+	TGVaultEnvFile   string `json:"tgvault_env_file"`
+	TGVaultDataDir   string `json:"tgvault_data_dir"`
+	TGVaultRemoteDir string `json:"tgvault_remote_dir"`
+	AutoDelete       *bool  `json:"auto_delete,omitempty"`
+}
+
 func (cfg rawArchiveConfig) archiveTarget(archiveName string) string {
 	return path.Join(cfg.RemoteDir, archiveName)
 }
@@ -135,25 +151,56 @@ func envOrDefault(key, fallback string) string {
 }
 
 func loadRawArchiveConfig() rawArchiveConfig {
-	autoDelete := true
-	if raw := strings.TrimSpace(os.Getenv(rawArchiveAutoDeleteEnv)); raw != "" {
-		if parsed, err := strconv.ParseBool(raw); err == nil {
-			autoDelete = parsed
+	cfg := rawArchiveConfig{
+		User:             "root",
+		Port:             "22",
+		RemoteDir:        "/data/trajectory-archive",
+		TGVaultBin:       "/opt/tgvault/bin/tgvault",
+		TGVaultEnvFile:   "/opt/tgvault/.env",
+		TGVaultDataDir:   "/root/.tgvault",
+		TGVaultRemoteDir: "/轨迹备份",
+		AutoDelete:       true,
+	}
+	configPath := envOrDefault(rawArchiveConfigFileEnv, rawArchiveDefaultConfigFile)
+	if data, err := os.ReadFile(configPath); err == nil {
+		var file rawArchiveConfigFile
+		if common.Unmarshal(data, &file) == nil {
+			apply := func(dst *string, value string) {
+				if value = strings.TrimSpace(value); value != "" {
+					*dst = value
+				}
+			}
+			apply(&cfg.Host, file.Host)
+			apply(&cfg.User, file.User)
+			apply(&cfg.Port, file.Port)
+			apply(&cfg.KeyPath, file.KeyPath)
+			apply(&cfg.KnownHostsPath, file.KnownHostsPath)
+			apply(&cfg.RemoteDir, file.RemoteDir)
+			apply(&cfg.TGVaultBin, file.TGVaultBin)
+			apply(&cfg.TGVaultEnvFile, file.TGVaultEnvFile)
+			apply(&cfg.TGVaultDataDir, file.TGVaultDataDir)
+			apply(&cfg.TGVaultRemoteDir, file.TGVaultRemoteDir)
+			if file.AutoDelete != nil {
+				cfg.AutoDelete = *file.AutoDelete
+			}
 		}
 	}
-	return rawArchiveConfig{
-		Host:             strings.TrimSpace(os.Getenv(rawArchiveHostEnv)),
-		User:             envOrDefault(rawArchiveUserEnv, "root"),
-		Port:             envOrDefault(rawArchivePortEnv, "22"),
-		KeyPath:          strings.TrimSpace(os.Getenv(rawArchiveKeyEnv)),
-		KnownHostsPath:   strings.TrimSpace(os.Getenv(rawArchiveKnownHostsEnv)),
-		RemoteDir:        envOrDefault(rawArchiveDirEnv, "/data/trajectory-archive"),
-		TGVaultBin:       envOrDefault(rawArchiveTgvaultBinEnv, "/opt/tgvault/bin/tgvault"),
-		TGVaultEnvFile:   envOrDefault(rawArchiveTgvaultEnvFileEnv, "/opt/tgvault/.env"),
-		TGVaultDataDir:   envOrDefault(rawArchiveTgvaultDataEnv, "/root/.tgvault"),
-		TGVaultRemoteDir: envOrDefault(rawArchiveTgvaultRemoteEnv, "/轨迹备份"),
-		AutoDelete:       autoDelete,
+	cfg.Host = envOrDefault(rawArchiveHostEnv, cfg.Host)
+	cfg.User = envOrDefault(rawArchiveUserEnv, cfg.User)
+	cfg.Port = envOrDefault(rawArchivePortEnv, cfg.Port)
+	cfg.KeyPath = envOrDefault(rawArchiveKeyEnv, cfg.KeyPath)
+	cfg.KnownHostsPath = envOrDefault(rawArchiveKnownHostsEnv, cfg.KnownHostsPath)
+	cfg.RemoteDir = envOrDefault(rawArchiveDirEnv, cfg.RemoteDir)
+	cfg.TGVaultBin = envOrDefault(rawArchiveTgvaultBinEnv, cfg.TGVaultBin)
+	cfg.TGVaultEnvFile = envOrDefault(rawArchiveTgvaultEnvFileEnv, cfg.TGVaultEnvFile)
+	cfg.TGVaultDataDir = envOrDefault(rawArchiveTgvaultDataEnv, cfg.TGVaultDataDir)
+	cfg.TGVaultRemoteDir = envOrDefault(rawArchiveTgvaultRemoteEnv, cfg.TGVaultRemoteDir)
+	if raw := strings.TrimSpace(os.Getenv(rawArchiveAutoDeleteEnv)); raw != "" {
+		if parsed, err := strconv.ParseBool(raw); err == nil {
+			cfg.AutoDelete = parsed
+		}
 	}
+	return cfg
 }
 
 func (cfg rawArchiveConfig) Validate() error {
