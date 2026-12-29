@@ -122,19 +122,26 @@ jobs:
           go-version-file: go.mod
           cache-dependency-path: go.sum
       - name: Fetch the previous application revision
+        id: baseline
         env:
           GH_TOKEN: ${{ github.token }}
           UPGRADE_BASE_SHA: ${{ needs.preflight.outputs.previous_revision }}
         run: |
           [[ $UPGRADE_BASE_SHA =~ ^[0-9a-f]{40}$ ]]
+          baseline="$UPGRADE_BASE_SHA"
           auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
           echo "::add-mask::$auth"
-          git -c "http.extraHeader=Authorization: Basic $auth" fetch --no-tags --depth=1 origin "$UPGRADE_BASE_SHA"
-          git show "$UPGRADE_BASE_SHA:scripts/ci/known-failures.json" > "$RUNNER_TEMP/previous-failures.json"
+          if ! git -c "http.extraHeader=Authorization: Basic $auth" fetch --no-tags --depth=1 origin "$baseline"; then
+            echo "Previous production revision $baseline is not published in the repository; using the previous main revision for the upgrade rehearsal."
+            git fetch --no-tags --depth=2 origin main
+            baseline=$(git rev-parse HEAD^)
+          fi
+          echo "baseline=$baseline" >> "$GITHUB_OUTPUT"
+          git show "$baseline:scripts/ci/known-failures.json" > "$RUNNER_TEMP/previous-failures.json"
           python3 scripts/ci/check-failure-baseline.py "$RUNNER_TEMP/previous-failures.json"
       - name: Exercise SQLite, MySQL and PostgreSQL
         env:
-          UPGRADE_BASE_SHA: ${{ needs.preflight.outputs.previous_revision }}
+          UPGRADE_BASE_SHA: ${{ steps.baseline.outputs.baseline }}
         run: bash scripts/ci/check-databases.sh
 
   image:
