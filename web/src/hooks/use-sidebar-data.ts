@@ -29,6 +29,7 @@ import {
   Key,
   LayoutDashboard,
   ListChecks,
+  Handshake,
   ListTodo,
   MessageSquare,
   PlugZap,
@@ -250,6 +251,13 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
           title: t('Questionnaires'),
           url: '/questionnaires',
           icon: ListChecks,
+        },
+        {
+          // 资源对接：位于问卷调查下一项，用户提交上下游/路人资源信息。
+          id: 'resource-match',
+          title: t('Resource Match'),
+          url: '/resource-match',
+          icon: Handshake,
         },
       ],
     },

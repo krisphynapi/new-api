@@ -122,6 +122,12 @@ export const DEFAULT_SIDEBAR_STRUCTURE: SidebarStructureSection[] = [
         url: '/questionnaires',
         icon: 'list-checks',
       },
+      {
+        id: 'resource-match',
+        title: 'Resource Match',
+        url: '/resource-match',
+        icon: 'handshake',
+      },
     ],
   },
   {

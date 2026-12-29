@@ -57,6 +57,7 @@ import { Route as AuthenticatedProfileIndexRouteImport } from './routes/_authent
 import { Route as AuthenticatedQqBindingsIndexRouteImport } from './routes/_authenticated/qq-bindings/index'
 import { Route as AuthenticatedQuestionnairesIndexRouteImport } from './routes/_authenticated/questionnaires/index'
 import { Route as AuthenticatedRequestProcessingIndexRouteImport } from './routes/_authenticated/request-processing/index'
+import { Route as AuthenticatedResourceMatchIndexRouteImport } from './routes/_authenticated/resource-match/index'
 import { Route as AuthenticatedRiceIndexRouteImport } from './routes/_authenticated/rice/index'
 import { Route as AuthenticatedRiceAdminRouteImport } from './routes/_authenticated/rice/admin'
 import { Route as AuthenticatedSecurityIndexRouteImport } from './routes/_authenticated/security/index'
@@ -353,6 +354,12 @@ const AuthenticatedRequestProcessingIndexRoute =
     path: '/request-processing/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedResourceMatchIndexRoute =
+  AuthenticatedResourceMatchIndexRouteImport.update({
+    id: '/resource-match/',
+    path: '/resource-match/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedRiceIndexRoute = AuthenticatedRiceIndexRouteImport.update({
   id: '/rice/',
   path: '/rice/',
@@ -621,6 +628,7 @@ export interface FileRoutesByFullPath {
   '/qq-bindings/': typeof AuthenticatedQqBindingsIndexRoute
   '/questionnaires/': typeof AuthenticatedQuestionnairesIndexRoute
   '/request-processing/': typeof AuthenticatedRequestProcessingIndexRoute
+  '/resource-match/': typeof AuthenticatedResourceMatchIndexRoute
   '/rice/': typeof AuthenticatedRiceIndexRoute
   '/security/': typeof AuthenticatedSecurityIndexRoute
   '/system-info/': typeof AuthenticatedSystemInfoIndexRoute
@@ -705,6 +713,7 @@ export interface FileRoutesByTo {
   '/qq-bindings': typeof AuthenticatedQqBindingsIndexRoute
   '/questionnaires': typeof AuthenticatedQuestionnairesIndexRoute
   '/request-processing': typeof AuthenticatedRequestProcessingIndexRoute
+  '/resource-match': typeof AuthenticatedResourceMatchIndexRoute
   '/rice': typeof AuthenticatedRiceIndexRoute
   '/security': typeof AuthenticatedSecurityIndexRoute
   '/system-info': typeof AuthenticatedSystemInfoIndexRoute
@@ -793,6 +802,7 @@ export interface FileRoutesById {
   '/_authenticated/qq-bindings/': typeof AuthenticatedQqBindingsIndexRoute
   '/_authenticated/questionnaires/': typeof AuthenticatedQuestionnairesIndexRoute
   '/_authenticated/request-processing/': typeof AuthenticatedRequestProcessingIndexRoute
+  '/_authenticated/resource-match/': typeof AuthenticatedResourceMatchIndexRoute
   '/_authenticated/rice/': typeof AuthenticatedRiceIndexRoute
   '/_authenticated/security/': typeof AuthenticatedSecurityIndexRoute
   '/_authenticated/system-info/': typeof AuthenticatedSystemInfoIndexRoute
@@ -880,6 +890,7 @@ export interface FileRouteTypes {
     | '/qq-bindings/'
     | '/questionnaires/'
     | '/request-processing/'
+    | '/resource-match/'
     | '/rice/'
     | '/security/'
     | '/system-info/'
@@ -964,6 +975,7 @@ export interface FileRouteTypes {
     | '/qq-bindings'
     | '/questionnaires'
     | '/request-processing'
+    | '/resource-match'
     | '/rice'
     | '/security'
     | '/system-info'
@@ -1051,6 +1063,7 @@ export interface FileRouteTypes {
     | '/_authenticated/qq-bindings/'
     | '/_authenticated/questionnaires/'
     | '/_authenticated/request-processing/'
+    | '/_authenticated/resource-match/'
     | '/_authenticated/rice/'
     | '/_authenticated/security/'
     | '/_authenticated/system-info/'
@@ -1446,6 +1459,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedRequestProcessingIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/resource-match/': {
+      id: '/_authenticated/resource-match/'
+      path: '/resource-match'
+      fullPath: '/resource-match/'
+      preLoaderRoute: typeof AuthenticatedResourceMatchIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/rice/': {
       id: '/_authenticated/rice/'
       path: '/rice'
@@ -1831,6 +1851,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedQqBindingsIndexRoute: typeof AuthenticatedQqBindingsIndexRoute
   AuthenticatedQuestionnairesIndexRoute: typeof AuthenticatedQuestionnairesIndexRoute
   AuthenticatedRequestProcessingIndexRoute: typeof AuthenticatedRequestProcessingIndexRoute
+  AuthenticatedResourceMatchIndexRoute: typeof AuthenticatedResourceMatchIndexRoute
   AuthenticatedRiceIndexRoute: typeof AuthenticatedRiceIndexRoute
   AuthenticatedSecurityIndexRoute: typeof AuthenticatedSecurityIndexRoute
   AuthenticatedSystemInfoIndexRoute: typeof AuthenticatedSystemInfoIndexRoute
@@ -1876,6 +1897,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedQuestionnairesIndexRoute: AuthenticatedQuestionnairesIndexRoute,
   AuthenticatedRequestProcessingIndexRoute:
     AuthenticatedRequestProcessingIndexRoute,
+  AuthenticatedResourceMatchIndexRoute: AuthenticatedResourceMatchIndexRoute,
   AuthenticatedRiceIndexRoute: AuthenticatedRiceIndexRoute,
   AuthenticatedSecurityIndexRoute: AuthenticatedSecurityIndexRoute,
   AuthenticatedSystemInfoIndexRoute: AuthenticatedSystemInfoIndexRoute,

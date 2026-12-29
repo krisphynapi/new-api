@@ -126,6 +126,19 @@ func SetApiRouter(router *gin.Engine) {
 			surveyAdminRoute.DELETE("/surveys/:id", middleware.RequirePermission(authz.SurveyWrite), controller.AdminDeleteSurvey)
 			surveyAdminRoute.GET("/surveys/:id/responses", middleware.RequirePermission(authz.SurveyRead), controller.AdminListSurveyResponses)
 		}
+		// 资源对接：登录用户提交/查看自己的记录；管理员查看全部并更新处理状态。
+		resourceMatchRoute := apiRouter.Group("/resource-match")
+		resourceMatchRoute.Use(middleware.UserAuth())
+		{
+			resourceMatchRoute.POST("/submissions", middleware.CriticalRateLimit(), middleware.UserCriticalRateLimit("resource-match"), middleware.DisableCache(), controller.CreateResourceMatch)
+			resourceMatchRoute.GET("/mine", controller.GetMyResourceMatches)
+		}
+		resourceMatchAdminRoute := apiRouter.Group("/resource-match/admin")
+		resourceMatchAdminRoute.Use(middleware.AdminAuth())
+		{
+			resourceMatchAdminRoute.GET("/submissions", controller.AdminListResourceMatches)
+			resourceMatchAdminRoute.PATCH("/submissions/:id/status", middleware.CriticalRateLimit(), middleware.DisableCache(), controller.AdminUpdateResourceMatchStatus)
+		}
 		// 工单系统（spec 315）：用户建单/追问/关闭；管理员回复与改状态。
 		ticketRoute := apiRouter.Group("/ticket")
 		ticketRoute.Use(middleware.UserAuth())

@@ -164,6 +164,7 @@ describe('security sidebar visibility', () => {
       'Profile',
       'Security & Access',
       'Questionnaires',
+      'Resource Match',
     ])
     expect(
       result.current
