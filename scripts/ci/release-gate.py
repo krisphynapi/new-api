@@ -490,6 +490,23 @@ def prune_state(state, keep=3):
                 path.unlink(missing_ok=True)
 
 
+def remove_orphan_workers(state, containers, primary):
+    if not primary:
+        return
+    for line in containers:
+        parts = line.split("\t")
+        if len(parts) != 3:
+            continue
+        name, status, _ = parts
+        if not name.startswith(WORKER_PREFIX) or status not in ("exited", "dead"):
+            continue
+        tag = name[len(WORKER_PREFIX):]
+        if not re.fullmatch(r"[a-f0-9]{40}", tag):
+            continue
+        if not (state / f"node-{tag}.json").is_file():
+            run(DOCKER + ["rm", "-f", name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
 def cleanup(config, state):
     try:
         result = run(DOCKER + ["ps", "-a", "--no-trunc", "--format", "{{.Names}}\t{{.State}}\t{{.Image}}"],
@@ -511,6 +528,7 @@ def cleanup(config, state):
         if is_primary(config):
             prune_release_images(BUILD_DOCKER, set())
         prune_state(state)
+        remove_orphan_workers(state, containers, is_primary(config))
     except RELEASE_FAILURES as error:
         print(f"Release cleanup skipped: {error}", file=sys.stderr, flush=True)
 
