@@ -256,24 +256,25 @@ class GitHubImageFetchTest(unittest.TestCase):
         repository = "krisphynapi/new-api"
         previous = "4" * 40
         manifest = "sha256:" + "5" * 64
-        zipped = io.BytesIO()
-        with zipfile.ZipFile(zipped, "w") as file:
-            file.writestr("production-build.json", json.dumps(dict(revision=REVISION, image_id=IMAGE,
-                          previous_revision=previous, manifest_digest=manifest, run_id="123", run_attempt="2")))
-        responses = [
-            json.dumps({"workflow_runs": [dict(head_sha=REVISION, head_branch="main", event="workflow_dispatch",
-                        conclusion="success", head_repository={"full_name": repository}, id=123, run_attempt=2)]}).encode(),
-            json.dumps({"artifacts": [dict(name="production-build-2", id=456, expired=False,
-                                             size_in_bytes=len(zipped.getvalue()))]}).encode(),
-            zipped.getvalue(),
-        ]
-        for active, expected in [(previous, (manifest, 123)), ("6" * 40, None)]:
-            with self.subTest(active=active), patch.object(gate.HTTP, "open", side_effect=map(io.BytesIO, responses)):
-                if expected:
-                    self.assertEqual(gate.github_production_build(repository, REVISION, IMAGE, active, "fixture"), expected)
-                else:
-                    with self.assertRaisesRegex(gate.ReleaseError, "No successful production CI run"):
-                        gate.github_production_build(repository, REVISION, IMAGE, active, "fixture")
+        for event in ("workflow_dispatch", "push"):
+            zipped = io.BytesIO()
+            with zipfile.ZipFile(zipped, "w") as file:
+                file.writestr("production-build.json", json.dumps(dict(revision=REVISION, image_id=IMAGE,
+                              previous_revision=previous, manifest_digest=manifest, run_id="123", run_attempt="2")))
+            responses = [
+                json.dumps({"workflow_runs": [dict(head_sha=REVISION, head_branch="main", event=event,
+                            conclusion="success", head_repository={"full_name": repository}, id=123, run_attempt=2)]}).encode(),
+                json.dumps({"artifacts": [dict(name="production-build-2", id=456, expired=False,
+                                                 size_in_bytes=len(zipped.getvalue()))]}).encode(),
+                zipped.getvalue(),
+            ]
+            for active, expected in [(previous, (manifest, 123)), ("6" * 40, None)]:
+                with self.subTest(event=event, active=active), patch.object(gate.HTTP, "open", side_effect=map(io.BytesIO, responses)):
+                    if expected:
+                        self.assertEqual(gate.github_production_build(repository, REVISION, IMAGE, active, "fixture"), expected)
+                    else:
+                        with self.assertRaisesRegex(gate.ReleaseError, "No successful production CI run"):
+                            gate.github_production_build(repository, REVISION, IMAGE, active, "fixture")
 
 
 class ClusterReleaseTest(unittest.TestCase):
