@@ -98,6 +98,10 @@ func SendEmail(subject string, receiver string, content string) error {
 	if SendEmailHook != nil {
 		return SendEmailHook(subject, receiver, content)
 	}
+	// 投递前确认收件域名真的能收信，避免把验证邮件发到不存在的地址后产生退信。
+	if err := ValidateEmailDeliverable(receiver); err != nil {
+		return err
+	}
 	// 发信统一走账号池（含旧配置动态迁移；见 GetEmailAccountPool）。
 	// 池为空时明确报错，不再静默走隐藏的传统路径。
 	pool := GetEmailAccountPool()
