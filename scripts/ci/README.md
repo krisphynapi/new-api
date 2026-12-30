@@ -2,7 +2,9 @@
 
 生产主线是单生产节点，`release_role` 为 `standalone`。该节点在本机运行 OpenResty、PostgreSQL、Redis、Web 槽和唯一的后台 worker。旧节点可以保留为冷备，不接收发布流量，也不参与 DNS 权重。需要临时双节点切换时，保留 `primary` 与 `edge` 模式，配置 `edge_ssh` 后仍可走原有扩展节点流程。
 
-日常发布完全在 GitHub Actions 云端完成，不依赖本地电脑或本地签名密钥。PR 只运行 `CI` 检查。合并后在 GitHub `main` 手动运行 `New API production build`，不需要填写输入参数。该工作流先通过受限 SSH 读取当前生产 revision，再运行 Go、前端和数据库迁移检查，成功后将 `linux/amd64` 镜像发布到私有 `ghcr.io/krisphynapi/new-api`，并上传 `production-build-<attempt>` 凭证。构建成功后，`New API production release` 由 `workflow_run` 自动触发，在 GitHub Actions 内使用 `NEW_API_RELEASE_SIGNING_KEY` 生成 SSH 签名 `prod-*` 标签，再通过受限 SSH 校验签名、CI 凭证和镜像，执行迁移、蓝绿切换、worker 切换和 SSE 冒烟。失败自动回滚。Docker 的 containerd 镜像存储使用清单摘要作为本地 ID，发布门通过清单校验签名绑定的配置摘要。
+日常发布完全在 GitHub Actions 云端完成，不依赖本地电脑或本地签名密钥。`main` 分支已启用保护：所有变更必须通过 PR 和必需的 `CI` 检查后才能合并，禁止直接 push、force push 或管理员绕过。合并到 `main` 后 `push` 会自动触发 `New API production build`（也保留手动 `workflow_dispatch`）；该工作流先通过受限 SSH 读取当前生产 revision，再运行 Go、前端和数据库迁移检查，成功后将 `linux/amd64` 镜像发布到私有 `ghcr.io/krisphynapi/new-api`，并上传 `production-build-<attempt>` 凭证。构建成功后，`New API production release` 由 `workflow_run` 自动触发，在 GitHub Actions 内使用 `NEW_API_RELEASE_SIGNING_KEY` 生成 SSH 签名 `prod-*` 标签，再通过受限 SSH 校验签名、CI 凭证和镜像，执行迁移、蓝绿切换、worker 切换和 SSE 冒烟，并在结束时校验生产 revision 等于触发构建的 GitHub `main` 提交。失败自动回滚。Docker 的 containerd 镜像存储使用清单摘要作为本地 ID，发布门通过清单校验签名绑定的配置摘要。
+
+服务器上的源码目录 `/root/work/new-api` 只作为 GitHub `main` 的只读镜像，必须保持干净并与 `origin/main` 同提交；禁止在服务器上修改源码、手动构建或绕过 CI 发布。
 
 ## 启用前
 
@@ -38,7 +40,7 @@
 ## 发布和恢复
 
 1. PR 通过 `CI` 检查并合并到 `main`。
-2. 在 GitHub Actions 的 `main` 上手动运行 `New API production build`，不需要填写输入。它通过受限 SSH 读取当前生产 revision，运行 Go、前端和数据库迁移契约检查，构建并发布镜像，上传包含 `revision`、`manifest_digest`、`image_id` 和 `previous_revision` 的 `production-build-<attempt>` artifact。
+2. 合并到 `main` 后 `push` 自动运行 `New API production build`；紧急情况下也可在 GitHub Actions 的 `main` 上手动运行，不需要填写输入。它通过受限 SSH 读取当前生产 revision，运行 Go、前端和数据库迁移契约检查，构建并发布镜像，上传包含 `revision`、`manifest_digest`、`image_id` 和 `previous_revision` 的 `production-build-<attempt>` artifact。
 3. 构建成功后，`New API production release` 自动通过 `workflow_run` 启动。它下载构建凭证，在 runner 内生成云签名 `prod-*` 标签，消息为 `deploy sha256:<image_id>`，经受限 SSH 执行 `cluster-fetch` 和 `cluster-release`。发布门验证标签签名、CI 构建凭证、活动 revision、镜像配置摘要和平台，在镜像分发前后检查空闲槽，执行 `--migrate-only`，切换本机槽、启动同镜像的专用 worker 并运行 SSE 冒烟。失败时恢复旧槽和旧 worker。
 4. 发布成功后，步骤摘要和日志中会显示 `release_tag_id=<tag object id>`。紧急回滚在 GitHub 手动运行 `New API production release`，填写该 `release_tag_id`，云端会签名 `rollback <release_tag_id>` 并恢复上一版。留空运行只检查生产发布门状态，不切换流量。
 5. 旧槽由 `new-api-release-maintain.timer` 等 OpenResty 旧 worker 退出后回收。发布中断或 SSH 返回不确定时，重跑同一个发布工作流完成恢复。需要重新部署同一镜像时，重新运行 `New API production build` 生成新的云端签名标签。
