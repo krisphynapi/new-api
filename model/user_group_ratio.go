@@ -26,7 +26,7 @@ type UserGroupRatioOverride struct {
 	Id        int        `json:"id" gorm:"primaryKey"`
 	UserId    int        `json:"user_id" gorm:"not null;uniqueIndex:idx_user_group_ratio_override,priority:1;index"`
 	GroupName string     `json:"group_name" gorm:"type:varchar(64);not null;uniqueIndex:idx_user_group_ratio_override,priority:2"`
-	Ratio     float64    `json:"ratio" gorm:"type:decimal(12,6);not null"`
+	Ratio     float64    `json:"ratio" gorm:"type:decimal(12,6);not null;default:0"`
 	Enabled   bool       `json:"enabled" gorm:"not null;default:true"`
 	ExpiresAt *time.Time `json:"expires_at" gorm:"index"`
 	Note      string     `json:"note" gorm:"type:varchar(255);not null;default:''"`

@@ -1177,16 +1177,18 @@ func TestRawUploadRecoversOrphanedMarkersAfterManualDeletion(t *testing.T) {
 			status, err := GetRawUploadStatus()
 			require.NoError(t, err)
 			assert.Empty(t, status.Chunks)
-			assert.Equal(t, 1, status.Summary.UnexportedRecords)
+			assert.Equal(t, 1, status.Summary.UploadedRecords)
+			assert.Zero(t, status.Summary.UnexportedRecords)
 
 			prepared, err := PrepareRawUpload(true)
 			require.NoError(t, err)
-			assert.Equal(t, 1, prepared.Created)
+			assert.Zero(t, prepared.Created)
 			items, _, err := ListRaw(RawQuery{})
 			require.NoError(t, err)
 			require.Len(t, items, 1)
-			assert.Equal(t, prepared.Chunks[0].ID, items[0].UploadChunk)
-			assert.Nil(t, items[0].UploadedAt)
+			assert.Equal(t, oldChunkID, items[0].UploadChunk)
+			require.NotNil(t, items[0].UploadedAt)
+			assert.Equal(t, uploadedAt, *items[0].UploadedAt)
 		})
 	}
 }

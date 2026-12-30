@@ -49,6 +49,7 @@ var reservedRouteNamespaces = []string{
 	"/profile",
 	"/redemption-codes",
 	"/request-processing",
+	"/resource-match",
 	"/security",
 	"/subscriptions",
 	"/system-info",
