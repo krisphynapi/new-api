@@ -99,6 +99,13 @@ type RawUploadChunk struct {
 	UploadingAt   *time.Time `json:"uploading_at,omitempty"`
 	CreatedAt     time.Time  `json:"created_at"`
 	UploadedAt    *time.Time `json:"uploaded_at,omitempty"`
+	ArchiveStatus string     `json:"archive_status,omitempty"`
+	ArchivePath   string     `json:"archive_path,omitempty"`
+	ArchiveSize   int64      `json:"archive_size,omitempty"`
+	ArchiveSHA256 string     `json:"archive_sha256,omitempty"`
+	TGPath        string     `json:"tg_path,omitempty"`
+	TGUploadedAt  *time.Time `json:"tg_uploaded_at,omitempty"`
+	ArchiveError  string     `json:"archive_error,omitempty"`
 }
 
 type RawUploadSummary struct {
@@ -128,6 +135,7 @@ type RawUploadStatus struct {
 	Chunks   []RawUploadChunk       `json:"chunks"`
 	Summary  RawUploadSummary       `json:"summary"`
 	Prepare  RawUploadPrepareStatus `json:"prepare"`
+	Archive  RawUploadArchiveStatus `json:"archive"`
 }
 
 type RawUploadPrepareResult struct {
@@ -496,6 +504,10 @@ func cloneRawUploadChunk(chunk RawUploadChunk) RawUploadChunk {
 		uploadingAt := *chunk.UploadingAt
 		chunk.UploadingAt = &uploadingAt
 	}
+	if chunk.TGUploadedAt != nil {
+		tgUploadedAt := *chunk.TGUploadedAt
+		chunk.TGUploadedAt = &tgUploadedAt
+	}
 	return chunk
 }
 
@@ -641,6 +653,7 @@ func GetRawUploadStatus() (RawUploadStatus, error) {
 		Chunks:   chunks,
 		Summary:  rawUploadSummaryLocked(),
 		Prepare:  prepare,
+		Archive:  getRawUploadArchiveStatus(loadRawArchiveConfig()),
 	}, nil
 }
 
@@ -1887,16 +1900,18 @@ func DeleteUploadedRawData() (RawUploadDeleteResult, error) {
 func StartRawUploadTask() {
 	rawUploadTaskOnce.Do(func() {
 		go func() {
+			run := func() {
+				ctx, cancel := context.WithTimeout(context.Background(), rawArchiveTransferTimeout)
+				defer cancel()
+				if err := RunRawUploadAutomationOnce(ctx); err != nil {
+					common.SysError(common.LogText("rawdata automation failed: %v", err))
+				}
+			}
+			run()
 			ticker := time.NewTicker(10 * time.Minute)
 			defer ticker.Stop()
 			for range ticker.C {
-				settings := loadRawUploadSettings()
-				if ValidateRawUploadSettings(settings) != nil {
-					continue
-				}
-				if _, err := StartRawUploadPrepare(); err != nil {
-					common.SysError(common.LogText("failed to start rawdata upload prepare: %v", err))
-				}
+				run()
 			}
 		}()
 	})

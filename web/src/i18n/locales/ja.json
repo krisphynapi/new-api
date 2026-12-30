@@ -11900,6 +11900,27 @@
     "Archive": "Archive",
     "Restore to pending": "Restore to pending",
     "Connect upstream suppliers and downstream demand. Tell us who you are and what you can offer or need.": "Connect upstream suppliers and downstream demand. Tell us who you are and what you can offer or need.",
-    "Match management": "Match management"
+    "Match management": "Match management",
+    "When unexported Rawdata reaches 10 GiB per model, a JSONL chunk is generated and uploaded to S3 automatically, then compressed with xz and archived to tgvault and the archive server before local rawdata is removed. Manual controls remain available for recovery.": "モデルごとの未エクスポート Rawdata が 10 GiB に達すると、JSONL を自動生成して S3 にアップロードし、xz で圧縮して tgvault とアーカイブサーバーへ保存し、検証後にローカル rawdata を削除します。手動ボタンは復旧用に残しています。",
+    "Automatic archive pipeline": "自動アーカイブパイプライン",
+    "Archive enabled": "自動アーカイブが有効",
+    "Archive not configured": "アーカイブ未設定",
+    "Archive error": "アーカイブエラー",
+    "Archiving...": "アーカイブ中…",
+    "Archive stage: {{stage}}": "アーカイブ段階：{{stage}}",
+    "tgvault path: {{path}}": "tgvault パス：{{path}}",
+    "Archived {{count}} chunks. Latest: {{file}}": "{{count}} 個のチャンクをアーカイブ済み。最新：{{file}}",
+    "Preparing JSONL": "JSONL を準備中",
+    "Uploading to S3": "S3 へアップロード中",
+    "Compressing with xz": "xz で圧縮中",
+    "Transferring to archive server": "アーカイブサーバーへ転送中",
+    "Uploading to tgvault": "tgvault へアップロード中",
+    "Verifying archives": "アーカイブを検証中",
+    "Removing local rawdata": "ローカル rawdata を削除中",
+    "Archive idle": "アーカイブ待機中",
+    "Auto-delete after archive": "アーカイブ後に自動削除",
+    "Delete local Rawdata and generated JSONL only after S3 upload, archive server transfer and tgvault upload are fully verified.": "S3 アップロード、アーカイブサーバーへの転送、tgvault へのアップロードがすべて検証された後にのみ、ローカル Rawdata と生成済み JSONL を削除します。",
+    "Archive auto-delete setting updated": "アーカイブの自動削除設定を更新しました",
+    "Failed to save archive settings": "アーカイブ設定の保存に失敗しました"
   }
 }

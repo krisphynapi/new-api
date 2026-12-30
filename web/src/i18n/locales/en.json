@@ -11932,6 +11932,27 @@
     "Group discount deleted": "Group discount deleted",
     "Failed to delete group discount": "Failed to delete group discount",
     "Delete group discount": "Delete group discount",
-    "Delete the custom ratio for {{username}} in \"{{group}}\"? It will fall back to the user-group override or base ratio.": "Delete the custom ratio for {{username}} in \"{{group}}\"? It will fall back to the user-group override or base ratio."
+    "Delete the custom ratio for {{username}} in \"{{group}}\"? It will fall back to the user-group override or base ratio.": "Delete the custom ratio for {{username}} in \"{{group}}\"? It will fall back to the user-group override or base ratio.",
+    "When unexported Rawdata reaches 10 GiB per model, a JSONL chunk is generated and uploaded to S3 automatically, then compressed with xz and archived to tgvault and the archive server before local rawdata is removed. Manual controls remain available for recovery.": "When unexported Rawdata reaches 10 GiB per model, a JSONL chunk is generated and uploaded to S3 automatically, then compressed with xz and archived to tgvault and the archive server before local rawdata is removed. Manual controls remain available for recovery.",
+    "Automatic archive pipeline": "Automatic archive pipeline",
+    "Archive enabled": "Archive enabled",
+    "Archive not configured": "Archive not configured",
+    "Archive error": "Archive error",
+    "Archiving...": "Archiving...",
+    "Archive stage: {{stage}}": "Archive stage: {{stage}}",
+    "tgvault path: {{path}}": "tgvault path: {{path}}",
+    "Archived {{count}} chunks. Latest: {{file}}": "Archived {{count}} chunks. Latest: {{file}}",
+    "Preparing JSONL": "Preparing JSONL",
+    "Uploading to S3": "Uploading to S3",
+    "Compressing with xz": "Compressing with xz",
+    "Transferring to archive server": "Transferring to archive server",
+    "Uploading to tgvault": "Uploading to tgvault",
+    "Verifying archives": "Verifying archives",
+    "Removing local rawdata": "Removing local rawdata",
+    "Archive idle": "Archive idle",
+    "Auto-delete after archive": "Auto-delete after archive",
+    "Delete local Rawdata and generated JSONL only after S3 upload, archive server transfer and tgvault upload are fully verified.": "Delete local Rawdata and generated JSONL only after S3 upload, archive server transfer and tgvault upload are fully verified.",
+    "Archive auto-delete setting updated": "Archive auto-delete setting updated",
+    "Failed to save archive settings": "Failed to save archive settings"
   }
 }

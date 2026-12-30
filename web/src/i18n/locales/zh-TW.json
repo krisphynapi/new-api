@@ -11932,6 +11932,27 @@
     "Group discount deleted": "分組優惠已刪除",
     "Failed to delete group discount": "刪除分組優惠失敗",
     "Delete group discount": "刪除分組優惠",
-    "Delete the custom ratio for {{username}} in \"{{group}}\"? It will fall back to the user-group override or base ratio.": "確定刪除 {{username}} 在「{{group}}」的專屬倍率嗎？刪除後將回退到使用者分組優惠或基礎倍率。"
+    "Delete the custom ratio for {{username}} in \"{{group}}\"? It will fall back to the user-group override or base ratio.": "確定刪除 {{username}} 在「{{group}}」的專屬倍率嗎？刪除後將回退到使用者分組優惠或基礎倍率。",
+    "When unexported Rawdata reaches 10 GiB per model, a JSONL chunk is generated and uploaded to S3 automatically, then compressed with xz and archived to tgvault and the archive server before local rawdata is removed. Manual controls remain available for recovery.": "當單一模型未匯出的 Rawdata 達到 10 GiB 時，會自動產生 JSONL 並上傳到 S3，接著用 xz 壓縮歸檔到 tgvault 與歸檔伺服器，驗證通過後清理本機 rawdata。手動按鈕保留用於復原處理。",
+    "Automatic archive pipeline": "自動歸檔流水線",
+    "Archive enabled": "自動歸檔已啟用",
+    "Archive not configured": "歸檔未設定",
+    "Archive error": "歸檔失敗",
+    "Archiving...": "歸檔中...",
+    "Archive stage: {{stage}}": "目前階段：{{stage}}",
+    "tgvault path: {{path}}": "tgvault 路徑：{{path}}",
+    "Archived {{count}} chunks. Latest: {{file}}": "已歸檔 {{count}} 個分塊，最新：{{file}}",
+    "Preparing JSONL": "準備 JSONL",
+    "Uploading to S3": "上傳到 S3",
+    "Compressing with xz": "xz 壓縮",
+    "Transferring to archive server": "傳輸到歸檔伺服器",
+    "Uploading to tgvault": "上傳到 tgvault",
+    "Verifying archives": "驗證歸檔",
+    "Removing local rawdata": "清理本機 rawdata",
+    "Archive idle": "閒置",
+    "Auto-delete after archive": "歸檔後自動刪除",
+    "Delete local Rawdata and generated JSONL only after S3 upload, archive server transfer and tgvault upload are fully verified.": "僅在 S3 上傳、歸檔伺服器傳輸和 tgvault 上傳全部校驗成功後，才刪除本地 Rawdata 和已產生的 JSONL。",
+    "Archive auto-delete setting updated": "歸檔自動刪除設定已更新",
+    "Failed to save archive settings": "儲存歸檔設定失敗"
   }
 }

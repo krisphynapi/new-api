@@ -11900,6 +11900,27 @@
     "Archive": "Archive",
     "Restore to pending": "Restore to pending",
     "Connect upstream suppliers and downstream demand. Tell us who you are and what you can offer or need.": "Connect upstream suppliers and downstream demand. Tell us who you are and what you can offer or need.",
-    "Match management": "Match management"
+    "Match management": "Match management",
+    "When unexported Rawdata reaches 10 GiB per model, a JSONL chunk is generated and uploaded to S3 automatically, then compressed with xz and archived to tgvault and the archive server before local rawdata is removed. Manual controls remain available for recovery.": "Khi Rawdata chưa xuất của từng mô hình đạt 10 GiB, JSONL sẽ tự động được tạo và tải lên S3, sau đó nén bằng xz và lưu trữ vào tgvault cùng máy chủ lưu trữ trước khi xóa rawdata cục bộ. Các nút thủ công vẫn được giữ để khôi phục.",
+    "Automatic archive pipeline": "Luồng lưu trữ tự động",
+    "Archive enabled": "Đã bật lưu trữ tự động",
+    "Archive not configured": "Chưa cấu hình lưu trữ",
+    "Archive error": "Lỗi lưu trữ",
+    "Archiving...": "Đang lưu trữ…",
+    "Archive stage: {{stage}}": "Giai đoạn lưu trữ: {{stage}}",
+    "tgvault path: {{path}}": "Đường dẫn tgvault: {{path}}",
+    "Archived {{count}} chunks. Latest: {{file}}": "Đã lưu trữ {{count}} khối. Mới nhất: {{file}}",
+    "Preparing JSONL": "Đang chuẩn bị JSONL",
+    "Uploading to S3": "Đang tải lên S3",
+    "Compressing with xz": "Đang nén bằng xz",
+    "Transferring to archive server": "Đang chuyển tới máy chủ lưu trữ",
+    "Uploading to tgvault": "Đang tải lên tgvault",
+    "Verifying archives": "Đang xác minh lưu trữ",
+    "Removing local rawdata": "Đang xóa rawdata cục bộ",
+    "Archive idle": "Lưu trữ đang chờ",
+    "Auto-delete after archive": "Tự động xóa sau khi lưu trữ",
+    "Delete local Rawdata and generated JSONL only after S3 upload, archive server transfer and tgvault upload are fully verified.": "Chỉ xóa Rawdata cục bộ và JSONL đã tạo sau khi kiểm tra xong tải lên S3, truyền tới máy chủ lưu trữ và tải lên tgvault.",
+    "Archive auto-delete setting updated": "Đã cập nhật cài đặt tự động xóa sau lưu trữ",
+    "Failed to save archive settings": "Không thể lưu cài đặt lưu trữ"
   }
 }

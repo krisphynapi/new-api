@@ -11900,6 +11900,27 @@
     "Archive": "Archive",
     "Restore to pending": "Restore to pending",
     "Connect upstream suppliers and downstream demand. Tell us who you are and what you can offer or need.": "Connect upstream suppliers and downstream demand. Tell us who you are and what you can offer or need.",
-    "Match management": "Match management"
+    "Match management": "Match management",
+    "When unexported Rawdata reaches 10 GiB per model, a JSONL chunk is generated and uploaded to S3 automatically, then compressed with xz and archived to tgvault and the archive server before local rawdata is removed. Manual controls remain available for recovery.": "Lorsque les Rawdata non exportées d’un modèle atteignent 10 Gio, un fichier JSONL est généré et envoyé vers S3 automatiquement, puis compressé avec xz et archivé vers tgvault et le serveur d’archives avant la suppression des rawdata locales. Les contrôles manuels restent disponibles pour la reprise.",
+    "Automatic archive pipeline": "Pipeline d’archivage automatique",
+    "Archive enabled": "Archivage automatique activé",
+    "Archive not configured": "Archivage non configuré",
+    "Archive error": "Erreur d’archivage",
+    "Archiving...": "Archivage…",
+    "Archive stage: {{stage}}": "Étape d’archivage : {{stage}}",
+    "tgvault path: {{path}}": "Chemin tgvault : {{path}}",
+    "Archived {{count}} chunks. Latest: {{file}}": "{{count}} blocs archivés. Dernier : {{file}}",
+    "Preparing JSONL": "Préparation du JSONL",
+    "Uploading to S3": "Envoi vers S3",
+    "Compressing with xz": "Compression avec xz",
+    "Transferring to archive server": "Transfert vers le serveur d’archives",
+    "Uploading to tgvault": "Envoi vers tgvault",
+    "Verifying archives": "Vérification des archives",
+    "Removing local rawdata": "Suppression des rawdata locales",
+    "Archive idle": "Archivage au repos",
+    "Auto-delete after archive": "Supprimer automatiquement après archivage",
+    "Delete local Rawdata and generated JSONL only after S3 upload, archive server transfer and tgvault upload are fully verified.": "Supprime les Rawdata locales et les JSONL générés uniquement après vérification complète de l’envoi S3, du transfert vers le serveur d’archive et de l’envoi tgvault.",
+    "Archive auto-delete setting updated": "Paramètre de suppression automatique mis à jour",
+    "Failed to save archive settings": "Échec de l’enregistrement des paramètres d’archivage"
   }
 }
