@@ -5,7 +5,10 @@ Keep replies to what the task needs; leave out unrequested asides and suggestion
 ## Source of Truth
 
 - GitHub `krisphynapi/new-api` (`origin/main`) is the canonical repository. Start from the current GitHub main branch and send reviewed changes back through a pull request. Check active branches for fixes already running on a production node before releasing.
+- **Mandatory no-drift policy:** every change to `main` — features, fixes, hotfixes, docs, workflows, and production configuration — MUST go through a pull request and pass the required `CI` checks before merge. Direct pushes, force pushes, and admin bypass are forbidden. `main` is protected to enforce this.
+- The HK host source checkout `/root/work/new-api` is a read-only mirror of GitHub `main`; it MUST stay clean and at the same commit as `origin/main`. Never edit, format, commit, build, or hotfix directly on the server. Sync it only by fast-forwarding to GitHub `main`.
 - Build the backend and frontend, commit the changes, then follow [the production runbook](scripts/ci/README.md). Production uses a verified GitHub Actions image and a `prod-*` tag signed inside GitHub Actions. Do not copy files into running containers.
+- Production releases MUST run through the GitHub Actions `New API production build` → `New API production release` pipeline. Every push to `main` triggers the build and then the signed release; the active production revision must equal GitHub `main` HEAD. If the server checkout or production image revision differs from GitHub `main`, treat it as a drift incident: do not hand-fix the server; correct the source through a PR and let CI redeploy.
 - Database migrations are forward-only. Rollback restores the previous application containers, routing and worker. See [BASELINE.md](BASELINE.md) for history.
 
 ## Production Operations

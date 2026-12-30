@@ -23,7 +23,8 @@ jobs:
     if: >-
       ${{
         (github.event_name == 'workflow_run'
-         && github.event.workflow_run.event == 'workflow_dispatch'
+         && (github.event.workflow_run.event == 'workflow_dispatch'
+             || github.event.workflow_run.event == 'push')
          && github.event.workflow_run.head_branch == 'main'
          && github.event.workflow_run.conclusion == 'success')
         || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
@@ -100,6 +101,25 @@ jobs:
           { wc -c < "$tag_file"; cat "$tag_file"; printf '%s\n%s\n' "$GITHUB_ACTOR" "$GHCR_TOKEN"; } |
             bash scripts/ci/remote.sh cluster-fetch
           bash scripts/ci/remote.sh cluster-release < "$tag_file"
+      - name: Verify production revision matches GitHub main
+        if: ${{ github.event_name == 'workflow_run' }}
+        env:
+          NEW_API_CI_SSH_USER: new-api-github
+          NEW_API_CI_SSH_HOST: ${{ vars.NEW_API_CI_SSH_HOST }}
+          NEW_API_CI_SSH_KNOWN_HOSTS: ${{ vars.NEW_API_CI_SSH_KNOWN_HOSTS }}
+          NEW_API_CI_SSH_KEY: ${{ secrets.NEW_API_CI_SSH_KEY }}
+          TARGET_REVISION: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          status=$(bash scripts/ci/remote.sh cluster-status)
+          printf '%s\n' "$status"
+          revision=$(printf '%s\n' "$status" | grep -oE 'revision=[0-9a-f]{40}' | tail -n 1 | cut -d= -f2)
+          if [[ "$revision" != "$TARGET_REVISION" ]]; then
+            echo "::error::Production revision $revision does not match GitHub main $TARGET_REVISION"
+            exit 1
+          fi
+          echo "Production revision matches GitHub main: $revision"
+
       - name: Check production status
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.rollback_tag_id == '' }}
         env:
