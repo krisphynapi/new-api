@@ -1097,12 +1097,13 @@ def github_production_build(repository, revision, image, previous, token):
             raise ReleaseError("GitHub Actions response exceeds the allowed size")
         return body
 
-    query = urlencode({"branch": "main", "event": "workflow_dispatch", "status": "success",
+    query = urlencode({"branch": "main", "status": "success",
                        "head_sha": revision, "per_page": 30})
     runs = json.loads(get(f"/workflows/production-ci.yml/runs?{query}", 1024 * 1024))["workflow_runs"]
     for run_info in runs:
         if (run_info["head_sha"] != revision or run_info["head_branch"] != "main"
-                or run_info["event"] != "workflow_dispatch" or run_info["conclusion"] != "success"
+                or run_info["event"] not in ("workflow_dispatch", "push")
+                or run_info["conclusion"] != "success"
                 or run_info["head_repository"]["full_name"].lower() != repository.lower()):
             continue
         run_id = int(run_info["id"])
