@@ -11908,6 +11908,8 @@
     "Archive error": "アーカイブエラー",
     "Archiving...": "アーカイブ中…",
     "Archive stage: {{stage}}": "アーカイブ段階：{{stage}}",
+    "Stage elapsed: {{duration}}": "この段階の経過時間：{{duration}}",
+    "Archive progress": "アーカイブの進行状況",
     "tgvault path: {{path}}": "tgvault パス：{{path}}",
     "Archived {{count}} chunks. Latest: {{file}}": "{{count}} 個のチャンクをアーカイブ済み。最新：{{file}}",
     "Preparing JSONL": "JSONL を準備中",

@@ -11940,6 +11940,8 @@
     "Archive error": "归档失败",
     "Archiving...": "归档中...",
     "Archive stage: {{stage}}": "当前阶段：{{stage}}",
+    "Stage elapsed: {{duration}}": "当前阶段耗时：{{duration}}",
+    "Archive progress": "归档进度",
     "tgvault path: {{path}}": "tgvault 路径：{{path}}",
     "Archived {{count}} chunks. Latest: {{file}}": "已归档 {{count}} 个分块，最新：{{file}}",
     "Preparing JSONL": "准备 JSONL",

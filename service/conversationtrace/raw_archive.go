@@ -80,19 +80,23 @@ var (
 )
 
 type RawUploadArchiveStatus struct {
-	Configured    bool                     `json:"configured"`
-	AutoDelete    bool                     `json:"auto_delete"`
-	Running       bool                     `json:"running"`
-	Stage         string                   `json:"stage,omitempty"`
-	ChunkID       string                   `json:"chunk_id,omitempty"`
-	FileName      string                   `json:"file_name,omitempty"`
-	ArchiveSize   int64                    `json:"archive_size,omitempty"`
-	ArchiveSHA256 string                   `json:"archive_sha256,omitempty"`
-	RemotePath    string                   `json:"remote_path,omitempty"`
-	TGPath        string                   `json:"tg_path,omitempty"`
-	Error         string                   `json:"error,omitempty"`
-	UpdatedAt     *time.Time               `json:"updated_at,omitempty"`
-	History       []RawUploadArchiveRecord `json:"history,omitempty"`
+	Configured         bool                     `json:"configured"`
+	AutoDelete         bool                     `json:"auto_delete"`
+	Running            bool                     `json:"running"`
+	Stage              string                   `json:"stage,omitempty"`
+	ChunkID            string                   `json:"chunk_id,omitempty"`
+	FileName           string                   `json:"file_name,omitempty"`
+	ArchiveSize        int64                    `json:"archive_size,omitempty"`
+	ArchiveSHA256      string                   `json:"archive_sha256,omitempty"`
+	RemotePath         string                   `json:"remote_path,omitempty"`
+	TGPath             string                   `json:"tg_path,omitempty"`
+	Error              string                   `json:"error,omitempty"`
+	StageStartedAt     *time.Time               `json:"stage_started_at,omitempty"`
+	ProgressBytes      int64                    `json:"progress_bytes,omitempty"`
+	ProgressTotalBytes int64                    `json:"progress_total_bytes,omitempty"`
+	ProgressPercent    float64                  `json:"progress_percent,omitempty"`
+	UpdatedAt          *time.Time               `json:"updated_at,omitempty"`
+	History            []RawUploadArchiveRecord `json:"history,omitempty"`
 }
 
 type RawUploadArchiveRecord struct {
@@ -252,6 +256,10 @@ func (cfg rawArchiveConfig) Configured() bool {
 }
 
 func cloneRawUploadArchiveStatus(status RawUploadArchiveStatus) RawUploadArchiveStatus {
+	if status.StageStartedAt != nil {
+		started := *status.StageStartedAt
+		status.StageStartedAt = &started
+	}
 	if status.UpdatedAt != nil {
 		updated := *status.UpdatedAt
 		status.UpdatedAt = &updated
@@ -275,13 +283,15 @@ func rawArchiveSettingsPath() string {
 }
 
 func loadRawArchiveStateLocked() RawUploadArchiveStatus {
-	if !rawArchiveState.loaded {
-		if data, err := os.ReadFile(rawArchiveStatePath()); err == nil {
-			_ = common.Unmarshal(data, &rawArchiveState.status)
-		}
-		rawArchiveState.loaded = true
-	}
 	status := rawArchiveState.status
+	if data, err := os.ReadFile(rawArchiveStatePath()); err == nil {
+		var diskStatus RawUploadArchiveStatus
+		if err := common.Unmarshal(data, &diskStatus); err == nil {
+			status = diskStatus
+			rawArchiveState.status = status
+		}
+	}
+	rawArchiveState.loaded = true
 	if status.Running && (status.UpdatedAt == nil || time.Since(*status.UpdatedAt) > rawUploadTimeout) {
 		status.Running = false
 		status.Error = "rawdata archive interrupted"
@@ -308,11 +318,92 @@ func updateRawArchiveState(fn func(status *RawUploadArchiveStatus)) {
 	rawArchiveState.Lock()
 	defer rawArchiveState.Unlock()
 	status := loadRawArchiveStateLocked()
+	previousStage := status.Stage
+	previousChunkID := status.ChunkID
 	fn(&status)
+	now := time.Now().UTC()
+	if status.Stage != previousStage || status.ChunkID != previousChunkID {
+		status.StageStartedAt = &now
+		status.ProgressBytes = 0
+		status.ProgressTotalBytes = 0
+		status.ProgressPercent = 0
+		if (status.Stage == rawArchiveStageVerifying || status.Stage == rawArchiveStageCleanup) && status.ArchiveSize > 0 {
+			status.ProgressBytes = status.ArchiveSize
+			status.ProgressTotalBytes = status.ArchiveSize
+			status.ProgressPercent = 100
+		}
+	}
+	status.UpdatedAt = &now
+	rawArchiveState.status = status
+	_ = saveRawArchiveStateLocked()
+}
+
+func updateRawArchiveProgress(processedBytes, totalBytes int64) {
+	if totalBytes <= 0 {
+		return
+	}
+	if processedBytes < 0 {
+		processedBytes = 0
+	}
+	if processedBytes > totalBytes {
+		processedBytes = totalBytes
+	}
+	rawArchiveState.Lock()
+	defer rawArchiveState.Unlock()
+	status := loadRawArchiveStateLocked()
+	if !status.Running {
+		return
+	}
+	status.ProgressBytes = processedBytes
+	status.ProgressTotalBytes = totalBytes
+	status.ProgressPercent = float64(processedBytes) * 100 / float64(totalBytes)
 	now := time.Now().UTC()
 	status.UpdatedAt = &now
 	rawArchiveState.status = status
 	_ = saveRawArchiveStateLocked()
+}
+
+func updateRawArchiveS3Progress(chunkID string, uploadedBytes, totalBytes int64) {
+	if totalBytes <= 0 {
+		return
+	}
+	if uploadedBytes < 0 {
+		uploadedBytes = 0
+	}
+	if uploadedBytes > totalBytes {
+		uploadedBytes = totalBytes
+	}
+	rawArchiveState.Lock()
+	defer rawArchiveState.Unlock()
+	status := loadRawArchiveStateLocked()
+	if !status.Running || status.Stage != rawArchiveStageS3Upload || status.ChunkID != chunkID {
+		return
+	}
+	status.ProgressBytes = uploadedBytes
+	status.ProgressTotalBytes = totalBytes
+	status.ProgressPercent = float64(uploadedBytes) * 100 / float64(totalBytes)
+	now := time.Now().UTC()
+	status.UpdatedAt = &now
+	rawArchiveState.status = status
+	_ = saveRawArchiveStateLocked()
+}
+
+func rawArchiveProcessRChar(pid int) int64 {
+	data, err := os.ReadFile(fmt.Sprintf("/proc/%d/io", pid))
+	if err != nil {
+		return 0
+	}
+	for line := range strings.SplitSeq(string(data), "\n") {
+		value, ok := strings.CutPrefix(line, "rchar:")
+		if !ok {
+			continue
+		}
+		parsed, err := strconv.ParseInt(strings.TrimSpace(value), 10, 64)
+		if err == nil && parsed > 0 {
+			return parsed
+		}
+	}
+	return 0
 }
 
 func loadRawArchiveHistory() []RawUploadArchiveRecord {
@@ -429,6 +520,10 @@ func (b *limitedBuffer) String() string {
 }
 
 func runRawArchiveCommand(ctx context.Context, timeout time.Duration, name string, args ...string) (string, error) {
+	return runRawArchiveCommandWithProgress(ctx, timeout, name, args, nil)
+}
+
+func runRawArchiveCommandWithProgress(ctx context.Context, timeout time.Duration, name string, args []string, onProgress func(pid int)) (string, error) {
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(runCtx, name, args...)
@@ -436,7 +531,29 @@ func runRawArchiveCommand(ctx context.Context, timeout time.Duration, name strin
 	stderr := &limitedBuffer{limit: rawArchiveCommandOutputLimit}
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
-	err := cmd.Run()
+	if err := cmd.Start(); err != nil {
+		return "", fmt.Errorf("%s failed: %w", name, err)
+	}
+	done := make(chan struct{})
+	if onProgress != nil && cmd.Process != nil {
+		pid := cmd.Process.Pid
+		go func() {
+			ticker := time.NewTicker(2 * time.Second)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-done:
+					return
+				case <-ticker.C:
+					onProgress(pid)
+				}
+			}
+		}()
+	}
+	err := cmd.Wait()
+	if onProgress != nil {
+		close(done)
+	}
 	output := strings.TrimSpace(strings.TrimSpace(stdout.String()) + "\n" + strings.TrimSpace(stderr.String()))
 	if err != nil {
 		return output, fmt.Errorf("%s failed: %w: %s", name, err, tailString(output, 600))
@@ -456,7 +573,7 @@ func runRawArchiveSSH(ctx context.Context, cfg rawArchiveConfig, timeout time.Du
 	return runRawArchiveCommand(ctx, timeout, "ssh", args...)
 }
 
-func runRawArchiveRsync(ctx context.Context, cfg rawArchiveConfig, localPath, remoteDir string) error {
+func runRawArchiveRsync(ctx context.Context, cfg rawArchiveConfig, localPath, remoteDir string, totalBytes int64) error {
 	sshParts := append([]string{"ssh"}, cfg.sshBaseArgs()...)
 	for i, part := range sshParts {
 		sshParts[i] = rawArchiveShellQuote(part)
@@ -470,7 +587,11 @@ func runRawArchiveRsync(ctx context.Context, cfg rawArchiveConfig, localPath, re
 		localPath,
 		cfg.sshTarget() + ":" + strings.TrimSuffix(remoteDir, "/") + "/",
 	}
-	_, err := runRawArchiveCommand(ctx, rawArchiveTransferTimeout, "rsync", args...)
+	_, err := runRawArchiveCommandWithProgress(ctx, rawArchiveTransferTimeout, "rsync", args, func(pid int) {
+		if processed := rawArchiveProcessRChar(pid); processed > 0 {
+			updateRawArchiveProgress(processed, totalBytes)
+		}
+	})
 	return err
 }
 
@@ -488,6 +609,10 @@ func rawArchiveSHA256File(path string) (string, error) {
 }
 
 func compressRawUploadArchive(ctx context.Context, chunk RawUploadChunk) (string, int64, string, error) {
+	return compressRawUploadArchiveWithProgress(ctx, chunk, nil)
+}
+
+func compressRawUploadArchiveWithProgress(ctx context.Context, chunk RawUploadChunk, onProgress func(processedBytes int64)) (string, int64, string, error) {
 	sourcePath := rawUploadChunkPath(chunk)
 	if info, err := os.Stat(sourcePath); err != nil {
 		return "", 0, "", err
@@ -508,23 +633,25 @@ func compressRawUploadArchive(ctx context.Context, chunk RawUploadChunk) (string
 	cleanup := func() {
 		_ = os.Remove(tempPath)
 	}
-	runCtx, cancel := context.WithTimeout(ctx, rawArchiveTransferTimeout)
-	defer cancel()
 	compressProgram := "nice -n 10 xz -T4 -1"
-	cmd := exec.CommandContext(runCtx, "nice", "-n", "10", "tar",
+	args := []string{
+		"-n", "10", "tar",
 		"-C", filepath.Dir(sourcePath),
 		"-I", compressProgram,
 		"-cf", tempPath,
 		"--", filepath.Base(sourcePath),
-	)
-	stdout := &limitedBuffer{limit: rawArchiveCommandOutputLimit}
-	stderr := &limitedBuffer{limit: rawArchiveCommandOutputLimit}
-	cmd.Stdout = stdout
-	cmd.Stderr = stderr
-	if err := cmd.Run(); err != nil {
+	}
+	output, err := runRawArchiveCommandWithProgress(ctx, rawArchiveTransferTimeout, "nice", args, func(pid int) {
+		if onProgress == nil {
+			return
+		}
+		if processed := rawArchiveProcessRChar(pid); processed > 0 {
+			onProgress(processed)
+		}
+	})
+	if err != nil {
 		cleanup()
-		output := strings.TrimSpace(stdout.String() + "\n" + stderr.String())
-		return "", 0, "", fmt.Errorf("compress rawdata archive failed: %w: %s", err, tailString(output, 600))
+		return "", 0, "", fmt.Errorf("compress rawdata archive failed: %s", tailString(output, 600))
 	}
 	if err := os.Rename(tempPath, archivePath); err != nil {
 		cleanup()
@@ -646,6 +773,51 @@ func updateRawUploadChunkArchive(id string, fn func(chunk *RawUploadChunk)) (Raw
 	return cloneRawUploadChunk(chunk), nil
 }
 
+func queryRawArchiveTGVaultBytes(ctx context.Context, cfg rawArchiveConfig, remoteTGPath string) int64 {
+	script := `import sqlite3,sys
+try:
+ c=sqlite3.connect("file:"+sys.argv[1]+"?mode=ro",uri=True,timeout=3)
+ r=c.execute("select id from files where name=? order by id desc limit 1",(sys.argv[2],)).fetchone()
+ if not r:
+  print(0)
+ else:
+  print(c.execute("select coalesce(sum(stored_size),0) from chunks where file_id=? and message_id>0",(r[0],)).fetchone()[0])
+except Exception:
+ print(0)`
+	dbPath := filepath.Join(cfg.TGVaultDataDir, "vfs.db")
+	remoteCommand := "python3 -c " + rawArchiveShellQuote(script) + " " + rawArchiveShellQuote(dbPath) + " " + rawArchiveShellQuote(filepath.Base(remoteTGPath))
+	output, err := runRawArchiveSSH(ctx, cfg, 20*time.Second, remoteCommand)
+	if err != nil {
+		return 0
+	}
+	var total int64
+	for line := range strings.SplitSeq(output, "\n") {
+		if parsed, err := strconv.ParseInt(strings.TrimSpace(line), 10, 64); err == nil && parsed > 0 {
+			total = parsed
+		}
+	}
+	return total
+}
+
+func watchRawArchiveTGVaultProgress(ctx context.Context, cfg rawArchiveConfig, remoteTGPath string, totalBytes int64) func() {
+	watchCtx, cancel := context.WithCancel(ctx)
+	go func() {
+		ticker := time.NewTicker(10 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-watchCtx.Done():
+				return
+			case <-ticker.C:
+				if processed := queryRawArchiveTGVaultBytes(watchCtx, cfg, remoteTGPath); processed > 0 {
+					updateRawArchiveProgress(processed, totalBytes)
+				}
+			}
+		}
+	}()
+	return cancel
+}
+
 func archiveUploadedRawChunk(ctx context.Context, cfg rawArchiveConfig, chunk RawUploadChunk) error {
 	updateRawArchiveState(func(status *RawUploadArchiveStatus) {
 		status.Running = true
@@ -662,7 +834,10 @@ func archiveUploadedRawChunk(ctx context.Context, cfg rawArchiveConfig, chunk Ra
 	remoteArchivePath := cfg.archiveTarget(archiveName)
 	remoteTGPath := cfg.tgTarget(archiveName)
 
-	archivePath, archiveSize, archiveSHA, err := compressRawUploadArchive(ctx, chunk)
+	updateRawArchiveProgress(0, chunk.Size)
+	archivePath, archiveSize, archiveSHA, err := compressRawUploadArchiveWithProgress(ctx, chunk, func(processed int64) {
+		updateRawArchiveProgress(processed, chunk.Size)
+	})
 	if err != nil {
 		return err
 	}
@@ -686,9 +861,11 @@ func archiveUploadedRawChunk(ctx context.Context, cfg rawArchiveConfig, chunk Ra
 	if _, err := runRawArchiveSSH(ctx, cfg, rawArchiveSSHTimeout, "mkdir -p -- "+rawArchiveShellQuote(cfg.RemoteDir)); err != nil {
 		return err
 	}
-	if err := runRawArchiveRsync(ctx, cfg, archivePath, cfg.RemoteDir); err != nil {
+	updateRawArchiveProgress(0, archiveSize)
+	if err := runRawArchiveRsync(ctx, cfg, archivePath, cfg.RemoteDir, archiveSize); err != nil {
 		return err
 	}
+	updateRawArchiveProgress(archiveSize, archiveSize)
 	updateRawArchiveState(func(status *RawUploadArchiveStatus) {
 		status.Stage = rawArchiveStageVerifying
 	})
@@ -704,9 +881,16 @@ func archiveUploadedRawChunk(ctx context.Context, cfg rawArchiveConfig, chunk Ra
 	if err != nil {
 		return err
 	}
+	if verified {
+		updateRawArchiveProgress(archiveSize, archiveSize)
+	}
 	if !verified {
-		if _, err := runRawArchiveSSH(ctx, cfg, rawArchiveTgvaultTimeout, rawArchiveTgvaultCommand(cfg, "put", "--encrypt", remoteArchivePath, remoteTGPath)); err != nil {
-			return err
+		updateRawArchiveProgress(0, archiveSize)
+		stopProgress := watchRawArchiveTGVaultProgress(ctx, cfg, remoteTGPath, archiveSize)
+		_, putErr := runRawArchiveSSH(ctx, cfg, rawArchiveTgvaultTimeout, rawArchiveTgvaultCommand(cfg, "put", "--encrypt", remoteArchivePath, remoteTGPath))
+		stopProgress()
+		if putErr != nil {
+			return putErr
 		}
 		updateRawArchiveState(func(status *RawUploadArchiveStatus) {
 			status.Stage = rawArchiveStageVerifying
@@ -865,6 +1049,7 @@ func runRawUploadAutomationLocked(ctx context.Context) error {
 				archive.FileName = chunk.FileName
 				archive.Error = ""
 			})
+			updateRawArchiveProgress(0, chunk.Size)
 			if _, err := UploadRawChunk(ctx, chunk.ID); err != nil {
 				updateRawArchiveState(func(archive *RawUploadArchiveStatus) {
 					archive.Running = false

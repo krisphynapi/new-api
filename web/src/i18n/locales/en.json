@@ -11940,6 +11940,8 @@
     "Archive error": "Archive error",
     "Archiving...": "Archiving...",
     "Archive stage: {{stage}}": "Archive stage: {{stage}}",
+    "Stage elapsed: {{duration}}": "Stage elapsed: {{duration}}",
+    "Archive progress": "Archive progress",
     "tgvault path: {{path}}": "tgvault path: {{path}}",
     "Archived {{count}} chunks. Latest: {{file}}": "Archived {{count}} chunks. Latest: {{file}}",
     "Preparing JSONL": "Preparing JSONL",

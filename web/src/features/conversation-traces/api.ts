@@ -544,6 +544,10 @@ export type RawUploadArchiveStatus = {
   remote_path?: string
   tg_path?: string
   error?: string
+  stage_started_at?: string
+  progress_bytes?: number
+  progress_total_bytes?: number
+  progress_percent?: number
   updated_at?: string
   history?: RawUploadArchiveRecord[]
 }

@@ -46,6 +46,7 @@ import {
   saveRawUploadArchiveSettings,
   saveRawUploadSettings,
   uploadRawChunk,
+  type RawUploadArchiveStatus,
   type RawUploadChunk,
   type RawUploadPrepareStatus,
   type RawUploadSettings,
@@ -116,6 +117,41 @@ function prepareProgressPercent(
 function chunkUploadPercent(chunk: RawUploadChunk): number {
   if (chunk.size <= 0) return 0
   return clampPercent(((chunk.uploaded_bytes ?? 0) / chunk.size) * 100)
+}
+
+function archiveProgressPercent(
+  archive: RawUploadArchiveStatus | undefined
+): number {
+  if (!archive) return 0
+  if (archive.progress_total_bytes && archive.progress_total_bytes > 0) {
+    if (typeof archive.progress_percent === 'number') {
+      return clampPercent(archive.progress_percent)
+    }
+    return clampPercent(
+      ((archive.progress_bytes ?? 0) / archive.progress_total_bytes) * 100
+    )
+  }
+  if (typeof archive.progress_percent === 'number') {
+    return clampPercent(archive.progress_percent)
+  }
+  return 0
+}
+
+function formatElapsed(
+  start: string | undefined,
+  end: string | undefined
+): string {
+  if (!start) return ''
+  const startMs = Date.parse(start)
+  const endMs = end ? Date.parse(end) : Date.now()
+  if (Number.isNaN(startMs) || Number.isNaN(endMs)) return ''
+  const total = Math.max(0, Math.floor((endMs - startMs) / 1000))
+  const hours = Math.floor(total / 3600)
+  const minutes = Math.floor((total % 3600) / 60)
+  const seconds = total % 60
+  if (hours > 0) return `${hours}h ${minutes}m ${seconds}s`
+  if (minutes > 0) return `${minutes}m ${seconds}s`
+  return `${seconds}s`
 }
 
 export function RawUploadPanel(props: { onChanged?: () => void }) {
@@ -453,6 +489,16 @@ export function RawUploadPanel(props: { onChanged?: () => void }) {
     archiveBadgeVariant = 'secondary'
     archiveBadgeLabel = t('Archive enabled')
   }
+  const archivePercent = archiveProgressPercent(archive)
+  const archiveElapsed = archive
+    ? formatElapsed(archive.stage_started_at, archive.updated_at)
+    : ''
+  const showArchiveProgress = Boolean(
+    archive?.running &&
+    (archive.progress_total_bytes ||
+      typeof archive.progress_percent === 'number' ||
+      archive.stage)
+  )
   const chunks = (statusQuery.data.chunks ?? []).filter(
     (chunk) => chunk.status !== 'deleted'
   )
@@ -762,6 +808,28 @@ export function RawUploadPanel(props: { onChanged?: () => void }) {
                 {archive.archive_size ? (
                   <span>{formatBytes(archive.archive_size, locale)}</span>
                 ) : null}
+                {archiveElapsed ? (
+                  <span>
+                    {t('Stage elapsed: {{duration}}', {
+                      duration: archiveElapsed,
+                    })}
+                  </span>
+                ) : null}
+              </div>
+            )}
+            {showArchiveProgress && (
+              <div className='space-y-1'>
+                <Progress
+                  value={archivePercent}
+                  aria-label={t('Archive progress')}
+                />
+                <div className='text-muted-foreground flex flex-wrap gap-x-3 gap-y-1 text-xs tabular-nums'>
+                  <span>
+                    {archive.progress_total_bytes
+                      ? `${formatNumber(Math.round(archivePercent), locale)}% · ${formatBytes(archive.progress_bytes ?? 0, locale)} / ${formatBytes(archive.progress_total_bytes, locale)}`
+                      : `${formatNumber(Math.round(archivePercent), locale)}%`}
+                  </span>
+                </div>
               </div>
             )}
             {archive.tg_path && (

@@ -11908,6 +11908,8 @@
     "Archive error": "Lỗi lưu trữ",
     "Archiving...": "Đang lưu trữ…",
     "Archive stage: {{stage}}": "Giai đoạn lưu trữ: {{stage}}",
+    "Stage elapsed: {{duration}}": "Thời gian của giai đoạn: {{duration}}",
+    "Archive progress": "Tiến độ lưu trữ",
     "tgvault path: {{path}}": "Đường dẫn tgvault: {{path}}",
     "Archived {{count}} chunks. Latest: {{file}}": "Đã lưu trữ {{count}} khối. Mới nhất: {{file}}",
     "Preparing JSONL": "Đang chuẩn bị JSONL",

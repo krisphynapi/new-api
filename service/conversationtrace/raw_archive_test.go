@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -120,6 +121,56 @@ esac
 	t.Setenv(rawArchiveTgvaultRemoteEnv, "/轨迹备份")
 	t.Setenv(rawArchiveAutoDeleteEnv, "true")
 	return remoteDir, tgStore
+}
+
+func TestRawArchiveStateReloadsFromDiskAndTracksProgress(t *testing.T) {
+	resetRawStore(t)
+	resetRawUploadStore(t)
+	resetRawArchiveState(t)
+	require.NoError(t, ensureRawUploadDir())
+
+	updateRawArchiveState(func(status *RawUploadArchiveStatus) {
+		status.Running = true
+		status.Stage = rawArchiveStageCompressing
+		status.ChunkID = "chunk-1"
+		status.FileName = "model-2026-12-30.jsonl"
+	})
+	updateRawArchiveProgress(50, 100)
+
+	// Simulate another process (the worker) advancing archive-state.json.
+	diskStatus := RawUploadArchiveStatus{
+		Running:            true,
+		Stage:              rawArchiveStageTransferring,
+		ChunkID:            "chunk-1",
+		FileName:           "model-2026-12-30.jsonl",
+		ProgressBytes:      25,
+		ProgressTotalBytes: 100,
+		ProgressPercent:    25,
+	}
+	data, err := common.Marshal(diskStatus)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(rawArchiveStatePath(), data, 0o600))
+
+	rawArchiveState.Lock()
+	got := loadRawArchiveStateLocked()
+	rawArchiveState.Unlock()
+	assert.Equal(t, rawArchiveStageTransferring, got.Stage)
+	assert.Equal(t, int64(25), got.ProgressBytes)
+	assert.Equal(t, int64(100), got.ProgressTotalBytes)
+	assert.InDelta(t, 25.0, got.ProgressPercent, 0.001)
+
+	updateRawArchiveState(func(status *RawUploadArchiveStatus) {
+		status.TGPath = "/轨迹备份/model-2026-12-30.tar.xz"
+	})
+	status := loadRawArchiveStateLockedForTest()
+	assert.Equal(t, rawArchiveStageTransferring, status.Stage)
+	assert.Equal(t, int64(25), status.ProgressBytes)
+}
+
+func loadRawArchiveStateLockedForTest() RawUploadArchiveStatus {
+	rawArchiveState.Lock()
+	defer rawArchiveState.Unlock()
+	return loadRawArchiveStateLocked()
 }
 
 func TestRunRawUploadAutomationOnceUploadsAndArchivesChunk(t *testing.T) {

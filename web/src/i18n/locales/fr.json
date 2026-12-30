@@ -11908,6 +11908,8 @@
     "Archive error": "Erreur d’archivage",
     "Archiving...": "Archivage…",
     "Archive stage: {{stage}}": "Étape d’archivage : {{stage}}",
+    "Stage elapsed: {{duration}}": "Durée de l’étape : {{duration}}",
+    "Archive progress": "Progression de l’archivage",
     "tgvault path: {{path}}": "Chemin tgvault : {{path}}",
     "Archived {{count}} chunks. Latest: {{file}}": "{{count}} blocs archivés. Dernier : {{file}}",
     "Preparing JSONL": "Préparation du JSONL",

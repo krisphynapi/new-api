@@ -1707,6 +1707,7 @@ func rawUploadUpdateProgress(id string, uploadedBytes int64) {
 	chunk.UploadedBytes = uploadedBytes
 	rawUploadStore.chunks[id] = chunk
 	_ = saveRawUploadIndexLocked()
+	updateRawArchiveS3Progress(id, uploadedBytes, chunk.Size)
 }
 
 type rawUploadProgressReader struct {
