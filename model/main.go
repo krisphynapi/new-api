@@ -467,6 +467,8 @@ func migrateDB() error {
 		&PelicanPoolItem{},
 		&PelicanDrawing{},
 		&PelicanSetting{},
+		// 用户专属分组倍率覆盖：按 user_id + group_name 覆盖单用户计费倍率。
+		&UserGroupRatioOverride{},
 	)
 	if err != nil {
 		return err

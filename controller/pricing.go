@@ -59,16 +59,13 @@ func GetPricing(c *gin.Context) {
 	usableGroup := service.GetUsableGroupsForRole(userGroup, role)
 	pricing := filterPricingByUsableGroups(model.GetPricing(), usableGroup)
 	groupRatio := ratio_setting.GetGroupRatioCopy()
+	userID := common.GetContextKeyInt(c, constant.ContextKeyUserId)
 	for group := range groupRatio {
 		if _, ok := usableGroup[group]; !ok {
 			delete(groupRatio, group)
 			continue
 		}
-		if userGroup != "" {
-			if ratio, ok := ratio_setting.GetGroupGroupRatio(userGroup, group); ok {
-				groupRatio[group] = ratio
-			}
-		}
+		groupRatio[group] = model.ResolveEffectiveGroupRatio(userID, userGroup, group).Ratio
 	}
 
 	groupCategories := filterGroupCategoriesByUsableGroups(

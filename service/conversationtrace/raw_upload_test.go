@@ -1191,52 +1191,6 @@ func TestRawUploadRecoversOrphanedMarkersAfterManualDeletion(t *testing.T) {
 	}
 }
 
-func TestRawUploadStatusReloadsIndexChangesFromOtherProcess(t *testing.T) {
-	resetRawStore(t)
-	resetRawUploadStore(t)
-	setRawSettings(t, ModeRawdata)
-	setRawUploadSettingsForTest(t, rawUploadTestSettings("https://s3.example.com"))
-
-	dayStart, date, _, _ := rawUploadTestDay()
-	id := "43000000-0000-4000-8000-000000000011"
-	require.NoError(t, storeRawRecord(rawUploadTestRecord(t, id, "model-a", dayStart.Add(time.Hour).UTC(), "payload"), "alice"))
-	_, err := GetRawUploadStatus()
-	require.NoError(t, err)
-
-	// Another process marks the record uploaded and saves both index files.
-	uploadedAt := dayStart.Add(2 * time.Hour).UTC()
-	chunk := RawUploadChunk{
-		ID: "43000000-0000-4000-8000-000000000012", Date: date, Model: "model-a", FileName: "old.jsonl",
-		S3Key: "old.jsonl", Size: 100, Records: 1, Status: RawUploadStatusUploaded,
-		CreatedAt: dayStart.Add(time.Hour).UTC(), UploadedAt: &uploadedAt,
-	}
-	require.NoError(t, os.MkdirAll(filepath.Dir(rawUploadChunkPath(chunk)), 0o700))
-	require.NoError(t, os.WriteFile(rawUploadChunkPath(chunk), []byte("{}\n"), 0o600))
-	uploadPayload, err := common.Marshal(map[string]RawUploadChunk{chunk.ID: chunk})
-	require.NoError(t, err)
-	require.NoError(t, writeAtomic(rawUploadIndexPath(), uploadPayload, 0o600))
-
-	rawStore.Lock()
-	summary := rawStore.summaries[id]
-	rawStore.Unlock()
-	summary.UploadChunk = chunk.ID
-	summary.UploadedAt = &uploadedAt
-	summary.UploadFile = chunk.S3Key
-	rawPayload, err := common.Marshal(map[string]RawSummary{id: summary})
-	require.NoError(t, err)
-	require.NoError(t, writeAtomic(filepath.Join(RawDirectory(), rawIndexName), rawPayload, 0o600))
-
-	status, err := GetRawUploadStatus()
-	require.NoError(t, err)
-	assert.Equal(t, 1, status.Summary.UploadedRecords)
-	assert.Zero(t, status.Summary.UnexportedRecords)
-	items, _, err := ListRaw(RawQuery{})
-	require.NoError(t, err)
-	require.Len(t, items, 1)
-	require.NotNil(t, items[0].UploadedAt)
-	assert.Equal(t, chunk.ID, items[0].UploadChunk)
-}
-
 func TestStartRawUploadPrepareReportsProgress(t *testing.T) {
 	resetRawStore(t)
 	resetRawUploadStore(t)

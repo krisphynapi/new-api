@@ -951,6 +951,9 @@ func SetApiRouter(router *gin.Engine) {
 		groupRoute.Use(middleware.AdminAuth())
 		{
 			groupRoute.GET("/", middleware.RequirePermission(authz.GroupRead), controller.GetGroups)
+			groupRoute.GET("/user-ratio-overrides", middleware.RequirePermission(authz.GroupRead), controller.AdminListUserGroupRatioOverrides)
+			groupRoute.POST("/user-ratio-overrides", middleware.RequirePermission(authz.GroupWrite), controller.AdminSaveUserGroupRatioOverride)
+			groupRoute.DELETE("/user-ratio-overrides/:id", middleware.RequirePermission(authz.GroupWrite), controller.AdminDeleteUserGroupRatioOverride)
 		}
 
 		prefillGroupRoute := apiRouter.Group("/prefill_group")

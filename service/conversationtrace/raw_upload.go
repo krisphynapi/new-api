@@ -575,8 +575,13 @@ func rawUploadReconcileOrphanedLocked() error {
 		if ok && chunk.Status != RawUploadStatusDeleted {
 			continue
 		}
+		// Never discard upload provenance automatically: uploaded raw records
+		// stay protected from being re-exported even if chunk metadata was
+		// lost. Only unexported assignments return to the pending pool.
+		if summary.UploadedAt != nil {
+			continue
+		}
 		summary.UploadChunk = ""
-		summary.UploadedAt = nil
 		summary.UploadFile = ""
 		rawStore.summaries[id] = summary
 		changed = true

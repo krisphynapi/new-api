@@ -28,6 +28,7 @@ import {
   Link2,
   CreditCard,
   Undo2,
+  Percent,
 } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -68,6 +69,7 @@ import {
 import { getUserActionMessage } from '../lib'
 import type { User } from '../types'
 import { UserBindingDialog } from './dialogs/user-binding-dialog'
+import { UserGroupRatioDialog } from './user-group-ratio-dialog'
 import { useUsers } from './users-provider'
 
 const MANAGE_ACTION_TITLES: Record<AdminUserManageAction, string> = {
@@ -97,6 +99,7 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
   const [bindingDialogOpen, setBindingDialogOpen] = useState(false)
   const [subscriptionsDialogOpen, setSubscriptionsDialogOpen] = useState(false)
   const [restoreOpen, setRestoreOpen] = useState(false)
+  const [groupRatioDialogOpen, setGroupRatioDialogOpen] = useState(false)
   const [preDeleteBusy, setPreDeleteBusy] = useState(false)
 
   const handleEdit = () => {
@@ -221,6 +224,9 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
     'billing_subscription',
     'subscription_read'
   )
+  const canManageGroupRatios =
+    hasPermission(currentUser, 'group', 'read') ||
+    hasPermission(currentUser, 'group', 'write')
   const canManagePreDeleted = hasPermission(currentUser, 'user', 'pre_delete')
   const isAdmin = user.role >= USER_ROLE.ADMIN
   const isRoot = user.role === USER_ROLE.ROOT
@@ -351,6 +357,20 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
           </DropdownMenuItem>
         ) : null}
 
+        {canManageGroupRatios ? (
+          <DropdownMenuItem
+            onSelect={(event) => {
+              event.preventDefault()
+              setGroupRatioDialogOpen(true)
+            }}
+          >
+            {t('Group Discount')}
+            <DropdownMenuShortcut>
+              <Percent size={16} />
+            </DropdownMenuShortcut>
+          </DropdownMenuItem>
+        ) : null}
+
         {canManagePreDeleted && user.pre_deleted === 1 && (
           <>
             <DropdownMenuSeparator />
@@ -413,6 +433,12 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
         onOpenChange={setSubscriptionsDialogOpen}
         user={{ id: user.id, username: user.username }}
         onSuccess={triggerRefresh}
+      />
+
+      <UserGroupRatioDialog
+        open={groupRatioDialogOpen}
+        onOpenChange={setGroupRatioDialogOpen}
+        user={{ id: user.id, username: user.username, group: user.group }}
       />
     </div>
   )

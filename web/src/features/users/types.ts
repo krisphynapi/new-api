@@ -164,3 +164,40 @@ export interface ManageUserLotteryPayload {
 // ============================================================================
 
 export type UsersDialogType = 'create' | 'update' | 'delete'
+
+// ============================================================================
+// User Group Ratio Override Types
+// ============================================================================
+
+export interface UserGroupRatioOverride {
+  id: number
+  user_id: number
+  group_name: string
+  ratio: number
+  enabled: boolean
+  expires_at: string | null
+  note: string
+  created_by: number
+  created_at: string
+  updated_at: string
+}
+
+export interface UserGroupRatioOverrideListData {
+  user: {
+    id: number
+    username: string
+    display_name: string
+    group: string
+  }
+  overrides: UserGroupRatioOverride[]
+  group_ratios: Record<string, number>
+}
+
+export interface SaveUserGroupRatioOverridePayload {
+  user_id: number
+  group_name: string
+  ratio: number
+  enabled: boolean
+  expires_at: string | null
+  note: string
+}

@@ -96,9 +96,10 @@ func GetDeclaredOverseasGroups(c *gin.Context) {
 func GetUserGroups(c *gin.Context) {
 	usableGroups := make(map[string]map[string]any)
 	userGroup := ""
+	userId := c.GetInt("id")
 	declared := false
 	// /api/user/groups is public, so anonymous requests have no user id and use the public groups
-	if userId := c.GetInt("id"); userId > 0 {
+	if userId > 0 {
 		userGroup, _ = model.GetUserGroup(userId, false)
 		// spec 039：未完成「非中国大陆用户身份声明」的用户，看不到需声明分组。
 		// 这只是 UI 层收敛；真正的硬拦截在鉴权中间件（middleware/auth.go），
@@ -115,7 +116,7 @@ func GetUserGroups(c *gin.Context) {
 				continue
 			}
 			usableGroups[groupName] = map[string]any{
-				"ratio": service.GetUserGroupRatio(userGroup, groupName),
+				"ratio": model.ResolveEffectiveGroupRatio(userId, userGroup, groupName).Ratio,
 				"desc":  desc,
 			}
 		}

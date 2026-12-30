@@ -33,6 +33,9 @@ import type {
   ManageUserQuotaPayload,
   ManageUserLotteryPayload,
   ApiResponse,
+  UserGroupRatioOverride,
+  UserGroupRatioOverrideListData,
+  SaveUserGroupRatioOverridePayload,
 } from './types'
 
 // A step-up proof is single-use, so the request carrying it must never be
@@ -326,5 +329,32 @@ export async function scanPreDeletedUsers(): Promise<
   ApiResponse<{ affected: number }>
 > {
   const res = await api.post('/api/user/pre-deleted/scan')
+  return res.data
+}
+
+// ---------------------------------------------------------------------------
+// User Group Ratio Overrides (admin)
+// ---------------------------------------------------------------------------
+
+export async function getUserGroupRatioOverrides(
+  userId: number
+): Promise<ApiResponse<UserGroupRatioOverrideListData>> {
+  const res = await api.get('/api/group/user-ratio-overrides', {
+    params: { user_id: userId },
+  })
+  return res.data
+}
+
+export async function saveUserGroupRatioOverride(
+  payload: SaveUserGroupRatioOverridePayload
+): Promise<ApiResponse<UserGroupRatioOverride>> {
+  const res = await api.post('/api/group/user-ratio-overrides', payload)
+  return res.data
+}
+
+export async function deleteUserGroupRatioOverride(
+  id: number
+): Promise<ApiResponse<{ id: number }>> {
+  const res = await api.delete(`/api/group/user-ratio-overrides/${id}`)
   return res.data
 }
