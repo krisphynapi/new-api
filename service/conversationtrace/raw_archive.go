@@ -723,8 +723,13 @@ func verifyRawArchiveTG(ctx context.Context, cfg rawArchiveConfig, remoteTGPath 
 	if parseErr != nil {
 		return false, nil
 	}
-	if stat.Status != "complete" || stat.Size != archiveSize || stat.SHA256 != archiveSHA {
+	if stat.Size != archiveSize || stat.SHA256 != archiveSHA {
 		return false, fmt.Errorf("tgvault archive mismatch: status=%s size=%d want=%d sha=%s", stat.Status, stat.Size, archiveSize, stat.SHA256)
+	}
+	if stat.Status != "complete" {
+		// An interrupted upload leaves a matching manifest row in a transient
+		// state. Let the caller re-run put, which resumes its shards.
+		return false, nil
 	}
 	return true, nil
 }
