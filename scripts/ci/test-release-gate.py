@@ -841,6 +841,24 @@ class SelfHealTest(unittest.TestCase):
                    for prefix, suffix in (("build-", ".json"), ("cluster-", ".tag"), ("node-", ".json"), ("aborted-", ""))]
             ))
 
+    def test_cleanup_removes_only_exited_worker_containers_without_receipts(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            state = Path(scratch)
+            kept, orphan, running = "a" * 40, "b" * 40, "c" * 40
+            (state / f"node-{kept}.json").write_text("{}")
+            containers = [
+                f"{gate.WORKER_PREFIX}{kept}\texited\tsha256:one",
+                f"{gate.WORKER_PREFIX}{orphan}\texited\tsha256:two",
+                f"{gate.WORKER_PREFIX}{running}\trunning\tsha256:three",
+            ]
+            with patch.object(gate, "run") as run:
+                gate.remove_orphan_workers(state, containers, True)
+            run.assert_called_once_with(gate.DOCKER + ["rm", "-f", f"{gate.WORKER_PREFIX}{orphan}"],
+                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            with patch.object(gate, "run") as run:
+                gate.remove_orphan_workers(state, containers, False)
+            run.assert_not_called()
+
     def test_prune_release_images_removes_only_unused_release_images(self):
         output = "\n".join([
             "sha256:keep new-api-release-verified:keep",
