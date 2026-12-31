@@ -66,14 +66,42 @@ class ReleaseLockTest(unittest.TestCase):
         self.assertEqual(attempts, 2)
         sleep.assert_called_once_with(1)
 
-    def test_mutating_release_fails_immediately_when_lock_is_busy(self):
+    def test_mutating_release_waits_for_maintenance_and_acquires_lock(self):
+        lock = io.StringIO()
+        attempts = 0
+
+        def flock(*_args):
+            nonlocal attempts
+            attempts += 1
+            if attempts == 1:
+                raise BlockingIOError
+
+        with patch.object(gate.fcntl, "flock", side_effect=flock), patch.object(
+            gate.time, "monotonic", side_effect=[0, 0, 1]
+        ), patch.object(gate.time, "sleep") as sleep:
+            self.assertTrue(gate.acquire_release_lock(lock, b"edge-switch", timeout=5))
+        self.assertEqual(attempts, 2)
+        sleep.assert_called_once_with(1)
+
+    def test_mutating_release_gives_up_when_lock_stays_busy(self):
         lock = io.StringIO()
         with patch.object(gate.fcntl, "flock", side_effect=BlockingIOError), patch.object(
-            gate.time, "monotonic", return_value=0
+            gate.time, "monotonic", side_effect=[0, 0, 1, 5]
         ), patch.object(gate.time, "sleep") as sleep:
             with self.assertRaisesRegex(gate.ReleaseError, "Another release operation is running"):
-                gate.acquire_release_lock(lock, b"edge-switch", timeout=5)
-        sleep.assert_not_called()
+                gate.acquire_release_lock(lock, b"edge-switch", timeout=2)
+        self.assertEqual(sleep.call_count, 2)
+
+    def test_mutating_release_default_wait_outlasts_a_maintenance_run(self):
+        lock = io.StringIO()
+        self.assertGreater(gate.RELEASE_LOCK_WAIT_SECONDS, 30)
+        with patch.object(gate.fcntl, "flock", side_effect=BlockingIOError), patch.object(
+            gate.time, "monotonic",
+            side_effect=[0, 0, 1, gate.RELEASE_LOCK_WAIT_SECONDS + 1],
+        ), patch.object(gate.time, "sleep") as sleep:
+            with self.assertRaisesRegex(gate.ReleaseError, "Another release operation is running"):
+                gate.acquire_release_lock(lock, b"cluster-release")
+        self.assertEqual(sleep.call_count, 2)
 
     def test_status_lock_wait_times_out_instead_of_spinning_forever(self):
         lock = io.StringIO()
