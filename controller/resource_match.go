@@ -29,6 +29,7 @@ import (
 	"github.com/QuantumNous/new-api/model"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 // 资源对接（个人中心「资源对接」页面）
@@ -53,6 +54,10 @@ type resourceMatchCreatePayload struct {
 
 type resourceMatchStatusPayload struct {
 	Status string `json:"status"`
+}
+
+type resourceMatchMessagePayload struct {
+	Content string `json:"content"`
 }
 
 // normalizeResourceMatchText 清理控制字符（保留换行与 Tab）并去除首尾空白。
@@ -260,4 +265,157 @@ func AdminUpdateResourceMatchStatus(c *gin.Context) {
 		return
 	}
 	common.ApiSuccess(c, row)
+}
+
+// resourceMatchViewerRole 判定当前登录用户对该记录的可见身份：
+// 管理员可查看全部记录，提交者只能查看自己的记录。
+func resourceMatchViewerRole(c *gin.Context, row *model.ResourceMatch) (string, bool) {
+	userId := c.GetInt("id")
+	role := c.GetInt("role")
+	if role >= common.RoleAdminUser {
+		return model.ResourceMatchAuthorAdmin, true
+	}
+	if userId == row.UserId {
+		return model.ResourceMatchAuthorUser, true
+	}
+	return "", false
+}
+
+func resourceMatchAuthorName(userId int) string {
+	name, err := model.GetUsernameById(userId, true)
+	if err == nil && strings.TrimSpace(name) != "" {
+		return name
+	}
+	return strconv.Itoa(userId)
+}
+
+// appendResourceMatchMessage 在事务里写入一条会话消息，并维护最后消息时间与双方未读计数。
+func appendResourceMatchMessage(tx *gorm.DB, row *model.ResourceMatch, authorId int, authorRole, content string) (*model.ResourceMatchMessage, error) {
+	now := common.GetTimestamp()
+	msg := &model.ResourceMatchMessage{
+		MatchId:    row.Id,
+		AuthorId:   authorId,
+		AuthorName: resourceMatchAuthorName(authorId),
+		AuthorRole: authorRole,
+		Content:    content,
+		CreatedAt:  now,
+	}
+	if err := tx.Create(msg).Error; err != nil {
+		return nil, err
+	}
+	updates := map[string]any{
+		"last_message_at": now,
+		"updated_at":      now,
+	}
+	// 管理员首次回复即视为已跟进；已归档的记录不自动改状态。
+	if authorRole == model.ResourceMatchAuthorAdmin && row.Status == model.ResourceMatchStatusNew {
+		updates["status"] = model.ResourceMatchStatusFollowed
+	}
+	if authorRole == model.ResourceMatchAuthorAdmin {
+		updates["user_unread"] = gorm.Expr("user_unread + 1")
+	} else {
+		updates["admin_unread"] = gorm.Expr("admin_unread + 1")
+	}
+	if err := tx.Model(&model.ResourceMatch{}).Where("id = ?", row.Id).Updates(updates).Error; err != nil {
+		return nil, err
+	}
+	return msg, nil
+}
+
+// GetResourceMatchMessages GET /api/resource-match/submissions/:id/messages
+// 返回该记录的会话消息，并把查看者一侧的未读数清零。
+func GetResourceMatchMessages(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil || id <= 0 {
+		common.ApiErrorMsg(c, "记录不存在")
+		return
+	}
+	row, err := model.GetResourceMatch(id)
+	if err != nil {
+		common.ApiErrorMsg(c, "记录不存在")
+		return
+	}
+	role, ok := resourceMatchViewerRole(c, row)
+	if !ok {
+		common.ApiErrorMsg(c, "无权查看该记录")
+		return
+	}
+	if err := model.ClearResourceMatchUnread(id, role); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	switch role {
+	case model.ResourceMatchAuthorUser:
+		row.UserUnread = 0
+	case model.ResourceMatchAuthorAdmin:
+		row.AdminUnread = 0
+	}
+	messages, err := model.ListResourceMatchMessages(id)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	row.MessageCount = int64(len(messages))
+	common.ApiSuccess(c, gin.H{"match": row, "messages": messages})
+}
+
+// PostResourceMatchMessage POST /api/resource-match/submissions/:id/messages
+func PostResourceMatchMessage(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil || id <= 0 {
+		common.ApiErrorMsg(c, "记录不存在")
+		return
+	}
+	row, err := model.GetResourceMatch(id)
+	if err != nil {
+		common.ApiErrorMsg(c, "记录不存在")
+		return
+	}
+	role, ok := resourceMatchViewerRole(c, row)
+	if !ok {
+		common.ApiErrorMsg(c, "无权回复该记录")
+		return
+	}
+	var req resourceMatchMessagePayload
+	if err := c.ShouldBindJSON(&req); err != nil {
+		common.ApiErrorMsg(c, "请求参数不合法")
+		return
+	}
+	content := normalizeResourceMatchText(req.Content)
+	if content == "" {
+		common.ApiErrorMsg(c, "消息内容不能为空")
+		return
+	}
+	if utf8.RuneCountInString(content) > model.ResourceMatchMessageMaxLen {
+		common.ApiErrorMsg(c, "消息内容过长（最多 2000 个字符）")
+		return
+	}
+	var msg *model.ResourceMatchMessage
+	err = model.DB.Transaction(func(tx *gorm.DB) error {
+		var txErr error
+		msg, txErr = appendResourceMatchMessage(tx, row, c.GetInt("id"), role, content)
+		return txErr
+	})
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, gin.H{"message": msg})
+}
+
+// GetResourceMatchUnread GET /api/resource-match/unread
+// 驱动侧边栏红点与页签计数：提交者看自己记录的未读，管理员额外看全站未读。
+func GetResourceMatchUnread(c *gin.Context) {
+	userId := c.GetInt("id")
+	role := c.GetInt("role")
+	userUnread := model.SumResourceMatchUnread(model.ResourceMatchAuthorUser, userId)
+	adminUnread := int64(0)
+	if role >= common.RoleAdminUser {
+		adminUnread = model.SumResourceMatchUnread(model.ResourceMatchAuthorAdmin, 0)
+	}
+	common.ApiSuccess(c, gin.H{
+		"user":  userUnread,
+		"admin": adminUnread,
+		"total": userUnread + adminUnread,
+	})
 }

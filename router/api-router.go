@@ -132,6 +132,9 @@ func SetApiRouter(router *gin.Engine) {
 		{
 			resourceMatchRoute.POST("/submissions", middleware.CriticalRateLimit(), middleware.UserCriticalRateLimit("resource-match"), middleware.DisableCache(), controller.CreateResourceMatch)
 			resourceMatchRoute.GET("/mine", controller.GetMyResourceMatches)
+			resourceMatchRoute.GET("/unread", controller.GetResourceMatchUnread)
+			resourceMatchRoute.GET("/submissions/:id/messages", controller.GetResourceMatchMessages)
+			resourceMatchRoute.POST("/submissions/:id/messages", middleware.CriticalRateLimit(), middleware.UserCriticalRateLimit("resource-match"), middleware.DisableCache(), controller.PostResourceMatchMessage)
 		}
 		resourceMatchAdminRoute := apiRouter.Group("/resource-match/admin")
 		resourceMatchAdminRoute.Use(middleware.AdminAuth())

@@ -16,6 +16,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { useQuery } from '@tanstack/react-query'
+
 import { api } from '@/lib/api'
 
 export type ResourceMatchRole = 'upstream' | 'downstream' | 'passerby'
@@ -34,6 +36,35 @@ export interface ResourceMatchRecord {
   updated_at: number
   username?: string
   display_name?: string
+  /** 提交者一侧的未读会话消息数 */
+  user_unread?: number
+  /** 管理员一侧的未读会话消息数 */
+  admin_unread?: number
+  last_message_at?: number
+  message_count?: number
+}
+
+export type ResourceMatchAuthorRole = 'user' | 'admin'
+
+export interface ResourceMatchMessage {
+  id: number
+  match_id: number
+  author_id: number
+  author_name: string
+  author_role: ResourceMatchAuthorRole
+  content: string
+  created_at: number
+}
+
+export interface ResourceMatchThread {
+  match: ResourceMatchRecord
+  messages: ResourceMatchMessage[]
+}
+
+export interface ResourceMatchUnreadSummary {
+  user: number
+  admin: number
+  total: number
 }
 
 export interface ResourceMatchCreatePayload {
@@ -107,4 +138,52 @@ export async function updateResourceMatchStatus(
     data?: ResourceMatchRecord
     message?: string
   }
+}
+
+export async function getResourceMatchThread(
+  id: number
+): Promise<ResourceMatchThread> {
+  const res = await api.get<{
+    success: boolean
+    data?: { match?: ResourceMatchRecord; messages?: ResourceMatchMessage[] }
+  }>(`/api/resource-match/submissions/${id}/messages`)
+  return {
+    match: res.data?.data?.match as ResourceMatchRecord,
+    messages: res.data?.data?.messages ?? [],
+  }
+}
+
+export async function postResourceMatchMessage(id: number, content: string) {
+  const res = await api.post(`/api/resource-match/submissions/${id}/messages`, {
+    content,
+  })
+  return res.data as {
+    success: boolean
+    data?: { message?: ResourceMatchMessage }
+    message?: string
+  }
+}
+
+export async function getResourceMatchUnread(): Promise<ResourceMatchUnreadSummary> {
+  const res = await api.get<{
+    success: boolean
+    data?: Partial<ResourceMatchUnreadSummary>
+  }>('/api/resource-match/unread')
+  const data = res.data?.data
+  return {
+    user: data?.user ?? 0,
+    admin: data?.admin ?? 0,
+    total: data?.total ?? 0,
+  }
+}
+
+/** 资源对接未读汇总（驱动侧边栏红点与页签计数）。 */
+export function useResourceMatchUnread(enabled = true) {
+  return useQuery({
+    queryKey: ['resource-match', 'unread'],
+    queryFn: getResourceMatchUnread,
+    enabled,
+    staleTime: 15_000,
+    refetchInterval: 30_000,
+  })
 }
