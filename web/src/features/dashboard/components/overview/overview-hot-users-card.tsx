@@ -12,20 +12,35 @@ import {
   formatTokens,
   maskUsername,
 } from '@/features/rankings/lib/format'
+import { useStatus } from '@/hooks/use-status'
+import { getModuleAccessFromStatus } from '@/lib/nav-modules'
 import { requireServerSuccess } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
 
 export function OverviewHotUsersCard() {
   const { t } = useTranslation()
+  const { status, loading: statusLoading } = useStatus()
+  // The rankings module can be switched off in the site settings. In that
+  // case /api/rankings answers 403, so hide the card and skip the request
+  // instead of surfacing an error. Wait for the status read first: its
+  // default (no status yet) would otherwise start the very request.
+  const rankingsEnabled =
+    !statusLoading &&
+    getModuleAccessFromStatus(
+      status as Record<string, unknown> | null,
+      'rankings'
+    ).enabled
   const query = useQuery({
     queryKey: ['overview', 'hot-users'],
     queryFn: async () =>
       requireServerSuccess(await getRankings('week', 'token')),
+    enabled: rankingsEnabled,
     staleTime: 60_000,
     retry: false,
   })
   const rows = (query.data?.data?.hot_users ?? []).slice(0, 5)
 
+  if (!rankingsEnabled) return null
   if (query.isLoading) return <Skeleton className='h-32 w-full' />
   if (!query.isSuccess || rows.length === 0) return null
 

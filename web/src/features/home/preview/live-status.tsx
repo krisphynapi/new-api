@@ -51,6 +51,8 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { api } from '@/lib/api'
+import { useStatus } from '@/hooks/use-status'
+import { getModuleAccessFromStatus } from '@/lib/nav-modules'
 import { formatNumber } from '@/lib/format'
 import { toIntlLocale } from '@/i18n/languages'
 
@@ -62,13 +64,14 @@ type PerfSummary = {
 type RankingModel = { rank: number; model_name: string; vendor?: string; share?: number }
 
 /** 公开接口有两种返回：裸数组（pricing）与 {success,data}（其余）。 */
-function usePublicJson<T>(key: string, url: string) {
+function usePublicJson<T>(key: string, url: string, enabled = true) {
   return useQuery<T>({
     queryKey: ['home-live', key],
     queryFn: async () => {
       const res = await api.get(url)
       return res.data as T
     },
+    enabled,
     staleTime: 60_000,
     retry: 1,
     refetchOnWindowFocus: false,
@@ -78,10 +81,18 @@ function usePublicJson<T>(key: string, url: string) {
 export function LiveStatusSection() {
   const { t, i18n } = useTranslation()
   const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
+  // 排行榜模块可在站点设置里关闭，关闭后 /api/rankings 返回 403：不要再打这个接口。
+  const { status, loading: statusLoading } = useStatus()
+  const rankingsEnabled =
+    !statusLoading &&
+    getModuleAccessFromStatus(
+      status as Record<string, unknown> | null,
+      'rankings'
+    ).enabled
 
   const perfQ = usePublicJson<{ data?: { summary?: PerfSummary } }>('perf', '/api/perf-metrics/summary')
   const pricingQ = usePublicJson<unknown[]>('pricing', '/api/pricing')
-  const rankingQ = usePublicJson<{ data?: { models?: RankingModel[] } }>('rankings', '/api/rankings')
+  const rankingQ = usePublicJson<{ data?: { models?: RankingModel[] } }>('rankings', '/api/rankings', rankingsEnabled)
   const statusQ = usePublicJson<{ data?: { version?: string; start_time?: number } }>('status', '/api/status')
 
   const summary = perfQ.data?.data?.summary
