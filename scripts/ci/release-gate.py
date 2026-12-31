@@ -1347,7 +1347,16 @@ def cluster_request(node, command, tag):
         raise ReleaseError("Production rollout stopped and the route is back on its previous release")
     raise ReleaseError("Cluster rollout stopped and both routes are back on their previous releases")
 
-def acquire_release_lock(lock, command, timeout=30):
+MAINTENANCE_WAIT_COMMANDS = (b"cluster-status", b"edge-status", b"edge-load")
+# The slot retirement timer runs every minute and holds the lock for tens of
+# seconds. A deploy that arrives in that window must wait for it to finish
+# instead of failing the release; a lock still held after this bound means
+# another release operation is genuinely stuck or overlapping.
+RELEASE_LOCK_WAIT_SECONDS = 180
+
+def acquire_release_lock(lock, command, timeout=None):
+    if timeout is None:
+        timeout = 30 if command in MAINTENANCE_WAIT_COMMANDS else RELEASE_LOCK_WAIT_SECONDS
     deadline = time.monotonic() + timeout
     while True:
         try:
@@ -1356,11 +1365,11 @@ def acquire_release_lock(lock, command, timeout=30):
         except BlockingIOError:
             if command == b"maintain":
                 return False
-            if command not in (b"cluster-status", b"edge-status", b"edge-load"):
-                raise ReleaseError("Another release operation is running") from None
             remaining = deadline - time.monotonic()
             if remaining <= 0:
-                raise ReleaseError("Timed out waiting for release maintenance to finish") from None
+                if command in MAINTENANCE_WAIT_COMMANDS:
+                    raise ReleaseError("Timed out waiting for release maintenance to finish") from None
+                raise ReleaseError("Another release operation is running") from None
             time.sleep(min(1, remaining))
 
 
