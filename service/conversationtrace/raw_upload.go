@@ -1214,10 +1214,45 @@ func prepareRawUpload(ctx context.Context, includeCurrentDay bool, progress func
 		}
 		rawUploadStore.Unlock()
 	}
+	if len(created) > 0 {
+		discardPreparedRawRecords(created, createdIDs)
+	}
 	if progress != nil {
 		progress(totalRecords, totalBytes, totalRecords, totalBytes, len(created))
 	}
 	return RawUploadPrepareResult{Created: len(created), Chunks: created, MissingRecords: len(missingIDs)}, nil
+}
+
+// discardPreparedRawRecords removes the original raw record files once their
+// JSONL chunk has been sealed, saved, and registered in both indexes. The
+// JSONL chunk is now the source of truth until it is archived and deleted.
+func discardPreparedRawRecords(created []RawUploadChunk, createdIDs map[string][]string) {
+	rawStore.Lock()
+	defer rawStore.Unlock()
+	if err := loadRawIndexLocked(); err != nil {
+		common.SysError(common.LogText("failed to load rawdata index after preparing chunks: %v", err))
+		return
+	}
+	changed := false
+	for _, chunk := range created {
+		for _, id := range createdIDs[chunk.ID] {
+			summary, ok := rawStore.summaries[id]
+			if !ok || summary.UploadChunk != chunk.ID || summary.UploadedAt != nil {
+				continue
+			}
+			if err := os.Remove(filepath.Join(RawDirectory(), id+".json")); err != nil && !errors.Is(err, os.ErrNotExist) {
+				common.SysError(common.LogText("failed to delete prepared rawdata record %s: %v", id, err))
+				continue
+			}
+			delete(rawStore.summaries, id)
+			changed = true
+		}
+	}
+	if changed {
+		if err := saveRawIndexLocked(); err != nil {
+			common.SysError(common.LogText("failed to save rawdata index after deleting prepared records: %v", err))
+		}
+	}
 }
 
 func StartRawUploadPrepare() (RawUploadPrepareStatus, error) {

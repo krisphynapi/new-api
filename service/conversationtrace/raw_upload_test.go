@@ -395,13 +395,16 @@ func TestPrepareRawUploadGroupsByBeijingDateAndModel(t *testing.T) {
 
 	items, _, err := ListRaw(RawQuery{})
 	require.NoError(t, err)
-	for _, item := range items {
-		assert.NotEmpty(t, item.UploadChunk)
+	assert.Empty(t, items)
+	for _, record := range records {
+		_, err = os.Stat(filepath.Join(RawDirectory(), record.ID+".json"))
+		assert.ErrorIs(t, err, os.ErrNotExist)
 	}
 	status, err := GetRawUploadStatus()
 	require.NoError(t, err)
 	assert.Equal(t, 4, status.Summary.ReadyChunks)
 	assert.Equal(t, 0, status.Summary.UnexportedRecords)
+	assert.Zero(t, status.Summary.UploadedRecords)
 }
 
 func TestPrepareRawUploadRollsFilesAndNames(t *testing.T) {
@@ -583,7 +586,7 @@ func TestUploadRawChunkMarksRecordsAndStartAsyncStates(t *testing.T) {
 	status, err = GetRawUploadStatus()
 	require.NoError(t, err)
 	assert.Equal(t, 1, status.Summary.UploadedChunks)
-	assert.Equal(t, 1, status.Summary.UploadedRecords)
+	assert.Zero(t, status.Summary.UploadedRecords)
 	var uploadedChunk RawUploadChunk
 	for _, item := range status.Chunks {
 		if item.ID == chunk.ID {
@@ -594,14 +597,7 @@ func TestUploadRawChunkMarksRecordsAndStartAsyncStates(t *testing.T) {
 	assert.Equal(t, uploadedChunk.Size, uploadedChunk.UploadedBytes)
 	items, _, err := ListRaw(RawQuery{})
 	require.NoError(t, err)
-	uploadedItems := 0
-	for _, item := range items {
-		if item.UploadedAt != nil {
-			uploadedItems++
-			assert.Equal(t, chunk.S3Key, item.UploadFile)
-		}
-	}
-	assert.Equal(t, 1, uploadedItems)
+	assert.Empty(t, items)
 	mu.Lock()
 	require.NotEmpty(t, requests)
 	assert.Equal(t, "PUT /test-bucket/incoming/"+date+"/model-a/model-a-"+date+".jsonl", requests[0])
@@ -781,7 +777,7 @@ func TestDeleteUploadedRawDataRemovesOnlyUploadedRecords(t *testing.T) {
 
 	result, err := DeleteUploadedRawData()
 	require.NoError(t, err)
-	assert.Equal(t, 1, result.Deleted)
+	assert.Zero(t, result.Deleted)
 	assert.Equal(t, 1, result.DeletedChunks)
 	assert.Zero(t, result.Failed)
 
@@ -791,8 +787,7 @@ func TestDeleteUploadedRawDataRemovesOnlyUploadedRecords(t *testing.T) {
 	require.NoError(t, err)
 	items, _, err := ListRaw(RawQuery{})
 	require.NoError(t, err)
-	require.Len(t, items, 1)
-	assert.Equal(t, ready.ID, items[0].UploadChunk)
+	assert.Empty(t, items)
 	status, err := GetRawUploadStatus()
 	require.NoError(t, err)
 	require.Len(t, status.Chunks, 1)
@@ -844,17 +839,7 @@ func TestPrepareRawUploadPrunesSmallReadyChunksAndKeepsUploaded(t *testing.T) {
 
 	items, _, err := ListRaw(RawQuery{})
 	require.NoError(t, err)
-	require.Len(t, items, 2)
-	unexported := 0
-	for _, item := range items {
-		if item.UploadedAt != nil {
-			assert.Equal(t, uploaded.ID, item.UploadChunk)
-		} else {
-			unexported++
-			assert.Empty(t, item.UploadChunk)
-		}
-	}
-	assert.Equal(t, 1, unexported)
+	assert.Empty(t, items)
 }
 
 func TestDeleteGeneratedRawUploadKeepsUploadedAndRejectsBusy(t *testing.T) {
@@ -908,7 +893,7 @@ func TestDeleteGeneratedRawUploadKeepsUploadedAndRejectsBusy(t *testing.T) {
 	result, err := DeleteGeneratedRawUpload()
 	require.NoError(t, err)
 	assert.Equal(t, 1, result.DeletedChunks)
-	assert.Equal(t, 1, result.Records)
+	assert.Zero(t, result.Records)
 	assert.Equal(t, ready.Size, result.Size)
 	assert.Zero(t, result.Failed)
 
@@ -924,17 +909,7 @@ func TestDeleteGeneratedRawUploadKeepsUploadedAndRejectsBusy(t *testing.T) {
 
 	items, _, err := ListRaw(RawQuery{})
 	require.NoError(t, err)
-	require.Len(t, items, 2)
-	unexported := 0
-	for _, item := range items {
-		if item.UploadedAt != nil {
-			assert.Equal(t, uploaded.ID, item.UploadChunk)
-		} else {
-			unexported++
-			assert.Empty(t, item.UploadChunk)
-		}
-	}
-	assert.Equal(t, 1, unexported)
+	assert.Empty(t, items)
 }
 
 func TestDeleteGeneratedRawUploadChunkOnlyRemovesSelectedFile(t *testing.T) {
@@ -980,7 +955,7 @@ func TestDeleteGeneratedRawUploadChunkOnlyRemovesSelectedFile(t *testing.T) {
 	result, err := DeleteGeneratedRawUploadChunk(readyA.ID)
 	require.NoError(t, err)
 	assert.Equal(t, 1, result.DeletedChunks)
-	assert.Equal(t, 1, result.Records)
+	assert.Zero(t, result.Records)
 	assert.Equal(t, readyA.Size, result.Size)
 	assert.Zero(t, result.Failed)
 	_, err = os.Stat(rawUploadChunkPath(readyA))
@@ -993,7 +968,7 @@ func TestDeleteGeneratedRawUploadChunkOnlyRemovesSelectedFile(t *testing.T) {
 	uploadedResult, err := DeleteGeneratedRawUploadChunk(uploaded.ID)
 	require.NoError(t, err)
 	assert.Equal(t, 1, uploadedResult.DeletedChunks)
-	assert.Equal(t, 1, uploadedResult.Records)
+	assert.Zero(t, uploadedResult.Records)
 	_, err = os.Stat(rawUploadChunkPath(uploaded))
 	assert.ErrorIs(t, err, os.ErrNotExist)
 	_, err = DeleteGeneratedRawUploadChunk(uploaded.ID)
@@ -1006,11 +981,7 @@ func TestDeleteGeneratedRawUploadChunkOnlyRemovesSelectedFile(t *testing.T) {
 	assert.Equal(t, RawUploadStatusReady, status.Chunks[0].Status)
 	items, _, err := ListRaw(RawQuery{})
 	require.NoError(t, err)
-	require.Len(t, items, 2)
-	for _, item := range items {
-		assert.Nil(t, item.UploadedAt)
-		assert.NotEqual(t, readyA.ID, item.UploadChunk)
-	}
+	assert.Empty(t, items)
 }
 
 func TestRawUploadProgressReaderTracksSectionReads(t *testing.T) {
