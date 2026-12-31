@@ -20,13 +20,14 @@ import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 
 import { Sidebar, SidebarContent, SidebarRail } from '@/components/ui/sidebar'
-import { adminGetTicketUnread, getTicketUnread } from '@/features/tickets/api'
 import { useLayout } from '@/context/layout-provider'
+import { useResourceMatchUnread } from '@/features/resource-match/api'
+import { adminGetTicketUnread, getTicketUnread } from '@/features/tickets/api'
 import { useSidebarView } from '@/hooks/use-sidebar-view'
 import { MOTION_TRANSITION, MOTION_VARIANTS } from '@/lib/motion'
 import { useAuthStore } from '@/stores/auth-store'
-import type { NavGroup as NavGroupData, NavItem } from '../types'
 
+import type { NavGroup as NavGroupData, NavItem } from '../types'
 import { NavGroup } from './nav-group'
 import { SidebarViewHeader } from './sidebar-view-header'
 
@@ -47,16 +48,25 @@ import { SidebarViewHeader } from './sidebar-view-header'
  * Adding a new nested view only requires registering a {@link SidebarView}
  * in the registry; this component requires no changes.
  */
-/** 把工单未读数写进侧边栏条目：/tickets 显示个人未读，/tickets/admin 显示待处理数。 */
+/**
+ * 把未读数写进侧边栏条目：/tickets 显示个人未读，/tickets/admin 显示待处理数，
+ * /resource-match 显示资源对接会话未读。
+ */
 function withTicketBadges(
   groups: NavGroupData[],
   userCount: number,
-  adminCount: number
+  adminCount: number,
+  resourceMatchCount: number
 ): NavGroupData[] {
   const badgeFor = (url?: string) => {
     if (!url) return undefined
-    if (url.startsWith('/tickets/admin')) return adminCount > 0 ? String(adminCount) : undefined
-    if (url.startsWith('/tickets')) return userCount > 0 ? String(userCount) : undefined
+    if (url.startsWith('/tickets/admin'))
+      return adminCount > 0 ? String(adminCount) : undefined
+    if (url.startsWith('/tickets'))
+      return userCount > 0 ? String(userCount) : undefined
+    if (url.startsWith('/resource-match')) {
+      return resourceMatchCount > 0 ? String(resourceMatchCount) : undefined
+    }
     return undefined
   }
   const mapItems = (items: NavItem[]): NavItem[] =>
@@ -90,8 +100,14 @@ export function AppSidebar() {
     staleTime: 30_000,
     refetchInterval: 60_000,
   })
+  const resourceMatchUnread = useResourceMatchUnread(signedIn)
   const decoratedGroups = signedIn
-    ? withTicketBadges(navGroups, userUnread.data ?? 0, role >= 10 ? (adminUnread.data ?? 0) : 0)
+    ? withTicketBadges(
+        navGroups,
+        userUnread.data ?? 0,
+        role >= 10 ? (adminUnread.data ?? 0) : 0,
+        resourceMatchUnread.data?.total ?? 0
+      )
     : navGroups
 
   return (

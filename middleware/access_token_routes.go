@@ -647,7 +647,10 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	// Ticket unread & commerce profit
 	"GET /api/ticket/unread":                                 accessTokenSessionRule,
 	"GET /api/resource-match/mine":                           accessTokenSessionRule,
+	"GET /api/resource-match/unread":                         accessTokenSessionRule,
+	"GET /api/resource-match/submissions/:id/messages":       accessTokenSessionRule,
 	"POST /api/resource-match/submissions":                   accessTokenSessionRule,
+	"POST /api/resource-match/submissions/:id/messages":      accessTokenSessionRule,
 	"GET /api/resource-match/admin/submissions":              accessTokenSessionRule,
 	"PATCH /api/resource-match/admin/submissions/:id/status": accessTokenSessionRule,
 	"GET /api/ticket/admin/unread":                           accessTokenScopeRule("ticket:read"),

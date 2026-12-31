@@ -42,6 +42,7 @@ import { toast } from 'sonner'
 
 import { EmptyState } from '@/components/empty-state'
 import { SectionPageLayout } from '@/components/layout'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { IconBadge } from '@/components/ui/icon-badge'
 import { Input } from '@/components/ui/input'
@@ -65,7 +66,12 @@ import {
   type ResourceMatchRole,
   type ResourceMatchStatus,
   updateResourceMatchStatus,
+  useResourceMatchUnread,
 } from './api'
+import {
+  ResourceMatchThreadButton,
+  ResourceMatchThreadDialog,
+} from './components/thread-dialog'
 
 const ROLE_META: Record<
   ResourceMatchRole,
@@ -568,8 +574,19 @@ function ResourceMatchForm() {
   )
 }
 
+function CountBadge({ value }: { value: number }) {
+  if (value <= 0) return null
+  return (
+    <Badge className='h-4 min-w-4 px-1 text-[10px] tabular-nums'>
+      {value > 99 ? '99+' : value}
+    </Badge>
+  )
+}
+
 function MySubmissions() {
   const { t } = useTranslation()
+  const queryClient = useQueryClient()
+  const [threadId, setThreadId] = useState<number | null>(null)
   const query = useQuery({
     queryKey: ['resource-match', 'mine'],
     queryFn: getMyResourceMatches,
@@ -604,7 +621,17 @@ function MySubmissions() {
         animate='animate'
       >
         {items.map((record) => (
-          <RecordCard key={record.id} record={record} />
+          <RecordCard
+            key={record.id}
+            record={record}
+            actions={
+              <ResourceMatchThreadButton
+                unread={record.user_unread ?? 0}
+                count={record.message_count ?? 0}
+                onClick={() => setThreadId(record.id)}
+              />
+            }
+          />
         ))}
       </motion.div>
     )
@@ -627,6 +654,14 @@ function MySubmissions() {
         </Button>
       </div>
       {listContent}
+      <ResourceMatchThreadDialog
+        matchId={threadId}
+        viewer='user'
+        onClose={() => setThreadId(null)}
+        onChanged={() =>
+          queryClient.invalidateQueries({ queryKey: ['resource-match'] })
+        }
+      />
     </section>
   )
 }
@@ -649,6 +684,7 @@ function AdminPanel() {
   const [keyword, setKeyword] = useState('')
   const [page, setPage] = useState(1)
   const [updatingId, setUpdatingId] = useState<number | null>(null)
+  const [threadId, setThreadId] = useState<number | null>(null)
 
   const query = useQuery({
     queryKey: ['resource-match', 'admin', statusFilter, keyword, page],
@@ -729,6 +765,11 @@ function AdminPanel() {
               showOwner
               actions={
                 <>
+                  <ResourceMatchThreadButton
+                    unread={record.admin_unread ?? 0}
+                    count={record.message_count ?? 0}
+                    onClick={() => setThreadId(record.id)}
+                  />
                   {record.status !== 'followed' ? (
                     <Button
                       size='sm'
@@ -891,6 +932,15 @@ function AdminPanel() {
 
       {adminListContent}
 
+      <ResourceMatchThreadDialog
+        matchId={threadId}
+        viewer='admin'
+        onClose={() => setThreadId(null)}
+        onChanged={() =>
+          queryClient.invalidateQueries({ queryKey: ['resource-match'] })
+        }
+      />
+
       {totalPages > 1 ? (
         <div className='flex items-center justify-end gap-2'>
           <Button
@@ -924,6 +974,7 @@ export function ResourceMatchPage() {
   const currentUser = useAuthStore((state) => state.auth.user)
   const isAdmin = (currentUser?.role ?? ROLE.GUEST) >= ROLE.ADMIN
   const [tab, setTab] = useState<'submit' | 'manage'>('submit')
+  const unread = useResourceMatchUnread(Boolean(currentUser))
 
   const submitView = (
     <motion.div
@@ -957,8 +1008,14 @@ export function ResourceMatchPage() {
             onValueChange={(value) => setTab(value as 'submit' | 'manage')}
           >
             <TabsList>
-              <TabsTrigger value='submit'>{t('Submit')}</TabsTrigger>
-              <TabsTrigger value='manage'>{t('Match management')}</TabsTrigger>
+              <TabsTrigger value='submit'>
+                {t('Submit')}
+                <CountBadge value={unread.data?.user ?? 0} />
+              </TabsTrigger>
+              <TabsTrigger value='manage'>
+                {t('Match management')}
+                <CountBadge value={unread.data?.admin ?? 0} />
+              </TabsTrigger>
             </TabsList>
             <TabsContent value='submit' className='mt-4'>
               <AnimatePresence mode='wait' initial={false}>

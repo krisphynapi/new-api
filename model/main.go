@@ -405,6 +405,7 @@ func migrateDB() error {
 		&SurveyQuestion{},
 		&SurveyResponse{},
 		&ResourceMatch{},
+		&ResourceMatchMessage{},
 		&SupportTicket{},
 		&SupportTicketMessage{},
 		&TicketKnowledge{},

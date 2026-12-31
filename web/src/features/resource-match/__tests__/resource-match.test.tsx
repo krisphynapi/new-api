@@ -4,17 +4,29 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 
 import { ResourceMatchPage } from '..'
-import { createResourceMatch, getMyResourceMatches } from '../api'
+import {
+  createResourceMatch,
+  getMyResourceMatches,
+  getResourceMatchThread,
+  postResourceMatchMessage,
+} from '../api'
 
 vi.mock('../api', () => ({
   createResourceMatch: vi.fn(),
   getMyResourceMatches: vi.fn(),
   getAdminResourceMatches: vi.fn(),
   updateResourceMatchStatus: vi.fn(),
+  getResourceMatchThread: vi.fn(),
+  postResourceMatchMessage: vi.fn(),
+  useResourceMatchUnread: () => ({
+    data: { user: 0, admin: 0, total: 0 },
+  }),
 }))
 
 const mockedCreate = vi.mocked(createResourceMatch)
 const mockedMine = vi.mocked(getMyResourceMatches)
+const mockedThread = vi.mocked(getResourceMatchThread)
+const mockedPostMessage = vi.mocked(postResourceMatchMessage)
 
 afterEach(() => {
   vi.clearAllMocks()
@@ -107,4 +119,70 @@ test('submits a valid record and shows success feedback', async () => {
       'Received. We will review your submission and follow up.'
     )
   ).toBeVisible()
+})
+
+test('opens the conversation thread and sends a message', async () => {
+  const record = {
+    id: 7,
+    user_id: 1,
+    role: 'upstream' as const,
+    region: 'Hong Kong',
+    resource_url: 'https://example.com',
+    content: 'my submission',
+    anonymous: false,
+    status: 'new' as const,
+    created_at: 1,
+    updated_at: 1,
+    user_unread: 1,
+    message_count: 1,
+  }
+  mockedMine.mockResolvedValue([record])
+  mockedThread.mockResolvedValue({
+    match: record,
+    messages: [
+      {
+        id: 1,
+        match_id: 7,
+        author_id: 9,
+        author_name: 'admin',
+        author_role: 'admin',
+        content: 'hello there',
+        created_at: 2,
+      },
+    ],
+  })
+  mockedPostMessage.mockResolvedValue({
+    success: true,
+    data: {
+      message: {
+        id: 2,
+        match_id: 7,
+        author_id: 1,
+        author_name: 'me',
+        author_role: 'user',
+        content: 'thanks',
+        created_at: 3,
+      },
+    },
+  })
+  const user = userEvent.setup()
+  renderPage()
+
+  await user.click(
+    await screen.findByRole('button', { name: 'Open conversation' })
+  )
+  expect(mockedThread).toHaveBeenCalledWith(7)
+  expect(await screen.findByText('hello there')).toBeVisible()
+  // 记录卡片与弹窗「初始提交」各出现一次
+  expect(screen.getAllByText('my submission').length).toBeGreaterThan(1)
+
+  await user.type(
+    screen.getByPlaceholderText('Reply to this match conversation'),
+    'thanks'
+  )
+  await user.click(screen.getByRole('button', { name: 'Send message' }))
+
+  await waitFor(() => {
+    expect(mockedPostMessage).toHaveBeenCalledWith(7, 'thanks')
+  })
 })

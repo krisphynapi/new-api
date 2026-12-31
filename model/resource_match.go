@@ -55,12 +55,18 @@ type ResourceMatch struct {
 	Content     string `json:"content" gorm:"type:text;not null"`
 	Anonymous   bool   `json:"anonymous" gorm:"not null;default:false"`
 	Status      string `json:"status" gorm:"type:varchar(16);index;not null;default:'new'"`
-	CreatedAt   int64  `json:"created_at" gorm:"type:bigint;not null;default:0"`
-	UpdatedAt   int64  `json:"updated_at" gorm:"type:bigint;not null;default:0"`
+	// 对接会话未读按角色分开：提交者与管理员各自清零，互不影响。
+	UserUnread    int   `json:"user_unread" gorm:"not null;default:0"`
+	AdminUnread   int   `json:"admin_unread" gorm:"not null;default:0"`
+	LastMessageAt int64 `json:"last_message_at" gorm:"type:bigint;not null;default:0"`
+	CreatedAt     int64 `json:"created_at" gorm:"type:bigint;not null;default:0"`
+	UpdatedAt     int64 `json:"updated_at" gorm:"type:bigint;not null;default:0"`
 
 	// 仅管理员列表填充，不落库。
 	Username    string `json:"username,omitempty" gorm:"-"`
 	DisplayName string `json:"display_name,omitempty" gorm:"-"`
+	// 会话消息数，列表读取时批量填充。
+	MessageCount int64 `json:"message_count,omitempty" gorm:"-"`
 }
 
 func (ResourceMatch) TableName() string {
@@ -108,8 +114,11 @@ func ListResourceMatchesByUser(userId int, limit int) ([]ResourceMatch, error) {
 		limit = 30
 	}
 	var rows []ResourceMatch
-	err := DB.Where("user_id = ?", userId).Order("id DESC").Limit(limit).Find(&rows).Error
-	return rows, err
+	if err := DB.Where("user_id = ?", userId).Order("id DESC").Limit(limit).Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	fillResourceMatchMessageCounts(rows)
+	return rows, nil
 }
 
 // AdminListResourceMatches 管理员分页查询（可按状态、关键词过滤）。
@@ -158,6 +167,7 @@ func AdminListResourceMatches(status, keyword string, page, pageSize int) ([]Res
 				}
 			}
 		}
+		fillResourceMatchMessageCounts(rows)
 	}
 	return rows, total, nil
 }
@@ -205,4 +215,95 @@ func GetResourceMatch(id int) (*ResourceMatch, error) {
 		return nil, err
 	}
 	return &m, nil
+}
+
+// 资源对接会话：提交者（user）与站点管理员（admin）围绕一条对接记录留言。
+const (
+	ResourceMatchAuthorUser    = "user"  // 提交者本人
+	ResourceMatchAuthorAdmin   = "admin" // 站点管理员
+	ResourceMatchMessageMaxLen = 2000    // 单条消息最多字符数（rune）
+)
+
+// ResourceMatchMessage 是资源对接会话里的一条消息。
+type ResourceMatchMessage struct {
+	Id         int    `json:"id" gorm:"primaryKey;autoIncrement"`
+	MatchId    int    `json:"match_id" gorm:"index;not null"`
+	AuthorId   int    `json:"author_id" gorm:"not null;default:0"`
+	AuthorName string `json:"author_name" gorm:"type:varchar(64)"`
+	AuthorRole string `json:"author_role" gorm:"type:varchar(16);not null;default:'user'"`
+	Content    string `json:"content" gorm:"type:text;not null"`
+	CreatedAt  int64  `json:"created_at" gorm:"type:bigint;not null;default:0"`
+}
+
+func (ResourceMatchMessage) TableName() string {
+	return "resource_match_messages"
+}
+
+// ListResourceMatchMessages 按时间顺序返回某条对接记录的全部会话消息。
+func ListResourceMatchMessages(matchId int) ([]*ResourceMatchMessage, error) {
+	var rows []*ResourceMatchMessage
+	if err := DB.Where("match_id = ?", matchId).Order("id ASC").Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	if rows == nil {
+		rows = []*ResourceMatchMessage{}
+	}
+	return rows, nil
+}
+
+// ClearResourceMatchUnread 清零某一方的未读数（role 取 ResourceMatchAuthor*）。
+func ClearResourceMatchUnread(matchId int, role string) error {
+	column := ""
+	switch role {
+	case ResourceMatchAuthorUser:
+		column = "user_unread"
+	case ResourceMatchAuthorAdmin:
+		column = "admin_unread"
+	default:
+		return nil
+	}
+	return DB.Model(&ResourceMatch{}).Where("id = ?", matchId).UpdateColumn(column, 0).Error
+}
+
+// SumResourceMatchUnread 汇总未读数：管理员看全站 admin_unread，提交者看自己的 user_unread。
+func SumResourceMatchUnread(role string, userId int) int64 {
+	var total int64
+	q := DB.Model(&ResourceMatch{})
+	switch role {
+	case ResourceMatchAuthorAdmin:
+		q.Select("COALESCE(SUM(admin_unread),0)").Scan(&total)
+	case ResourceMatchAuthorUser:
+		q.Where("user_id = ?", userId).Select("COALESCE(SUM(user_unread),0)").Scan(&total)
+	}
+	return total
+}
+
+// fillResourceMatchMessageCounts 为列表行批量填充会话消息数（一次 GROUP BY 查询）。
+func fillResourceMatchMessageCounts(rows []ResourceMatch) {
+	if len(rows) == 0 {
+		return
+	}
+	ids := make([]int, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.Id)
+	}
+	type countRow struct {
+		MatchId int
+		Cnt     int64
+	}
+	var counts []countRow
+	if err := DB.Model(&ResourceMatchMessage{}).
+		Select("match_id, COUNT(*) AS cnt").
+		Where("match_id IN ?", ids).
+		Group("match_id").
+		Scan(&counts).Error; err != nil {
+		return
+	}
+	byId := make(map[int]int64, len(counts))
+	for _, c := range counts {
+		byId[c.MatchId] = c.Cnt
+	}
+	for i := range rows {
+		rows[i].MessageCount = byId[rows[i].Id]
+	}
 }

@@ -11955,6 +11955,11 @@
     "Auto-delete after archive": "Auto-delete after archive",
     "Delete local Rawdata and generated JSONL only after S3 upload, archive server transfer and tgvault upload are fully verified.": "Delete local Rawdata and generated JSONL only after S3 upload, archive server transfer and tgvault upload are fully verified.",
     "Archive auto-delete setting updated": "Archive auto-delete setting updated",
-    "Failed to save archive settings": "Failed to save archive settings"
+    "Failed to save archive settings": "Failed to save archive settings",
+    "Match conversation": "Match conversation",
+    "Submitter": "Submitter",
+    "Initial submission": "Initial submission",
+    "Reply to this match conversation": "Reply to this match conversation",
+    "Conversation": "Conversation"
   }
 }
