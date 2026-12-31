@@ -490,8 +490,6 @@ export type RawUploadChunk = {
   archive_path?: string
   archive_size?: number
   archive_sha256?: string
-  tg_path?: string
-  tg_uploaded_at?: string
   archive_error?: string
 }
 
@@ -527,7 +525,6 @@ export type RawUploadArchiveRecord = {
   archive_size: number
   archive_sha256: string
   remote_path: string
-  tg_path: string
   status: string
   error?: string
 }
@@ -542,7 +539,6 @@ export type RawUploadArchiveStatus = {
   archive_size?: number
   archive_sha256?: string
   remote_path?: string
-  tg_path?: string
   error?: string
   stage_started_at?: string
   progress_bytes?: number
