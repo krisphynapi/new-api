@@ -257,7 +257,7 @@ describe('model cards', () => {
     expect(within(idle).getByText('—t/s')).toBeVisible()
   })
 
-  it('shows the selected group metrics and status samples on model cards', async () => {
+  it('shows the model-wide metrics even when a group is selected', async () => {
     vi.spyOn(api, 'get').mockResolvedValue({
       data: {
         success: true,
@@ -314,33 +314,31 @@ describe('model cards', () => {
     const metrics = screen.getByLabelText(
       'Performance metrics for the last 24 hours'
     )
-    expect(await within(metrics).findByText('20.00%')).toBeVisible()
-    expect(within(metrics).getByText('3.00s')).toBeVisible()
-    expect(within(metrics).getByText('30.0t/s')).toBeVisible()
-    expect(within(metrics).queryByText('100.00%')).not.toBeInTheDocument()
+    expect(await within(metrics).findByText('100.00%')).toBeVisible()
+    expect(within(metrics).getByText('1.00s')).toBeVisible()
+    expect(within(metrics).getByText('10.0t/s')).toBeVisible()
+    // The per-group slice is not used for the card badge.
+    expect(within(metrics).queryByText('20.00%')).not.toBeInTheDocument()
+    expect(within(metrics).queryByText('3.00s')).not.toBeInTheDocument()
     const samples = within(metrics).getByRole('img', {
       name: 'Success rate',
     }).children
-    expect(samples).toHaveLength(2)
-    expect(samples[0]).toHaveClass('bg-red-500')
-    expect(samples[1]).toHaveClass('bg-red-500')
+    expect(samples).toHaveLength(1)
+    expect(samples[0]).toHaveClass('bg-emerald-500')
   })
 
-  it('keeps selected group metrics empty when that group has no model data', async () => {
+  it('merges the model-wide status samples on cards while a group is selected', async () => {
     vi.spyOn(api, 'get').mockResolvedValue({
       data: {
         success: true,
         data: {
-          models: [
-            {
-              model_name: 'shared-model',
-              avg_latency_ms: 1000,
-              avg_tps: 10,
-              success_rate: 100,
-              request_count: 10,
-              recent_success_series: [{ ts: 3600, success_rate: 100 }],
-            },
-          ],
+          models: [],
+          recent_success_series: {
+            'shared-model': [
+              { ts: 3600, success_rate: 0 },
+              { ts: 7200, success_rate: 100 },
+            ],
+          },
           groups: [],
         },
       },
@@ -364,14 +362,12 @@ describe('model cards', () => {
     const metrics = screen.getByLabelText(
       'Performance metrics for the last 24 hours'
     )
-    expect(within(metrics).getAllByText('—')).toHaveLength(2)
-    expect(within(metrics).getByText('—s')).toBeVisible()
-    expect(within(metrics).getByText('—t/s')).toBeVisible()
-    const statusStrip = within(metrics).getByRole('img', {
-      name: 'No performance data available',
-    })
-    expect(statusStrip).toHaveTextContent('—')
-    expect(statusStrip.querySelectorAll('[aria-hidden]')).toHaveLength(0)
+    const samples = within(metrics).getByRole('img', {
+      name: 'Success rate',
+    }).children
+    expect(samples).toHaveLength(2)
+    expect(samples[0]).toHaveClass('bg-red-500')
+    expect(samples[1]).toHaveClass('bg-emerald-500')
   })
 
   it('keeps group, endpoint and tag overflow counts with their own metadata', () => {
