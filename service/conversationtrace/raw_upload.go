@@ -103,8 +103,6 @@ type RawUploadChunk struct {
 	ArchivePath   string     `json:"archive_path,omitempty"`
 	ArchiveSize   int64      `json:"archive_size,omitempty"`
 	ArchiveSHA256 string     `json:"archive_sha256,omitempty"`
-	TGPath        string     `json:"tg_path,omitempty"`
-	TGUploadedAt  *time.Time `json:"tg_uploaded_at,omitempty"`
 	ArchiveError  string     `json:"archive_error,omitempty"`
 }
 
@@ -503,10 +501,6 @@ func cloneRawUploadChunk(chunk RawUploadChunk) RawUploadChunk {
 	if chunk.UploadingAt != nil {
 		uploadingAt := *chunk.UploadingAt
 		chunk.UploadingAt = &uploadingAt
-	}
-	if chunk.TGUploadedAt != nil {
-		tgUploadedAt := *chunk.TGUploadedAt
-		chunk.TGUploadedAt = &tgUploadedAt
 	}
 	return chunk
 }

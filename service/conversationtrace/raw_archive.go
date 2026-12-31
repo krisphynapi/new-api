@@ -28,9 +28,7 @@ const (
 
 	rawArchiveStagePreparing    = "preparing"
 	rawArchiveStageS3Upload     = "s3_upload"
-	rawArchiveStageCompressing  = "compressing"
 	rawArchiveStageTransferring = "transferring"
-	rawArchiveStageTgvault      = "tgvault"
 	rawArchiveStageVerifying    = "verifying"
 	rawArchiveStageCleanup      = "cleanup"
 	rawArchiveStageIdle         = "idle"
@@ -46,16 +44,11 @@ const (
 	rawArchiveKeyEnv             = "CONVERSATION_RAW_ARCHIVE_KEY"
 	rawArchiveKnownHostsEnv      = "CONVERSATION_RAW_ARCHIVE_KNOWN_HOSTS"
 	rawArchiveDirEnv             = "CONVERSATION_RAW_ARCHIVE_DIR"
-	rawArchiveTgvaultBinEnv      = "CONVERSATION_RAW_TGVAULT_BIN"
-	rawArchiveTgvaultEnvFileEnv  = "CONVERSATION_RAW_TGVAULT_ENV_FILE"
-	rawArchiveTgvaultDataEnv     = "CONVERSATION_RAW_TGVAULT_DATA_DIR"
-	rawArchiveTgvaultRemoteEnv   = "CONVERSATION_RAW_TGVAULT_REMOTE_DIR"
 	rawArchiveAutoDeleteEnv      = "CONVERSATION_RAW_ARCHIVE_AUTO_DELETE"
 	rawArchiveDefaultConfigFile  = "/data/rawdata-archive/config.json"
 	rawArchiveSSHTimeout         = 30 * time.Second
 	rawArchiveVerifyTimeout      = 10 * time.Minute
 	rawArchiveTransferTimeout    = 12 * time.Hour
-	rawArchiveTgvaultTimeout     = 24 * time.Hour
 	rawArchiveHistoryLimit       = 50
 	rawArchiveCommandOutputLimit = 64 << 10
 )
@@ -72,9 +65,6 @@ var (
 	rawArchiveHistoryMu sync.Mutex
 	rawArchiveHistory   []RawUploadArchiveRecord
 
-	rawArchiveSizePattern   = regexp.MustCompile(`(?m)^Size:\s+(\d+)\s+bytes`)
-	rawArchiveSHA256Regex   = regexp.MustCompile(`(?m)^SHA-256:\s+([0-9a-f]{64})`)
-	rawArchiveStatusRegex   = regexp.MustCompile(`(?m)^Status:\s+(\S+)`)
 	rawArchiveRemoteSizeRe  = regexp.MustCompile(`^\s*(\d+)\s*$`)
 	rawArchiveRemoteSHALine = regexp.MustCompile(`(?m)^([0-9a-f]{64})\s+`)
 )
@@ -89,7 +79,6 @@ type RawUploadArchiveStatus struct {
 	ArchiveSize        int64                    `json:"archive_size,omitempty"`
 	ArchiveSHA256      string                   `json:"archive_sha256,omitempty"`
 	RemotePath         string                   `json:"remote_path,omitempty"`
-	TGPath             string                   `json:"tg_path,omitempty"`
 	Error              string                   `json:"error,omitempty"`
 	StageStartedAt     *time.Time               `json:"stage_started_at,omitempty"`
 	ProgressBytes      int64                    `json:"progress_bytes,omitempty"`
@@ -109,23 +98,18 @@ type RawUploadArchiveRecord struct {
 	ArchiveSize   int64     `json:"archive_size"`
 	ArchiveSHA256 string    `json:"archive_sha256"`
 	RemotePath    string    `json:"remote_path"`
-	TGPath        string    `json:"tg_path"`
 	Status        string    `json:"status"`
 	Error         string    `json:"error,omitempty"`
 }
 
 type rawArchiveConfig struct {
-	Host             string
-	User             string
-	Port             string
-	KeyPath          string
-	KnownHostsPath   string
-	RemoteDir        string
-	TGVaultBin       string
-	TGVaultEnvFile   string
-	TGVaultDataDir   string
-	TGVaultRemoteDir string
-	AutoDelete       bool
+	Host           string
+	User           string
+	Port           string
+	KeyPath        string
+	KnownHostsPath string
+	RemoteDir      string
+	AutoDelete     bool
 }
 
 type rawArchiveSettingsFile struct {
@@ -133,25 +117,17 @@ type rawArchiveSettingsFile struct {
 }
 
 type rawArchiveConfigFile struct {
-	Host             string `json:"host"`
-	User             string `json:"user"`
-	Port             string `json:"port"`
-	KeyPath          string `json:"key"`
-	KnownHostsPath   string `json:"known_hosts"`
-	RemoteDir        string `json:"remote_dir"`
-	TGVaultBin       string `json:"tgvault_bin"`
-	TGVaultEnvFile   string `json:"tgvault_env_file"`
-	TGVaultDataDir   string `json:"tgvault_data_dir"`
-	TGVaultRemoteDir string `json:"tgvault_remote_dir"`
-	AutoDelete       *bool  `json:"auto_delete,omitempty"`
+	Host           string `json:"host"`
+	User           string `json:"user"`
+	Port           string `json:"port"`
+	KeyPath        string `json:"key"`
+	KnownHostsPath string `json:"known_hosts"`
+	RemoteDir      string `json:"remote_dir"`
+	AutoDelete     *bool  `json:"auto_delete,omitempty"`
 }
 
 func (cfg rawArchiveConfig) archiveTarget(archiveName string) string {
 	return path.Join(cfg.RemoteDir, archiveName)
-}
-
-func (cfg rawArchiveConfig) tgTarget(archiveName string) string {
-	return path.Join(cfg.TGVaultRemoteDir, archiveName)
 }
 
 func envOrDefault(key, fallback string) string {
@@ -163,14 +139,10 @@ func envOrDefault(key, fallback string) string {
 
 func loadRawArchiveConfig() rawArchiveConfig {
 	cfg := rawArchiveConfig{
-		User:             "root",
-		Port:             "22",
-		RemoteDir:        "/data/trajectory-archive",
-		TGVaultBin:       "/opt/tgvault/bin/tgvault",
-		TGVaultEnvFile:   "/opt/tgvault/.env",
-		TGVaultDataDir:   "/root/.tgvault",
-		TGVaultRemoteDir: "/轨迹备份",
-		AutoDelete:       true,
+		User:       "root",
+		Port:       "22",
+		RemoteDir:  "/data/trajectory-archive",
+		AutoDelete: true,
 	}
 	configPath := envOrDefault(rawArchiveConfigFileEnv, rawArchiveDefaultConfigFile)
 	if data, err := os.ReadFile(configPath); err == nil {
@@ -187,10 +159,6 @@ func loadRawArchiveConfig() rawArchiveConfig {
 			apply(&cfg.KeyPath, file.KeyPath)
 			apply(&cfg.KnownHostsPath, file.KnownHostsPath)
 			apply(&cfg.RemoteDir, file.RemoteDir)
-			apply(&cfg.TGVaultBin, file.TGVaultBin)
-			apply(&cfg.TGVaultEnvFile, file.TGVaultEnvFile)
-			apply(&cfg.TGVaultDataDir, file.TGVaultDataDir)
-			apply(&cfg.TGVaultRemoteDir, file.TGVaultRemoteDir)
 			if file.AutoDelete != nil {
 				cfg.AutoDelete = *file.AutoDelete
 			}
@@ -202,10 +170,6 @@ func loadRawArchiveConfig() rawArchiveConfig {
 	cfg.KeyPath = envOrDefault(rawArchiveKeyEnv, cfg.KeyPath)
 	cfg.KnownHostsPath = envOrDefault(rawArchiveKnownHostsEnv, cfg.KnownHostsPath)
 	cfg.RemoteDir = envOrDefault(rawArchiveDirEnv, cfg.RemoteDir)
-	cfg.TGVaultBin = envOrDefault(rawArchiveTgvaultBinEnv, cfg.TGVaultBin)
-	cfg.TGVaultEnvFile = envOrDefault(rawArchiveTgvaultEnvFileEnv, cfg.TGVaultEnvFile)
-	cfg.TGVaultDataDir = envOrDefault(rawArchiveTgvaultDataEnv, cfg.TGVaultDataDir)
-	cfg.TGVaultRemoteDir = envOrDefault(rawArchiveTgvaultRemoteEnv, cfg.TGVaultRemoteDir)
 	if raw := strings.TrimSpace(os.Getenv(rawArchiveAutoDeleteEnv)); raw != "" {
 		if parsed, err := strconv.ParseBool(raw); err == nil {
 			cfg.AutoDelete = parsed
@@ -244,9 +208,8 @@ func (cfg rawArchiveConfig) Validate() error {
 	if cfg.KnownHostsPath == "" {
 		return errors.New("rawdata archive known_hosts is not configured")
 	}
-	if !path.IsAbs(cfg.RemoteDir) || !path.IsAbs(cfg.TGVaultBin) || !path.IsAbs(cfg.TGVaultEnvFile) ||
-		!path.IsAbs(cfg.TGVaultDataDir) || !path.IsAbs(cfg.TGVaultRemoteDir) {
-		return errors.New("rawdata archive remote paths must be absolute")
+	if !path.IsAbs(cfg.RemoteDir) {
+		return errors.New("rawdata archive remote path must be absolute")
 	}
 	return nil
 }
@@ -467,14 +430,6 @@ func SaveRawUploadArchiveSettings(autoDelete bool) (RawUploadArchiveStatus, erro
 	return getRawUploadArchiveStatus(loadRawArchiveConfig()), nil
 }
 
-func rawUploadChunkArchivePath(chunk RawUploadChunk) string {
-	base := chunk.FileName
-	if strings.HasSuffix(base, ".jsonl") {
-		base = strings.TrimSuffix(base, ".jsonl")
-	}
-	return filepath.Join(rawUploadDir(), chunk.Date, rawUploadSafeSegment(chunk.Model), base+".tar.xz")
-}
-
 func rawArchiveShellQuote(value string) string {
 	return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'"
 }
@@ -608,132 +563,6 @@ func rawArchiveSHA256File(path string) (string, error) {
 	return hex.EncodeToString(hash.Sum(nil)), nil
 }
 
-func compressRawUploadArchive(ctx context.Context, chunk RawUploadChunk) (string, int64, string, error) {
-	return compressRawUploadArchiveWithProgress(ctx, chunk, nil)
-}
-
-func compressRawUploadArchiveWithProgress(ctx context.Context, chunk RawUploadChunk, onProgress func(processedBytes int64)) (string, int64, string, error) {
-	sourcePath := rawUploadChunkPath(chunk)
-	if info, err := os.Stat(sourcePath); err != nil {
-		return "", 0, "", err
-	} else if !info.Mode().IsRegular() {
-		return "", 0, "", fmt.Errorf("rawdata source is not a regular file: %s", chunk.FileName)
-	}
-	archivePath := rawUploadChunkArchivePath(chunk)
-	if info, err := os.Stat(archivePath); err == nil && info.Mode().IsRegular() {
-		if chunk.ArchiveSize == info.Size() && chunk.ArchiveSHA256 != "" {
-			digest, err := rawArchiveSHA256File(archivePath)
-			if err == nil && digest == chunk.ArchiveSHA256 {
-				return archivePath, info.Size(), digest, nil
-			}
-		}
-	}
-	tempPath := archivePath + ".part"
-	_ = os.Remove(tempPath)
-	cleanup := func() {
-		_ = os.Remove(tempPath)
-	}
-	compressProgram := "nice -n 10 xz -T4 -1"
-	args := []string{
-		"-n", "10", "tar",
-		"-C", filepath.Dir(sourcePath),
-		"-I", compressProgram,
-		"-cf", tempPath,
-		"--", filepath.Base(sourcePath),
-	}
-	output, err := runRawArchiveCommandWithProgress(ctx, rawArchiveTransferTimeout, "nice", args, func(pid int) {
-		if onProgress == nil {
-			return
-		}
-		if processed := rawArchiveProcessRChar(pid); processed > 0 {
-			onProgress(processed)
-		}
-	})
-	if err != nil {
-		cleanup()
-		return "", 0, "", fmt.Errorf("compress rawdata archive failed: %s", tailString(output, 600))
-	}
-	if err := os.Rename(tempPath, archivePath); err != nil {
-		cleanup()
-		return "", 0, "", err
-	}
-	info, err := os.Stat(archivePath)
-	if err != nil {
-		return "", 0, "", err
-	}
-	digest, err := rawArchiveSHA256File(archivePath)
-	if err != nil {
-		return "", 0, "", err
-	}
-	return archivePath, info.Size(), digest, nil
-}
-
-func rawArchiveTgvaultCommand(cfg rawArchiveConfig, args ...string) string {
-	parts := []string{
-		"unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy",
-		"set -a",
-		". " + rawArchiveShellQuote(cfg.TGVaultEnvFile),
-		"set +a",
-	}
-	execParts := []string{rawArchiveShellQuote(cfg.TGVaultBin), "--data", rawArchiveShellQuote(cfg.TGVaultDataDir)}
-	for _, arg := range args {
-		execParts = append(execParts, rawArchiveShellQuote(arg))
-	}
-	parts = append(parts, "exec "+strings.Join(execParts, " "))
-	return strings.Join(parts, "; ")
-}
-
-type rawArchiveTGStat struct {
-	Status string
-	Size   int64
-	SHA256 string
-}
-
-func parseRawArchiveTGStat(output string) (rawArchiveTGStat, error) {
-	stat := rawArchiveTGStat{}
-	if match := rawArchiveStatusRegex.FindStringSubmatch(output); len(match) == 2 {
-		stat.Status = match[1]
-	}
-	if match := rawArchiveSizePattern.FindStringSubmatch(output); len(match) == 2 {
-		if size, err := strconv.ParseInt(match[1], 10, 64); err == nil {
-			stat.Size = size
-		}
-	}
-	if match := rawArchiveSHA256Regex.FindStringSubmatch(output); len(match) == 2 {
-		stat.SHA256 = match[1]
-	}
-	if stat.Status == "" || stat.Size == 0 || stat.SHA256 == "" {
-		return rawArchiveTGStat{}, errors.New("incomplete tgvault stat output")
-	}
-	return stat, nil
-}
-
-func verifyRawArchiveTG(ctx context.Context, cfg rawArchiveConfig, remoteTGPath string, archiveSize int64, archiveSHA string) (bool, error) {
-	output, err := runRawArchiveSSH(ctx, cfg, rawArchiveTgvaultTimeout, rawArchiveTgvaultCommand(cfg, "stat", remoteTGPath))
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		return false, err
-	}
-	if err != nil {
-		if strings.Contains(strings.ToLower(output), "not found") || strings.Contains(output, "不存在") || strings.Contains(output, "no such file") {
-			return false, nil
-		}
-		return false, nil
-	}
-	stat, parseErr := parseRawArchiveTGStat(output)
-	if parseErr != nil {
-		return false, nil
-	}
-	if stat.Size != archiveSize || stat.SHA256 != archiveSHA {
-		return false, fmt.Errorf("tgvault archive mismatch: status=%s size=%d want=%d sha=%s", stat.Status, stat.Size, archiveSize, stat.SHA256)
-	}
-	if stat.Status != "complete" {
-		// An interrupted upload leaves a matching manifest row in a transient
-		// state. Let the caller re-run put, which resumes its shards.
-		return false, nil
-	}
-	return true, nil
-}
-
 func verifyRawArchiveRemoteFile(ctx context.Context, cfg rawArchiveConfig, remotePath string, archiveSize int64, archiveSHA string) error {
 	sizeOutput, err := runRawArchiveSSH(ctx, cfg, rawArchiveVerifyTimeout, "stat -c %s -- "+rawArchiveShellQuote(remotePath))
 	if err != nil {
@@ -778,86 +607,29 @@ func updateRawUploadChunkArchive(id string, fn func(chunk *RawUploadChunk)) (Raw
 	return cloneRawUploadChunk(chunk), nil
 }
 
-func queryRawArchiveTGVaultBytes(ctx context.Context, cfg rawArchiveConfig, remoteTGPath string) int64 {
-	script := `import sqlite3,sys
-try:
- c=sqlite3.connect("file:"+sys.argv[1]+"?mode=ro",uri=True,timeout=3)
- r=c.execute("select id from files where name=? order by id desc limit 1",(sys.argv[2],)).fetchone()
- if not r:
-  print(0)
- else:
-  print(c.execute("select coalesce(sum(stored_size),0) from chunks where file_id=? and message_id>0",(r[0],)).fetchone()[0])
-except Exception:
- print(0)`
-	dbPath := filepath.Join(cfg.TGVaultDataDir, "vfs.db")
-	remoteCommand := "python3 -c " + rawArchiveShellQuote(script) + " " + rawArchiveShellQuote(dbPath) + " " + rawArchiveShellQuote(filepath.Base(remoteTGPath))
-	output, err := runRawArchiveSSH(ctx, cfg, 20*time.Second, remoteCommand)
-	if err != nil {
-		return 0
-	}
-	var total int64
-	for line := range strings.SplitSeq(output, "\n") {
-		if parsed, err := strconv.ParseInt(strings.TrimSpace(line), 10, 64); err == nil && parsed > 0 {
-			total = parsed
-		}
-	}
-	return total
-}
-
-func watchRawArchiveTGVaultProgress(ctx context.Context, cfg rawArchiveConfig, remoteTGPath string, totalBytes int64) func() {
-	watchCtx, cancel := context.WithCancel(ctx)
-	go func() {
-		ticker := time.NewTicker(10 * time.Second)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-watchCtx.Done():
-				return
-			case <-ticker.C:
-				if processed := queryRawArchiveTGVaultBytes(watchCtx, cfg, remoteTGPath); processed > 0 {
-					updateRawArchiveProgress(processed, totalBytes)
-				}
-			}
-		}
-	}()
-	return cancel
-}
-
 func archiveUploadedRawChunk(ctx context.Context, cfg rawArchiveConfig, chunk RawUploadChunk) error {
+	sourcePath := rawUploadChunkPath(chunk)
+	info, err := os.Stat(sourcePath)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("rawdata source is not a regular file: %s", chunk.FileName)
+	}
+	archiveSize := info.Size()
+	archiveSHA, err := rawArchiveSHA256File(sourcePath)
+	if err != nil {
+		return err
+	}
+	archiveName := chunk.FileName
+	remoteArchivePath := cfg.archiveTarget(archiveName)
+
 	updateRawArchiveState(func(status *RawUploadArchiveStatus) {
 		status.Running = true
-		status.Stage = rawArchiveStageCompressing
+		status.Stage = rawArchiveStageTransferring
 		status.ChunkID = chunk.ID
 		status.FileName = chunk.FileName
 		status.Error = ""
-		status.ArchiveSize = 0
-		status.ArchiveSHA256 = ""
-		status.RemotePath = ""
-		status.TGPath = ""
-	})
-	archiveName := filepath.Base(rawUploadChunkArchivePath(chunk))
-	remoteArchivePath := cfg.archiveTarget(archiveName)
-	remoteTGPath := cfg.tgTarget(archiveName)
-
-	updateRawArchiveProgress(0, chunk.Size)
-	archivePath, archiveSize, archiveSHA, err := compressRawUploadArchiveWithProgress(ctx, chunk, func(processed int64) {
-		updateRawArchiveProgress(processed, chunk.Size)
-	})
-	if err != nil {
-		return err
-	}
-	chunk, err = updateRawUploadChunkArchive(chunk.ID, func(current *RawUploadChunk) {
-		current.ArchiveStatus = "compressed"
-		current.ArchivePath = remoteArchivePath
-		current.ArchiveSize = archiveSize
-		current.ArchiveSHA256 = archiveSHA
-		current.ArchiveError = ""
-	})
-	if err != nil {
-		return err
-	}
-	updateRawArchiveState(func(status *RawUploadArchiveStatus) {
-		status.Stage = rawArchiveStageTransferring
 		status.ArchiveSize = archiveSize
 		status.ArchiveSHA256 = archiveSHA
 		status.RemotePath = remoteArchivePath
@@ -867,7 +639,7 @@ func archiveUploadedRawChunk(ctx context.Context, cfg rawArchiveConfig, chunk Ra
 		return err
 	}
 	updateRawArchiveProgress(0, archiveSize)
-	if err := runRawArchiveRsync(ctx, cfg, archivePath, cfg.RemoteDir, archiveSize); err != nil {
+	if err := runRawArchiveRsync(ctx, cfg, sourcePath, cfg.RemoteDir, archiveSize); err != nil {
 		return err
 	}
 	updateRawArchiveProgress(archiveSize, archiveSize)
@@ -877,45 +649,11 @@ func archiveUploadedRawChunk(ctx context.Context, cfg rawArchiveConfig, chunk Ra
 	if err := verifyRawArchiveRemoteFile(ctx, cfg, remoteArchivePath, archiveSize, archiveSHA); err != nil {
 		return err
 	}
-
-	updateRawArchiveState(func(status *RawUploadArchiveStatus) {
-		status.Stage = rawArchiveStageTgvault
-		status.TGPath = remoteTGPath
-	})
-	verified, err := verifyRawArchiveTG(ctx, cfg, remoteTGPath, archiveSize, archiveSHA)
-	if err != nil {
-		return err
-	}
-	if verified {
-		updateRawArchiveProgress(archiveSize, archiveSize)
-	}
-	if !verified {
-		updateRawArchiveProgress(0, archiveSize)
-		stopProgress := watchRawArchiveTGVaultProgress(ctx, cfg, remoteTGPath, archiveSize)
-		_, putErr := runRawArchiveSSH(ctx, cfg, rawArchiveTgvaultTimeout, rawArchiveTgvaultCommand(cfg, "put", "--encrypt", remoteArchivePath, remoteTGPath))
-		stopProgress()
-		if putErr != nil {
-			return putErr
-		}
-		updateRawArchiveState(func(status *RawUploadArchiveStatus) {
-			status.Stage = rawArchiveStageVerifying
-		})
-		verified, err = verifyRawArchiveTG(ctx, cfg, remoteTGPath, archiveSize, archiveSHA)
-		if err != nil {
-			return err
-		}
-		if !verified {
-			return errors.New("tgvault archive verification did not report a complete matching file")
-		}
-	}
-	verifiedAt := time.Now().UTC()
 	chunk, err = updateRawUploadChunkArchive(chunk.ID, func(current *RawUploadChunk) {
 		current.ArchiveStatus = "uploaded"
 		current.ArchivePath = remoteArchivePath
 		current.ArchiveSize = archiveSize
 		current.ArchiveSHA256 = archiveSHA
-		current.TGPath = remoteTGPath
-		current.TGUploadedAt = &verifiedAt
 		current.ArchiveError = ""
 	})
 	if err != nil {
@@ -941,10 +679,8 @@ func archiveUploadedRawChunk(ctx context.Context, cfg rawArchiveConfig, chunk Ra
 		ArchiveSize:   archiveSize,
 		ArchiveSHA256: archiveSHA,
 		RemotePath:    remoteArchivePath,
-		TGPath:        remoteTGPath,
 		Status:        historyStatus,
 	})
-	_ = os.Remove(archivePath)
 	updateRawArchiveState(func(status *RawUploadArchiveStatus) {
 		status.Running = false
 		status.Stage = rawArchiveStageIdle
@@ -953,7 +689,6 @@ func archiveUploadedRawChunk(ctx context.Context, cfg rawArchiveConfig, chunk Ra
 		status.ArchiveSize = 0
 		status.ArchiveSHA256 = ""
 		status.RemotePath = ""
-		status.TGPath = ""
 		status.Error = ""
 	})
 	return nil
@@ -1068,7 +803,7 @@ func runRawUploadAutomationLocked(ctx context.Context) error {
 		if len(uploaded) > 0 {
 			pending := make([]RawUploadChunk, 0, len(uploaded))
 			for _, chunk := range uploaded {
-				if chunk.ArchiveStatus != "uploaded" || chunk.TGUploadedAt == nil {
+				if chunk.ArchiveStatus != "uploaded" {
 					pending = append(pending, chunk)
 				}
 			}

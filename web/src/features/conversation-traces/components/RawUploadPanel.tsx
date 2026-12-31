@@ -57,9 +57,7 @@ import {
 const ARCHIVE_STAGE_LABELS: Record<string, string> = {
   preparing: 'Preparing JSONL',
   s3_upload: 'Uploading to S3',
-  compressing: 'Compressing with xz',
   transferring: 'Transferring to archive server',
-  tgvault: 'Uploading to tgvault',
   verifying: 'Verifying archives',
   cleanup: 'Removing local rawdata',
   idle: 'Archive idle',
@@ -181,7 +179,6 @@ export function RawUploadPanel(props: { onChanged?: () => void }) {
         data?.chunks?.some(
           (chunk) =>
             chunk.status === 'uploading' ||
-            chunk.archive_status === 'compressing' ||
             (chunk.archive_status &&
               chunk.archive_status !== 'uploaded' &&
               chunk.archive_status !== 'error')
@@ -711,7 +708,7 @@ export function RawUploadPanel(props: { onChanged?: () => void }) {
         </div>
         <CardDescription>
           {t(
-            'When unexported Rawdata reaches 10 GiB per model, a JSONL chunk is generated and uploaded to S3 automatically, then compressed with xz and archived to tgvault and the archive server before local rawdata is removed. Manual controls remain available for recovery.'
+            'When unexported Rawdata reaches 10 GiB per model, a JSONL chunk is generated and uploaded to S3 automatically, then transferred directly to the archive server before local rawdata is removed. Manual controls remain available for recovery.'
           )}
         </CardDescription>
       </CardHeader>
@@ -832,11 +829,6 @@ export function RawUploadPanel(props: { onChanged?: () => void }) {
                 </div>
               </div>
             )}
-            {archive.tg_path && (
-              <div className='text-muted-foreground text-xs wrap-anywhere'>
-                {t('tgvault path: {{path}}', { path: archive.tg_path })}
-              </div>
-            )}
             {archive.error && (
               <p className='text-destructive text-sm wrap-anywhere'>
                 {archive.error}
@@ -857,7 +849,7 @@ export function RawUploadPanel(props: { onChanged?: () => void }) {
                 </Label>
                 <p className='text-muted-foreground text-xs'>
                   {t(
-                    'Delete local Rawdata and generated JSONL only after S3 upload, archive server transfer and tgvault upload are fully verified.'
+                    'Delete local Rawdata and generated JSONL only after S3 upload and archive server transfer are fully verified.'
                   )}
                 </p>
               </div>
