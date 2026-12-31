@@ -25,11 +25,7 @@ import { Button } from '@/components/ui/button'
 import { getPerfMetricsSummary } from '@/features/performance-metrics/api'
 import { requireServerSuccess } from '@/lib/server-error-message'
 
-import {
-  DEFAULT_PRICING_PAGE_SIZE,
-  DEFAULT_TOKEN_UNIT,
-  FILTER_ALL,
-} from '../constants'
+import { DEFAULT_PRICING_PAGE_SIZE, DEFAULT_TOKEN_UNIT } from '../constants'
 import type { PricingModel, TokenUnit } from '../types'
 import { ModelCard } from './model-card'
 import type { ModelPerfBadgeData } from './model-perf-badge'
@@ -68,25 +64,12 @@ export const ModelCardGrid = memo(function ModelCardGrid(
     retry: false,
   })
 
+  // Card metrics are the model's site-wide summary (every group the viewer can
+  // use), the same numbers New API reports for a model. Selecting a group only
+  // narrows the listed models; it must not slice their status down to that
+  // group's traffic.
   const perfMap = useMemo(() => {
     const map = new Map<string, ModelPerfBadgeData>()
-    const selectedGroup =
-      props.selectedGroup && props.selectedGroup !== FILTER_ALL
-        ? perfQuery.data?.data.groups?.find(
-            (group) => group.group === props.selectedGroup
-          )
-        : undefined
-    if (props.selectedGroup && props.selectedGroup !== FILTER_ALL) {
-      for (const model of selectedGroup?.models ?? []) {
-        map.set(model.model_name, {
-          ...model,
-          window_start: perfQuery.data?.data.window_start,
-          window_end: perfQuery.data?.data.window_end,
-        })
-      }
-      return map
-    }
-
     for (const model of perfQuery.data?.data?.models ?? []) {
       map.set(model.model_name, {
         ...model,
@@ -106,7 +89,7 @@ export const ModelCardGrid = memo(function ModelCardGrid(
       })
     }
     return map
-  }, [perfQuery.data, props.selectedGroup])
+  }, [perfQuery.data])
 
   if (props.models.length === 0) {
     return null
