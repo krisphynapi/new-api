@@ -25,17 +25,12 @@ export default defineConfig(({ envMode }) => {
 
   return {
     plugins: [pluginReact(), pluginTailwindcss({ optimize: false })],
-    // Rsbuild 2: replaces deprecated `performance.chunkSplit` (RSPack 2 aligned)
+    // Rsbuild 2: replaces deprecated `performance.chunkSplit` (RSPack 2 aligned).
+    // React/react-dom are split by @rsbuild/plugin-react into lib-react at the
+    // same priority, so a vendor-react cache group here would never match.
     splitChunks: {
       preset: 'default',
       cacheGroups: {
-        'vendor-react': {
-          test: /node_modules[\\/](react|react-dom)[\\/]/,
-          name: 'vendor-react',
-          chunks: 'all',
-          priority: 0,
-          enforce: true,
-        },
         'vendor-ui-primitives': {
           test: /node_modules[\\/](@base-ui|@radix-ui)[\\/]/,
           name: 'vendor-ui-primitives',
@@ -85,7 +80,8 @@ export default defineConfig(({ envMode }) => {
     performance: {
       // Remove console in production
       removeConsole: isProd ? ['log'] : false,
-      buildCache: false,
+      // Reuse the persistent build cache between local builds and CI layers.
+      buildCache: true,
       printFileSize: process.env.NEW_API_IMAGE_BUILD !== '1',
     },
     tools: {
