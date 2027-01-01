@@ -15,7 +15,7 @@ import { ROLE } from '@/lib/roles'
 import { useAuthStore } from '@/stores/auth-store'
 
 import { ReceiptLedger } from '../components/receipt-ledger'
-import { monthOf } from '../lib/receipt'
+import { monthOf, shanghai } from '../lib/receipt'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -37,7 +37,12 @@ const item = {
   has_image: true,
   note: 'test payment',
 }
-function response(write: boolean, items: unknown[] = [], settled = 0) {
+function response(
+  write: boolean,
+  items: unknown[] = [],
+  settled = 0,
+  overrides: { opening?: number; month?: string } = {}
+) {
   const totals = {
     epay: 100000,
     private: 1234,
@@ -54,6 +59,7 @@ function response(write: boolean, items: unknown[] = [], settled = 0) {
       data: {
         opening: 1700000000,
         month: monthOf(),
+        ...overrides,
         period_id: 2,
         current_period_id: 2,
         period_start: 1700000000,
@@ -152,6 +158,39 @@ it('records an individual expense and keeps it in the selected ledger period', a
       amount_fen: 1234,
     })
   )
+})
+it('defaults a new entry to now even when the open period started in an earlier month', async () => {
+  const opening = 1579000000
+  const get = vi
+    .spyOn(api, 'get')
+    .mockResolvedValue(response(true, [], 0, { opening, month: '2020-01' }))
+  const post = vi
+    .spyOn(api, 'post')
+    .mockResolvedValue({ data: { success: true } })
+  const user = show()
+  await screen.findByText('¥782.24')
+  await user.click(screen.getByRole('button', { name: 'Expenses' }))
+  await waitFor(() =>
+    expect((get.mock.lastCall?.[1]?.params as { filter: string })?.filter).toBe(
+      'expense'
+    )
+  )
+  await user.click(
+    await screen.findByRole('button', { name: /Record expense/ })
+  )
+  const received = screen.getByLabelText('Transaction time') as HTMLInputElement
+  expect(received.value.startsWith(monthOf())).toBe(true)
+  expect(received.value).not.toBe(shanghai(opening))
+  await user.type(screen.getByLabelText('Amount (CNY)'), '12.34')
+  await user.click(screen.getByRole('button', { name: 'Upstream costs' }))
+  const before = Math.floor(Date.now() / 1000)
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+  const occurredAt = (post.mock.calls[0]?.[1] as { occurred_at: number })
+    .occurred_at
+  expect(occurredAt).toBeGreaterThanOrEqual(before - 5)
+  expect(occurredAt).toBeLessThanOrEqual(Math.ceil(Date.now() / 1000) + 1)
+  expect(occurredAt).toBeGreaterThan(opening + 30 * 86400)
 })
 it('confirms a manual close with a note before starting the next period', async () => {
   vi.spyOn(api, 'get').mockResolvedValue(response(true))
