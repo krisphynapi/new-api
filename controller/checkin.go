@@ -48,14 +48,18 @@ func GetCheckinStatus(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"data": gin.H{
-			"enabled":             setting.Enabled,
-			"min_quota":           setting.MinQuota,
-			"max_quota":           setting.MaxQuota,
-			"expire_hours":        operation_setting.GetCheckinExpireHours(),
-			"stats":               stats,
-			"limited_quota_total": limitedTotal,
-			"earliest_expires_at": earliestExpiresAt,
-			"limited_grants":      limitedGrants,
+			"enabled":              setting.Enabled,
+			"min_quota":            setting.MinQuota,
+			"max_quota":            setting.MaxQuota,
+			"expire_hours":         operation_setting.GetCheckinExpireHours(),
+			"web_enabled":          operation_setting.IsCheckinWebEnabled(),
+			"qq_bot_enabled":       operation_setting.IsCheckinQQBotEnabled(),
+			"telegram_bot_enabled": operation_setting.IsCheckinTelegramBotEnabled(),
+			"web_require_binding":  setting.WebRequireBinding,
+			"stats":                stats,
+			"limited_quota_total":  limitedTotal,
+			"earliest_expires_at":  earliestExpiresAt,
+			"limited_grants":       limitedGrants,
 		},
 	})
 }
@@ -67,12 +71,23 @@ func DoCheckin(c *gin.Context) {
 		common.ApiErrorT(c, "Check-in feature is not enabled")
 		return
 	}
-	if operation_setting.IsCheckinQQOnly() {
-		common.ApiErrorMsg(c, "当前仅允许通过 QQ 机器人签到")
+	if !operation_setting.IsCheckinWebEnabled() {
+		common.ApiErrorMsg(c, operation_setting.GetWebCheckinDisabledMessage())
 		return
 	}
 
 	userId := c.GetInt("id")
+	if setting.WebRequireBinding {
+		u, err := model.GetUserById(userId, false)
+		if err != nil {
+			common.ApiError(c, err)
+			return
+		}
+		if u.QQId == "" && u.TelegramId == "" {
+			common.ApiErrorMsg(c, "请先绑定 QQ 或 Telegram 后再签到")
+			return
+		}
+	}
 
 	checkin, err := model.UserCheckin(userId)
 	if err != nil {

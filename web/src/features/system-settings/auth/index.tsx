@@ -18,10 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { SettingsPage } from '../components/settings-page'
 import type { AuthSettings } from '../types'
-import {
-  getAuthSectionContent,
-  getAuthSectionMeta,
-} from './section-registry'
+import { getAuthSectionContent, getAuthSectionMeta } from './section-registry'
 import { AUTH_DEFAULT_SECTION } from './section-registry.constants'
 
 const defaultAuthSettings: AuthSettings = {
@@ -86,6 +83,10 @@ const defaultAuthSettings: AuthSettings = {
   'checkin_setting.expire_hours': 0,
   'checkin_setting.qq_only': false,
   'checkin_setting.qq_group_url': '',
+  'checkin_setting.web_enabled': true,
+  'checkin_setting.qq_bot_enabled': true,
+  'checkin_setting.telegram_bot_enabled': true,
+  'checkin_setting.web_require_binding': false,
   'passkey.enabled': false,
   'passkey.rp_display_name': '',
   'passkey.rp_id': '',

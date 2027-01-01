@@ -8,14 +8,18 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// RejectWebCheckinWhenQQOnly 在 QQ-only 模式下直接封死网页/API 签到入口。
-// 这是 DoCheckin 内部判断之外的第二道闸，避免以后新增路由绑定绕过限制。
+// RejectWebCheckinWhenQQOnly 在网页签到入口关闭时直接封死网页/API 签到入口。
+// 保留函数名以兼容现有路由；除了旧 QQ-only 配置，也支持 web_enabled=false。
 func RejectWebCheckinWhenQQOnly() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if operation_setting.IsCheckinQQOnly() {
+		if !operation_setting.IsCheckinEnabled() {
+			c.Next()
+			return
+		}
+		if !operation_setting.IsCheckinWebEnabled() {
 			c.JSON(http.StatusForbidden, gin.H{
 				"success": false,
-				"message": "当前仅允许通过 QQ 机器人签到，请在 QQ 群发送 /签到",
+				"message": operation_setting.GetWebCheckinDisabledMessage(),
 			})
 			c.Abort()
 			return

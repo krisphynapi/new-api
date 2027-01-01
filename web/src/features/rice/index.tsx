@@ -100,9 +100,15 @@ export function Rice() {
   const fmtRule = isZh ? fmtE : fmt
 
   const checkinQQOnly = status?.checkin_qq_only === true
+  const checkinWebEnabled = status?.checkin_web_enabled !== false
+  const checkinBotOnly = checkinQQOnly || !checkinWebEnabled
   const checkinQQGroupUrl =
     typeof status?.checkin_qq_group_url === 'string'
       ? status.checkin_qq_group_url
+      : ''
+  const telegramBotName =
+    typeof status?.telegram_bot_name === 'string'
+      ? status.telegram_bot_name
       : ''
 
   const myQuery = useQuery({
@@ -171,6 +177,21 @@ export function Rice() {
     }
   }
 
+  let checkinRequirementText = t(
+    'Rice requires a check-in today. Complete it in Profile → Daily Check-in.'
+  )
+  if (my?.checked_in_today) {
+    checkinRequirementText = t('Check-in requirement satisfied for today.')
+  } else if (checkinQQOnly) {
+    checkinRequirementText = t(
+      'Rice requires a check-in today. Bind QQ, then send /签到 in the QQ group.'
+    )
+  } else if (checkinBotOnly) {
+    checkinRequirementText = t(
+      'Rice requires a check-in today. Bind QQ or Telegram, then send the check-in command in the bot.'
+    )
+  }
+
   // 进度条按“已用/总量”展示长度，颜色按“剩余比例”决定。
   const todayUsedPct =
     my && my.today.limit_tokens > 0
@@ -186,8 +207,10 @@ export function Rice() {
   const permanentUsed = my?.permanent.used_tokens ?? 0
   const permanentTotal = permanentRemaining + permanentUsed
   const globalRemaining = global?.remaining_tokens ?? 0
-  const globalTotal = global?.total_tokens ?? globalRemaining + (global?.used_tokens ?? 0)
-  const globalUsed = global?.used_tokens ?? Math.max(0, globalTotal - globalRemaining)
+  const globalTotal =
+    global?.total_tokens ?? globalRemaining + (global?.used_tokens ?? 0)
+  const globalUsed =
+    global?.used_tokens ?? Math.max(0, globalTotal - globalRemaining)
 
   const sortedModels = [...models].sort((a, b) =>
     rankingMetric === 'tokens' ? b.tokens - a.tokens : b.requests - a.requests
@@ -225,7 +248,7 @@ export function Rice() {
       <SectionPageLayout.Content>
         <div className='mx-auto flex w-full max-w-5xl flex-col gap-4 pb-4'>
           {/* 今日额度：主余额 + 两个长期余额，整块单层排版 */}
-          <section className='overflow-hidden rounded-lg border bg-card'>
+          <section className='bg-card overflow-hidden rounded-lg border'>
             <div className='grid lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]'>
               <div className='min-w-0 p-4 sm:p-5'>
                 <div className='flex flex-wrap items-start justify-between gap-3'>
@@ -298,34 +321,26 @@ export function Rice() {
                   >
                     <div className='flex items-start gap-2'>
                       <AlertTriangle className='mt-0.5 size-3.5 shrink-0' />
-                      <span>
-                        {my?.checked_in_today
-                          ? t('Check-in requirement satisfied for today.')
-                          : checkinQQOnly
-                            ? t(
-                                'Rice requires a check-in today. Bind QQ, then send /签到 in the QQ group.'
-                              )
-                            : t(
-                                'Rice requires a check-in today. Complete it in Profile → Daily Check-in.'
-                              )}
-                      </span>
+                      <span>{checkinRequirementText}</span>
                     </div>
                     {!my?.checked_in_today && (
                       <div className='ps-5.5 text-[11px] leading-relaxed opacity-85'>
                         {t(
-                          'Night grace: between 00:00 and 10:00 Shanghai time, tasks keep running with yesterday\'s check-in as long as quota remains. Just finish today\'s check-in before 10:00.',
+                          "Night grace: between 00:00 and 10:00 Shanghai time, tasks keep running with yesterday's check-in as long as quota remains. Just finish today's check-in before 10:00."
                         )}
                       </div>
                     )}
                     {!my?.checked_in_today && (
                       <div className='flex flex-wrap items-center gap-x-3 gap-y-1 ps-5.5'>
-                        {checkinQQOnly ? (
+                        {checkinBotOnly ? (
                           <>
                             <Link
                               to='/security'
                               className='font-medium underline-offset-4 hover:underline'
                             >
-                              {t('Go to bind QQ')}
+                              {checkinQQOnly
+                                ? t('Go to bind QQ')
+                                : t('Go to bind QQ or Telegram')}
                             </Link>
                             {checkinQQGroupUrl ? (
                               <a
@@ -337,8 +352,18 @@ export function Rice() {
                                 {t('Go to QQ group')}
                               </a>
                             ) : null}
+                            {!checkinQQOnly && telegramBotName ? (
+                              <a
+                                href={`https://t.me/${telegramBotName}`}
+                                target='_blank'
+                                rel='noopener noreferrer'
+                                className='font-medium underline-offset-4 hover:underline'
+                              >
+                                {t('Open Telegram bot')}
+                              </a>
+                            ) : null}
                             <code className='bg-background/70 rounded px-1.5 py-0.5 font-mono'>
-                              /签到
+                              {checkinQQOnly ? '/签到' : '/checkin'}
                             </code>
                           </>
                         ) : (
@@ -355,7 +380,7 @@ export function Rice() {
                 )}
               </div>
 
-              <div className='grid grid-cols-2 divide-x border-t lg:border-t-0 lg:border-s'>
+              <div className='grid grid-cols-2 divide-x border-t lg:border-s lg:border-t-0'>
                 <HeroStat
                   icon={<Coins className='size-3.5' />}
                   label={t('Permanent Quota')}
@@ -405,16 +430,13 @@ export function Rice() {
 
             <TabsContent value='overview' className='space-y-4'>
               {/* 任务中心 */}
-              <section className='overflow-hidden rounded-lg border bg-card'>
+              <section className='bg-card overflow-hidden rounded-lg border'>
                 <PanelHeader
                   icon={<Gift className='size-4' />}
                   title={t('Rice tasks')}
                   description={t('Complete tasks to earn permanent rice quota')}
                   action={
-                    <Badge
-                      variant='outline'
-                      className='rounded-md font-normal'
-                    >
+                    <Badge variant='outline' className='rounded-md font-normal'>
                       {t('Rewards are one-time per account')}
                     </Badge>
                   }
@@ -432,7 +454,8 @@ export function Rice() {
                         task={task}
                         rewardLabel={fmtRule(task.reward_tokens)}
                         pending={
-                          claimTask.isPending && claimTask.variables === task.key
+                          claimTask.isPending &&
+                          claimTask.variables === task.key
                         }
                         disabled={claimTask.isPending}
                         onClaim={() => claimTask.mutate(task.key)}
@@ -443,7 +466,7 @@ export function Rice() {
               </section>
 
               {/* 模型用量排行 */}
-              <section className='overflow-hidden rounded-lg border bg-card'>
+              <section className='bg-card overflow-hidden rounded-lg border'>
                 <PanelHeader
                   icon={<Trophy className='size-4 text-amber-500' />}
                   title={t('Model usage ranking')}
@@ -586,16 +609,13 @@ export function Rice() {
             </TabsContent>
 
             <TabsContent value='invite'>
-              <section className='overflow-hidden rounded-lg border bg-card'>
+              <section className='bg-card overflow-hidden rounded-lg border'>
                 <PanelHeader
                   icon={<Users className='size-4' />}
                   title={t('My Invites')}
                   description={t('From invites, never expires')}
                   action={
-                    <Badge
-                      variant='outline'
-                      className='rounded-md font-normal'
-                    >
+                    <Badge variant='outline' className='rounded-md font-normal'>
                       {t('Per invite')}{' '}
                       <span className='font-semibold text-emerald-600 dark:text-emerald-400'>
                         +{fmtRule(my?.invite.reward_per_user_tokens ?? 0)}
@@ -647,7 +667,7 @@ export function Rice() {
             </TabsContent>
 
             <TabsContent value='rules'>
-              <section className='overflow-hidden rounded-lg border bg-card'>
+              <section className='bg-card overflow-hidden rounded-lg border'>
                 <PanelHeader
                   icon={<Info className='size-4' />}
                   title={t('How Rice works')}
@@ -661,7 +681,7 @@ export function Rice() {
                     <RulePoint
                       icon={<MoonStar className='size-4' />}
                       text={t(
-                        'Overnight tasks are safe: from 00:00 to 10:00 Shanghai time yesterday\'s check-in still works, just check in before 10:00; tasks stop once the daily quota runs out',
+                        "Overnight tasks are safe: from 00:00 to 10:00 Shanghai time yesterday's check-in still works, just check in before 10:00; tasks stop once the daily quota runs out"
                       )}
                     />
                     <RulePoint
@@ -739,7 +759,7 @@ function PanelHeader({
 }) {
   return (
     <div className='flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-3 sm:px-5'>
-      <span className='text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-md bg-muted'>
+      <span className='text-muted-foreground bg-muted flex size-8 shrink-0 items-center justify-center rounded-md'>
         {icon}
       </span>
       <div className='min-w-0 flex-1'>
@@ -982,13 +1002,7 @@ function QuotaRing({
   )
 }
 
-function InviteMetric({
-  label,
-  value,
-}: {
-  label: string
-  value: ReactNode
-}) {
+function InviteMetric({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className='min-w-0 p-4 sm:p-5'>
       <div className='text-muted-foreground text-[11px] font-medium tracking-wider uppercase'>

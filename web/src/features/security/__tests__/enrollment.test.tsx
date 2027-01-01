@@ -195,7 +195,10 @@ it('refreshes Telegram bindings from the server result after the callback popup 
       />
     </QueryClientProvider>
   )
-  const telegram = (await screen.findByText('Telegram')).closest('li')
+  const bindingsList = await screen.findByRole('list', {
+    name: 'Account Bindings',
+  })
+  const telegram = within(bindingsList).getByText('Telegram').closest('li')
   if (!telegram) throw new Error('Telegram binding entry is missing')
   await user.click(within(telegram).getByRole('button', { name: 'Bind' }))
   const verification = await screen.findByRole('dialog', {

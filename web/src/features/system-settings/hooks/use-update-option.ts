@@ -51,6 +51,10 @@ const STATUS_RELATED_KEYS = new Set([
   'checkin_setting.enabled',
   'checkin_setting.qq_only',
   'checkin_setting.qq_group_url',
+  'checkin_setting.web_enabled',
+  'checkin_setting.qq_bot_enabled',
+  'checkin_setting.telegram_bot_enabled',
+  'checkin_setting.web_require_binding',
   'QuotaRemindEnabled',
   'QuotaRemindThreshold',
 ])

@@ -627,6 +627,8 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	"POST /api/lucky-wheel/draw":                accessTokenScopeRule("wallet:write"),
 	"GET /api/user/qq/status":                   accessTokenScopeRule("profile:read"),
 	"POST /api/user/qq/bind-code":               accessTokenScopeRule("account_security:write"),
+	"GET /api/user/telegram/status":             accessTokenScopeRule("profile:read"),
+	"POST /api/user/telegram/bind-code":         accessTokenScopeRule("account_security:write"),
 	"GET /api/user/empty-output-refund/summary": accessTokenScopeRule("wallet:read"),
 	"GET /api/user/refund/settings":             accessTokenScopeRule("wallet:read"),
 	"GET /api/user/refund/eligible-orders":      accessTokenScopeRule("wallet:read"),
@@ -647,6 +649,9 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	"GET /api/user/qq/list":                      accessTokenScopeRule(service.AccessTokenScopeOf(authz.QQBindingRead)),
 	"POST /api/user/qq/set":                      accessTokenScopeRule(service.AccessTokenScopeOf(authz.QQBindingBind)),
 	"POST /api/user/qq/clear":                    accessTokenScopeRule(service.AccessTokenScopeOf(authz.QQBindingUnbind)),
+	"GET /api/user/telegram/list":                accessTokenScopeRule(service.AccessTokenScopeOf(authz.TelegramBindingRead)),
+	"POST /api/user/telegram/set":                accessTokenScopeRule(service.AccessTokenScopeOf(authz.TelegramBindingBind)),
+	"POST /api/user/telegram/clear":              accessTokenScopeRule(service.AccessTokenScopeOf(authz.TelegramBindingUnbind)),
 
 	// Ticket unread & commerce profit
 	"GET /api/ticket/unread":                                 accessTokenSessionRule,

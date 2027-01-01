@@ -65,7 +65,16 @@ const AUTH_SECTIONS = [
           'checkin_setting.expire_hours':
             settings['checkin_setting.expire_hours'],
           'checkin_setting.qq_only': settings['checkin_setting.qq_only'],
-          'checkin_setting.qq_group_url': settings['checkin_setting.qq_group_url'],
+          'checkin_setting.qq_group_url':
+            settings['checkin_setting.qq_group_url'],
+          'checkin_setting.web_enabled':
+            settings['checkin_setting.web_enabled'],
+          'checkin_setting.qq_bot_enabled':
+            settings['checkin_setting.qq_bot_enabled'],
+          'checkin_setting.telegram_bot_enabled':
+            settings['checkin_setting.telegram_bot_enabled'],
+          'checkin_setting.web_require_binding':
+            settings['checkin_setting.web_require_binding'],
         }}
       />
     ),

@@ -53,6 +53,10 @@ export function QQBindItem({
   const [countdown, setCountdown] = useState(0)
   const [copiedKey, setCopiedKey] = useState('')
   const pollRef = useRef<number | null>(null)
+  const onChangedRef = useRef(onChanged)
+  useEffect(() => {
+    onChangedRef.current = onChanged
+  }, [onChanged])
 
   const refresh = async () => {
     try {
@@ -89,7 +93,7 @@ export function QQBindItem({
           setOpen(false)
           setCode(null)
           toast.success(t('Binding succeeded'))
-          onChanged?.()
+          onChangedRef.current?.()
         }
       } catch {
         /* ignore */
@@ -99,15 +103,15 @@ export function QQBindItem({
       window.clearInterval(timer)
       if (pollRef.current) window.clearInterval(pollRef.current)
     }
-  }, [open, code])
+  }, [open, code, t])
 
   const handleBind = async () => {
     try {
       const c = await createQQBindCode()
       setCode(c)
       setOpen(true)
-    } catch (e: any) {
-      toast.error(e?.message || t('Failed to generate code'))
+    } catch (e: unknown) {
+      toast.error(e instanceof Error ? e.message : t('Failed to generate code'))
     }
   }
 
@@ -196,7 +200,7 @@ export function QQBindItem({
               </Button>
             </div>
             <p className='text-muted-foreground text-center text-xs'>
-              {code ? t('Expires in') + ' ' + fmt(countdown) : t('Expired')}
+              {code ? `${t('Expires in')} ${fmt(countdown)}` : t('Expired')}
             </p>
             <p className='text-muted-foreground text-center text-xs'>
               {t('This page will refresh automatically once bound')}
@@ -214,8 +218,9 @@ export function QQBindItem({
 export function QQBotCommandsCard({ className }: { className?: string }) {
   const { t } = useTranslation()
   const [copied, setCopied] = useState('')
+  const [channel, setChannel] = useState<'qq' | 'telegram'>('qq')
 
-  const rows = [
+  const qqRows = [
     {
       key: 'checkin',
       command: '/签到',
@@ -233,6 +238,26 @@ export function QQBotCommandsCard({ className }: { className?: string }) {
     },
   ]
 
+  const telegramRows = [
+    {
+      key: 'checkin',
+      command: '/checkin',
+      desc: t('Daily check-in in the Telegram bot'),
+    },
+    {
+      key: 'me',
+      command: '/me',
+      desc: t('Check the bound account'),
+    },
+    {
+      key: 'unbind',
+      command: '/unbind',
+      desc: t('Unbind the current Telegram'),
+    },
+  ]
+
+  const rows = channel === 'qq' ? qqRows : telegramRows
+
   const copy = async (text: string, key: string) => {
     const ok = await copyToClipboard(text)
     if (ok) {
@@ -248,14 +273,42 @@ export function QQBotCommandsCard({ className }: { className?: string }) {
     <div className={cn('bg-card rounded-xl border p-4', className)}>
       <div className='flex items-center gap-2'>
         <MessageCircle className='h-4 w-4' />
-        <p className='text-sm font-semibold'>{t('QQ bot commands')}</p>
+        <p className='text-sm font-semibold'>{t('Bot commands')}</p>
       </div>
       <p className='text-muted-foreground mt-1 text-xs'>
         {t(
-          'After binding, send these commands in the QQ group. They stay here so you can copy them at any time.'
+          'After binding, send these commands in the bot. They stay here so you can copy them at any time.'
         )}
       </p>
-      <ul className='mt-3 divide-y'>
+      <div
+        className='mt-3 flex gap-1.5'
+        role='tablist'
+        aria-label={t('Bot platform')}
+      >
+        <Button
+          type='button'
+          size='sm'
+          variant={channel === 'qq' ? 'secondary' : 'ghost'}
+          role='tab'
+          aria-selected={channel === 'qq'}
+          className='h-7 px-2.5 text-xs'
+          onClick={() => setChannel('qq')}
+        >
+          {t('QQ')}
+        </Button>
+        <Button
+          type='button'
+          size='sm'
+          variant={channel === 'telegram' ? 'secondary' : 'ghost'}
+          role='tab'
+          aria-selected={channel === 'telegram'}
+          className='h-7 px-2.5 text-xs'
+          onClick={() => setChannel('telegram')}
+        >
+          {t('Telegram')}
+        </Button>
+      </div>
+      <ul className='mt-2 divide-y'>
         {rows.map((row) => (
           <li
             key={row.key}
@@ -276,9 +329,9 @@ export function QQBotCommandsCard({ className }: { className?: string }) {
               aria-label={t('Copy command')}
               title={t('Copy command')}
               className='h-7 w-7 shrink-0'
-              onClick={() => copy(row.command, row.key)}
+              onClick={() => copy(row.command, `${channel}-${row.key}`)}
             >
-              {copied === row.key ? (
+              {copied === `${channel}-${row.key}` ? (
                 <Check className='h-3.5 w-3.5 text-emerald-600' />
               ) : (
                 <Copy className='h-3.5 w-3.5' />
@@ -288,9 +341,13 @@ export function QQBotCommandsCard({ className }: { className?: string }) {
         ))}
       </ul>
       <p className='text-muted-foreground mt-2 text-xs'>
-        {t(
-          'To bind a new QQ, tap Bind above to get a code, then send /绑定 123456 in the group.'
-        )}
+        {channel === 'qq'
+          ? t(
+              'To bind a new QQ, tap Bind above to get a code, then send /绑定 123456 in the group.'
+            )
+          : t(
+              'To bind a new Telegram account, tap Bind above to get a code, then send /bind 123456 to the bot.'
+            )}
       </p>
     </div>
   )

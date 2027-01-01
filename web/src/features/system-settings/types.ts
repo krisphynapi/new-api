@@ -218,6 +218,10 @@ export type AuthSettings = {
   'checkin_setting.expire_hours': number
   'checkin_setting.qq_only': boolean
   'checkin_setting.qq_group_url': string
+  'checkin_setting.web_enabled': boolean
+  'checkin_setting.qq_bot_enabled': boolean
+  'checkin_setting.telegram_bot_enabled': boolean
+  'checkin_setting.web_require_binding': boolean
   'passkey.enabled': boolean
   'passkey.rp_display_name': string
   'passkey.rp_id': string
@@ -402,6 +406,10 @@ export type BillingSettings = {
   'checkin_setting.max_quota': number
   'checkin_setting.qq_only': boolean
   'checkin_setting.qq_group_url': string
+  'checkin_setting.web_enabled': boolean
+  'checkin_setting.qq_bot_enabled': boolean
+  'checkin_setting.telegram_bot_enabled': boolean
+  'checkin_setting.web_require_binding': boolean
 }
 
 export type OperationsSettings = {
