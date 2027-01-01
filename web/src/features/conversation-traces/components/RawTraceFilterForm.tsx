@@ -135,7 +135,7 @@ export function RawTraceFilterForm(props: {
           )}
         </Field>
       </FieldGroup>
-      <div className='flex flex-wrap gap-2'>
+      <div className='flex flex-wrap justify-end gap-2'>
         <Button size='sm' type='submit'>
           {t('Apply filters')}
         </Button>

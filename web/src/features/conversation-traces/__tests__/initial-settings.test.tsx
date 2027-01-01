@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
@@ -28,17 +28,93 @@ import { ConversationTracesPage } from '../page'
 
 const settings = {
   enabled: false,
-  mode: 'conversation' as const,
+  mode: 'rawdata' as const,
   all_groups: false,
-  groups: null,
-  models: null,
-  allowed_users: null,
-  excluded_users: null,
+  groups: [] as string[],
+  models: [] as string[],
+  allowed_users: [] as number[],
+  excluded_users: [] as number[],
   retention_days: 17,
   max_size_mb: 1024,
 }
 
+const emptyStatus = {
+  settings: {
+    endpoint: '',
+    bucket: '',
+    region: '',
+    prefix: '',
+    access_key: '',
+    secret_configured: false,
+    configured: false,
+    proxy: '',
+  },
+  chunks: [],
+  summary: {
+    unexported_records: 0,
+    unexported_size: 0,
+    uploaded_records: 0,
+    uploaded_size: 0,
+    ready_chunks: 0,
+    uploaded_chunks: 0,
+  },
+}
+
+const emptyStorage = {
+  path: '/data/rawdata',
+  disk_total_bytes: 0,
+  disk_used_bytes: 0,
+  disk_free_bytes: 0,
+  trajectory_total_bytes: 0,
+  raw_records_bytes: 0,
+  jsonl_files_bytes: 0,
+  archive_staging_bytes: 0,
+  raw_record_count: 0,
+  jsonl_file_count: 0,
+  updated_at: '',
+}
+
+const emptyS3 = {
+  configured: false,
+  reachable: false,
+  bucket: '',
+  root_prefix: '',
+  prefix: '',
+  folders: [],
+  files: [],
+  total_objects: 0,
+  total_bytes: 0,
+  history_objects: 0,
+  history_bytes: 0,
+  latest_modified: undefined,
+  scanned_at: '',
+}
+
+const emptyArchive = {
+  configured: false,
+  reachable: false,
+  remote_path: '',
+  files: [],
+  total_files: 0,
+  total_bytes: 0,
+  disk_total_bytes: 0,
+  disk_used_bytes: 0,
+  disk_free_bytes: 0,
+  transferred_files: 0,
+  transferred_bytes: 0,
+  latest_modified: undefined,
+  scanned_at: '',
+}
+
 let client: QueryClient
+
+function renderPage() {
+  render(
+    <QueryClientProvider client={client}>
+      <ConversationTracesPage />
+    </QueryClientProvider>
+  )
+}
 
 beforeEach(() => {
   vi.spyOn(authSession, 'getFreshAuthHeaders').mockResolvedValue({})
@@ -52,127 +128,129 @@ beforeEach(() => {
     if (url === '/api/channel/models_enabled') {
       return { data: { success: true, data: ['example-model'] } }
     }
-    if (url === '/api/conversation-traces/') {
-      return { data: { success: true, data: { items: [], total: 0 } } }
+    if (url === '/api/conversation-traces/raw/upload') {
+      return { data: { success: true, data: emptyStatus } }
     }
     if (url === '/api/conversation-traces/raw') {
       return {
         data: {
           success: true,
-          data: {
-            items: [
-              {
-                id: 'raw-1',
-                request_id: 'req-raw-1',
-                created_at: '2026-12-26T01:00:00Z',
-                request_started_at: '2026-12-26T01:00:00Z',
-                duration_ms: 12,
-                model: 'requested-model',
-                upstream_model: 'real-model',
-                protocol: 'openai_responses',
-                status_code: 200,
-                stream: true,
-                size: 120,
-                session_id: 'sess-1',
-                prompt_cache_key: 'cache-1',
-              },
-            ],
-            total: 1,
-          },
+          data: { items: [], total: 0, page: 1, page_size: 50 },
         },
       }
+    }
+    if (url === '/api/conversation-traces/raw/storage') {
+      return { data: { success: true, data: emptyStorage } }
+    }
+    if (url === '/api/conversation-traces/raw/s3/browse') {
+      return { data: { success: true, data: emptyS3 } }
+    }
+    if (url === '/api/conversation-traces/raw/archive/browse') {
+      return { data: { success: true, data: emptyArchive } }
     }
     throw new Error(`Unexpected request: ${url}`)
   })
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(
-    <QueryClientProvider client={client}>
-      <ConversationTracesPage />
-    </QueryClientProvider>
-  )
 })
 
 afterEach(() => {
   client.clear()
 })
 
-it('keeps the page usable when the settings response has null lists', async () => {
-  expect(await screen.findByDisplayValue('17')).toBeEnabled()
+it('renders the redesigned header, overview and five-step pipeline shell', async () => {
+  renderPage()
+
+  expect(await screen.findByText('Administration')).toBeVisible()
   expect(
-    screen.getByRole('combobox', { name: 'Groups to collect' })
-  ).toBeEnabled()
+    await screen.findByRole('heading', { name: 'Trajectory data' })
+  ).toBeVisible()
   expect(
-    screen.getByRole('combobox', { name: 'Models to collect' })
-  ).toBeEnabled()
-  expect(screen.getByRole('combobox', { name: 'Always collect' })).toBeEnabled()
-  expect(screen.getByRole('combobox', { name: 'Never collect' })).toBeEnabled()
-  expect(screen.getByText('No conversation traces found')).toBeVisible()
+    screen.getByText(
+      'Capture raw gateway calls, package them into JSONL files, upload to S3, and back them up to the archive server.'
+    )
+  ).toBeVisible()
+  expect(screen.getByText('Raw gateway records only')).toBeVisible()
+
+  const overview = await screen.findByLabelText('Pipeline overview')
+  expect(overview).toBeVisible()
+  for (const label of [
+    'Capture status',
+    'Unpackaged data',
+    'Uploaded to S3',
+    'Backed up',
+    'Local disk',
+  ]) {
+    expect(overview).toHaveTextContent(label)
+  }
+
+  const stepper = await screen.findByLabelText('Trajectory data pipeline')
+  expect(stepper).toBeVisible()
+  for (const label of [
+    'Capture scope',
+    'Gateway records',
+    'JSONL files',
+    'S3 storage',
+    'Disk backup',
+  ]) {
+    expect(stepper).toHaveTextContent(label)
+  }
+
+  const activeStep = screen.getByRole('button', { name: /Capture scope/ })
+  expect(activeStep).toHaveAttribute('aria-current', 'step')
 })
 
-it('saves and clears the model allowlist independently of user exceptions', async () => {
+it('does not render the retired conversation trace tabs or list', () => {
+  renderPage()
+  expect(screen.queryByRole('tab')).toBeNull()
+  expect(screen.queryByText('Conversation traces')).toBeNull()
+})
+
+it('switches the active pipeline step when a step button is clicked', async () => {
   const user = userEvent.setup()
-  const save = vi.spyOn(api, 'put').mockImplementation(async (_url, body) => ({
-    data: { success: true, data: body },
-  }))
-  const models = await screen.findByRole('combobox', {
-    name: 'Models to collect',
+  renderPage()
+
+  const recordsButton = await screen.findByRole('button', {
+    name: /Gateway records/,
   })
-  await user.click(models)
-  await user.click(await screen.findByRole('option', { name: 'example-model' }))
+  await user.click(recordsButton)
 
-  await waitFor(() =>
-    expect(save).toHaveBeenLastCalledWith(
-      '/api/conversation-traces/settings',
-      {
-        ...settings,
-        groups: [],
-        models: ['example-model'],
-        allowed_users: [],
-        excluded_users: [],
-      },
-      expect.objectContaining({ skipAuthRefresh: true })
-    )
-  )
-  await waitFor(() => expect(models).toBeEnabled())
-  await user.click(models)
-  await user.keyboard('{Backspace}')
-  await waitFor(() =>
-    expect(save).toHaveBeenLastCalledWith(
-      '/api/conversation-traces/settings',
-      {
-        ...settings,
-        groups: [],
-        models: [],
-        allowed_users: [],
-        excluded_users: [],
-      },
-      expect.objectContaining({ skipAuthRefresh: true })
-    )
-  )
+  expect(recordsButton).toHaveAttribute('aria-current', 'step')
+  expect(
+    screen.getByRole('button', { name: /Capture scope/ })
+  ).not.toHaveAttribute('aria-current')
 })
 
-it('switches the save mode between conversation traces and raw gateway logs', async () => {
-  const user = userEvent.setup()
-  const save = vi.spyOn(api, 'put').mockImplementation(async (_url, body) => ({
-    data: { success: true, data: body },
-  }))
-  const raw = await screen.findByRole('radio', { name: /Raw gateway logs/ })
-  await user.click(raw)
-  await waitFor(() =>
-    expect(save).toHaveBeenLastCalledWith(
-      '/api/conversation-traces/settings',
-      expect.objectContaining({ mode: 'rawdata' }),
-      expect.objectContaining({ skipAuthRefresh: true })
-    )
-  )
-})
+it('keeps the page usable when overview inventory queries fail', async () => {
+  vi.spyOn(api, 'get').mockImplementation(async (url) => {
+    if (url === '/api/conversation-traces/settings') {
+      return { data: { success: true, data: settings } }
+    }
+    if (url === '/api/group/') {
+      return { data: { success: true, data: ['default'] } }
+    }
+    if (url === '/api/channel/models_enabled') {
+      return { data: { success: true, data: ['example-model'] } }
+    }
+    if (url === '/api/conversation-traces/raw/upload') {
+      return { data: { success: true, data: emptyStatus } }
+    }
+    if (url === '/api/conversation-traces/raw') {
+      return {
+        data: {
+          success: true,
+          data: { items: [], total: 0, page: 1, page_size: 50 },
+        },
+      }
+    }
+    throw new Error(`Unexpected request: ${url}`)
+  })
 
-it('shows separate raw gateway logs and their call metadata', async () => {
-  const user = userEvent.setup()
-  await user.click(await screen.findByRole('tab', { name: 'Raw gateway logs' }))
-  expect(await screen.findByText('req-raw-1')).toBeVisible()
-  expect(screen.getByText('requested-model')).toBeVisible()
-  expect(screen.getByText('real-model')).toBeVisible()
-  expect(screen.getByText('200')).toBeVisible()
-  expect(screen.getByText('sess-1')).toBeVisible()
+  renderPage()
+
+  expect(
+    await screen.findByRole('heading', { name: 'Trajectory data' })
+  ).toBeVisible()
+  const overview = await screen.findByLabelText('Pipeline overview')
+  expect(overview).toHaveTextContent('Capture status')
+  expect(overview).toHaveTextContent('Local disk')
 })

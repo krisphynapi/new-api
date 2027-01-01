@@ -41,44 +41,6 @@ const rawStats = {
   output_tokens: 300,
   total_tokens: 1500,
   usage_calls: 2,
-  by_model: [
-    {
-      model: 'requested-model',
-      calls: 2,
-      size: 1600,
-      success: 2,
-      failed: 0,
-      streaming: 1,
-      truncated: 0,
-      duration_ms: 200,
-      input_tokens: 800,
-      output_tokens: 200,
-      total_tokens: 1000,
-      usage_calls: 2,
-      uploaded_records: 1,
-      uploaded_size: 1200,
-      unexported_records: 1,
-      unexported_size: 400,
-    },
-    {
-      model: 'other-model',
-      calls: 1,
-      size: 800,
-      success: 0,
-      failed: 1,
-      streaming: 0,
-      truncated: 1,
-      duration_ms: 100,
-      input_tokens: 400,
-      output_tokens: 100,
-      total_tokens: 500,
-      usage_calls: 0,
-      uploaded_records: 0,
-      uploaded_size: 0,
-      unexported_records: 1,
-      unexported_size: 800,
-    },
-  ],
 }
 
 const filteredRawStats = {
@@ -93,26 +55,6 @@ const filteredRawStats = {
   output_tokens: 100,
   total_tokens: 500,
   usage_calls: 1,
-  by_model: [
-    {
-      model: 'requested-model',
-      calls: 1,
-      size: 1200,
-      success: 1,
-      failed: 0,
-      streaming: 1,
-      truncated: 0,
-      duration_ms: 100,
-      input_tokens: 400,
-      output_tokens: 100,
-      total_tokens: 500,
-      usage_calls: 1,
-      uploaded_records: 1,
-      uploaded_size: 1200,
-      unexported_records: 0,
-      unexported_size: 0,
-    },
-  ],
 }
 
 let client: QueryClient
@@ -137,9 +79,8 @@ function renderList() {
   )
 }
 
-it('filters raw logs by model, protocol, channel and HTTP status before pagination', async () => {
-  const user = userEvent.setup()
-  const get = vi.spyOn(api, 'get').mockImplementation(async (url) => {
+function mockTracesGet() {
+  return vi.spyOn(api, 'get').mockImplementation(async (url) => {
     if (url === '/api/conversation-traces/raw/filters') {
       return {
         data: {
@@ -166,25 +107,32 @@ it('filters raw logs by model, protocol, channel and HTTP status before paginati
       },
     }
   })
+}
+
+function metric(region: HTMLElement, label: string) {
+  return within(region).getByText(label).nextElementSibling
+}
+
+it('shows compact summary metrics for the full corpus before filters apply', async () => {
+  mockTracesGet()
   renderList()
-  expect(await screen.findByText('req-raw-1')).toBeVisible()
-  const allModels = screen.getByRole('region', { name: 'By model' })
-  const requestedRow = within(allModels).getByRole('row', {
-    name: /requested-model/,
-  })
-  expect(requestedRow).toHaveTextContent('2')
-  expect(requestedRow).toHaveTextContent('1.6 KB')
-  expect(requestedRow).toHaveTextContent('1.2 KB')
-  expect(requestedRow).toHaveTextContent('400 B')
-  expect(requestedRow).toHaveTextContent('1,000')
-  const otherRow = within(allModels).getByRole('row', { name: /other-model/ })
-  expect(otherRow).toHaveTextContent('800 B')
-  expect(otherRow).toHaveTextContent('0 B')
+  await screen.findByText('req-raw-1')
+  const all = screen.getByRole('region', { name: 'All raw logs' })
+  expect(metric(all, 'Calls')).toHaveTextContent('3')
+  expect(metric(all, 'Storage used')).toHaveTextContent('2.4 KB')
+  expect(metric(all, 'Success rate')).toHaveTextContent('66.67%')
+  expect(metric(all, 'Total tokens')).toHaveTextContent('1,500')
+  expect(all).toHaveTextContent('Calls without recorded token usage: 1.')
   expect(
-    screen.getByText(
-      'Storage includes uploaded rawdata still on disk. Only unexported records count toward the 10 GiB JSONL threshold.'
-    )
-  ).toBeVisible()
+    screen.queryByRole('region', { name: 'Filtered results' })
+  ).not.toBeInTheDocument()
+})
+
+it('filters raw logs by model, protocol, channel and HTTP status before pagination', async () => {
+  const user = userEvent.setup()
+  const get = mockTracesGet()
+  renderList()
+  await screen.findByText('req-raw-1')
   const filters = screen.getByRole('form', { name: 'Filter raw gateway logs' })
   const model = within(filters).getByRole('combobox', { name: 'Model' })
   await user.click(model)
@@ -222,28 +170,49 @@ it('filters raw logs by model, protocol, channel and HTTP status before paginati
     )
   )
   const all = screen.getByRole('region', { name: 'All raw logs' })
-  const metric = (region: HTMLElement, label: string) =>
-    within(region).getByText(label).nextElementSibling
   expect(metric(all, 'Calls')).toHaveTextContent('3')
-  expect(metric(all, 'Success')).toHaveTextContent('2')
-  expect(metric(all, 'Failed')).toHaveTextContent('1')
   expect(metric(all, 'Total tokens')).toHaveTextContent('1,500')
-  expect(metric(all, 'Average duration')).toHaveTextContent('100 ms')
-  expect(all).toHaveTextContent('Calls without recorded token usage: 1.')
   const filtered = screen.getByRole('region', { name: 'Filtered results' })
   expect(metric(filtered, 'Calls')).toHaveTextContent('1')
+  expect(metric(filtered, 'Success rate')).toHaveTextContent('100%')
   expect(metric(filtered, 'Total tokens')).toHaveTextContent('500')
-  const filteredModels = screen.getByRole('region', {
-    name: 'By model (filtered)',
-  })
-  const filteredRow = within(filteredModels).getByRole('row', {
-    name: /requested-model/,
-  })
-  expect(filteredRow).toHaveTextContent('1.2 KB')
-  expect(filteredRow).toHaveTextContent('0 B')
-  expect(filteredRow).toHaveTextContent('500')
+})
+
+it('clears filters and requests the unfiltered result set', async () => {
+  const user = userEvent.setup()
+  const get = mockTracesGet()
+  renderList()
+  await screen.findByText('req-raw-1')
+  const filters = screen.getByRole('form', { name: 'Filter raw gateway logs' })
+  const model = within(filters).getByRole('combobox', { name: 'Model' })
+  await user.click(model)
+  await user.click(
+    await screen.findByRole('option', { name: 'requested-model' })
+  )
+  await user.click(
+    within(filters).getByRole('button', { name: 'Apply filters' })
+  )
+  await waitFor(() =>
+    expect(get).toHaveBeenLastCalledWith(
+      '/api/conversation-traces/raw',
+      expect.objectContaining({
+        params: { page: 1, page_size: 20, model: 'requested-model' },
+      })
+    )
+  )
+  await user.click(
+    within(filters).getByRole('button', { name: 'Clear filters' })
+  )
+  await waitFor(() =>
+    expect(get).toHaveBeenLastCalledWith(
+      '/api/conversation-traces/raw',
+      expect.objectContaining({
+        params: { page: 1, page_size: 20 },
+      })
+    )
+  )
   expect(
-    within(filteredModels).queryByRole('row', { name: /other-model/ })
+    screen.queryByRole('region', { name: 'Filtered results' })
   ).not.toBeInTheDocument()
 })
 
