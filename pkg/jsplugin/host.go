@@ -58,6 +58,7 @@ var reservedRouteNamespaces = []string{
 	"/users",
 	"/wallet",
 	"/commerce",
+	"/concurrency-pass",
 	"/fingerprint",
 	"/image-generator",
 	"/inject-center",
