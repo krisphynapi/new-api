@@ -188,3 +188,63 @@ func TestPrepareResponsesRequestEgressReadsTheFinalizedBody(t *testing.T) {
 	require.NotNil(t, apiErr, "egress must read the reasoning item the finalizer added")
 	assert.Equal(t, types.ErrorCodeRequestRejected, apiErr.GetErrorCode())
 }
+
+func TestResponsesNewAPIGatewayEmptyStreamFallsBackToChat(t *testing.T) {
+	service.InitHttpClient()
+	prevTimeout := constant.StreamingTimeout
+	constant.StreamingTimeout = 30
+	t.Cleanup(func() { constant.StreamingTimeout = prevTimeout })
+	settings := model_setting.GetGlobalSettings()
+	previous := settings.PassThroughRequestEnabled
+	t.Cleanup(func() { settings.PassThroughRequestEnabled = previous })
+	settings.PassThroughRequestEnabled = false
+
+	for _, tc := range []struct {
+		name        string
+		channelType int
+	}{
+		{name: "newapi", channelType: constant.ChannelTypeNewAPI},
+		{name: "sub2api", channelType: constant.ChannelTypeSub2API},
+	} {
+		channelType := tc.channelType
+		t.Run(tc.name, func(t *testing.T) {
+			results := make(chan string, 4)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				results <- r.URL.Path
+				if r.URL.Path == "/v1/responses" {
+					w.Header().Set("Content-Type", "text/event-stream")
+					w.WriteHeader(http.StatusOK)
+					return
+				}
+				assert.Equal(t, "/v1/chat/completions", r.URL.Path)
+				var chat dto.GeneralOpenAIRequest
+				if assert.NoError(t, common.DecodeJson(r.Body, &chat)) {
+					results <- chat.Model
+				}
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusTooManyRequests)
+				_, _ = w.Write([]byte(`{"error":{"message":"busy","type":"rate_limit_error"}}`))
+			}))
+			defer server.Close()
+
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
+			c.Request.Header.Set("Content-Type", "application/json")
+			common.SetContextKey(c, constant.ContextKeyOriginalModel, "mapped-alias")
+			common.SetContextKey(c, constant.ContextKeyChannelType, channelType)
+			common.SetContextKey(c, constant.ContextKeyChannelBaseUrl, server.URL)
+			c.Set("model_mapping", `{"mapped-alias":"upstream-model"}`)
+			stream := true
+			req := &dto.OpenAIResponsesRequest{Model: "mapped-alias", Input: []byte(`"hello"`), Stream: &stream}
+			info := relaycommon.GenRelayInfoResponses(c, req)
+
+			apiErr := ResponsesHelper(c, info)
+			require.NotNil(t, apiErr)
+			require.Equal(t, http.StatusTooManyRequests, apiErr.StatusCode)
+			assert.Equal(t, "/v1/responses", <-results)
+			assert.Equal(t, "/v1/chat/completions", <-results)
+			assert.Equal(t, "upstream-model", <-results)
+			assert.Equal(t, "/v1/responses", info.RequestURLPath)
+		})
+	}
+}
