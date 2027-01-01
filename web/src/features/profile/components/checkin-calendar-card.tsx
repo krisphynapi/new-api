@@ -62,6 +62,8 @@ interface CheckinCalendarCardProps {
   turnstileSiteKey: string
   qqOnly?: boolean
   qqGroupUrl?: string
+  webEnabled?: boolean
+  telegramBotName?: string
 }
 
 export function CheckinCalendarCard({
@@ -70,8 +72,15 @@ export function CheckinCalendarCard({
   turnstileSiteKey,
   qqOnly = false,
   qqGroupUrl = '',
+  webEnabled = true,
+  telegramBotName = '',
 }: CheckinCalendarCardProps) {
   const { t } = useTranslation()
+  const webDisabled = qqOnly || !webEnabled
+  let botUrl = qqGroupUrl
+  if (!qqOnly && telegramBotName) {
+    botUrl = `https://t.me/${telegramBotName}`
+  }
   const [currentMonth, setCurrentMonth] = useState(() => {
     const now = new Date()
     return new Date(now.getFullYear(), now.getMonth(), 1)
@@ -279,6 +288,23 @@ export function CheckinCalendarCard({
     checkinButtonLabel = checkedToday
       ? t('Checked in')
       : t('Go to QQ group to check in')
+  } else if (webDisabled) {
+    checkinButtonLabel = checkedToday
+      ? t('Checked in')
+      : t('Go to bot to check in')
+  }
+
+  let checkinDescription = t('Check in daily to receive random quota rewards')
+  if (qqOnly) {
+    checkinDescription = t(
+      'Web check-in is disabled. Bind QQ first, then send /签到 in the QQ group.'
+    )
+  } else if (webDisabled) {
+    checkinDescription = t(
+      'Web check-in is disabled. Check in through QQ or Telegram bot.'
+    )
+  } else if (checkedToday && todayAward !== undefined) {
+    checkinDescription = `${t('Today')} +${formatQuotaWithCurrency(todayAward)}`
   }
 
   return (
@@ -348,28 +374,22 @@ export function CheckinCalendarCard({
                   </span>
                 </div>
                 <p className='text-muted-foreground mt-1 line-clamp-2 text-xs sm:text-sm'>
-                  {qqOnly
-                    ? t(
-                        'Web check-in is disabled. Bind QQ first, then send /签到 in the QQ group.'
-                      )
-                    : checkedToday && todayAward !== undefined
-                      ? `${t('Today')} +${formatQuotaWithCurrency(todayAward)}`
-                      : t('Check in daily to receive random quota rewards')}
+                  {checkinDescription}
                 </p>
               </div>
             </button>
-            {qqOnly ? (
+            {webDisabled ? (
               <Button
                 render={
-                  qqGroupUrl ? (
+                  botUrl ? (
                     <a
-                      href={qqGroupUrl}
+                      href={botUrl}
                       target='_blank'
                       rel='noopener noreferrer'
                     />
                   ) : undefined
                 }
-                disabled={!qqGroupUrl}
+                disabled={!botUrl}
                 size='sm'
                 className='w-full shrink-0 sm:w-auto'
               >
@@ -388,19 +408,29 @@ export function CheckinCalendarCard({
           </div>
         </div>
 
-        {qqOnly && (
+        {webDisabled && (
           <div className='border-b bg-amber-500/5 px-4 py-3 sm:px-6 sm:py-4'>
             <div className='flex items-start gap-2.5'>
               <ShieldCheck className='mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400' />
               <div className='min-w-0 flex-1 space-y-2'>
                 <p className='text-xs font-medium sm:text-sm'>
-                  {t(
-                    'Web check-in is disabled. Check in through the QQ bot only.'
-                  )}
+                  {qqOnly
+                    ? t(
+                        'Web check-in is disabled. Check in through the QQ bot only.'
+                      )
+                    : t(
+                        'Web check-in is disabled. Check in through QQ or Telegram bot.'
+                      )}
                 </p>
                 <ol className='text-muted-foreground list-decimal space-y-1.5 ps-4 text-xs sm:text-sm'>
                   <li>
-                    {t('Bind QQ in Security & Access → Account Bindings → QQ.')}{' '}
+                    {qqOnly
+                      ? t(
+                          'Bind QQ in Security & Access → Account Bindings → QQ.'
+                        )
+                      : t(
+                          'Bind QQ or Telegram in Security & Access → Account Bindings.'
+                        )}{' '}
                     <Link
                       to='/security'
                       className='text-primary inline-flex items-center gap-0.5 font-medium underline-offset-4 hover:underline'
@@ -409,10 +439,20 @@ export function CheckinCalendarCard({
                     </Link>
                   </li>
                   <li>
-                    {t('Send the command in the QQ group:')}{' '}
+                    {qqOnly
+                      ? t('Send the command in the QQ group:')
+                      : t('Send the command in the bot:')}{' '}
                     <code className='bg-muted rounded px-1.5 py-0.5 font-mono text-xs'>
                       /签到
                     </code>
+                    {!qqOnly ? (
+                      <>
+                        {' '}
+                        <code className='bg-muted rounded px-1.5 py-0.5 font-mono text-xs'>
+                          /checkin
+                        </code>
+                      </>
+                    ) : null}
                     <Button
                       type='button'
                       variant='ghost'
@@ -445,13 +485,29 @@ export function CheckinCalendarCard({
                     >
                       {t('Go to QQ group')}
                     </Button>
-                  ) : (
+                  ) : null}
+                  {!qqOnly && telegramBotName ? (
+                    <Button
+                      render={
+                        <a
+                          href={`https://t.me/${telegramBotName}`}
+                          target='_blank'
+                          rel='noopener noreferrer'
+                        />
+                      }
+                      size='sm'
+                      className='h-7 px-2.5 text-xs'
+                    >
+                      {t('Open Telegram bot')}
+                    </Button>
+                  ) : null}
+                  {!qqGroupUrl && (qqOnly || !telegramBotName) ? (
                     <span className='text-muted-foreground text-xs'>
                       {t(
-                        'QQ group link is not configured. Please contact the administrator.'
+                        'Bot link is not configured. Please contact the administrator.'
                       )}
                     </span>
-                  )}
+                  ) : null}
                 </div>
               </div>
             </div>
@@ -652,17 +708,25 @@ export function CheckinCalendarCard({
 
                 <div className='bg-muted/30 text-muted-foreground rounded-lg border p-3 text-xs'>
                   <ul className='list-disc space-y-1 pl-5'>
-                    {qqOnly ? (
+                    {webDisabled ? (
                       <>
                         <li>
-                          {t(
-                            'Check-in is only available in the QQ group; the web entry is disabled.'
-                          )}
+                          {qqOnly
+                            ? t(
+                                'Check-in is only available in the QQ group; the web entry is disabled.'
+                              )
+                            : t(
+                                'Check-in is available in the QQ or Telegram bot; the web entry is disabled.'
+                              )}
                         </li>
                         <li>
-                          {t(
-                            'Bind QQ in Security & Access before your first check-in.'
-                          )}
+                          {qqOnly
+                            ? t(
+                                'Bind QQ in Security & Access before your first check-in.'
+                              )
+                            : t(
+                                'Bind QQ or Telegram in Security & Access before your first check-in.'
+                              )}
                         </li>
                         <li>{t('You can only check in once per day')}</li>
                       </>

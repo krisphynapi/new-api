@@ -31,6 +31,7 @@ export const ADMIN_PERMISSION_RESOURCES = {
   USER: 'user',
   RICE: 'rice',
   QQ_BINDING: 'qq_binding',
+  TELEGRAM_BINDING: 'telegram_binding',
   LUCKY_WHEEL: 'lucky_wheel',
   PRIORITY_QUEUE: 'priority_queue',
   INJECTION: 'injection',
@@ -74,6 +75,7 @@ export const ADMIN_HIGH_RISK_PERMISSION_KEYS: ReadonlySet<string> = new Set([
   `${ADMIN_PERMISSION_RESOURCES.USER}:${ADMIN_PERMISSION_ACTIONS.USER_ROLE_MANAGE}`,
   `${ADMIN_PERMISSION_RESOURCES.USER}:${ADMIN_PERMISSION_ACTIONS.QUOTA_WRITE}`,
   `${ADMIN_PERMISSION_RESOURCES.QQ_BINDING}:${ADMIN_PERMISSION_ACTIONS.UNBIND}`,
+  `${ADMIN_PERMISSION_RESOURCES.TELEGRAM_BINDING}:${ADMIN_PERMISSION_ACTIONS.UNBIND}`,
   `${ADMIN_PERMISSION_RESOURCES.CHANNEL}:${ADMIN_PERMISSION_ACTIONS.DELETE}`,
   `${ADMIN_PERMISSION_RESOURCES.CHANNEL}:${ADMIN_PERMISSION_ACTIONS.CREATE}`,
   `${ADMIN_PERMISSION_RESOURCES.CHANNEL}:${ADMIN_PERMISSION_ACTIONS.OPERATE}`,
@@ -147,7 +149,7 @@ const ADMIN_PERMISSION_GROUPS: Array<{
   {
     key: 'users-security',
     labelKey: 'Users & Account Security',
-    resources: ['user', 'qq_binding'],
+    resources: ['user', 'qq_binding', 'telegram_binding'],
   },
   {
     key: 'channels-integrations',

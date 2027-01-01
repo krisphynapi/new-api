@@ -119,6 +119,10 @@ const defaultBillingSettings: BillingSettings = {
   'checkin_setting.max_quota': 10000,
   'checkin_setting.qq_only': false,
   'checkin_setting.qq_group_url': '',
+  'checkin_setting.web_enabled': true,
+  'checkin_setting.qq_bot_enabled': true,
+  'checkin_setting.telegram_bot_enabled': true,
+  'checkin_setting.web_require_binding': false,
 }
 
 export function BillingSettings() {

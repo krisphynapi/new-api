@@ -370,7 +370,7 @@ func migrateDB() error {
 		&RiceBalance{},
 		&RiceModelLimit{},
 		&RiceDailyAdmission{},
-		&QQBindCode{},
+		&IdentityBindCode{},
 		&Redemption{},
 		&Ability{},
 		&Log{},

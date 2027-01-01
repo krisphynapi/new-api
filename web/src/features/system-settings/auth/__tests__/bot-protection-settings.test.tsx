@@ -71,6 +71,10 @@ const defaults = {
   'checkin_setting.expire_hours': 0,
   'checkin_setting.qq_only': false,
   'checkin_setting.qq_group_url': '',
+  'checkin_setting.web_enabled': true,
+  'checkin_setting.qq_bot_enabled': true,
+  'checkin_setting.telegram_bot_enabled': true,
+  'checkin_setting.web_require_binding': false,
 }
 
 let testI18n: i18n
@@ -127,10 +131,7 @@ describe('Bot Protection settings saves', () => {
     await user.click(screen.getByRole('button', { name: 'Registration' }))
     await user.click(screen.getByRole('switch', { name: 'Turnstile CAPTCHA' }))
     await user.type(screen.getByLabelText('Turnstile Site Key'), 'site-key')
-    await user.type(
-      screen.getByLabelText('Turnstile Secret Key'),
-      'secret-key'
-    )
+    await user.type(screen.getByLabelText('Turnstile Secret Key'), 'secret-key')
     await user.click(screen.getByRole('button', { name: 'Save Changes' }))
 
     await waitFor(() => expect(put).toHaveBeenCalledTimes(3))

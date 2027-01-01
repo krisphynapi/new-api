@@ -50,6 +50,7 @@ import { DataTableRowActions } from './data-table-row-actions'
 import { UserBanReasonCell } from './user-ban-reason-cell'
 import { UserQQCell } from './user-qq-cell'
 import { UserQuotaCell } from './user-quota-cell'
+import { UserTelegramCell } from './user-telegram-cell'
 
 export function useUsersColumns(
   props: {
@@ -64,6 +65,7 @@ export function useUsersColumns(
   const onOpenUserDetail = props.onOpenUserDetail
   const currentUser = useAuthStore((state) => state.auth.user)
   const canReadQQ = hasPermission(currentUser, 'qq_binding', 'read')
+  const canReadTelegram = hasPermission(currentUser, 'telegram_binding', 'read')
   useSystemConfigStore((state) => state.config.currency)
   const { meta: currency } = getCurrencyDisplay()
   const quotaUnit = currency.kind === 'tokens' ? t('Tokens') : currency.symbol
@@ -163,6 +165,19 @@ export function useUsersColumns(
               minSize: 180,
               enableSorting: false,
               meta: { mobileOrder: 25 },
+            },
+          ] as ColumnDef<User>[])
+        : []),
+      ...(canReadTelegram
+        ? ([
+            {
+              id: 'telegram',
+              header: t('Telegram'),
+              cell: ({ row }) => <UserTelegramCell user={row.original} />,
+              size: 220,
+              minSize: 180,
+              enableSorting: false,
+              meta: { mobileOrder: 26 },
             },
           ] as ColumnDef<User>[])
         : []),

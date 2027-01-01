@@ -123,8 +123,8 @@ func QQBotCompatStats(c *gin.Context) {
 	now := time.Now().Unix()
 	var total, today, waiting int64
 	model.DB.Model(&model.User{}).Where("COALESCE(TRIM(qq_id), '') <> ''").Count(&total)
-	model.DB.Model(&model.QQBindCode{}).Where("used_at > ?", now-86400).Count(&today)
-	model.DB.Model(&model.QQBindCode{}).Where("used_at = 0 AND expires_at > ?", now).Count(&waiting)
+	model.DB.Model(&model.IdentityBindCode{}).Where("provider = ? AND used_at > ?", model.IdentityProviderQQ, now-86400).Count(&today)
+	model.DB.Model(&model.IdentityBindCode{}).Where("provider = ? AND used_at = 0 AND expires_at > ?", model.IdentityProviderQQ, now).Count(&waiting)
 	c.JSON(http.StatusOK, gin.H{
 		"total":   total,
 		"today":   today,
@@ -146,8 +146,8 @@ func QQBotCompatLookup(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
-		"ok":           true,
-		"username":     u.Username,
-		"user_id":      u.Id,
+		"ok":       true,
+		"username": u.Username,
+		"user_id":  u.Id,
 	})
 }

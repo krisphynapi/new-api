@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -96,7 +97,20 @@ func QQBotBind(c *gin.Context) {
 	}
 	userId, err := model.ConsumeQQBindCode(req.Code, req.Subject)
 	if err != nil {
-		common.ApiErrorMsg(c, err.Error())
+		msg := err.Error()
+		switch {
+		case errors.Is(err, model.ErrBindCodeInvalid):
+			msg = "绑定码无效"
+		case errors.Is(err, model.ErrBindCodeUsed):
+			msg = "绑定码已使用"
+		case errors.Is(err, model.ErrBindCodeExpired):
+			msg = "绑定码已过期"
+		case errors.Is(err, model.ErrIdentityAlreadyBound):
+			msg = "该 QQ 已绑定其他账号，请先解绑"
+		case errors.Is(err, model.ErrIdentityAccountDifferent):
+			msg = "该账号已绑定其他 QQ，请先解绑"
+		}
+		common.ApiErrorMsg(c, msg)
 		return
 	}
 	model.RecordLog(userId, model.LogTypeSystem, common.NewMessage("QQ 机器人完成账号绑定"))
@@ -143,6 +157,14 @@ func QQBotLookup(c *gin.Context) {
 // QQBotCheckin 机器人替绑定的 QQ 签到：{subject} 或 {user_id}。
 func QQBotCheckin(c *gin.Context) {
 	if !qqBotGuard(c) {
+		return
+	}
+	if !operation_setting.IsCheckinEnabled() {
+		common.ApiSuccess(c, gin.H{"success": false, "reason": "checkin_disabled", "message": "签到功能未启用"})
+		return
+	}
+	if !operation_setting.IsCheckinQQBotEnabled() {
+		common.ApiSuccess(c, gin.H{"success": false, "reason": "channel_disabled", "message": "QQ 机器人签到未启用"})
 		return
 	}
 	var req struct {

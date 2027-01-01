@@ -101,6 +101,10 @@ const basicAuthSchema = z.object({
   checkinExpireHours: z.number(),
   checkinQQOnly: z.boolean(),
   checkinQQGroupUrl: z.string(),
+  checkinWebEnabled: z.boolean(),
+  checkinQQBotEnabled: z.boolean(),
+  checkinTelegramBotEnabled: z.boolean(),
+  checkinWebRequireBinding: z.boolean(),
 })
 
 type BasicAuthFormValues = z.infer<typeof basicAuthSchema>
@@ -114,6 +118,10 @@ type BasicAuthSectionProps = {
     | 'checkinExpireHours'
     | 'checkinQQOnly'
     | 'checkinQQGroupUrl'
+    | 'checkinWebEnabled'
+    | 'checkinQQBotEnabled'
+    | 'checkinTelegramBotEnabled'
+    | 'checkinWebRequireBinding'
   > & {
     'checkin_setting.enabled': boolean
     'checkin_setting.min_quota': number
@@ -121,6 +129,10 @@ type BasicAuthSectionProps = {
     'checkin_setting.expire_hours': number
     'checkin_setting.qq_only': boolean
     'checkin_setting.qq_group_url': string
+    'checkin_setting.web_enabled': boolean
+    'checkin_setting.qq_bot_enabled': boolean
+    'checkin_setting.telegram_bot_enabled': boolean
+    'checkin_setting.web_require_binding': boolean
   }
 }
 
@@ -209,6 +221,13 @@ export function BasicAuthSection({ defaultValues }: BasicAuthSectionProps) {
       checkinExpireHours: defaultValues['checkin_setting.expire_hours'] ?? 0,
       checkinQQOnly: defaultValues['checkin_setting.qq_only'] ?? false,
       checkinQQGroupUrl: defaultValues['checkin_setting.qq_group_url'] ?? '',
+      checkinWebEnabled: defaultValues['checkin_setting.web_enabled'] ?? true,
+      checkinQQBotEnabled:
+        defaultValues['checkin_setting.qq_bot_enabled'] ?? true,
+      checkinTelegramBotEnabled:
+        defaultValues['checkin_setting.telegram_bot_enabled'] ?? true,
+      checkinWebRequireBinding:
+        defaultValues['checkin_setting.web_require_binding'] ?? false,
       EmailDomainWhitelist: (defaultValues.EmailDomainWhitelist || '')
         .split(',')
         .map((domain) => domain.trim())
@@ -259,6 +278,10 @@ export function BasicAuthSection({ defaultValues }: BasicAuthSectionProps) {
       checkinExpireHours: 'checkin_setting.expire_hours',
       checkinQQOnly: 'checkin_setting.qq_only',
       checkinQQGroupUrl: 'checkin_setting.qq_group_url',
+      checkinWebEnabled: 'checkin_setting.web_enabled',
+      checkinQQBotEnabled: 'checkin_setting.qq_bot_enabled',
+      checkinTelegramBotEnabled: 'checkin_setting.telegram_bot_enabled',
+      checkinWebRequireBinding: 'checkin_setting.web_require_binding',
     }
 
     Object.entries(data).forEach(([formKey, rawValue]) => {
@@ -313,9 +336,7 @@ export function BasicAuthSection({ defaultValues }: BasicAuthSectionProps) {
     )
     const orderedUpdates = turnstileEnableUpdate
       ? [
-          ...updates.filter(
-            (update) => update.key !== 'TurnstileCheckEnabled'
-          ),
+          ...updates.filter((update) => update.key !== 'TurnstileCheckEnabled'),
           turnstileEnableUpdate,
         ]
       : updates
@@ -817,16 +838,44 @@ export function BasicAuthSection({ defaultValues }: BasicAuthSectionProps) {
                   )}
                 </div>
                 {renderSwitch(
+                  'checkinWebEnabled',
+                  t('Web check-in'),
+                  t('Allow users to check in directly on the website.')
+                )}
+                {renderSwitch(
+                  'checkinWebRequireBinding',
+                  t('Require QQ or Telegram binding for web check-in'),
+                  t(
+                    'When enabled, web check-in requires the account to bind QQ or Telegram first.'
+                  )
+                )}
+                {renderSwitch(
+                  'checkinQQBotEnabled',
+                  t('QQ bot check-in'),
+                  t(
+                    'Allow the authenticated QQ bot to check in on behalf of bound users.'
+                  )
+                )}
+                {renderSwitch(
+                  'checkinTelegramBotEnabled',
+                  t('Telegram bot check-in'),
+                  t(
+                    'Allow the authenticated Telegram bot to check in on behalf of bound users.'
+                  )
+                )}
+                {renderSwitch(
                   'checkinQQOnly',
                   t('QQ bot only'),
                   t(
-                    'Only allow check-in through the authenticated QQ bot; the web button is replaced with a QQ group link.'
+                    'Legacy switch: only allow check-in through the QQ bot; this overrides the web and Telegram options above.'
                   )
                 )}
                 {renderText(
                   'checkinQQGroupUrl',
                   t('QQ group link'),
-                  t('Where the web check-in button points when QQ bot only is enabled.')
+                  t(
+                    'Where the web check-in button points when QQ bot only is enabled.'
+                  )
                 )}
               </div>
             ) : null}

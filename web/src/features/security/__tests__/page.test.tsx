@@ -212,13 +212,14 @@ describe('security page migration', () => {
       name: 'Account Bindings',
     })
     const entries = within(bindings).getAllByRole('listitem')
-    expect(entries).toHaveLength(6)
+    expect(entries).toHaveLength(7)
     for (const provider of [
       'Email',
       'WeChat',
       'GitHub',
       'OIDC',
       'QQ',
+      'Telegram',
       'Gitea',
     ]) {
       expect(

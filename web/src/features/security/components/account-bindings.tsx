@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Mail, Shield, Send, Link2, Unlink } from 'lucide-react'
+import { Mail, Shield, Link2, Unlink } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -44,6 +44,7 @@ import type {
   AccountSecurityResult,
 } from '@/features/profile/types'
 import { QQBindItem, QQBotCommandsCard } from '@/features/qq-bind/qq-bind-card'
+import { TelegramBindItem } from '@/features/telegram-bind/telegram-bind-card'
 import { useDialogs } from '@/hooks/use-dialog'
 import { useStatus } from '@/hooks/use-status'
 import { api } from '@/lib/api'
@@ -289,19 +290,6 @@ export function AccountBindings({ profile, onUpdate }: AccountBindingsProps) {
       onBind: () => void startOAuthBinding('oidc'),
     },
     {
-      id: 'telegram',
-      label: t('Telegram'),
-      icon: Send,
-      value: (profile as unknown as Record<string, unknown>).telegram_id as
-        | string
-        | undefined,
-      isBound: Boolean(
-        (profile as unknown as Record<string, unknown>).telegram_id
-      ),
-      isEnabled: status?.telegram_oauth || false,
-      onBind: () => void startOAuthBinding('telegram'),
-    },
-    {
       id: 'linuxdo',
       label: t('LinuxDO'),
       icon: IconLinuxDo,
@@ -435,6 +423,17 @@ export function AccountBindings({ profile, onUpdate }: AccountBindingsProps) {
           )
         })}
         <QQBindItem bindingsLocked={bindingsLocked} onChanged={onUpdate} />
+        <TelegramBindItem
+          bindingsLocked={bindingsLocked}
+          onChanged={onUpdate}
+          telegramOAuthEnabled={status?.telegram_oauth || false}
+          onBindOAuth={() => void startOAuthBinding('telegram')}
+          profileTelegramId={
+            (profile as unknown as Record<string, unknown>).telegram_id as
+              | string
+              | undefined
+          }
+        />
       </ul>
 
       <QQBotCommandsCard className='mt-3' />

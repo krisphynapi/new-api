@@ -40,9 +40,14 @@ export function Profile() {
 
   const checkinEnabled = status?.checkin_enabled === true
   const checkinQQOnly = status?.checkin_qq_only === true
+  const checkinWebEnabled = status?.checkin_web_enabled !== false
   const checkinQQGroupUrl =
     typeof status?.checkin_qq_group_url === 'string'
       ? status.checkin_qq_group_url
+      : ''
+  const telegramBotName =
+    typeof status?.telegram_bot_name === 'string'
+      ? status.telegram_bot_name
       : ''
   const turnstileEnabled = !!(
     status?.turnstile_check && status?.turnstile_site_key
@@ -96,6 +101,8 @@ export function Profile() {
                     turnstileSiteKey={turnstileSiteKey}
                     qqOnly={checkinQQOnly}
                     qqGroupUrl={checkinQQGroupUrl}
+                    webEnabled={checkinWebEnabled}
+                    telegramBotName={telegramBotName}
                   />
                 )}
                 {canConfigureSidebar && <SidebarModulesCard />}

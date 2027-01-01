@@ -358,6 +358,16 @@ func SetApiRouter(router *gin.Engine) {
 			qqBotRoute.POST("/checkin", controller.QQBotCheckin)
 			qqBotRoute.GET("/checkin/status", controller.QQBotCheckinStatus)
 		}
+		// Telegram 机器人回调（匿名入口，内部 X-Bot-Token 强校验 + 机器人专用限流）。
+		telegramBotRoute := apiRouter.Group("/telegrambot")
+		telegramBotRoute.Use(middleware.BotRateLimit())
+		{
+			telegramBotRoute.POST("/bind", controller.TelegramBotBind)
+			telegramBotRoute.POST("/unbind", controller.TelegramBotUnbind)
+			telegramBotRoute.GET("/lookup", controller.TelegramBotLookup)
+			telegramBotRoute.POST("/checkin", controller.TelegramBotCheckin)
+			telegramBotRoute.GET("/checkin/status", controller.TelegramBotCheckinStatus)
+		}
 		// 兼容旧机器人的 /bind/api/bot/* 契约（X-Bind-Token），内部走 users.qq_id。
 		bindCompat := router.Group("/bind/api/bot")
 		bindCompat.Use(middleware.BotRateLimit())
@@ -429,6 +439,9 @@ func SetApiRouter(router *gin.Engine) {
 				// QQ 绑定：网页生成绑定码 / 查询绑定状态。
 				selfRoute.GET("/qq/status", controller.GetQQBindStatus)
 				selfRoute.POST("/qq/bind-code", middleware.CriticalRateLimit(), controller.CreateQQBindCode)
+				// Telegram 绑定：网页生成绑定码 / 查询绑定状态（OAuth 绑定也复用 users.telegram_id）。
+				selfRoute.GET("/telegram/status", controller.GetTelegramBindStatus)
+				selfRoute.POST("/telegram/bind-code", middleware.CriticalRateLimit(), controller.CreateTelegramBindCode)
 				selfRoute.GET("/models", controller.GetUserModels)
 				selfRoute.PUT("/self", middleware.CriticalRateLimit(), middleware.DisableCache(), controller.UpdateSelf)
 				selfRoute.DELETE("/self", middleware.DisableCache(), controller.DeleteSelf)
@@ -520,6 +533,10 @@ func SetApiRouter(router *gin.Engine) {
 				adminRoute.GET("/qq/list", middleware.RequirePermission(authz.QQBindingRead), controller.QQAdminList)
 				adminRoute.POST("/qq/set", middleware.RequirePermission(authz.QQBindingBind), controller.QQAdminSet)
 				adminRoute.POST("/qq/clear", middleware.RequirePermission(authz.QQBindingUnbind), controller.QQAdminClear)
+				// Telegram 绑定管理（管理员）
+				adminRoute.GET("/telegram/list", middleware.RequirePermission(authz.TelegramBindingRead), controller.TelegramAdminList)
+				adminRoute.POST("/telegram/set", middleware.RequirePermission(authz.TelegramBindingBind), controller.TelegramAdminSet)
+				adminRoute.POST("/telegram/clear", middleware.RequirePermission(authz.TelegramBindingUnbind), controller.TelegramAdminClear)
 				adminRoute.GET("/:id/oauth/bindings", middleware.RequirePermission(authz.UserRead), controller.GetUserOAuthBindingsByAdmin)
 				adminRoute.DELETE("/:id/oauth/bindings/:provider_id", middleware.RequirePermission(authz.UserWrite), controller.UnbindCustomOAuthByAdmin)
 				adminRoute.DELETE("/:id/bindings/:binding_type", middleware.RequirePermission(authz.UserWrite), controller.AdminClearUserBinding)

@@ -81,6 +81,8 @@ func newRiceBillingSession(c *gin.Context, relayInfo *relaycommon.RelayInfo, pre
 			msg := "请先完成今日签到，才能使用大白饭额度（每天 0-10 点为跨天宽限时段：昨日已签到可继续使用，请在 10 点前完成当日签到）"
 			if operation_setting.IsCheckinQQOnly() {
 				msg = "请先在 QQ 群发送 /签到（需先在「安全与访问 → 账号绑定」绑定 QQ），才能使用大白饭额度（每天 0-10 点为跨天宽限时段：昨日已签到可继续使用）"
+			} else if !operation_setting.IsCheckinWebEnabled() && operation_setting.IsCheckinTelegramBotEnabled() {
+				msg = "请先通过 QQ 或 Telegram 机器人发送 /签到（需先在「安全与访问 → 账号绑定」绑定对应账号），才能使用大白饭额度（每天 0-10 点为跨天宽限时段：昨日已签到可继续使用）"
 			}
 			return nil, types.NewErrorWithStatusCode(
 				fmt.Errorf("%s", msg),
