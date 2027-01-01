@@ -17,7 +17,6 @@ import {
   type ReceiptForm,
   type Entry,
   shanghai,
-  monthOf,
   localTime,
 } from '../lib/receipt'
 
@@ -48,8 +47,6 @@ export function ReceiptFormDialog(props: {
   const [removed, setRemoved] = useState(false)
   const entry = props.entry?.voided ? undefined : props.entry
   const kind = entry?.kind
-  const initialDate =
-    props.month === monthOf() ? shanghai() : `${props.month}-01T00:00`
   function pick(picked?: File) {
     const bad =
       !!picked &&
@@ -65,7 +62,7 @@ export function ReceiptFormDialog(props: {
   const earliest = shanghai(props.opening)
   const dateDefault = entry
     ? shanghai(entry.occurred_at)
-    : shanghai(Math.max(props.opening, localTime(initialDate)))
+    : shanghai(Math.max(props.opening, Math.floor(Date.now() / 1000)))
   const form = useForm<ReceiptForm>({
     resolver: zodResolver(receiptSchema),
     defaultValues: {
