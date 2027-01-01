@@ -1,10 +1,13 @@
 package relay
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 
+	"github.com/QuantumNous/new-api/model"
+	openaichannel "github.com/QuantumNous/new-api/relay/channel/openai"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	relayconstant "github.com/QuantumNous/new-api/relay/constant"
 	"github.com/QuantumNous/new-api/relay/helper"
@@ -91,6 +94,19 @@ func ResponsesHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *
 
 	usage, newAPIError := adaptor.DoResponse(c, httpResp, info)
 	if newAPIError != nil {
+		if errors.Is(newAPIError, openaichannel.ErrEmptyResponsesStream) && responsesChatFallbackEligible(info) {
+			// NewAPI-compatible gateways may accept /v1/responses with an empty
+			// 200 stream. No client bytes have been written yet, so retry the same
+			// channel through /v1/chat/completions and convert the stream back.
+			info.ReceivedResponseCount = 0
+			fallbackUsage, fallbackErr := relayRequestViaTokenProtocol(c, info, adaptor, request, model.TokenProtocolChat)
+			if fallbackErr != nil {
+				service.ResetStatusCode(fallbackErr, statusCodeMappingStr)
+				return fallbackErr
+			}
+			ConsumeResponsesQuota(c, info, fallbackUsage)
+			return nil
+		}
 		// reset status code 重置状态码
 		service.ResetStatusCode(newAPIError, statusCodeMappingStr)
 		return newAPIError

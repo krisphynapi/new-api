@@ -2,6 +2,7 @@ package openai
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -18,6 +19,9 @@ import (
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gin-gonic/gin"
 )
+
+// ErrEmptyResponsesStream marks a 200 responses stream with no SSE events.
+var ErrEmptyResponsesStream = errors.New("upstream returned an empty responses stream")
 
 func OaiResponsesHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.Response) (*dto.Usage, *types.NewAPIError) {
 	defer service.CloseResponseBodyGracefully(resp)
@@ -115,6 +119,11 @@ func OaiResponsesStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp
 
 	common.SetContextKey(c, constant.ContextKeyResponseStreamStatus, info.StreamStatus)
 	info.StreamStatus.RequireTerminal()
+	if info.ReceivedResponseCount == 0 {
+		// A 200 response with no SSE events is not a usable Responses stream;
+		// return a retryable upstream error instead of committing an empty 200.
+		return nil, types.NewError(ErrEmptyResponsesStream, types.ErrorCodeEmptyResponse, types.ErrOptionWithStatusCode(http.StatusBadGateway))
+	}
 	usage := accumulator.Finish()
 
 	// 部分兼容网关的 Responses 流在结束时缺少标准终止事件（直接 EOF）。
