@@ -1,17 +1,26 @@
+/*
+Copyright (C) 2023-2026 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+*/
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   getCoreRowModel,
   useReactTable,
-  type ColumnDef,
   type RowSelectionState,
 } from '@tanstack/react-table'
-import {
-  Archive,
-  BrushCleaning,
-  Download,
-  RefreshCw,
-  Trash2,
-} from 'lucide-react'
+import { Archive, BrushCleaning, RefreshCw, Trash2 } from 'lucide-react'
 import { useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -23,7 +32,6 @@ import {
   DataTableView,
 } from '@/components/data-table'
 import { ErrorState } from '@/components/error-state'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Card,
@@ -32,9 +40,8 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
-import { Checkbox } from '@/components/ui/checkbox'
 import { toIntlLocale } from '@/i18n/languages'
-import { formatBytes, formatNumber } from '@/lib/format'
+import { formatNumber } from '@/lib/format'
 import { handleServerError } from '@/lib/handle-server-error'
 import { getServerErrorMessage } from '@/lib/server-error-message'
 
@@ -48,10 +55,10 @@ import {
   type RawTraceSelection,
   type RawTraceSummary,
 } from '../api'
+import { RecordsStatsStrip } from './raw-data/records-stats-strip'
+import { useRecordsColumns } from './raw-data/records-table'
 import { RawTraceDetail } from './RawTraceDetail'
 import { RawTraceFilterForm } from './RawTraceFilterForm'
-import { RawTraceStatistics } from './RawTraceStats'
-import { RawUploadPanel } from './RawUploadPanel'
 
 const EMPTY_RAW: RawTraceSummary[] = []
 const RAW_QUERY_KEY = ['raw-traces'] as const
@@ -192,202 +199,21 @@ export function RawTraceList() {
     state: { rowSelection },
     onRowSelectionChange: setRowSelection,
   })
-  const columns = useMemo<ColumnDef<RawTraceSummary>[]>(
-    () => [
-      {
-        id: 'selection',
-        header: ({ table }) => {
-          const rows = table.getRowModel().rows
-          const unchecked = rows.filter((row) => !row.getIsSelected()).length
-          return (
-            <Checkbox
-              aria-label={t('Select all raw logs on this page')}
-              checked={allSelected || (rows.length > 0 && unchecked === 0)}
-              indeterminate={
-                !allSelected && unchecked > 0 && unchecked < rows.length
-              }
-              disabled={busy || !rows.length}
-              onCheckedChange={(checked) => {
-                if (allSelected) {
-                  if (!checked) clearSelection()
-                  return
-                }
-                table.toggleAllPageRowsSelected(checked === true)
-              }}
-            />
-          )
-        },
-        cell: ({ row }) => (
-          <Checkbox
-            aria-label={t('Select raw gateway log {{id}}', { id: row.id })}
-            checked={allSelected || row.getIsSelected()}
-            disabled={busy || allSelected}
-            onCheckedChange={(checked) => row.toggleSelected(checked === true)}
-          />
-        ),
-      },
-      {
-        accessorKey: 'created_at',
-        header: t('Request time'),
-        cell: ({ row }) =>
-          new Date(row.original.created_at).toLocaleString(locale),
-      },
-      {
-        accessorKey: 'request_id',
-        header: t('Request ID'),
-        cell: ({ row }) => (
-          <div className='max-w-[220px] space-y-0.5 font-mono text-xs'>
-            <div className='truncate' title={row.original.request_id}>
-              {row.original.request_id || '—'}
-            </div>
-            {row.original.upstream_request_id && (
-              <div
-                className='text-muted-foreground truncate'
-                title={row.original.upstream_request_id}
-              >
-                {row.original.upstream_request_id}
-              </div>
-            )}
-          </div>
-        ),
-      },
-      {
-        accessorKey: 'username',
-        header: t('User'),
-        cell: ({ row }) => row.original.username || '—',
-      },
-      {
-        accessorKey: 'channel_name',
-        header: t('Channel'),
-        cell: ({ row }) => row.original.channel_name || '—',
-      },
-      {
-        accessorKey: 'model',
-        header: t('Model'),
-        cell: ({ row }) => (
-          <div className='space-y-0.5'>
-            <div>{row.original.model || '—'}</div>
-            {row.original.upstream_model &&
-              row.original.upstream_model !== row.original.model && (
-                <div className='text-muted-foreground text-xs'>
-                  {row.original.upstream_model}
-                </div>
-              )}
-          </div>
-        ),
-      },
-      { accessorKey: 'protocol', header: t('Protocol') },
-      {
-        accessorKey: 'status_code',
-        header: t('HTTP status'),
-        cell: ({ row }) => row.original.status_code || '—',
-      },
-      {
-        accessorKey: 'usage',
-        header: t('Usage'),
-        cell: ({ row }) => {
-          const usage = row.original.usage
-          return (
-            <div
-              className='max-w-[180px] truncate font-mono text-xs'
-              title={usage == null ? undefined : JSON.stringify(usage)}
-            >
-              {usage == null ? '—' : JSON.stringify(usage)}
-            </div>
-          )
-        },
-      },
-      {
-        accessorKey: 'prompt_cache_key',
-        header: t('Prompt cache key'),
-        cell: ({ row }) => (
-          <div
-            className='max-w-[160px] truncate font-mono text-xs'
-            title={row.original.prompt_cache_key}
-          >
-            {row.original.prompt_cache_key || '—'}
-          </div>
-        ),
-      },
-      {
-        accessorKey: 'session_id',
-        header: t('Session ID'),
-        cell: ({ row }) => (
-          <div
-            className='max-w-[180px] truncate font-mono text-xs'
-            title={row.original.session_id}
-          >
-            {row.original.session_id || '—'}
-          </div>
-        ),
-      },
-      {
-        accessorKey: 'size',
-        header: t('Storage used'),
-        cell: ({ row }) => formatBytes(row.original.size, locale),
-      },
-      {
-        id: 'upload_status',
-        header: t('Upload status'),
-        cell: ({ row }) => {
-          if (row.original.uploaded_at) {
-            return (
-              <Badge
-                variant='secondary'
-                title={row.original.uploaded_file || undefined}
-              >
-                {t('Uploaded')}
-              </Badge>
-            )
-          }
-          if (row.original.upload_chunk) {
-            return <Badge variant='outline'>{t('Prepared')}</Badge>
-          }
-          return '—'
-        },
-      },
-      {
-        id: 'actions',
-        header: t('Actions'),
-        cell: ({ row }) => (
-          <div className='flex items-center gap-1'>
-            <Button
-              size='sm'
-              variant='outline'
-              disabled={busy}
-              onClick={() => setDetailID(row.original.id)}
-            >
-              {t('View')}
-            </Button>
-            <Button
-              size='sm'
-              variant='ghost'
-              disabled={busy}
-              aria-label={t('Download raw gateway log')}
-              onClick={() => download.mutate(row.original.id)}
-            >
-              <Download aria-hidden='true' />
-            </Button>
-            <Button
-              size='sm'
-              variant='ghost'
-              disabled={busy}
-              aria-label={t('Delete raw gateway log')}
-              onClick={() =>
-                setDeleteTarget({
-                  selection: { ids: [row.original.id] },
-                  count: 1,
-                })
-              }
-            >
-              <Trash2 aria-hidden='true' />
-            </Button>
-          </div>
-        ),
-      },
-    ],
-    [t, locale, busy, download, allSelected, clearSelection]
-  )
+  const onToggleRow = useCallback((id: string, checked: boolean) => {
+    setRowSelection((prev) => ({ ...prev, [id]: checked }))
+  }, [])
+  const onDeleteRow = useCallback((trace: RawTraceSummary) => {
+    setDeleteTarget({ selection: { ids: [trace.id] }, count: 1 })
+  }, [])
+  const columns = useRecordsColumns({
+    busy,
+    allSelected,
+    onTogglePage: clearSelection,
+    onToggleRow,
+    onView: setDetailID,
+    onDownload: (id) => download.mutate(id),
+    onDelete: onDeleteRow,
+  })
   const table = useReactTable({
     columns,
     data: traces.data?.items ?? EMPTY_RAW,
@@ -405,9 +231,7 @@ export function RawTraceList() {
     <Card>
       <CardHeader>
         <div className='flex flex-wrap items-center justify-between gap-2'>
-          <CardTitle className='text-lg'>
-            {t('Collected raw gateway logs')}
-          </CardTitle>
+          <CardTitle className='text-lg'>{t('Gateway records')}</CardTitle>
           <div className='flex flex-wrap gap-2'>
             <Button
               size='sm'
@@ -438,6 +262,12 @@ export function RawTraceList() {
         </CardDescription>
       </CardHeader>
       <CardContent className='space-y-4'>
+        {traces.data?.stats && (
+          <RecordsStatsStrip
+            stats={traces.data.stats}
+            filtered={filtered ? traces.data.filtered_stats : undefined}
+          />
+        )}
         <RawTraceFilterForm
           onApply={(next) => {
             setSelectAllFilters(null)
@@ -446,18 +276,7 @@ export function RawTraceList() {
             setRowSelection({})
           }}
         />
-        {traces.data?.stats && (
-          <RawTraceStatistics
-            stats={traces.data.stats}
-            filtered={filtered ? traces.data.filtered_stats : undefined}
-          />
-        )}
-        <RawUploadPanel
-          onChanged={() => {
-            void queryClient.invalidateQueries({ queryKey: RAW_QUERY_KEY })
-          }}
-        />
-        {allSelected && (
+        {allSelected ? (
           <div className='flex flex-wrap items-center gap-2'>
             <p className='text-muted-foreground text-sm' role='status'>
               {t('All {{count}} matching raw logs are selected.', {
@@ -473,20 +292,21 @@ export function RawTraceList() {
               {t('Clear selection')}
             </Button>
           </div>
-        )}
-        {!allSelected && matchingCount > 0 && (
-          <div className='flex flex-wrap items-center gap-2'>
-            <Button
-              size='sm'
-              variant='outline'
-              disabled={busy || traces.isFetching}
-              onClick={selectAllMatching}
-            >
-              {t('Select all {{count}} matching', {
-                count: formatNumber(matchingCount, locale),
-              })}
-            </Button>
-          </div>
+        ) : (
+          matchingCount > 0 && (
+            <div className='flex flex-wrap items-center gap-2'>
+              <Button
+                size='sm'
+                variant='outline'
+                disabled={busy || traces.isFetching}
+                onClick={selectAllMatching}
+              >
+                {t('Select all {{count}} matching', {
+                  count: formatNumber(matchingCount, locale),
+                })}
+              </Button>
+            </div>
+          )
         )}
         <DataTableBulkActions
           table={selectionTable}
@@ -518,11 +338,6 @@ export function RawTraceList() {
             <Trash2 aria-hidden='true' />
             {t('Delete selected')}
           </Button>
-          {!allSelected && (
-            <p className='text-muted-foreground text-sm'>
-              {t('Select at least 1 raw log')}
-            </p>
-          )}
         </DataTableBulkActions>
         {traces.isError ? (
           <ErrorState
@@ -536,7 +351,8 @@ export function RawTraceList() {
           <>
             <DataTableView
               table={table}
-              tableClassName='min-w-[900px]'
+              tableClassName='min-w-[860px]'
+              tableContainerClassName='overflow-x-auto'
               isLoading={traces.isPending}
               emptyTitle={t('No raw gateway logs found')}
             />

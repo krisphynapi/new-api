@@ -1,16 +1,30 @@
+/*
+Copyright (C) 2023-2026 QuantumNous
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+For commercial licensing, please contact support@quantumnous.com
+*/
 import { FileJson } from 'lucide-react'
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Badge } from '@/components/ui/badge'
 
-import { RawTraceList } from './components/RawTraceList'
-import { TraceList } from './components/TraceList'
-import { TraceSettings } from './components/TraceSettings'
+import { RawDataWorkbench } from './components/raw-data/RawDataWorkbench'
 
 export function ConversationTracesPage() {
   const { t } = useTranslation()
-  const [tab, setTab] = useState<'conversation' | 'rawdata'>('conversation')
 
   return (
     <main className='mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-8 md:px-8'>
@@ -20,37 +34,20 @@ export function ConversationTracesPage() {
             {t('Administration')}
           </p>
           <h1 className='text-3xl font-semibold tracking-tight'>
-            {t('Conversation traces')}
+            {t('Trajectory data')}
           </h1>
           <p className='text-muted-foreground max-w-3xl text-sm'>
             {t(
-              'Collect complete conversation history, including tool calls and results, as JSON files.'
+              'Capture raw gateway calls, package them into JSONL files, upload to S3, and back them up to the archive server.'
             )}
           </p>
         </div>
-        <div className='bg-muted text-muted-foreground flex items-center gap-2 rounded-full px-3 py-1.5 text-xs'>
+        <Badge variant='secondary' className='flex items-center gap-2'>
           <FileJson className='size-4' aria-hidden='true' />
-          {t('Stored as JSON files')}
-        </div>
+          {t('Raw gateway records only')}
+        </Badge>
       </header>
-      <TraceSettings />
-      <Tabs
-        value={tab}
-        onValueChange={(value) => setTab(value as 'conversation' | 'rawdata')}
-      >
-        <TabsList>
-          <TabsTrigger value='conversation'>
-            {t('Conversation traces')}
-          </TabsTrigger>
-          <TabsTrigger value='rawdata'>{t('Raw gateway logs')}</TabsTrigger>
-        </TabsList>
-        <TabsContent value='conversation'>
-          {tab === 'conversation' ? <TraceList /> : null}
-        </TabsContent>
-        <TabsContent value='rawdata'>
-          {tab === 'rawdata' ? <RawTraceList /> : null}
-        </TabsContent>
-      </Tabs>
+      <RawDataWorkbench />
     </main>
   )
 }

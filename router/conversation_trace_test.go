@@ -113,6 +113,7 @@ func TestConversationTraceManagement(t *testing.T) {
 			{"POST", "/cleanup/preview"}, {"POST", "/cleanup"},
 			{"GET", "/raw"}, {"GET", "/raw/filters"}, {"GET", "/raw/" + first}, {"GET", "/raw/" + first + "/export"}, {"POST", "/raw/export"}, {"POST", "/raw/delete"}, {"POST", "/raw/reconcile"},
 			{"GET", "/raw/upload"}, {"PUT", "/raw/upload/settings"}, {"PUT", "/raw/upload/archive/settings"}, {"POST", "/raw/upload/prepare"}, {"POST", "/raw/upload/chunks/" + first + "/upload"}, {"GET", "/raw/upload/chunks/" + first + "/download"}, {"POST", "/raw/upload/chunks/" + first + "/download-token"}, {"POST", "/raw/upload/chunks/" + first + "/delete"}, {"POST", "/raw/upload/delete-generated"}, {"POST", "/raw/upload/delete-uploaded"},
+			{"GET", "/raw/storage"}, {"GET", "/raw/s3/browse"}, {"POST", "/raw/s3/reconcile"}, {"GET", "/raw/archive/browse"},
 		} {
 			for _, bearer := range []string{"", "invalid", memberSession.AccessToken, expiredToken} {
 				result := call(target.method, base+target.path, bearer, "", "")
@@ -153,6 +154,22 @@ func TestConversationTraceManagement(t *testing.T) {
 		require.NoError(t, os.MkdirAll(filepath.Join(dir, "rawdata"), 0o700))
 		uploadStatus := call("GET", base+"/raw/upload", readToken, "", "")
 		require.Equal(t, http.StatusOK, uploadStatus.Code, uploadStatus.Body.String())
+		storageStatus := call("GET", base+"/raw/storage", readToken, "", "")
+		require.Equal(t, http.StatusOK, storageStatus.Code, storageStatus.Body.String())
+		var storageEnvelope struct {
+			Data conversationtrace.RawStorageStatus `json:"data"`
+		}
+		require.NoError(t, common.Unmarshal(storageStatus.Body.Bytes(), &storageEnvelope))
+		assert.NotEmpty(t, storageEnvelope.Data.Path)
+		assert.NotEmpty(t, storageEnvelope.Data.UpdatedAt)
+		s3Browse := call("GET", base+"/raw/s3/browse", readToken, "", "")
+		require.Equal(t, http.StatusOK, s3Browse.Code, s3Browse.Body.String())
+		escapedPrefix := call("GET", base+"/raw/s3/browse?prefix=../escape", readToken, "", "")
+		require.Equal(t, http.StatusBadRequest, escapedPrefix.Code, escapedPrefix.Body.String())
+		archiveBrowse := call("GET", base+"/raw/archive/browse", readToken, "", "")
+		require.Equal(t, http.StatusOK, archiveBrowse.Code, archiveBrowse.Body.String())
+		reconcile := call("POST", base+"/raw/s3/reconcile", writeToken, "", "{}")
+		assert.Contains(t, []int{http.StatusOK, http.StatusInternalServerError}, reconcile.Code)
 		noConfirm := call("POST", base+"/raw/upload/chunks/"+first+"/upload", writeToken, "", "{}")
 		require.Equal(t, http.StatusBadRequest, noConfirm.Code, noConfirm.Body.String())
 		assert.Contains(t, noConfirm.Body.String(), "Confirmation required")

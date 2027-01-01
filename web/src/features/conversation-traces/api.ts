@@ -548,12 +548,24 @@ export type RawUploadArchiveStatus = {
   history?: RawUploadArchiveRecord[]
 }
 
+export type RawTransferMetrics = {
+  s3_upload_bytes_per_second: number
+  archive_bytes_per_second: number
+  prepare_bytes_per_second: number
+  sampled_at?: string
+  s3_uploaded_files_total: number
+  s3_uploaded_bytes_total: number
+  archive_transferred_files_total: number
+  archive_transferred_bytes_total: number
+}
+
 export type RawUploadStatus = {
   settings: RawUploadSettingsView
   chunks: RawUploadChunk[]
   summary: RawUploadSummary
   prepare?: RawUploadPrepareStatus
   archive?: RawUploadArchiveStatus
+  metrics?: RawTransferMetrics
 }
 
 export type RawUploadDeleteResult = {
@@ -664,6 +676,127 @@ export async function deleteRawUploadChunk(
       {},
       TRACE_REQUEST
     )
+  )
+}
+
+export type RawStorageStatus = {
+  path: string
+  disk_total_bytes: number
+  disk_used_bytes: number
+  disk_free_bytes: number
+  trajectory_total_bytes: number
+  raw_records_bytes: number
+  jsonl_files_bytes: number
+  archive_staging_bytes: number
+  raw_record_count: number
+  jsonl_file_count: number
+  updated_at: string
+}
+
+export type RawS3Folder = {
+  prefix: string
+  name: string
+  objects: number
+  bytes: number
+  latest_modified?: string
+}
+
+export type RawS3File = {
+  key: string
+  name: string
+  size: number
+  modified?: string
+  etag?: string
+  storage_class?: string
+}
+
+export type RawS3Browse = {
+  configured: boolean
+  reachable: boolean
+  error?: string
+  bucket: string
+  root_prefix: string
+  prefix: string
+  folders: RawS3Folder[]
+  files: RawS3File[]
+  total_objects: number
+  total_bytes: number
+  history_objects: number
+  history_bytes: number
+  latest_modified?: string
+  scanned_at: string
+}
+
+export type RawS3ReconcileResult = {
+  scanned: number
+  imported: number
+  updated: number
+  skipped: number
+  failed: number
+}
+
+export type RawArchiveFile = {
+  name: string
+  path: string
+  size: number
+  modified?: string
+}
+
+export type RawArchiveBrowse = {
+  configured: boolean
+  reachable: boolean
+  error?: string
+  remote_path: string
+  files: RawArchiveFile[]
+  total_files: number
+  total_bytes: number
+  disk_total_bytes: number
+  disk_used_bytes: number
+  disk_free_bytes: number
+  transferred_files: number
+  transferred_bytes: number
+  latest_modified?: string
+  scanned_at: string
+}
+
+export const rawStorageQueryKey = ['raw-storage-status'] as const
+export const rawS3BrowseQueryKey = ['raw-s3-browse'] as const
+export const rawArchiveBrowseQueryKey = ['raw-archive-browse'] as const
+
+export async function getRawStorageStatus(): Promise<RawStorageStatus> {
+  await getFreshAuthHeaders()
+  return value(await api.get(`${TRACE_API}/raw/storage`, TRACE_REQUEST))
+}
+
+export async function getRawS3Browser(
+  prefix?: string,
+  refresh?: boolean
+): Promise<RawS3Browse> {
+  await getFreshAuthHeaders()
+  return value(
+    await api.get(`${TRACE_API}/raw/s3/browse`, {
+      ...TRACE_REQUEST,
+      params: { prefix: prefix || undefined, refresh: refresh || undefined },
+    })
+  )
+}
+
+export async function reconcileRawS3(): Promise<RawS3ReconcileResult> {
+  await getFreshAuthHeaders()
+  return value(
+    await api.post(`${TRACE_API}/raw/s3/reconcile`, {}, TRACE_REQUEST)
+  )
+}
+
+export async function getRawArchiveBrowser(
+  refresh?: boolean
+): Promise<RawArchiveBrowse> {
+  await getFreshAuthHeaders()
+  return value(
+    await api.get(`${TRACE_API}/raw/archive/browse`, {
+      ...TRACE_REQUEST,
+      params: { refresh: refresh || undefined },
+    })
   )
 }
 

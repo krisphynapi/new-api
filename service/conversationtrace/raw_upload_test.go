@@ -1228,3 +1228,48 @@ func TestReconcileRawPreservesUploadFields(t *testing.T) {
 	assert.True(t, summary.UploadedAt.Equal(uploadedAt))
 	assert.Equal(t, "2026-06-25/gpt-real/gpt-real-2026-06-25.jsonl", summary.UploadFile)
 }
+
+func TestRawUploadIndexKeepsS3BackfillChunkIDAfterReload(t *testing.T) {
+	resetRawStore(t)
+	resetRawUploadStore(t)
+	require.NoError(t, ensureRawUploadDir())
+
+	backfillID := "s3-" + strings.Repeat("a", 16)
+	chunk := RawUploadChunk{
+		ID:        backfillID,
+		Date:      "2027-01-01",
+		Model:     "model-a",
+		FileName:  "model-a-2027-01-01.jsonl",
+		S3Key:     "incoming/2027-01-01/model-a/model-a-2027-01-01.jsonl",
+		S3URI:     "s3://test-bucket/incoming/2027-01-01/model-a/model-a-2027-01-01.jsonl",
+		Size:      1200,
+		Status:    RawUploadStatusUploaded,
+		CreatedAt: time.Now().UTC(),
+	}
+	rawUploadStore.Lock()
+	rawUploadStore.chunks[backfillID] = chunk
+	require.NoError(t, saveRawUploadIndexLocked())
+	rawUploadStore.Unlock()
+
+	// Simulate a process restart: drop the in-memory store and reload from disk.
+	resetRawUploadStore(t)
+	rawUploadStore.Lock()
+	require.NoError(t, loadRawUploadIndexLocked())
+	reloaded, ok := rawUploadStore.chunks[backfillID]
+	rawUploadStore.Unlock()
+	require.True(t, ok, "backfill chunk must survive reload")
+	assert.Equal(t, backfillID, reloaded.ID)
+	assert.Equal(t, RawUploadStatusUploaded, reloaded.Status)
+	assert.Equal(t, int64(1200), reloaded.Size)
+
+	rawUploadStore.Lock()
+	_, found := rawUploadChunkByIDLocked(backfillID)
+	rawUploadStore.Unlock()
+	assert.True(t, found)
+
+	// Non-backfill, non-UUID identifiers must still be rejected.
+	assert.False(t, validRawUploadChunkID("chunk-1"))
+	assert.False(t, validRawUploadChunkID("s3-"+strings.Repeat("a", 15)))
+	assert.False(t, validRawUploadChunkID("s3-"+strings.Repeat("g", 16)))
+	assert.True(t, validRawUploadChunkID("38000000-0000-4000-8000-000000000001"))
+}
