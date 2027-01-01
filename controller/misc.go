@@ -71,170 +71,178 @@ func GetStatus(c *gin.Context) {
 
 	cs := console_setting.GetConsoleSetting()
 	passkeySetting := system_setting.PasskeySettingsSnapshot()
-	common.OptionMapRWMutex.RLock()
-	defer common.OptionMapRWMutex.RUnlock()
 
-	legalSetting := system_setting.GetLegalSettings()
+	data := func() gin.H {
+		// Snapshot every option needed for the response under the read lock, then
+		// release it before JSON encoding so admin writes and periodic option sync
+		// never wait on response serialization.
+		common.OptionMapRWMutex.RLock()
+		defer common.OptionMapRWMutex.RUnlock()
 
-	data := gin.H{
-		"version":                     common.Version,
-		"start_time":                  common.StartTime,
-		"email_verification":          common.EmailVerificationEnabled,
-		"github_oauth":                common.GitHubOAuthEnabled,
-		"github_client_id":            common.GitHubClientId,
-		"discord_oauth":               system_setting.GetDiscordSettings().Enabled,
-		"discord_client_id":           system_setting.GetDiscordSettings().ClientId,
-		"linuxdo_oauth":               common.LinuxDOOAuthEnabled,
-		"linuxdo_client_id":           common.LinuxDOClientId,
-		"linuxdo_minimum_trust_level": common.LinuxDOMinimumTrustLevel,
-		"telegram_oauth":              common.TelegramOAuthEnabled,
-		"telegram_oauth_configured":   oauth.TelegramConfigurationError() == nil,
-		"telegram_bot_name":           common.TelegramBotName,
-		"theme":                       "default",
-		"system_name":                 common.SystemName,
-		"logo":                        common.Logo,
-		"footer_html":                 common.Footer,
-		"wechat_qrcode":               common.WeChatAccountQRCodeImageURL,
-		"wechat_login":                common.WeChatAuthEnabled,
-		"server_address":              system_setting.ServerAddress,
-		"turnstile_check":             common.TurnstileCheckEnabled,
-		"turnstile_site_key":          common.TurnstileSiteKey,
-		"docs_link":                   operation_setting.GetGeneralSetting().DocsLink,
-		"quota_per_unit":              common.QuotaPerUnit,
-		// 兼容旧前端：保留 display_in_currency，同时提供新的 quota_display_type
-		"display_in_currency":           operation_setting.IsCurrencyDisplay(),
-		"quota_display_type":            operation_setting.GetQuotaDisplayType(),
-		"custom_currency_symbol":        operation_setting.GetGeneralSetting().CustomCurrencySymbol,
-		"custom_currency_exchange_rate": operation_setting.GetGeneralSetting().CustomCurrencyExchangeRate,
-		// spec288：是否在日志里展示「响应模型不一致」警示（全局开关）
-		"response_model_mismatch_warning": !common.IgnoreResponseModelMismatch,
-		"enable_batch_update":             common.BatchUpdateEnabled,
-		"enable_drawing":                  common.DrawingEnabled,
-		"enable_task":                     common.TaskEnabled,
-		"enable_data_export":              common.DataExportEnabled,
-		"data_export_default_time":        common.DataExportDefaultTime,
-		"default_collapse_sidebar":        common.DefaultCollapseSidebar,
-		"mj_notify_enabled":               setting.MjNotifyEnabled,
-		"chats":                           setting.Chats,
-		"demo_site_enabled":               operation_setting.DemoSiteEnabled,
-		"self_use_mode_enabled":           operation_setting.SelfUseModeEnabled,
-		"register_enabled":                common.RegisterEnabled,
-		"password_login_enabled":          common.PasswordLoginEnabled,
-		"password_register_enabled":       common.PasswordRegisterEnabled,
-		"default_use_auto_group":          setting.DefaultUseAutoGroup,
-		// Krisphyn 注册三步：是否须绑 OAuth、邮箱白名单（供前端提醒跟随）
-		"register_oauth_required":  common.RegisterOAuthRequired,
-		"register_email_whitelist": maskEmailWhitelistForPublic(common.RegisterEmailWhitelist),
-		"invitee_reward_tiers":     common.InviteeRewardTiers,
-		"inviter_reward_tiers":     common.InviterRewardTiers,
+		legalSetting := system_setting.GetLegalSettings()
 
-		"password_login_encryption_enabled": common.PasswordLoginEncryptionEnabled,
+		data := gin.H{
+			"version":                     common.Version,
+			"start_time":                  common.StartTime,
+			"email_verification":          common.EmailVerificationEnabled,
+			"github_oauth":                common.GitHubOAuthEnabled,
+			"github_client_id":            common.GitHubClientId,
+			"discord_oauth":               system_setting.GetDiscordSettings().Enabled,
+			"discord_client_id":           system_setting.GetDiscordSettings().ClientId,
+			"linuxdo_oauth":               common.LinuxDOOAuthEnabled,
+			"linuxdo_client_id":           common.LinuxDOClientId,
+			"linuxdo_minimum_trust_level": common.LinuxDOMinimumTrustLevel,
+			"telegram_oauth":              common.TelegramOAuthEnabled,
+			"telegram_oauth_configured":   oauth.TelegramConfigurationError() == nil,
+			"telegram_bot_name":           common.TelegramBotName,
+			"theme":                       "default",
+			"system_name":                 common.SystemName,
+			"logo":                        common.Logo,
+			"footer_html":                 common.Footer,
+			"wechat_qrcode":               common.WeChatAccountQRCodeImageURL,
+			"wechat_login":                common.WeChatAuthEnabled,
+			"server_address":              system_setting.ServerAddress,
+			"turnstile_check":             common.TurnstileCheckEnabled,
+			"turnstile_site_key":          common.TurnstileSiteKey,
+			"docs_link":                   operation_setting.GetGeneralSetting().DocsLink,
+			"quota_per_unit":              common.QuotaPerUnit,
+			// 兼容旧前端：保留 display_in_currency，同时提供新的 quota_display_type
+			"display_in_currency":           operation_setting.IsCurrencyDisplay(),
+			"quota_display_type":            operation_setting.GetQuotaDisplayType(),
+			"custom_currency_symbol":        operation_setting.GetGeneralSetting().CustomCurrencySymbol,
+			"custom_currency_exchange_rate": operation_setting.GetGeneralSetting().CustomCurrencyExchangeRate,
+			// spec288：是否在日志里展示「响应模型不一致」警示（全局开关）
+			"response_model_mismatch_warning": !common.IgnoreResponseModelMismatch,
+			"enable_batch_update":             common.BatchUpdateEnabled,
+			"enable_drawing":                  common.DrawingEnabled,
+			"enable_task":                     common.TaskEnabled,
+			"enable_data_export":              common.DataExportEnabled,
+			"data_export_default_time":        common.DataExportDefaultTime,
+			"default_collapse_sidebar":        common.DefaultCollapseSidebar,
+			"mj_notify_enabled":               setting.MjNotifyEnabled,
+			"chats":                           setting.Chats,
+			"demo_site_enabled":               operation_setting.DemoSiteEnabled,
+			"self_use_mode_enabled":           operation_setting.SelfUseModeEnabled,
+			"register_enabled":                common.RegisterEnabled,
+			"password_login_enabled":          common.PasswordLoginEnabled,
+			"password_register_enabled":       common.PasswordRegisterEnabled,
+			"default_use_auto_group":          setting.DefaultUseAutoGroup,
+			// Krisphyn 注册三步：是否须绑 OAuth、邮箱白名单（供前端提醒跟随）
+			"register_oauth_required":  common.RegisterOAuthRequired,
+			"register_email_whitelist": maskEmailWhitelistForPublic(common.RegisterEmailWhitelist),
+			"invitee_reward_tiers":     common.InviteeRewardTiers,
+			"inviter_reward_tiers":     common.InviterRewardTiers,
 
-		"usd_exchange_rate": operation_setting.USDExchangeRate,
-		"price":             operation_setting.Price,
-		"stripe_unit_price": setting.StripeUnitPrice,
+			"password_login_encryption_enabled": common.PasswordLoginEncryptionEnabled,
 
-		// 面板启用开关
-		"api_info_enabled":      cs.ApiInfoEnabled,
-		"uptime_kuma_enabled":   cs.UptimeKumaEnabled,
-		"announcements_enabled": cs.AnnouncementsEnabled,
-		"faq_enabled":           cs.FAQEnabled,
+			"usd_exchange_rate": operation_setting.USDExchangeRate,
+			"price":             operation_setting.Price,
+			"stripe_unit_price": setting.StripeUnitPrice,
 
-		// spec 069：钱包充值弹窗提醒（内容仅在启用时注入，避免空占位）
-		"recharge_notice_enabled":    cs.RechargeNoticeEnabled,
-		"recharge_countdown_seconds": cs.RechargeCountdownSeconds,
+			// 面板启用开关
+			"api_info_enabled":      cs.ApiInfoEnabled,
+			"uptime_kuma_enabled":   cs.UptimeKumaEnabled,
+			"announcements_enabled": cs.AnnouncementsEnabled,
+			"faq_enabled":           cs.FAQEnabled,
 
-		// 模块管理配置
-		"HeaderNavModules":    common.OptionMap["HeaderNavModules"],
-		"SidebarModulesAdmin": common.OptionMap["SidebarModulesAdmin"],
-		// spec 184：需「非中国大陆用户身份声明」的分组清单。
-		// 前端据此在未声明时展示提醒（未声明用户调用这些分组会被后端硬拦截）。
-		"declaration_groups": operation_setting.GetOverseasGroups(),
-		// spec 182：侧边栏自定义结构（母项/子项/图标/顺序），公共可读，
-		// 因为侧边栏对所有登录用户可见。
-		"SidebarStructure": common.OptionMap[setting.SidebarStructureOptionKey],
-		// spec 192：「系统设置」内层侧边栏结构，同样公共可读。
-		"SidebarStructureSystem": common.OptionMap[setting.SidebarStructureSystemOptionKey],
-		// spec 192：推荐声明按语言下发（普通用户也要读，不能走 root-only 的 option 接口）。
-		// 这里已经在 OptionMap 读锁内，直接解析原文，避免递归加读锁。
-		"ReferralDeclaration": setting.ParseReferralDeclaration(
-			common.OptionMap[setting.ReferralDeclarationOptionKey],
-		),
+			// spec 069：钱包充值弹窗提醒（内容仅在启用时注入，避免空占位）
+			"recharge_notice_enabled":    cs.RechargeNoticeEnabled,
+			"recharge_countdown_seconds": cs.RechargeCountdownSeconds,
 
-		"oidc_enabled":                system_setting.GetOIDCSettings().Enabled,
-		"oidc_client_id":              system_setting.GetOIDCSettings().ClientId,
-		"oidc_authorization_endpoint": system_setting.GetOIDCSettings().AuthorizationEndpoint,
-		"oidc_display_name":           system_setting.GetOIDCSettings().GetEffectiveDisplayName(),
-		"passkey_login":               passkeySetting.Enabled,
-		"passkey_display_name":        passkeySetting.RPDisplayName,
-		"passkey_rp_id":               passkeySetting.EffectiveRPID(),
-		"passkey_rp_ids":              passkeySetting.RelyingPartyIDs(),
-		"passkey_allow_insecure":      passkeySetting.AllowInsecureOrigin,
-		"passkey_user_verification":   passkeySetting.UserVerification,
-		"passkey_attachment":          passkeySetting.AttachmentPreference,
-		"setup":                       constant.Setup,
-		"user_agreement_enabled":      legalSetting.UserAgreement != "",
-		"privacy_policy_enabled":      legalSetting.PrivacyPolicy != "",
-		"checkin_enabled":             operation_setting.GetCheckinSetting().Enabled,
-		"checkin_qq_only":             operation_setting.IsCheckinQQOnly(),
-		"checkin_qq_group_url":        operation_setting.GetCheckinQQGroupUrl(),
-		"log_export_enabled":          operation_setting.GetLogSetting().UserExportEnabled,
-		"log_max_range_days":          operation_setting.GetLogSetting().MaxRangeDays,
-		"quota_remind_enabled":        common.QuotaRemindEnabled,
-		"quota_remind_threshold":      common.QuotaRemindThreshold,
-	}
+			// 模块管理配置
+			"HeaderNavModules":    common.OptionMap["HeaderNavModules"],
+			"SidebarModulesAdmin": common.OptionMap["SidebarModulesAdmin"],
+			// spec 184：需「非中国大陆用户身份声明」的分组清单。
+			// 前端据此在未声明时展示提醒（未声明用户调用这些分组会被后端硬拦截）。
+			"declaration_groups": operation_setting.GetOverseasGroups(),
+			// spec 182：侧边栏自定义结构（母项/子项/图标/顺序），公共可读，
+			// 因为侧边栏对所有登录用户可见。
+			"SidebarStructure": common.OptionMap[setting.SidebarStructureOptionKey],
+			// spec 192：「系统设置」内层侧边栏结构，同样公共可读。
+			"SidebarStructureSystem": common.OptionMap[setting.SidebarStructureSystemOptionKey],
+			// spec 192：推荐声明按语言下发（普通用户也要读，不能走 root-only 的 option 接口）。
+			// 这里已经在 OptionMap 读锁内，直接解析原文，避免递归加读锁。
+			"ReferralDeclaration": setting.ParseReferralDeclaration(
+				common.OptionMap[setting.ReferralDeclarationOptionKey],
+			),
 
-	// 根据启用状态注入可选内容
-	if cs.ApiInfoEnabled {
-		// spec 273：站点形态（公益站 / 商业站）与排行榜区块开关，前端据此渲染
-		data["site_kind"] = system_setting.SiteKind
-		data["ranking_boards"] = gin.H{
-			"models":    cs.RankingsModelsEnabled,
-			"vendors":   cs.RankingsVendorsEnabled,
-			"pulse":     cs.RankingsPulseEnabled,
-			"hot_users": cs.RankingsHotUsersEnabled,
-			"sponsors":  cs.RankingsSponsorsEnabled,
+			"oidc_enabled":                system_setting.GetOIDCSettings().Enabled,
+			"oidc_client_id":              system_setting.GetOIDCSettings().ClientId,
+			"oidc_authorization_endpoint": system_setting.GetOIDCSettings().AuthorizationEndpoint,
+			"oidc_display_name":           system_setting.GetOIDCSettings().GetEffectiveDisplayName(),
+			"passkey_login":               passkeySetting.Enabled,
+			"passkey_display_name":        passkeySetting.RPDisplayName,
+			"passkey_rp_id":               passkeySetting.EffectiveRPID(),
+			"passkey_rp_ids":              passkeySetting.RelyingPartyIDs(),
+			"passkey_allow_insecure":      passkeySetting.AllowInsecureOrigin,
+			"passkey_user_verification":   passkeySetting.UserVerification,
+			"passkey_attachment":          passkeySetting.AttachmentPreference,
+			"setup":                       constant.Setup,
+			"user_agreement_enabled":      legalSetting.UserAgreement != "",
+			"privacy_policy_enabled":      legalSetting.PrivacyPolicy != "",
+			"checkin_enabled":             operation_setting.GetCheckinSetting().Enabled,
+			"checkin_qq_only":             operation_setting.IsCheckinQQOnly(),
+			"checkin_qq_group_url":        operation_setting.GetCheckinQQGroupUrl(),
+			"log_export_enabled":          operation_setting.GetLogSetting().UserExportEnabled,
+			"log_max_range_days":          operation_setting.GetLogSetting().MaxRangeDays,
+			"quota_remind_enabled":        common.QuotaRemindEnabled,
+			"quota_remind_threshold":      common.QuotaRemindThreshold,
 		}
-		data["api_info"] = console_setting.GetApiInfo()
-	}
-	if cs.AnnouncementsEnabled {
-		data["announcements"] = console_setting.GetAnnouncements()
-	}
 
-	if cs.RechargeNoticeEnabled {
-		data["recharge_notice"] = console_setting.GetRechargeNotice()
-	}
-	if cs.FAQEnabled {
-		data["faq"] = console_setting.GetFAQ()
-	}
+		// 根据启用状态注入可选内容
+		if cs.ApiInfoEnabled {
+			// spec 273：站点形态（公益站 / 商业站）与排行榜区块开关，前端据此渲染
+			data["site_kind"] = system_setting.SiteKind
+			data["ranking_boards"] = gin.H{
+				"models":    cs.RankingsModelsEnabled,
+				"vendors":   cs.RankingsVendorsEnabled,
+				"pulse":     cs.RankingsPulseEnabled,
+				"hot_users": cs.RankingsHotUsersEnabled,
+				"sponsors":  cs.RankingsSponsorsEnabled,
+			}
+			data["api_info"] = console_setting.GetApiInfo()
+		}
+		if cs.AnnouncementsEnabled {
+			data["announcements"] = console_setting.GetAnnouncements()
+		}
 
-	// Add enabled custom OAuth providers
-	customProviders := oauth.GetEnabledCustomProviders()
-	if len(customProviders) > 0 {
-		type CustomOAuthInfo struct {
-			Id                    int    `json:"id"`
-			Name                  string `json:"name"`
-			Slug                  string `json:"slug"`
-			Icon                  string `json:"icon"`
-			ClientId              string `json:"client_id"`
-			AuthorizationEndpoint string `json:"authorization_endpoint"`
-			Scopes                string `json:"scopes"`
+		if cs.RechargeNoticeEnabled {
+			data["recharge_notice"] = console_setting.GetRechargeNotice()
 		}
-		providersInfo := make([]CustomOAuthInfo, 0, len(customProviders))
-		for _, p := range customProviders {
-			config := p.GetConfig()
-			providersInfo = append(providersInfo, CustomOAuthInfo{
-				Id:                    config.Id,
-				Name:                  config.Name,
-				Slug:                  config.Slug,
-				Icon:                  config.Icon,
-				ClientId:              config.ClientId,
-				AuthorizationEndpoint: config.AuthorizationEndpoint,
-				Scopes:                config.Scopes,
-			})
+		if cs.FAQEnabled {
+			data["faq"] = console_setting.GetFAQ()
 		}
-		data["custom_oauth_providers"] = providersInfo
-	}
+
+		// Add enabled custom OAuth providers
+		customProviders := oauth.GetEnabledCustomProviders()
+		if len(customProviders) > 0 {
+			type CustomOAuthInfo struct {
+				Id                    int    `json:"id"`
+				Name                  string `json:"name"`
+				Slug                  string `json:"slug"`
+				Icon                  string `json:"icon"`
+				ClientId              string `json:"client_id"`
+				AuthorizationEndpoint string `json:"authorization_endpoint"`
+				Scopes                string `json:"scopes"`
+			}
+			providersInfo := make([]CustomOAuthInfo, 0, len(customProviders))
+			for _, p := range customProviders {
+				config := p.GetConfig()
+				providersInfo = append(providersInfo, CustomOAuthInfo{
+					Id:                    config.Id,
+					Name:                  config.Name,
+					Slug:                  config.Slug,
+					Icon:                  config.Icon,
+					ClientId:              config.ClientId,
+					AuthorizationEndpoint: config.AuthorizationEndpoint,
+					Scopes:                config.Scopes,
+				})
+			}
+			data["custom_oauth_providers"] = providersInfo
+		}
+
+		return data
+	}()
 
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
