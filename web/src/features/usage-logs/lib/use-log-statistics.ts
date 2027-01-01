@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useIsFetching, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 
 import { requireServerSuccess } from '@/lib/server-error-message'
 import { useAuthStore } from '@/stores/auth-store'
@@ -33,7 +33,6 @@ export function useLogStatistics(
   live = false
 ) {
   const userId = useAuthStore((state) => state.auth.user?.id)
-  const logsFetching = useIsFetching({ queryKey: ['logs'] })
   const {
     p: _page,
     page_size: _pageSize,
@@ -47,7 +46,7 @@ export function useLogStatistics(
   })
   return useQuery({
     queryKey: ['usage-logs-stats', isAdmin, userId, filters],
-    enabled: enabled && logsFetching === 0,
+    enabled,
     queryFn: async () => {
       const result = requireServerSuccess(
         await (isAdmin ? getLogStats(filters) : getUserLogStats(filters))
@@ -56,6 +55,6 @@ export function useLogStatistics(
     },
     staleTime: 30_000,
     refetchInterval: live ? 3000 : false,
-    refetchIntervalInBackground: live,
+    refetchIntervalInBackground: false,
   })
 }
