@@ -154,3 +154,6 @@ export const modelsRegistry = createSectionRegistry<ModelSectionId, ModelSetting
   urlStyle: 'path',
 })
 
+
+export const getModelsSectionContent = modelsRegistry.getSectionContent
+export const getModelsSectionMeta = modelsRegistry.getSectionMeta

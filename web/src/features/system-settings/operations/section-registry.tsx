@@ -179,3 +179,6 @@ export const operationsRegistry = createSectionRegistry<
   urlStyle: 'path',
 })
 
+
+export const getOperationsSectionContent = operationsRegistry.getSectionContent
+export const getOperationsSectionMeta = operationsRegistry.getSectionMeta

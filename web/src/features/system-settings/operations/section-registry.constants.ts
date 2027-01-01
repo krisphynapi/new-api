@@ -17,15 +17,32 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 
+import { createSectionNav } from '../utils/section-registry'
 
-import { operationsRegistry } from './section-registry.tsx'
+export const OPERATIONS_SECTION_IDS = ['behavior', 'alerts', 'email-pool', 'worker', 'logs', 'performance', 'update-checker'] as const
 
-export type OperationsSectionId =
-  (typeof operationsRegistry.sectionIds)[number]
+export type OperationsSectionId = (typeof OPERATIONS_SECTION_IDS)[number]
 
-export const OPERATIONS_SECTION_IDS = operationsRegistry.sectionIds
-export const OPERATIONS_DEFAULT_SECTION = operationsRegistry.defaultSection
-export const getOperationsSectionNavItems = operationsRegistry.getSectionNavItems
-export const getOperationsSectionContent = operationsRegistry.getSectionContent
-export const getOperationsSectionMeta = operationsRegistry.getSectionMeta
-export const getOperationsSectionNavItemsRaw = operationsRegistry.getSectionNavItemsRaw
+export const OPERATIONS_SECTION_TITLE_KEYS: Record<OperationsSectionId, string> = {
+  'behavior': 'System Behavior',
+  'alerts': 'Model performance metrics',
+  'email-pool': 'Email settings',
+  'worker': 'Worker Proxy',
+  'logs': 'Log Maintenance',
+  'performance': 'Performance',
+  'update-checker': 'System maintenance',
+}
+
+export const OPERATIONS_DEFAULT_SECTION: OperationsSectionId = 'behavior'
+
+const sectionNav = createSectionNav<OperationsSectionId>({
+  sections: OPERATIONS_SECTION_IDS.map((id) => ({
+    id,
+    titleKey: OPERATIONS_SECTION_TITLE_KEYS[id],
+  })),
+  basePath: '/system-settings/operations',
+  urlStyle: 'path',
+})
+
+export const getOperationsSectionNavItems = sectionNav.getSectionNavItems
+export const getOperationsSectionNavItemsRaw = sectionNav.getSectionNavItemsRaw

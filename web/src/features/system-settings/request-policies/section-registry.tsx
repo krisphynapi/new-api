@@ -57,3 +57,6 @@ export const registry = createSectionRegistry<PolicySectionId, RequestPolicySett
   basePath: '/system-settings/request-policies',
   urlStyle: 'path',
 })
+
+export const getPolicySectionContent = registry.getSectionContent
+export const getPolicySectionMeta = registry.getSectionMeta

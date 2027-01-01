@@ -21,10 +21,10 @@ import { DEFAULT_GROUP_CATEGORIES_JSON } from '@/lib/group-categories'
 import { SettingsPage } from '../components/settings-page'
 import type { ModelSettings } from '../types'
 import {
-  MODELS_DEFAULT_SECTION,
   getModelsSectionContent,
   getModelsSectionMeta,
-} from './section-registry.constants'
+} from './section-registry'
+import { MODELS_DEFAULT_SECTION } from './section-registry.constants'
 
 const defaultModelSettings: ModelSettings = {
   'global.pass_through_request_enabled': false,

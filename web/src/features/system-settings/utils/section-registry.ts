@@ -22,8 +22,12 @@ import type { ReactNode } from 'react'
 /**
  * Section definition for settings pages
  */
-export type SectionDefinition<TSettings, TExtraArgs extends unknown[] = []> = {
-  id: string
+export type SectionDefinition<
+  TSettings,
+  TExtraArgs extends unknown[] = [],
+  TSectionId extends string = string,
+> = {
+  id: TSectionId
   titleKey: string
   build: (settings: TSettings, ...extraArgs: TExtraArgs) => ReactNode
 }
@@ -36,11 +40,64 @@ export type SectionRegistryConfig<
   TSettings,
   TExtraArgs extends unknown[] = [],
 > = {
-  sections: readonly SectionDefinition<TSettings, TExtraArgs>[]
+  sections: readonly SectionDefinition<TSettings, TExtraArgs, TSectionId>[]
   defaultSection: TSectionId
   basePath: string
   /** 'query' = `${basePath}?section=${id}`, 'path' = `${basePath}/${id}` */
   urlStyle?: 'query' | 'path'
+}
+
+/**
+ * Pure sidebar navigation helper for a set of settings sections. It only
+ * depends on section ids and title keys, so navigation metadata modules can
+ * stay free of component imports and out of the initial bundle.
+ */
+export function createSectionNav<TSectionId extends string>(config: {
+  sections: readonly { id: TSectionId; titleKey: string }[]
+  basePath: string
+  /** 'query' = `${basePath}?section=${id}`, 'path' = `${basePath}/${id}` */
+  urlStyle?: 'query' | 'path'
+}) {
+  const { sections, basePath, urlStyle = 'query' } = config
+
+  function navUrl(id: string) {
+    return urlStyle === 'path' ? `${basePath}/${id}` : `${basePath}?section=${id}`
+  }
+
+  function getSectionNavItems(
+    t: TFunction,
+    badges?: Partial<Record<TSectionId, string>>
+  ) {
+    return sections.map((section) => ({
+      title: t(section.titleKey),
+      url: navUrl(section.id),
+      badge: badges?.[section.id],
+    }))
+  }
+
+  function getSectionNavItemsByIds(
+    t: TFunction,
+    ids: readonly string[],
+    badges?: Partial<Record<TSectionId, string>>
+  ) {
+    const wanted = new Set(ids)
+    return sections
+      .filter((section) => wanted.has(section.id))
+      .map((section) => ({
+        title: t(section.titleKey),
+        url: navUrl(section.id),
+        badge: badges?.[section.id],
+      }))
+  }
+
+  function getSectionNavItemsRaw() {
+    return sections.map((section) => ({
+      titleKey: section.titleKey,
+      url: navUrl(section.id),
+    }))
+  }
+
+  return { getSectionNavItems, getSectionNavItemsByIds, getSectionNavItemsRaw }
 }
 
 /**
@@ -60,57 +117,11 @@ export function createSectionRegistry<
     ...SectionId[],
   ]
 
-  function navUrl(id: string) {
-    return urlStyle === 'path' ? `${basePath}/${id}` : `${basePath}?section=${id}`
-  }
-
-  /**
-   * Get navigation items for sidebar, with an optional badge per section
-   */
-  function getSectionNavItems(
-    t: TFunction,
-    badges?: Partial<Record<SectionId, string>>
-  ) {
-    return sections.map((section) => ({
-      title: t(section.titleKey),
-      url: navUrl(section.id),
-      badge: badges?.[section.id as SectionId],
-    }))
-  }
-
-  /**
-   * Get navigation items for a subset of section ids.
-   *
-   * Used to split one settings area into several sidebar parents
-   * without duplicating URL construction.
-   */
-  function getSectionNavItemsByIds(
-    t: TFunction,
-    ids: readonly string[],
-    badges?: Partial<Record<SectionId, string>>
-  ) {
-    const wanted = new Set(ids)
-    return sections
-      .filter((section) => wanted.has(section.id))
-      .map((section) => ({
-        title: t(section.titleKey),
-        url: navUrl(section.id),
-        badge: badges?.[section.id as SectionId],
-      }))
-  }
-
-  /**
-   * Get navigation items as raw i18n keys (no translation).
-   *
-   * Needed when a custom sidebar structure stores title keys so the
-   * sidebar keeps following the user's language.
-   */
-  function getSectionNavItemsRaw() {
-    return sections.map((section) => ({
-      titleKey: section.titleKey,
-      url: navUrl(section.id),
-    }))
-  }
+  const sectionNav = createSectionNav<SectionId>({
+    sections,
+    basePath,
+    urlStyle,
+  })
 
   /**
    * Get section content by section ID
@@ -132,9 +143,9 @@ export function createSectionRegistry<
   return {
     sectionIds,
     defaultSection,
-    getSectionNavItems,
-    getSectionNavItemsByIds,
-    getSectionNavItemsRaw,
+    getSectionNavItems: sectionNav.getSectionNavItems,
+    getSectionNavItemsByIds: sectionNav.getSectionNavItemsByIds,
+    getSectionNavItemsRaw: sectionNav.getSectionNavItemsRaw,
     getSectionContent,
     getSectionMeta,
   }

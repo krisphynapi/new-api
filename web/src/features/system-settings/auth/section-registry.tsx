@@ -147,3 +147,6 @@ export const authRegistry = createSectionRegistry<AuthSectionId, AuthSettings>({
   basePath: '/system-settings/auth',
   urlStyle: 'path',
 })
+
+export const getAuthSectionContent = authRegistry.getSectionContent
+export const getAuthSectionMeta = authRegistry.getSectionMeta
