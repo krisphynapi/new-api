@@ -8,6 +8,9 @@ import {
   PromptInputTextarea,
 } from '@/components/ai-elements/prompt-input'
 import { InputGroupButton } from '@/components/ui/input-group'
+import { PELICAN_CHALLENGE_PROMPTS } from '@/features/playground/challenge-prompts'
+import enLocale from '@/i18n/locales/en.json'
+import zhLocale from '@/i18n/locales/zh.json'
 
 import { PlaygroundEmptyState } from '../playground-empty-state'
 
@@ -59,3 +62,10 @@ test.each([
     }
   }
 )
+
+test('challenge prompts stay in sync with the en and zh locale files', () => {
+  const key =
+    'Create a complete HTML document with an animated SVG pelican riding a bicycle'
+  expect(PELICAN_CHALLENGE_PROMPTS.en).toBe(enLocale.translation[key])
+  expect(PELICAN_CHALLENGE_PROMPTS.zhCN).toBe(zhLocale.translation[key])
+})

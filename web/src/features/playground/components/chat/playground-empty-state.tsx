@@ -29,7 +29,7 @@ import { useTranslation } from 'react-i18next'
 
 import { usePromptInputController } from '@/components/ai-elements/prompt-input'
 import { Button } from '@/components/ui/button'
-import { loadLocaleModule } from '@/i18n/locale-loaders'
+import { PELICAN_CHALLENGE_PROMPTS } from '@/features/playground/challenge-prompts'
 
 type PlaygroundEmptyStateProps = {
   onSelectPrompt: (prompt: string) => void
@@ -71,12 +71,12 @@ function ModelChallenges() {
     {
       icon: BicycleIcon,
       label: t('Pelican HTML animation (Chinese)'),
-      language: 'zhCN' as const,
+      prompt: PELICAN_CHALLENGE_PROMPTS.zhCN,
     },
     {
       icon: BicycleIcon,
       label: t('Pelican HTML animation (English)'),
-      language: 'en' as const,
+      prompt: PELICAN_CHALLENGE_PROMPTS.en,
     },
   ]
 
@@ -90,17 +90,8 @@ function ModelChallenges() {
           <Button
             className={promptButtonClass}
             key={challenge.label}
-            onClick={async () => {
-              if (!challenge.language) {
-                textInput.setInput(challenge.prompt)
-                return
-              }
-              const locale = await loadLocaleModule(challenge.language)
-              textInput.setInput(
-                locale.default.translation[
-                  'Create a complete HTML document with an animated SVG pelican riding a bicycle'
-                ]
-              )
+            onClick={() => {
+              textInput.setInput(challenge.prompt)
             }}
             variant='outline'
           >

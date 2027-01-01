@@ -100,10 +100,59 @@ if (!rootElement) {
     /* empty */
   }
 })()
+function AppBootFallback() {
+  return (
+    <div
+      aria-busy='true'
+      style={{
+        alignItems: 'center',
+        display: 'flex',
+        justifyContent: 'center',
+        minHeight: '100vh',
+      }}
+    >
+      <svg
+        aria-hidden='true'
+        fill='none'
+        height='28'
+        viewBox='0 0 24 24'
+        width='28'
+      >
+        <circle
+          cx='12'
+          cy='12'
+          r='9'
+          stroke='currentColor'
+          strokeOpacity='0.2'
+          strokeWidth='3'
+        />
+        <path
+          d='M21 12a9 9 0 0 0-9-9'
+          stroke='currentColor'
+          strokeLinecap='round'
+          strokeWidth='3'
+        >
+          <animateTransform
+            attributeName='transform'
+            dur='0.8s'
+            from='0 12 12'
+            repeatCount='indefinite'
+            to='360 12 12'
+            type='rotate'
+          />
+        </path>
+      </svg>
+    </div>
+  )
+}
+
 if (!rootElement.innerHTML) {
   const root = ReactDOM.createRoot(rootElement)
-  // Wait for the detected interface locale before the first render so users
-  // never see English keys flash before their own language chunk arrives.
+  // Paint a lightweight boot indicator right away so the page never sits blank
+  // while the locale chunk and initial route are still loading. The real tree
+  // replaces it as soon as the detected interface locale is ready, so users
+  // never see English keys flash before their own language arrives.
+  root.render(<AppBootFallback />)
   void i18nReady.finally(() => {
     root.render(
       <StrictMode>
