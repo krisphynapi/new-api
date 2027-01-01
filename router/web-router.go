@@ -81,6 +81,16 @@ func SetWebRouter(router *gin.Engine, assets WebAssets, pluginDispatcher gin.Han
 				controller.RelayNotFound(c)
 				return
 			}
+			// Build assets live under /static and the bundled public media
+			// under /market-assets. A missing file must be a real 404: an
+			// HTML shell served with 200 would be parsed as a chunk and get
+			// cached as a build asset.
+			if reqPath := c.Request.URL.Path; strings.HasPrefix(reqPath, "/static/") ||
+				strings.HasPrefix(reqPath, "/market-assets/") {
+				c.Header("Cache-Control", "no-store")
+				c.Status(http.StatusNotFound)
+				return
+			}
 			if c.Request.URL.Path == "/conversation-traces" || c.Request.URL.Path == "/conversation-traces/" {
 				c.Header("Cache-Control", "no-store")
 				c.Status(http.StatusNotFound)
