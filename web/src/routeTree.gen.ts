@@ -39,6 +39,7 @@ import { Route as authUserResetRouteImport } from './routes/(auth)/user/reset'
 import { Route as AuthenticatedChannelsIndexRouteImport } from './routes/_authenticated/channels/index'
 import { Route as AuthenticatedChatChatIdRouteImport } from './routes/_authenticated/chat/$chatId'
 import { Route as AuthenticatedCommerceIndexRouteImport } from './routes/_authenticated/commerce/index'
+import { Route as AuthenticatedConcurrencyPassIndexRouteImport } from './routes/_authenticated/concurrency-pass/index'
 import { Route as AuthenticatedDashboardIndexRouteImport } from './routes/_authenticated/dashboard/index'
 import { Route as AuthenticatedDashboardSectionRouteImport } from './routes/_authenticated/dashboard/$section'
 import { Route as AuthenticatedErrorsErrorRouteImport } from './routes/_authenticated/errors/$error'
@@ -245,6 +246,12 @@ const AuthenticatedCommerceIndexRoute =
   AuthenticatedCommerceIndexRouteImport.update({
     id: '/commerce/',
     path: '/commerce/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedConcurrencyPassIndexRoute =
+  AuthenticatedConcurrencyPassIndexRouteImport.update({
+    id: '/concurrency-pass/',
+    path: '/concurrency-pass/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedDashboardIndexRoute =
@@ -613,6 +620,7 @@ export interface FileRoutesByFullPath {
   '/users/stats': typeof AuthenticatedUsersStatsRoute
   '/channels/': typeof AuthenticatedChannelsIndexRoute
   '/commerce/': typeof AuthenticatedCommerceIndexRoute
+  '/concurrency-pass/': typeof AuthenticatedConcurrencyPassIndexRoute
   '/dashboard/': typeof AuthenticatedDashboardIndexRoute
   '/fingerprint/': typeof AuthenticatedFingerprintIndexRoute
   '/keys/': typeof AuthenticatedKeysIndexRoute
@@ -698,6 +706,7 @@ export interface FileRoutesByTo {
   '/users/stats': typeof AuthenticatedUsersStatsRoute
   '/channels': typeof AuthenticatedChannelsIndexRoute
   '/commerce': typeof AuthenticatedCommerceIndexRoute
+  '/concurrency-pass': typeof AuthenticatedConcurrencyPassIndexRoute
   '/dashboard': typeof AuthenticatedDashboardIndexRoute
   '/fingerprint': typeof AuthenticatedFingerprintIndexRoute
   '/keys': typeof AuthenticatedKeysIndexRoute
@@ -787,6 +796,7 @@ export interface FileRoutesById {
   '/_authenticated/users/stats': typeof AuthenticatedUsersStatsRoute
   '/_authenticated/channels/': typeof AuthenticatedChannelsIndexRoute
   '/_authenticated/commerce/': typeof AuthenticatedCommerceIndexRoute
+  '/_authenticated/concurrency-pass/': typeof AuthenticatedConcurrencyPassIndexRoute
   '/_authenticated/dashboard/': typeof AuthenticatedDashboardIndexRoute
   '/_authenticated/fingerprint/': typeof AuthenticatedFingerprintIndexRoute
   '/_authenticated/keys/': typeof AuthenticatedKeysIndexRoute
@@ -875,6 +885,7 @@ export interface FileRouteTypes {
     | '/users/stats'
     | '/channels/'
     | '/commerce/'
+    | '/concurrency-pass/'
     | '/dashboard/'
     | '/fingerprint/'
     | '/keys/'
@@ -960,6 +971,7 @@ export interface FileRouteTypes {
     | '/users/stats'
     | '/channels'
     | '/commerce'
+    | '/concurrency-pass'
     | '/dashboard'
     | '/fingerprint'
     | '/keys'
@@ -1048,6 +1060,7 @@ export interface FileRouteTypes {
     | '/_authenticated/users/stats'
     | '/_authenticated/channels/'
     | '/_authenticated/commerce/'
+    | '/_authenticated/concurrency-pass/'
     | '/_authenticated/dashboard/'
     | '/_authenticated/fingerprint/'
     | '/_authenticated/keys/'
@@ -1331,6 +1344,13 @@ declare module '@tanstack/react-router' {
       path: '/commerce'
       fullPath: '/commerce/'
       preLoaderRoute: typeof AuthenticatedCommerceIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/concurrency-pass/': {
+      id: '/_authenticated/concurrency-pass/'
+      path: '/concurrency-pass'
+      fullPath: '/concurrency-pass/'
+      preLoaderRoute: typeof AuthenticatedConcurrencyPassIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/dashboard/': {
@@ -1836,6 +1856,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedUsersStatsRoute: typeof AuthenticatedUsersStatsRoute
   AuthenticatedChannelsIndexRoute: typeof AuthenticatedChannelsIndexRoute
   AuthenticatedCommerceIndexRoute: typeof AuthenticatedCommerceIndexRoute
+  AuthenticatedConcurrencyPassIndexRoute: typeof AuthenticatedConcurrencyPassIndexRoute
   AuthenticatedDashboardIndexRoute: typeof AuthenticatedDashboardIndexRoute
   AuthenticatedFingerprintIndexRoute: typeof AuthenticatedFingerprintIndexRoute
   AuthenticatedKeysIndexRoute: typeof AuthenticatedKeysIndexRoute
@@ -1880,6 +1901,8 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedUsersStatsRoute: AuthenticatedUsersStatsRoute,
   AuthenticatedChannelsIndexRoute: AuthenticatedChannelsIndexRoute,
   AuthenticatedCommerceIndexRoute: AuthenticatedCommerceIndexRoute,
+  AuthenticatedConcurrencyPassIndexRoute:
+    AuthenticatedConcurrencyPassIndexRoute,
   AuthenticatedDashboardIndexRoute: AuthenticatedDashboardIndexRoute,
   AuthenticatedFingerprintIndexRoute: AuthenticatedFingerprintIndexRoute,
   AuthenticatedKeysIndexRoute: AuthenticatedKeysIndexRoute,

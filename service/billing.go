@@ -77,20 +77,22 @@ func SwitchBillingForRetry(c *gin.Context, relayInfo *relaycommon.RelayInfo, pri
 	// for this attempt; settlement then follows the successful attempt's group.
 	relayInfo.PriceData = priceData
 	wantRice := operation_setting.IsRiceGroup(relayInfo.UsingGroup)
+	wantPass := model.IsConcurrencyPassGroup(relayInfo.UsingGroup)
 
 	if relayInfo.Billing == nil {
-		if priceData.FreeModel {
+		if priceData.FreeModel && !wantPass {
 			return nil
 		}
 		quota := priceData.QuotaToPreConsume
-		if wantRice {
-			quota = 0 // Rice reserves tokens from its own ledger
+		if wantRice || wantPass {
+			quota = 0 // Rice uses its token ledger; day pass uses concurrency leases
 		}
 		return PreConsumeBilling(c, quota, relayInfo)
 	}
 
 	haveRice := relayInfo.Billing.Source() == BillingSourceRice
-	if haveRice && !wantRice && !priceData.FreeModel {
+	havePass := relayInfo.Billing.Source() == BillingSourceConcurrencyPass
+	if haveRice && !wantRice && !wantPass && !priceData.FreeModel {
 		token, err := model.GetTokenById(relayInfo.TokenId)
 		if err != nil {
 			return types.NewErrorWithStatusCode(err, types.ErrorCodeInsufficientUserQuota, http.StatusForbidden, types.ErrOptionWithSkipRetry())
@@ -100,8 +102,8 @@ func SwitchBillingForRetry(c *gin.Context, relayInfo *relaycommon.RelayInfo, pri
 			return types.NewErrorWithStatusCode(errors.New("Rice wallet fallback is not enabled for this API token"), types.ErrorCodeInsufficientUserQuota, http.StatusForbidden, types.ErrOptionWithSkipRetry())
 		}
 	}
-	if wantRice == haveRice {
-		if !wantRice {
+	if wantRice == haveRice && wantPass == havePass {
+		if !wantRice && !wantPass {
 			// Same paid source but a possibly different group price: top the
 			// reservation up. The final charge is settled by actual usage.
 			if err := relayInfo.Billing.Reserve(priceData.QuotaToPreConsume); err != nil {
@@ -112,17 +114,17 @@ func SwitchBillingForRetry(c *gin.Context, relayInfo *relaycommon.RelayInfo, pri
 		return nil
 	}
 
-	// Funding source changes across groups (Rice -> paid or paid -> Rice).
-	// Release the old reservation synchronously so nothing is left double-held
-	// or refunded by a later failure handler.
+	// Funding source changes across groups (Rice/day-pass/paid). Release the old
+	// reservation synchronously so nothing is left double-held or refunded by a
+	// later failure handler.
 	if err := relayInfo.Billing.ReleaseForRetry(); err != nil {
 		return types.NewError(err, types.ErrorCodeUpdateDataError, types.ErrOptionWithSkipRetry())
 	}
-	if priceData.FreeModel && !wantRice {
+	if priceData.FreeModel && !wantRice && !wantPass {
 		return nil
 	}
 	quota := priceData.QuotaToPreConsume
-	if wantRice {
+	if wantRice || wantPass {
 		quota = 0
 	}
 	return PreConsumeBilling(c, quota, relayInfo)

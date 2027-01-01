@@ -157,7 +157,11 @@ export function SubscriptionPlansCard({
     try {
       const res = requireServerSuccess(await getPublicPlans())
       if (res.success) {
-        setPlans(res.data || [])
+        setPlans(
+          (res.data || []).filter(
+            (item) => item.plan?.plan_type !== 'concurrency_day_pass'
+          )
+        )
       }
     } catch (error) {
       handleServerError(error)
@@ -172,8 +176,14 @@ export function SubscriptionPlansCard({
         setBillingPreference(
           res.data.billing_preference || 'subscription_first'
         )
-        setActiveSubscriptions(res.data.subscriptions || [])
-        setAllSubscriptions(res.data.all_subscriptions || [])
+        const isRegularSubscription = (item: UserSubscriptionRecord) =>
+          item.plan_type !== 'concurrency_day_pass'
+        setActiveSubscriptions(
+          (res.data.subscriptions || []).filter(isRegularSubscription)
+        )
+        setAllSubscriptions(
+          (res.data.all_subscriptions || []).filter(isRegularSubscription)
+        )
       }
     } catch (error) {
       handleServerError(error)
@@ -273,7 +283,10 @@ export function SubscriptionPlansCard({
 
   if (loading) {
     return (
-      <Card data-card-hover='false' className='gap-0 overflow-hidden rounded-lg py-0'>
+      <Card
+        data-card-hover='false'
+        className='gap-0 overflow-hidden rounded-lg py-0'
+      >
         <CardHeader className='border-b p-3 !pb-3 sm:p-5 sm:!pb-5'>
           <Skeleton className='h-6 w-32' />
         </CardHeader>
@@ -452,20 +465,17 @@ export function SubscriptionPlansCard({
                   const isMeteredToken = planType === 'metered_token'
                   const isPriorityPass = planType === 'priority_pass'
                   const meterTotal = Number(
-                    sub.meter_token_total ||
-                      sub.subscription?.amount_total ||
-                      0
+                    sub.meter_token_total || sub.subscription?.amount_total || 0
                   )
 
-                  const meterUsed = Number(
-                    subscription?.meter_token_used || 0
-                  )
+                  const meterUsed = Number(subscription?.meter_token_used || 0)
                   const meterRemaining = Math.max(0, meterTotal - meterUsed)
-                  const planTypeLabel = isMeteredToken
-                    ? t('Metered token')
-                    : isPriorityPass
-                      ? t('Priority pass')
-                      : t('Standard')
+                  let planTypeLabel = t('Standard')
+                  if (isMeteredToken) {
+                    planTypeLabel = t('Metered token')
+                  } else if (isPriorityPass) {
+                    planTypeLabel = t('Priority pass')
+                  }
                   const remainDays = getRemainingDays(sub)
                   const usagePercent = getUsagePercent(sub)
                   const now = Date.now() / 1000
@@ -550,14 +560,11 @@ export function SubscriptionPlansCard({
                           {meterTotal > 0 ? (
                             <>
                               <div className='text-muted-foreground mt-1'>
-                                {t('Total Tokens')}:{' '}
-                                {formatTokens(meterTotal)}
+                                {t('Total Tokens')}: {formatTokens(meterTotal)}
                               </div>
                               <div className='text-muted-foreground mt-1'>
                                 {t('Used Tokens')}:{' '}
-                                {meterUsed > 0
-                                  ? formatTokens(meterUsed)
-                                  : '0'}{' '}
+                                {meterUsed > 0 ? formatTokens(meterUsed) : '0'}{' '}
                                 · {usagePercent}%
                               </div>
                               <div className='text-muted-foreground mt-1'>
@@ -671,14 +678,10 @@ export function SubscriptionPlansCard({
                     : `${t('Metered token total')}: ${t('Not configured')}`
                 )
                 if (plan.meter_group) {
-                  benefits.push(
-                    `${t('Metered group')}: ${plan.meter_group}`
-                  )
+                  benefits.push(`${t('Metered group')}: ${plan.meter_group}`)
                 }
                 if (plan.meter_models) {
-                  benefits.push(
-                    `${t('Metered models')}: ${plan.meter_models}`
-                  )
+                  benefits.push(`${t('Metered models')}: ${plan.meter_models}`)
                 }
                 benefits.push(t('Billed by actual weighted token usage'))
               } else if (isPriorityPass) {
@@ -702,7 +705,10 @@ export function SubscriptionPlansCard({
                 <Card
                   key={plan.id}
                   data-card-hover='false'
-                  className={cn('rounded-lg', isPopular && 'border-primary/70 shadow-sm')}
+                  className={cn(
+                    'rounded-lg',
+                    isPopular && 'border-primary/70 shadow-sm'
+                  )}
                 >
                   <CardContent className='flex h-full flex-col p-3.5 sm:p-4'>
                     <div className='mb-2 flex items-start justify-between gap-3'>

@@ -144,6 +144,7 @@ func InvalidateSubscriptionPlanCache(planId int) {
 	_, _ = cache.DeleteMany([]string{subscriptionPlanCacheKey(planId)})
 	infoCache := getSubscriptionPlanInfoCache()
 	_ = infoCache.Purge()
+	InvalidateConcurrencyPassGroupCache()
 	BumpSyncTopic(SyncTopicSubscriptionPlans)
 }
 
@@ -195,6 +196,10 @@ type SubscriptionPlan struct {
 	// Priority pass: whether the pass grants queue priority, and its weight.
 	PriorityEnabled *bool `json:"priority_enabled"`
 	PriorityValue   int   `json:"priority_value" gorm:"type:int;not null;default:100"`
+	// Concurrency day pass: dedicated group + concurrency slots granted per quantity unit.
+	ConcurrencyGroup    string `json:"concurrency_group" gorm:"type:varchar(64);default:''"`
+	ConcurrencyPerUnit  int    `json:"concurrency_per_unit" gorm:"type:int;not null;default:1"`
+	MaxQuantityPerOrder int    `json:"max_quantity_per_order" gorm:"type:int;not null;default:1"`
 
 	// Upgrade user group after purchase (empty = no change)
 	UpgradeGroup string `json:"upgrade_group" gorm:"type:varchar(64);default:''"`
@@ -231,9 +236,10 @@ type SubscriptionPlan struct {
 //   - standard：按量套餐，参与额度/计费
 //   - priority_pass：优先通行证，只提供排队优先级，不参与任何额度与计费
 const (
-	SubscriptionPlanTypeStandard     = "standard"
-	SubscriptionPlanTypePriorityPass = "priority_pass"
-	SubscriptionPlanTypeMeteredToken = "metered_token"
+	SubscriptionPlanTypeStandard       = "standard"
+	SubscriptionPlanTypePriorityPass   = "priority_pass"
+	SubscriptionPlanTypeMeteredToken   = "metered_token"
+	SubscriptionPlanTypeConcurrencyDay = "concurrency_day_pass"
 )
 
 // IsPriorityPass 判断套餐是否为优先通行证类型。
@@ -244,6 +250,11 @@ func (p *SubscriptionPlan) IsPriorityPass() bool {
 // IsMeteredToken reports whether this plan bills by weighted tokens for one group + selected models.
 func (p *SubscriptionPlan) IsMeteredToken() bool {
 	return p != nil && p.PlanType == SubscriptionPlanTypeMeteredToken
+}
+
+// IsConcurrencyDayPass reports whether this plan grants a daily concurrency pass for a dedicated group.
+func (p *SubscriptionPlan) IsConcurrencyDayPass() bool {
+	return p != nil && p.PlanType == SubscriptionPlanTypeConcurrencyDay
 }
 
 // PassPriorityEnabled 判断该通行证套餐是否真的提供优先（spec 227：
@@ -274,6 +285,14 @@ func (p *SubscriptionPlan) NormalizeDefaults() {
 	if p.AllowWalletOverflow == nil {
 		p.AllowWalletOverflow = common.GetPointer(true)
 	}
+	if p.IsConcurrencyDayPass() {
+		if p.ConcurrencyPerUnit <= 0 {
+			p.ConcurrencyPerUnit = 1
+		}
+		if p.MaxQuantityPerOrder <= 0 {
+			p.MaxQuantityPerOrder = 1
+		}
+	}
 }
 
 // Subscription order (payment -> webhook -> create UserSubscription)
@@ -283,6 +302,7 @@ type SubscriptionOrder struct {
 	PlanId int     `json:"plan_id" gorm:"index"`
 	Money  float64 `json:"money"`
 
+	Quantity        int    `json:"quantity" gorm:"type:int;not null;default:1"`
 	TradeNo         string `json:"trade_no" gorm:"unique;type:varchar(255);index"`
 	PaymentMethod   string `json:"payment_method" gorm:"type:varchar(50)"`
 	PaymentProvider string `json:"payment_provider" gorm:"type:varchar(50);default:''"`
@@ -323,9 +343,10 @@ type UserSubscription struct {
 	UserId int `json:"user_id" gorm:"index;index:idx_user_sub_active,priority:1"`
 	PlanId int `json:"plan_id" gorm:"index"`
 
-	AmountTotal    int64 `json:"amount_total" gorm:"type:bigint;not null;default:0"`
-	AmountUsed     int64 `json:"amount_used" gorm:"type:bigint;not null;default:0"`
-	MeterTokenUsed int64 `json:"meter_token_used" gorm:"type:bigint;not null;default:0"`
+	AmountTotal      int64 `json:"amount_total" gorm:"type:bigint;not null;default:0"`
+	AmountUsed       int64 `json:"amount_used" gorm:"type:bigint;not null;default:0"`
+	MeterTokenUsed   int64 `json:"meter_token_used" gorm:"type:bigint;not null;default:0"`
+	ConcurrencySlots int   `json:"concurrency_slots" gorm:"type:int;not null;default:0"`
 
 	StartTime int64  `json:"start_time" gorm:"bigint"`
 	EndTime   int64  `json:"end_time" gorm:"bigint;index;index:idx_user_sub_active,priority:3"`
@@ -372,15 +393,18 @@ func (s *UserSubscription) AfterDelete(_ *gorm.DB) error {
 }
 
 type SubscriptionSummary struct {
-	Subscription    *UserSubscription `json:"subscription"`
-	PlanTitle       string            `json:"plan_title,omitempty"`
-	PlanSubtitle    string            `json:"plan_subtitle,omitempty"`
-	PlanType        string            `json:"plan_type,omitempty"`
-	MeterGroup      string            `json:"meter_group,omitempty"`
-	MeterModels     string            `json:"meter_models,omitempty"`
-	MeterTokenTotal int64             `json:"meter_token_total,omitempty"`
-	PriorityEnabled bool              `json:"priority_enabled,omitempty"`
-	PriorityValue   int               `json:"priority_value,omitempty"`
+	Subscription        *UserSubscription `json:"subscription"`
+	PlanTitle           string            `json:"plan_title,omitempty"`
+	PlanSubtitle        string            `json:"plan_subtitle,omitempty"`
+	PlanType            string            `json:"plan_type,omitempty"`
+	MeterGroup          string            `json:"meter_group,omitempty"`
+	MeterModels         string            `json:"meter_models,omitempty"`
+	MeterTokenTotal     int64             `json:"meter_token_total,omitempty"`
+	PriorityEnabled     bool              `json:"priority_enabled,omitempty"`
+	PriorityValue       int               `json:"priority_value,omitempty"`
+	ConcurrencyGroup    string            `json:"concurrency_group,omitempty"`
+	ConcurrencyPerUnit  int               `json:"concurrency_per_unit,omitempty"`
+	MaxQuantityPerOrder int               `json:"max_quantity_per_order,omitempty"`
 }
 
 type SubscriptionResetResult struct {
@@ -510,6 +534,19 @@ func CountUserSubscriptionsByPlan(userId int, planId int) (int64, error) {
 	return count, nil
 }
 
+// CountUserActiveSubscriptionsByPlan counts only currently active subscriptions
+// for a plan. Concurrency day passes allow re-purchasing after expiry, so the
+// MaxPurchasePerUser limit for them applies to currently active passes.
+func CountUserActiveSubscriptionsByPlan(userId int, planId int) (int64, error) {
+	var count int64
+	if err := DB.Model(&UserSubscription{}).
+		Where("user_id = ? AND plan_id = ? AND status = ? AND end_time > ?", userId, planId, "active", GetDBTimestamp()).
+		Count(&count).Error; err != nil {
+		return 0, err
+	}
+	return count, nil
+}
+
 func getUserGroupByIdTx(tx *gorm.DB, userId int) (string, error) {
 	if userId <= 0 {
 		return "", errors.New("invalid userId")
@@ -568,7 +605,30 @@ func downgradeUserGroupForSubscriptionTx(tx *gorm.DB, sub *UserSubscription, now
 	return target, nil
 }
 
-func CreateUserSubscriptionFromPlanTx(tx *gorm.DB, userId int, plan *SubscriptionPlan, source string) (*UserSubscription, error) {
+type createUserSubscriptionOptions struct {
+	Quantity            int
+	ExcludeOrderTradeNo string
+}
+
+func CreateUserSubscriptionFromPlanTx(tx *gorm.DB, userId int, plan *SubscriptionPlan, source string, quantity ...int) (*UserSubscription, error) {
+	opts := createUserSubscriptionOptions{}
+	if len(quantity) > 0 {
+		opts.Quantity = quantity[0]
+	}
+	return createUserSubscriptionFromPlanTx(tx, userId, plan, source, opts)
+}
+
+// CreateUserSubscriptionFromPlanTxForOrder is used by payment completion. The
+// current pending order is excluded from the pool's pending reservation count
+// because it is being converted into an active pass in the same transaction.
+func CreateUserSubscriptionFromPlanTxForOrder(tx *gorm.DB, userId int, plan *SubscriptionPlan, source, tradeNo string, quantity int) (*UserSubscription, error) {
+	return createUserSubscriptionFromPlanTx(tx, userId, plan, source, createUserSubscriptionOptions{
+		Quantity:            quantity,
+		ExcludeOrderTradeNo: tradeNo,
+	})
+}
+
+func createUserSubscriptionFromPlanTx(tx *gorm.DB, userId int, plan *SubscriptionPlan, source string, opts createUserSubscriptionOptions) (*UserSubscription, error) {
 	if tx == nil {
 		return nil, errors.New("tx is nil")
 	}
@@ -578,18 +638,40 @@ func CreateUserSubscriptionFromPlanTx(tx *gorm.DB, userId int, plan *Subscriptio
 	if userId <= 0 {
 		return nil, errors.New("invalid user id")
 	}
+	plan.NormalizeDefaults()
+	qty := 1
+	if opts.Quantity > 0 {
+		qty = opts.Quantity
+	}
+	if plan.IsConcurrencyDayPass() {
+		if qty < 1 {
+			qty = 1
+		}
+		if plan.MaxQuantityPerOrder > 0 && qty > plan.MaxQuantityPerOrder {
+			return nil, common.NewMessage("Purchase quantity exceeds the limit for this plan")
+		}
+	} else {
+		qty = 1
+	}
+	if plan.IsConcurrencyDayPass() {
+		if err := ensureConcurrencyPassPoolCapacityTx(tx, plan, plan.ConcurrencyPerUnit*qty, opts.ExcludeOrderTradeNo); err != nil {
+			return nil, err
+		}
+	}
 	if plan.MaxPurchasePerUser > 0 {
 		var count int64
-		if err := tx.Model(&UserSubscription{}).
-			Where("user_id = ? AND plan_id = ?", userId, plan.Id).
-			Count(&count).Error; err != nil {
+		query := tx.Model(&UserSubscription{}).Where("user_id = ? AND plan_id = ?", userId, plan.Id)
+		if plan.IsConcurrencyDayPass() {
+			query = query.Where("status = ? AND end_time > ?", "active", getDBTimestampTx(tx))
+		}
+		if err := query.Count(&count).Error; err != nil {
 			return nil, err
 		}
 		if count >= int64(plan.MaxPurchasePerUser) {
 			return nil, common.NewMessage("Purchase limit for this plan has been reached")
 		}
 	}
-	nowUnix := GetDBTimestamp()
+	nowUnix := getDBTimestampTx(tx)
 	now := time.Unix(nowUnix, 0)
 	endUnix, err := calcPlanEndTime(now, plan)
 	if err != nil {
@@ -630,11 +712,16 @@ func CreateUserSubscriptionFromPlanTx(tx *gorm.DB, userId int, plan *Subscriptio
 	if plan.AllowWalletOverflow != nil {
 		allowWalletOverflow = *plan.AllowWalletOverflow
 	}
+	concurrencySlots := 0
+	if plan.IsConcurrencyDayPass() {
+		concurrencySlots = plan.ConcurrencyPerUnit * qty
+	}
 	sub := &UserSubscription{
 		UserId:              userId,
 		PlanId:              plan.Id,
 		AmountTotal:         plan.TotalAmount,
 		AmountUsed:          0,
+		ConcurrencySlots:    concurrencySlots,
 		StartTime:           now.Unix(),
 		EndTime:             endUnix,
 		Status:              "active",
@@ -690,7 +777,7 @@ func CompleteSubscriptionOrder(tradeNo string, providerPayload string, expectedP
 		if order.Status != common.TopUpStatusPending {
 			return ErrSubscriptionOrderStatusInvalid
 		}
-		plan, err := GetSubscriptionPlanById(order.PlanId)
+		plan, err := getSubscriptionPlanByIdTx(tx, order.PlanId)
 		if err != nil {
 			return err
 		}
@@ -703,7 +790,7 @@ func CompleteSubscriptionOrder(tradeNo string, providerPayload string, expectedP
 		if err := lockForUpdate(tx).Select("id").Where("id = ?", order.UserId).First(&userRow).Error; err != nil {
 			return err
 		}
-		subscription, err := CreateUserSubscriptionFromPlanTx(tx, order.UserId, plan, "order")
+		subscription, err := CreateUserSubscriptionFromPlanTxForOrder(tx, order.UserId, plan, "order", order.TradeNo, order.Quantity)
 		if err != nil {
 			return err
 		}
@@ -732,6 +819,9 @@ func CompleteSubscriptionOrder(tradeNo string, providerPayload string, expectedP
 	})
 	if err != nil {
 		return err
+	}
+	if logUserId > 0 {
+		InvalidateUserSubscriptionCache(logUserId)
 	}
 	if upgradeGroup != "" && logUserId > 0 {
 		refreshSubscriptionUserGroupCache(logUserId, common.LogText("subscription payment completion"))
@@ -847,6 +937,7 @@ func AdminBindSubscription(userId int, planId int, sourceNote string, quotaOverr
 	if err != nil {
 		return nil, err
 	}
+	InvalidateUserSubscriptionCache(userId)
 	if groupChanged {
 		refreshSubscriptionUserGroupCache(userId, common.LogText("admin subscription creation"))
 		return common.NewMessage("User group will be upgraded to {{group}}", map[string]any{"group": plan.UpgradeGroup}), nil
@@ -868,9 +959,14 @@ func calcSubscriptionBalanceQuota(priceAmount float64) (int, error) {
 }
 
 // PurchaseSubscriptionWithBalance creates a subscription by deducting the user's wallet quota.
-func PurchaseSubscriptionWithBalance(userId int, planId int) error {
+// quantity is only meaningful for concurrency day passes; other plans always buy 1 unit.
+func PurchaseSubscriptionWithBalance(userId int, planId int, quantity ...int) error {
 	if userId <= 0 || planId <= 0 {
 		return errors.New("invalid userId or planId")
+	}
+	qty := 1
+	if len(quantity) > 0 && quantity[0] > 0 {
+		qty = quantity[0]
 	}
 
 	var logPlanTitle string
@@ -891,8 +987,19 @@ func PurchaseSubscriptionWithBalance(userId int, planId int) error {
 		if plan.AllowBalancePay != nil && !*plan.AllowBalancePay {
 			return common.NewMessage("This plan does not allow balance redemption")
 		}
-
-		requiredQuota, err := calcSubscriptionBalanceQuota(plan.PriceAmount)
+		plan.NormalizeDefaults()
+		if !plan.IsConcurrencyDayPass() {
+			qty = 1
+		} else {
+			if qty < 1 {
+				qty = 1
+			}
+			if plan.MaxQuantityPerOrder > 0 && qty > plan.MaxQuantityPerOrder {
+				return common.NewMessage("Purchase quantity exceeds the limit for this plan")
+			}
+		}
+		totalMoney := plan.PriceAmount * float64(qty)
+		requiredQuota, err := calcSubscriptionBalanceQuota(totalMoney)
 		if err != nil {
 			return err
 		}
@@ -911,7 +1018,7 @@ func PurchaseSubscriptionWithBalance(userId int, planId int) error {
 			}
 		}
 
-		subscription, err := CreateUserSubscriptionFromPlanTx(tx, userId, plan, PaymentMethodBalance)
+		subscription, err := CreateUserSubscriptionFromPlanTx(tx, userId, plan, PaymentMethodBalance, qty)
 		if err != nil {
 			return err
 		}
@@ -921,7 +1028,8 @@ func PurchaseSubscriptionWithBalance(userId int, planId int) error {
 		order := &SubscriptionOrder{
 			UserId:          userId,
 			PlanId:          plan.Id,
-			Money:           plan.PriceAmount,
+			Quantity:        qty,
+			Money:           totalMoney,
 			TradeNo:         tradeNo,
 			PaymentMethod:   PaymentMethodBalance,
 			PaymentProvider: PaymentProviderBalance,
@@ -935,7 +1043,7 @@ func PurchaseSubscriptionWithBalance(userId int, planId int) error {
 		}
 
 		logPlanTitle = plan.Title
-		logMoney = plan.PriceAmount
+		logMoney = totalMoney
 		chargedQuota = requiredQuota
 		if subscription.PrevUserGroup != "" {
 			upgradeGroup = strings.TrimSpace(subscription.UpgradeGroup)
@@ -945,6 +1053,7 @@ func PurchaseSubscriptionWithBalance(userId int, planId int) error {
 	if err != nil {
 		return err
 	}
+	InvalidateUserSubscriptionCache(userId)
 
 	if chargedQuota > 0 {
 		if err := cacheDecrUserQuota(userId, int64(chargedQuota)); err != nil {
@@ -1062,7 +1171,7 @@ func HasActiveUserSubscription(userId int) (bool, error) {
 			continue
 		}
 		plan, err := getSubscriptionPlanByIdTx(nil, sub.PlanId)
-		if err == nil && plan != nil && plan.PlanType != SubscriptionPlanTypeMeteredToken {
+		if err == nil && plan != nil && plan.PlanType != SubscriptionPlanTypeMeteredToken && plan.PlanType != SubscriptionPlanTypeConcurrencyDay {
 			return true, nil
 		}
 	}
@@ -1229,6 +1338,9 @@ func buildSubscriptionSummaries(subs []UserSubscription) []SubscriptionSummary {
 			summary.MeterModels = plan.MeterModels
 			summary.MeterTokenTotal = plan.MeterTokenTotal
 			summary.PriorityValue = plan.PriorityValue
+			summary.ConcurrencyGroup = plan.ConcurrencyGroup
+			summary.ConcurrencyPerUnit = plan.ConcurrencyPerUnit
+			summary.MaxQuantityPerOrder = plan.MaxQuantityPerOrder
 			if plan.PriorityEnabled == nil || *plan.PriorityEnabled {
 				summary.PriorityEnabled = true
 			}
@@ -1697,7 +1809,7 @@ func PreConsumeUserSubscription(requestId string, userId int, modelName string, 
 		// 查询里排除，避免 JOIN + FOR UPDATE 锁到 subscription_plans。
 		var meteredIds []int
 		if err := tx.Model(&SubscriptionPlan{}).
-			Where("plan_type = ?", SubscriptionPlanTypeMeteredToken).
+			Where("plan_type IN ?", []string{SubscriptionPlanTypeMeteredToken, SubscriptionPlanTypeConcurrencyDay}).
 			Pluck("id", &meteredIds).Error; err != nil {
 			return err
 		}

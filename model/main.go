@@ -397,6 +397,7 @@ func migrateDB() error {
 		&Checkin{},
 		&SubscriptionOrder{},
 		&UserSubscription{},
+		&ConcurrencyPassPool{},
 		&SubscriptionPreConsumeRecord{},
 		&SubscriptionMeterUsage{},
 		&UserPassTimeSaving{},

@@ -109,6 +109,11 @@ func (s *BillingSession) Settle(actualQuota int) error {
 	if s.funding.Source() == BillingSourceSubscriptionMetered {
 		return s.settleMeteredSubscription(actualQuota)
 	}
+	if s.funding.Source() == BillingSourceConcurrencyPass {
+		// Day pass is prepaid by concurrency slot; usage is free of quota charges.
+		s.settled = true
+		return nil
+	}
 	delta := actualQuota - s.preConsumedQuota
 	if delta == 0 {
 		s.settled = true
@@ -167,6 +172,12 @@ func (s *BillingSession) Refund(c *gin.Context) {
 		if err := s.funding.Refund(); err != nil {
 			common.SysLog("error refunding metered subscription: " + err.Error())
 		}
+		return
+	}
+	if s.funding.Source() == BillingSourceConcurrencyPass {
+		s.refunded = true
+		s.preConsumedQuota = 0
+		s.mu.Unlock()
 		return
 	}
 	if !s.needsRefundLocked() {
@@ -233,7 +244,7 @@ func (s *BillingSession) ReleaseForRetry() error {
 
 	var refundErr error
 	switch s.funding.Source() {
-	case BillingSourceRice, BillingSourceSubscriptionMetered:
+	case BillingSourceRice, BillingSourceSubscriptionMetered, BillingSourceConcurrencyPass:
 		refundErr = s.funding.Refund()
 	default:
 		refundErr = s.funding.Refund()
@@ -315,8 +326,8 @@ func (s *BillingSession) reserve(targetQuota int, requireAvailableQuota bool) er
 	if s.settled || s.refunded || s.trusted && !requireAvailableQuota || targetQuota <= s.preConsumedQuota {
 		return nil
 	}
-	// Rice 的 token 预留已在会话创建时完成；这里不追加 quota 预扣。
-	if s.funding.Source() == BillingSourceRice || s.funding.Source() == BillingSourceSubscriptionMetered {
+	// Rice 的 token 预留已在会话创建时完成；并发日卡按并发租约计费，也不做 quota 预扣。
+	if s.funding.Source() == BillingSourceRice || s.funding.Source() == BillingSourceSubscriptionMetered || s.funding.Source() == BillingSourceConcurrencyPass {
 		return nil
 	}
 
@@ -363,7 +374,7 @@ func (s *BillingSession) preConsume(c *gin.Context, quota int) *types.NewAPIErro
 
 	// ---- 1) 预扣令牌额度 ----
 	// Rice 免费额度：令牌额度不参与（既不预扣也不校验），只用 Rice 额度计费。
-	if effectiveQuota > 0 && s.funding.Source() != BillingSourceRice && s.funding.Source() != BillingSourceSubscriptionMetered {
+	if effectiveQuota > 0 && s.funding.Source() != BillingSourceRice && s.funding.Source() != BillingSourceSubscriptionMetered && s.funding.Source() != BillingSourceConcurrencyPass {
 		if err := PreConsumeTokenQuota(s.relayInfo, effectiveQuota); err != nil {
 			return types.NewErrorWithStatusCode(err, types.ErrorCodePreConsumeTokenQuotaFailed, http.StatusForbidden, types.ErrOptionWithSkipRetry(), types.ErrOptionWithNoRecordErrorLog())
 		}
@@ -535,6 +546,12 @@ func (s *BillingSession) syncRelayInfo() {
 func NewBillingSession(c *gin.Context, relayInfo *relaycommon.RelayInfo, preConsumedQuota int) (*BillingSession, *types.NewAPIError) {
 	if relayInfo == nil {
 		return nil, types.NewError(fmt.Errorf("relayInfo is nil"), types.ErrorCodeInvalidRequest, types.ErrOptionWithSkipRetry())
+	}
+
+	// 并发日卡分组：持有有效日卡才可进入，不扣钱包/订阅/令牌额度，只限制并发。
+	// 先于 Rice 与计费偏好判断，避免落入其他计费来源。
+	if model.IsConcurrencyPassGroup(relayInfo.UsingGroup) {
+		return newConcurrencyPassBillingSession(c, relayInfo, preConsumedQuota)
 	}
 
 	// Rice「大白饭」：命中 Rice 配置分组的请求走 Rice 额度（不扣钱包/订阅），

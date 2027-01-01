@@ -40,12 +40,20 @@ export const subscriptionPlanSchema = z.object({
   max_purchase_per_user: z.number(),
   // spec 221：standard = 按量套餐；priority_pass = 优先通行证（只给排队优先级）
   plan_type: z
-    .enum(['standard', 'priority_pass', 'metered_token'])
+    .enum([
+      'standard',
+      'priority_pass',
+      'metered_token',
+      'concurrency_day_pass',
+    ])
     .optional()
     .default('standard'),
   meter_group: z.string().optional(),
   meter_models: z.string().optional(),
   meter_token_total: z.number().optional(),
+  concurrency_group: z.string().optional(),
+  concurrency_per_unit: z.number().optional(),
+  max_quantity_per_order: z.number().optional(),
   priority_enabled: z.boolean().optional().default(true),
   priority_value: z.number().optional().default(100),
   total_amount: z.number(),
@@ -310,10 +318,17 @@ export interface UserSubscriptionRecord {
   subscription: UserSubscription
   plan_title?: string
   plan_subtitle?: string
-  plan_type?: 'standard' | 'priority_pass' | 'metered_token'
+  plan_type?:
+    | 'standard'
+    | 'priority_pass'
+    | 'metered_token'
+    | 'concurrency_day_pass'
   meter_group?: string
   meter_models?: string
   meter_token_total?: number
+  concurrency_group?: string
+  concurrency_per_unit?: number
+  max_quantity_per_order?: number
   priority_enabled?: boolean
   priority_value?: number
 }
@@ -334,6 +349,7 @@ export interface PlanPayload {
 
 export interface SubscriptionPayRequest {
   plan_id: number
+  quantity?: number
   payment_method?: string
 }
 

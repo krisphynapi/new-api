@@ -174,7 +174,7 @@ func setTokenAutoGroups(c *gin.Context, token *model.Token, groups []string) boo
 				common.ApiErrorT(c, "Auto group {{group}} is unavailable or unauthorized", map[string]any{"group": group})
 				return false
 			}
-		} else if !service.IsUserSelectableGroup(userGroup, group) {
+		} else if !service.IsUserSelectableGroup(userGroup, group) && !service.GroupInUserUsableGroupsForUser(c.GetInt("id"), userGroup, group) {
 			common.ApiErrorT(c, "Auto group {{group}} is unavailable or unauthorized", map[string]any{"group": group})
 			return false
 		}

@@ -218,6 +218,9 @@ func PostWssConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, mod
 		}))
 	}
 
+	if relayInfo.BillingSource == BillingSourceConcurrencyPass {
+		quota = 0
+	}
 	// record all the consume log even if quota is 0
 	if totalTokens == 0 {
 		// in this case, must be some error happened
@@ -363,6 +366,9 @@ func PostAudioConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, u
 		}))
 	}
 
+	if relayInfo.BillingSource == BillingSourceConcurrencyPass {
+		quota = 0
+	}
 	// record all the consume log even if quota is 0
 	if totalTokens == 0 && !fixedPriceBilling {
 		// in this case, must be some error happened

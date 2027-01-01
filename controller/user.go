@@ -848,7 +848,7 @@ func GetUserModels(c *gin.Context) {
 	}
 	// 管理员/root 不受「用户可选分组」白名单限制（与 GetUsableGroupsForRole、
 	// TokenAuth 一致），这样管理员为未上架分组（如 Test）也能在游乐场拉到模型。
-	groups := service.GetUsableGroupsForRole(user.Group, c.GetInt("role"))
+	groups := service.GetUsableGroupsForUser(id, user.Group, c.GetInt("role"))
 	group := c.Query("group")
 	// type=chat 时只返回对话类模型：游乐场聊天模式用，避免音频/图像/视频模型混进聊天下拉。
 	// 不传 type 保持原有行为（密钥配置、CC-Switch 等仍需要全量列表）。

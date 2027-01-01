@@ -34,6 +34,7 @@ type ModelRequest struct {
 func Distribute() func(c *gin.Context) {
 	return func(c *gin.Context) {
 		var channel *model.Channel
+		defer service.ReleaseConcurrencyPassLease(c)
 		defer func() {
 			if c.Writer.Status() >= 400 {
 				service.RecordRequestPolicyTermination(c, types.NewErrorWithStatusCode(errors.New("request rejected"), types.ErrorCodeInvalidRequest, c.Writer.Status(), types.ErrOptionWithSkipRetry()))
@@ -92,7 +93,7 @@ func Distribute() func(c *gin.Context) {
 						// 管理员/root 不受「用户可选分组」白名单限制：前端分组下拉用的是
 						// GetUsableGroupsForRole（管理员=全部 GroupRatio 分组），若此处仍按
 						// 普通白名单校验，就会出现「看得到分组、选中即 403 无权访问」。
-						if !playgroundGroupAllowed(c.GetInt("role"), usingGroup, playgroundRequest.Group) {
+						if !playgroundGroupAllowed(c.GetInt("id"), c.GetInt("role"), usingGroup, playgroundRequest.Group) {
 							abortWithOpenAiMessage(c, http.StatusForbidden, i18n.T(c, i18n.MsgDistributorGroupAccessDenied))
 							return
 						}
@@ -144,6 +145,14 @@ func Distribute() func(c *gin.Context) {
 		}
 		common.SetContextKey(c, constant.ContextKeyRequestStartTime, time.Now())
 		SetupContextForSelectedChannel(c, channel, modelRequest.Model)
+		// 并发日卡分组：在真正进入 relay 前按账号+分组占用一个并发租约，
+		// defer ReleaseConcurrencyPassLease 会在请求（含流式）结束后释放。
+		if usingGroup := common.GetContextKeyString(c, constant.ContextKeyUsingGroup); model.IsConcurrencyPassGroup(usingGroup) {
+			if apiErr := service.EnsureConcurrencyPassLease(c, c.GetInt("id"), usingGroup, c.GetString(common.RequestIdKey)); apiErr != nil {
+				abortWithOpenAiMessage(c, apiErr.StatusCode, apiErr.Error())
+				return
+			}
+		}
 		c.Next()
 		if channel != nil && c.Writer != nil && c.Writer.Status() < http.StatusBadRequest {
 			service.RecordChannelAffinity(c, channel.Id)
@@ -214,9 +223,13 @@ func isVideoAPIPath(path string) bool {
 // 分组下拉用的是 GetUsableGroupsForRole：管理员/root 看到的是全部 GroupRatio 分组，
 // 普通用户看到的是 UserUsableGroups 白名单。两边口径必须一致，否则管理员会出现
 // 「看得到分组、选中即 403 无权访问该分组」。
-func playgroundGroupAllowed(role int, usingGroup, requestedGroup string) bool {
+func playgroundGroupAllowed(userId, role int, usingGroup, requestedGroup string) bool {
 	if requestedGroup == "" || requestedGroup == usingGroup {
 		return true
+	}
+	if model.IsConcurrencyPassGroup(requestedGroup) {
+		return ratio_setting.ContainsGroupRatio(requestedGroup) &&
+			service.GroupInUserUsableGroupsForUser(userId, usingGroup, requestedGroup)
 	}
 	if role >= common.RoleAdminUser && ratio_setting.ContainsGroupRatio(requestedGroup) {
 		return true

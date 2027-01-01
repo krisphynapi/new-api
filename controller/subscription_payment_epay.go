@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -20,6 +21,7 @@ import (
 
 type SubscriptionEpayPayRequest struct {
 	PlanId        int    `json:"plan_id"`
+	Quantity      int    `json:"quantity"`
 	PaymentMethod string `json:"payment_method"`
 	// Provider 指定使用的易支付账号（PayMethods 条目里的 provider），空则用全局配置
 	Provider string `json:"provider"`
@@ -49,8 +51,13 @@ func SubscriptionRequestEpay(c *gin.Context) {
 		common.ApiErrorT(c, "Payment method does not exist")
 		return
 	}
+	quantity, err := normalizeSubscriptionQuantity(plan, req.Quantity)
+	if err != nil {
+		common.ApiErrorMsg(c, err.Error())
+		return
+	}
 	// spec 260：在线支付按该方式配置的价格下单（未配置则回退基准价）。
-	payAmount := model.PlanPriceForMethod(plan, req.PaymentMethod)
+	payAmount := model.PlanPriceForMethod(plan, req.PaymentMethod) * float64(quantity)
 	if payAmount < 0.01 {
 		common.ApiErrorT(c, "Plan amount is too low")
 		return
@@ -62,7 +69,7 @@ func SubscriptionRequestEpay(c *gin.Context) {
 		return
 	}
 	if plan.MaxPurchasePerUser > 0 {
-		count, err := model.CountUserSubscriptionsByPlan(userId, plan.Id)
+		count, err := countUserSubscriptionsForLimit(userId, plan)
 		if err != nil {
 			common.ApiError(c, err)
 			return
@@ -97,6 +104,7 @@ func SubscriptionRequestEpay(c *gin.Context) {
 	order := &model.SubscriptionOrder{
 		UserId:            userId,
 		PlanId:            plan.Id,
+		Quantity:          quantity,
 		Money:             payAmount,
 		TradeNo:           tradeNo,
 		PaymentMethod:     req.PaymentMethod,
@@ -105,7 +113,11 @@ func SubscriptionRequestEpay(c *gin.Context) {
 		CreateTime:        time.Now().Unix(),
 		Status:            common.TopUpStatusPending,
 	}
-	if err := order.Insert(); err != nil {
+	if err := model.CreateSubscriptionOrderWithPoolGuard(order, plan); err != nil {
+		if errors.Is(err, model.ErrConcurrencyPassPoolNotConfigured) || errors.Is(err, model.ErrConcurrencyPassPoolExhausted) {
+			common.ApiErrorMsg(c, err.Error())
+			return
+		}
 		common.ApiErrorT(c, "Failed to create order")
 		return
 	}

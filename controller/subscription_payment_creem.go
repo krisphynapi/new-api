@@ -2,6 +2,7 @@ package controller
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"net/http"
 	"time"
@@ -16,7 +17,8 @@ import (
 )
 
 type SubscriptionCreemPayRequest struct {
-	PlanId int `json:"plan_id"`
+	PlanId   int `json:"plan_id"`
+	Quantity int `json:"quantity"`
 }
 
 func SubscriptionRequestCreemPay(c *gin.Context) {
@@ -49,6 +51,10 @@ func SubscriptionRequestCreemPay(c *gin.Context) {
 		common.ApiErrorT(c, "Subscription plan is not enabled")
 		return
 	}
+	if req.Quantity > 1 {
+		common.ApiErrorMsg(c, "该支付方式使用固定商品价格，不支持一次购买多份，请使用余额或易支付，或分多次购买")
+		return
+	}
 	if plan.CreemProductId == "" {
 		common.ApiErrorT(c, "CreemProductId is not configured for this plan")
 		return
@@ -74,7 +80,7 @@ func SubscriptionRequestCreemPay(c *gin.Context) {
 	}
 
 	if plan.MaxPurchasePerUser > 0 {
-		count, err := model.CountUserSubscriptionsByPlan(userId, plan.Id)
+		count, err := countUserSubscriptionsForLimit(userId, plan)
 		if err != nil {
 			common.ApiError(c, err)
 			return
@@ -92,6 +98,7 @@ func SubscriptionRequestCreemPay(c *gin.Context) {
 	order := &model.SubscriptionOrder{
 		UserId:          userId,
 		PlanId:          plan.Id,
+		Quantity:        1,
 		Money:           plan.PriceAmount,
 		TradeNo:         referenceId,
 		PaymentMethod:   model.PaymentMethodCreem,
@@ -99,7 +106,11 @@ func SubscriptionRequestCreemPay(c *gin.Context) {
 		CreateTime:      time.Now().Unix(),
 		Status:          common.TopUpStatusPending,
 	}
-	if err := order.Insert(); err != nil {
+	if err := model.CreateSubscriptionOrderWithPoolGuard(order, plan); err != nil {
+		if errors.Is(err, model.ErrConcurrencyPassPoolNotConfigured) || errors.Is(err, model.ErrConcurrencyPassPoolExhausted) {
+			common.ApiErrorMsg(c, err.Error())
+			return
+		}
 		paymentError(c, common.NewMessage("Failed to create order"))
 		return
 	}

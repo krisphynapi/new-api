@@ -144,6 +144,11 @@ vi.mock('@/features/subscriptions/components/subscriptions-provider', () => ({
 vi.mock('@/features/subscriptions/components/subscriptions-table', () => ({
   SubscriptionsTable: () => <div data-testid='plans-table' />,
 }))
+vi.mock('@/features/concurrency-pass/admin-pools-panel', () => ({
+  ConcurrencyPassPoolsPanel: () => (
+    <div data-testid='concurrency-pools-panel' />
+  ),
+}))
 vi.mock(
   '@/features/subscriptions/components/subscriptions-primary-buttons',
   () => ({
