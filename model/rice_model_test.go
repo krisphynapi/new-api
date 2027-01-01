@@ -22,9 +22,11 @@ func setupRiceModelTestDB(t *testing.T) {
 	require.NoError(t, db.AutoMigrate(&RiceBalance{}, &RiceModelLimit{}, &RiceDailyAdmission{}, &Log{}))
 	oldDB, oldLogDB := DB, LOG_DB
 	DB, LOG_DB = db, db
+	clearRiceUsageCache()
 	InitColumnNamesForTest()
 	t.Cleanup(func() {
 		DB, LOG_DB = oldDB, oldLogDB
+		clearRiceUsageCache()
 		InitColumnNamesForTest()
 	})
 }
@@ -291,4 +293,37 @@ func TestRiceAdmissionUsesSeparateLogDatabase(t *testing.T) {
 	var quotaErr *RiceModelQuotaError
 	require.ErrorAs(t, err, &quotaErr)
 	assert.EqualValues(t, 7, quotaErr.Used)
+}
+
+// TestGetRiceModelUsageForUserCachesAggregate 校验聚合短缓存：TTL 内复用结果，清除后立即反映新日志。
+func TestGetRiceModelUsageForUserCachesAggregate(t *testing.T) {
+	setupRiceModelTestDB(t)
+	withRiceSetting(t, 1, 3, 200, 1)
+
+	now := time.Now().Unix()
+	require.NoError(t, DB.Create(&[]Log{
+		{UserId: 7, CreatedAt: now, Type: LogTypeConsume, ModelName: "luna-model", Group: "Rice", PromptTokens: 100},
+	}).Error)
+
+	items, err := GetRiceModelUsageForUser(7, 0)
+	require.NoError(t, err)
+	require.Len(t, items, 1)
+	assert.EqualValues(t, 100, items[0].Tokens)
+	assert.EqualValues(t, 100, items[0].MyTokens)
+
+	require.NoError(t, DB.Create(&Log{
+		UserId: 7, CreatedAt: now, Type: LogTypeConsume, ModelName: "luna-model", Group: "Rice", PromptTokens: 50,
+	}).Error)
+
+	items, err = GetRiceModelUsageForUser(7, 0)
+	require.NoError(t, err)
+	require.Len(t, items, 1)
+	assert.EqualValues(t, 100, items[0].Tokens, "TTL 内应返回缓存聚合")
+
+	clearRiceUsageCache()
+	items, err = GetRiceModelUsageForUser(7, 0)
+	require.NoError(t, err)
+	require.Len(t, items, 1)
+	assert.EqualValues(t, 150, items[0].Tokens)
+	assert.EqualValues(t, 150, items[0].MyTokens)
 }
