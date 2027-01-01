@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/relay/channel"
 	claudechannel "github.com/QuantumNous/new-api/relay/channel/claude"
@@ -49,6 +50,21 @@ func matchTokenProtocolRule(info *relaycommon.RelayInfo, inbound types.RelayForm
 		}
 	}
 	return "", false
+}
+
+// responsesChatFallbackEligible reports whether an empty native Responses
+// stream from a NewAPI-compatible gateway may be retried through the same
+// channel's /v1/chat/completions endpoint and converted back to Responses.
+func responsesChatFallbackEligible(info *relaycommon.RelayInfo) bool {
+	if info == nil || info.RelayFormat != types.RelayFormatOpenAIResponses || info.RelayMode != relayconstant.RelayModeResponses {
+		return false
+	}
+	switch info.ChannelType {
+	case constant.ChannelTypeNewAPI, constant.ChannelTypeSub2API:
+		return true
+	default:
+		return false
+	}
 }
 
 // relayRequestViaTokenProtocol 把命中的入站请求按令牌规则强制以目标协议出站。

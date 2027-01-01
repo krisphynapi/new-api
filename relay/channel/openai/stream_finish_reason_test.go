@@ -121,3 +121,33 @@ func TestOaiResponsesStreamHandlerKeepsTerminal(t *testing.T) {
 	out := runResponsesStream(t, body)
 	assert.Equal(t, 1, strings.Count(out, "event: response.completed"))
 }
+
+// 上游返回 200 但没有任何 SSE 事件时，必须作为可重试的上游错误返回，
+// 不能提交一个空的 200 流让客户端报 "Stream ended without finish_reason"。
+func TestOaiResponsesStreamHandlerRejectsEmptyStream(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	prevTimeout := constant.StreamingTimeout
+	constant.StreamingTimeout = 30
+	t.Cleanup(func() { constant.StreamingTimeout = prevTimeout })
+
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
+	info := &relaycommon.RelayInfo{
+		RelayFormat: types.RelayFormatOpenAIResponses,
+		RelayMode:   relayconstant.RelayModeResponses,
+		IsStream:    true,
+		DisablePing: true,
+		StartTime:   time.Now(),
+		RequestId:   "req_empty",
+		ChannelMeta: &relaycommon.ChannelMeta{UpstreamModelName: "mapped"},
+	}
+	usage, apiErr := OaiResponsesStreamHandler(c, info, &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     make(http.Header),
+		Body:       io.NopCloser(strings.NewReader("")),
+	})
+	require.Nil(t, usage)
+	require.NotNil(t, apiErr)
+	assert.Equal(t, http.StatusBadGateway, apiErr.StatusCode)
+}
