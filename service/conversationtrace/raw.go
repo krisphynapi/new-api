@@ -23,6 +23,8 @@ const (
 	rawIndexName   = "index.json"
 	rawVersion     = 1
 	rawMaxBodySize = 64 << 20
+
+	rawIndexFlushDelay = 2 * time.Second
 )
 
 // RawRecord is one gateway-to-upstream call. Request and Response keep the
@@ -361,10 +363,12 @@ var (
 	rawReconcileMu sync.Mutex
 	rawStore       = struct {
 		*rawDataMutex
-		loaded    bool
-		indexPath string
-		stamp     rawIndexStamp
-		summaries map[string]RawSummary
+		loaded      bool
+		indexPath   string
+		stamp       rawIndexStamp
+		summaries   map[string]RawSummary
+		pendingSave bool
+		saveTimer   *time.Timer
 	}{rawDataMutex: newRawDataMutex("raw-index.lock"), summaries: make(map[string]RawSummary)}
 )
 
@@ -385,7 +389,7 @@ func loadRawIndexLocked() error {
 	if err != nil {
 		return err
 	}
-	if rawStore.loaded && rawStore.indexPath == path && rawStore.stamp.matches(stamp) {
+	if rawStore.loaded && rawStore.indexPath == path && (rawStore.pendingSave || rawStore.stamp.matches(stamp)) {
 		return nil
 	}
 	if !stamp.exists {
@@ -404,12 +408,23 @@ func loadRawIndexLocked() error {
 		return err
 	}
 	next := make(map[string]RawSummary, len(summaries))
+	needsCompact := false
 	for id, summary := range summaries {
 		if !validTraceID(id) || id != summary.ID {
 			continue
 		}
-		if !summary.UsageReported && len(summary.Usage) > 0 {
-			summary.InputTokens, summary.OutputTokens, summary.TotalTokens, summary.UsageReported = rawUsageTotals(summary.Usage)
+		if len(summary.Usage) > 0 {
+			if !summary.UsageReported {
+				summary.InputTokens, summary.OutputTokens, summary.TotalTokens, summary.UsageReported = rawUsageTotals(summary.Usage)
+			}
+			// Usage payloads can be hundreds of KiB per record (provider
+			// attribution breakdowns). Keep only top-level scalar counters in
+			// the shared index; full usage stays in the per-record JSON file.
+			original := len(summary.Usage)
+			summary.Usage = compactRawUsage(summary.Usage)
+			if len(summary.Usage) != original {
+				needsCompact = true
+			}
 		}
 		next[id] = summary
 	}
@@ -417,6 +432,9 @@ func loadRawIndexLocked() error {
 	rawStore.loaded = true
 	rawStore.indexPath = path
 	rawStore.stamp = stamp
+	if needsCompact {
+		scheduleRawIndexSaveLocked()
+	}
 	return nil
 }
 
@@ -436,7 +454,70 @@ func saveRawIndexLocked() error {
 	rawStore.indexPath = path
 	rawStore.stamp = stamp
 	rawStore.loaded = true
+	rawStore.pendingSave = false
+	if rawStore.saveTimer != nil {
+		rawStore.saveTimer.Stop()
+		rawStore.saveTimer = nil
+	}
 	return nil
+}
+
+// scheduleRawIndexSaveLocked coalesces the high-frequency raw capture index
+// updates into a single periodic atomic write. Caller must hold rawStore lock.
+func scheduleRawIndexSaveLocked() {
+	rawStore.pendingSave = true
+	if rawStore.saveTimer != nil {
+		return
+	}
+	rawStore.saveTimer = time.AfterFunc(rawIndexFlushDelay, flushPendingRawIndex)
+}
+
+func flushPendingRawIndex() {
+	rawStore.Lock()
+	defer rawStore.Unlock()
+	rawStore.saveTimer = nil
+	if !rawStore.pendingSave {
+		return
+	}
+	if err := saveRawIndexLocked(); err != nil {
+		common.SysError("failed to flush rawdata index: " + err.Error())
+		rawStore.pendingSave = true
+		rawStore.saveTimer = time.AfterFunc(rawIndexFlushDelay, flushPendingRawIndex)
+	}
+}
+
+func compactRawUsage(raw json.RawMessage) json.RawMessage {
+	if len(raw) == 0 || len(raw) > 2048 {
+		return nil
+	}
+	var fields map[string]json.RawMessage
+	if err := common.Unmarshal(raw, &fields); err != nil {
+		return nil
+	}
+	compact := make(map[string]any, len(fields))
+	for key, value := range fields {
+		var scalar any
+		if err := common.Unmarshal(value, &scalar); err != nil {
+			continue
+		}
+		switch typed := scalar.(type) {
+		case float64, bool:
+			compact[key] = typed
+		case string:
+			if len(typed) > 128 {
+				typed = typed[:128]
+			}
+			compact[key] = typed
+		}
+	}
+	if len(compact) == 0 {
+		return nil
+	}
+	data, err := common.Marshal(compact)
+	if err != nil || len(data) > 2048 {
+		return nil
+	}
+	return json.RawMessage(data)
 }
 
 func rawSummaryFromRecord(record *RawRecord, size int64) RawSummary {
@@ -448,7 +529,7 @@ func rawSummaryFromRecord(record *RawRecord, size int64) RawSummary {
 		Model: record.Model, UpstreamModel: record.UpstreamModel, ResponseModel: record.ResponseModel,
 		ChannelID: record.ChannelID, ChannelName: record.ChannelName, ChannelType: record.ChannelType,
 		RetryIndex: record.RetryIndex,
-		Stream:     record.Stream, StatusCode: record.StatusCode, Usage: append(json.RawMessage(nil), record.Usage...),
+		Stream:     record.Stream, StatusCode: record.StatusCode, Usage: compactRawUsage(record.Usage),
 		InputTokens: inputTokens, OutputTokens: outputTokens, TotalTokens: totalTokens, UsageReported: usageReported,
 		SessionID: record.SessionID, PromptCacheKey: record.PromptCacheKey,
 		Size: size, Truncated: record.Truncated, Error: record.Error, Reconciled: true,
@@ -480,7 +561,8 @@ func storeRawRecord(record *RawRecord, listUsername string) error {
 	if err := pruneRawLocked(time.Now().UTC()); err != nil {
 		return err
 	}
-	return saveRawIndexLocked()
+	scheduleRawIndexSaveLocked()
+	return nil
 }
 
 func pruneRawLocked(now time.Time) error {
@@ -575,7 +657,8 @@ func ListRawWithStats(q RawQuery) ([]RawSummary, int, RawStats, RawStats, error)
 		return []RawSummary{}, total, allStats, filteredStats, nil
 	}
 	start := (page - 1) * pageSize
-	return items[start:min(start+pageSize, len(items))], total, allStats, filteredStats, nil
+	pageItems := items[start:min(start+pageSize, len(items))]
+	return pageItems, total, allStats, filteredStats, nil
 }
 
 func RawFilters() (RawFilterOptions, error) {
