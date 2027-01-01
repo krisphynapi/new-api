@@ -207,8 +207,7 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
     },
     refetchInterval:
       logCategory === 'common' && viewMode === 'route' ? 3000 : false,
-    refetchIntervalInBackground:
-      logCategory === 'common' && viewMode === 'route',
+    refetchIntervalInBackground: false,
     refetchOnWindowFocus: logCategory === 'common' && viewMode === 'route',
     staleTime: logCategory === 'common' && viewMode === 'route' ? 0 : undefined,
   })
