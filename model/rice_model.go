@@ -272,11 +272,71 @@ type RiceModelUserRow struct {
 	GlobalRemainingTokens int64  `json:"global_remaining_tokens"`
 }
 
+const (
+	riceUsageGlobalCacheTTL = 45 * time.Second
+	riceUsageUserCacheTTL   = 15 * time.Second
+)
+
+type riceUsageCacheKey struct {
+	db     *gorm.DB
+	userId int64
+	day    int64
+	groups string
+}
+
+type riceUsageCacheEntry struct {
+	usage     map[string]RiceModelUsageRow
+	expiresAt time.Time
+}
+
+var (
+	riceUsageCache  sync.Map
+	riceUsageFlight singleflight.Group
+)
+
 // riceUsageAggregate 汇总某天 Rice 分组内各模型的消耗。
+// 全站聚合被所有请求共享，短时缓存可避免每个用户打开页面都全表聚合；
+// 本人聚合缓存时间更短。数据最多延迟 TTL，用于展示口径。
 func riceUsageAggregate(userId int64) (map[string]RiceModelUsageRow, error) {
 	groups := operation_setting.GetRiceSetting().Groups
 	_, midnight := riceToday()
-	q := riceLogDB().Model(&Log{}).Where("type = ? AND created_at >= ?", LogTypeConsume, midnight)
+	db := riceLogDB()
+	key := riceUsageCacheKey{
+		db:     db,
+		userId: userId,
+		day:    midnight,
+		groups: strings.Join(groups, "\x00"),
+	}
+	if v, ok := riceUsageCache.Load(key); ok {
+		entry := v.(riceUsageCacheEntry)
+		if time.Now().Before(entry.expiresAt) {
+			return entry.usage, nil
+		}
+	}
+	flightKey := fmt.Sprintf("%p|%d|%d|%s", db, userId, midnight, key.groups)
+	val, err, _ := riceUsageFlight.Do(flightKey, func() (any, error) {
+		usage, err := riceUsageAggregateUncached(db, groups, userId, midnight)
+		if err != nil {
+			return nil, err
+		}
+		ttl := riceUsageUserCacheTTL
+		if userId == 0 {
+			ttl = riceUsageGlobalCacheTTL
+		}
+		riceUsageCache.Store(key, riceUsageCacheEntry{
+			usage:     usage,
+			expiresAt: time.Now().Add(ttl),
+		})
+		return usage, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return val.(map[string]RiceModelUsageRow), nil
+}
+
+func riceUsageAggregateUncached(db *gorm.DB, groups []string, userId int64, midnight int64) (map[string]RiceModelUsageRow, error) {
+	q := db.Model(&Log{}).Where("type = ? AND created_at >= ?", LogTypeConsume, midnight)
 	if len(groups) > 0 {
 		q = q.Where(riceLogGroupCol()+" IN ?", groups)
 	}
@@ -295,6 +355,13 @@ func riceUsageAggregate(userId int64) (map[string]RiceModelUsageRow, error) {
 		out[row.ModelName] = row
 	}
 	return out, nil
+}
+
+func clearRiceUsageCache() {
+	riceUsageCache.Range(func(key, _ any) bool {
+		riceUsageCache.Delete(key)
+		return true
+	})
 }
 
 func riceRemaining(limit, used int64) int64 {
