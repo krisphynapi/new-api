@@ -12065,6 +12065,7 @@
     "Unbind Telegram accounts": "Telegram アカウントの連携を解除",
     "Read Telegram bindings and binding statistics for all users.": "全ユーザーの Telegram 連携と連携統計を表示します。",
     "Set or replace a user's Telegram binding.": "ユーザーの Telegram 連携を設定または変更します。",
-    "Remove an existing Telegram binding.": "既存の Telegram 連携を解除します。"
+    "Remove an existing Telegram binding.": "既存の Telegram 連携を解除します。",
+    "Bind via Telegram bot": "Telegram Bot で連携"
   }
 }

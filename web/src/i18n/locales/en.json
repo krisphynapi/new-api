@@ -12102,6 +12102,7 @@
     "Unbind Telegram accounts": "Unbind Telegram accounts",
     "Read Telegram bindings and binding statistics for all users.": "Read Telegram bindings and binding statistics for all users.",
     "Set or replace a user's Telegram binding.": "Set or replace a user's Telegram binding.",
-    "Remove an existing Telegram binding.": "Remove an existing Telegram binding."
+    "Remove an existing Telegram binding.": "Remove an existing Telegram binding.",
+    "Bind via Telegram bot": "Bind via Telegram bot"
   }
 }

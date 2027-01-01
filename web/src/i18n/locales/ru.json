@@ -12065,6 +12065,7 @@
     "Unbind Telegram accounts": "Отвязывать аккаунты Telegram",
     "Read Telegram bindings and binding statistics for all users.": "Просматривать привязки Telegram и статистику привязок всех пользователей.",
     "Set or replace a user's Telegram binding.": "Устанавливать или заменять привязку Telegram пользователя.",
-    "Remove an existing Telegram binding.": "Удалять существующую привязку Telegram."
+    "Remove an existing Telegram binding.": "Удалять существующую привязку Telegram.",
+    "Bind via Telegram bot": "Привязать через Telegram-бота"
   }
 }

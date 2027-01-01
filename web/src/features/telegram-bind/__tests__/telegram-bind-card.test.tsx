@@ -81,11 +81,15 @@ describe('TelegramBindItem', () => {
       </ul>
     )
     await user.click(await screen.findByRole('button', { name: 'Bind' }))
+    expect(onBindOAuth).toHaveBeenCalledTimes(1)
+    await user.click(
+      screen.getByRole('button', { name: 'Bind via Telegram bot' })
+    )
     const oauthButton = await screen.findByRole('button', {
       name: 'Bind with Telegram OAuth',
     })
     await user.click(oauthButton)
-    expect(onBindOAuth).toHaveBeenCalledTimes(1)
+    expect(onBindOAuth).toHaveBeenCalledTimes(2)
   })
 
   it('shows the masked Telegram id when already bound', async () => {

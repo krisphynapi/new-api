@@ -107,7 +107,7 @@ export function TelegramBindItem(props: {
     }
   }, [open, code, t])
 
-  const handleBind = async () => {
+  const openBindCodeDialog = async () => {
     setCode(null)
     setOpen(true)
     try {
@@ -118,6 +118,14 @@ export function TelegramBindItem(props: {
         e instanceof Error ? e.message : t('Failed to generate code')
       toast.error(message)
     }
+  }
+
+  const handleBind = () => {
+    if (props.telegramOAuthEnabled && props.onBindOAuth) {
+      props.onBindOAuth()
+      return
+    }
+    void openBindCodeDialog()
   }
 
   const handleCopy = async () => {
@@ -163,15 +171,30 @@ export function TelegramBindItem(props: {
             </p>
           </div>
         </div>
-        <Button
-          variant='outline'
-          size='sm'
-          className='h-7 shrink-0 px-2.5 text-xs'
-          onClick={() => void handleBind()}
-          disabled={props.bindingsLocked || bound}
-        >
-          {bound ? t('Bound') : t('Bind')}
-        </Button>
+        <div className='flex shrink-0 items-center gap-1'>
+          {!bound && props.telegramOAuthEnabled && props.onBindOAuth ? (
+            <Button
+              variant='ghost'
+              size='icon'
+              className='h-7 w-7'
+              aria-label={t('Bind via Telegram bot')}
+              title={t('Bind via Telegram bot')}
+              onClick={() => void openBindCodeDialog()}
+              disabled={props.bindingsLocked}
+            >
+              <Send className='h-3.5 w-3.5' />
+            </Button>
+          ) : null}
+          <Button
+            variant='outline'
+            size='sm'
+            className='h-7 shrink-0 px-2.5 text-xs'
+            onClick={handleBind}
+            disabled={props.bindingsLocked || bound}
+          >
+            {bound ? t('Bound') : t('Bind')}
+          </Button>
+        </div>
       </li>
 
       <Dialog open={open} onOpenChange={setOpen}>

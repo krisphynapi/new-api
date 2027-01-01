@@ -12097,6 +12097,7 @@
     "Unbind Telegram accounts": "解綁 Telegram 帳號",
     "Read Telegram bindings and binding statistics for all users.": "查看所有使用者的 Telegram 綁定及綁定統計。",
     "Set or replace a user's Telegram binding.": "設定或更換使用者的 Telegram 綁定。",
-    "Remove an existing Telegram binding.": "解除現有的 Telegram 綁定。"
+    "Remove an existing Telegram binding.": "解除現有的 Telegram 綁定。",
+    "Bind via Telegram bot": "透過 Telegram 機器人綁定"
   }
 }

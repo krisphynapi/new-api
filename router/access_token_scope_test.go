@@ -98,6 +98,13 @@ var accessTokenExemptRoutes = []string{
 	"POST /api/qqbot/checkin",
 	"GET /api/qqbot/checkin/status",
 
+	// Telegram 机器人匿名入口（使用 X-Bot-Token 鉴权）。
+	"POST /api/telegrambot/bind",
+	"POST /api/telegrambot/unbind",
+	"GET /api/telegrambot/lookup",
+	"POST /api/telegrambot/checkin",
+	"GET /api/telegrambot/checkin/status",
+
 	// Wild Monkey 代理转发用 wm- 专用密钥鉴权，不经过 dashboard 个人令牌认证。
 	// gin 的 Any() 会展开成下列 method，逐条登记为 exempt。
 	"CONNECT /api/wild-monkey/raw/*path",

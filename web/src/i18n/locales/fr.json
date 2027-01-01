@@ -12065,6 +12065,7 @@
     "Unbind Telegram accounts": "Dissocier des comptes Telegram",
     "Read Telegram bindings and binding statistics for all users.": "Lire les liaisons Telegram et les statistiques de liaison de tous les utilisateurs.",
     "Set or replace a user's Telegram binding.": "Définir ou remplacer la liaison Telegram d'un utilisateur.",
-    "Remove an existing Telegram binding.": "Supprimer une liaison Telegram existante."
+    "Remove an existing Telegram binding.": "Supprimer une liaison Telegram existante.",
+    "Bind via Telegram bot": "Lier via le bot Telegram"
   }
 }

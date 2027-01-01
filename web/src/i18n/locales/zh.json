@@ -12102,6 +12102,7 @@
     "Unbind Telegram accounts": "解绑 Telegram 账号",
     "Read Telegram bindings and binding statistics for all users.": "查看所有用户的 Telegram 绑定及绑定统计。",
     "Set or replace a user's Telegram binding.": "设置或更换用户的 Telegram 绑定。",
-    "Remove an existing Telegram binding.": "解除现有的 Telegram 绑定。"
+    "Remove an existing Telegram binding.": "解除现有的 Telegram 绑定。",
+    "Bind via Telegram bot": "通过 Telegram 机器人绑定"
   }
 }

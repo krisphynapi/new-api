@@ -12065,6 +12065,7 @@
     "Unbind Telegram accounts": "Hủy liên kết tài khoản Telegram",
     "Read Telegram bindings and binding statistics for all users.": "Xem liên kết Telegram và thống kê liên kết của tất cả người dùng.",
     "Set or replace a user's Telegram binding.": "Đặt hoặc thay thế liên kết Telegram của người dùng.",
-    "Remove an existing Telegram binding.": "Xóa liên kết Telegram hiện có."
+    "Remove an existing Telegram binding.": "Xóa liên kết Telegram hiện có.",
+    "Bind via Telegram bot": "Liên kết qua bot Telegram"
   }
 }
