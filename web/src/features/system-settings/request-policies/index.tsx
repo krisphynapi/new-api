@@ -21,7 +21,7 @@ import { defaultRequestPolicySettings } from './defaults'
 import {
   getPolicySectionContent,
   getPolicySectionMeta,
-} from './section-registry.constants'
+} from './section-registry'
 
 export function RequestPolicies() {
   return (

@@ -17,14 +17,27 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 
+import { createSectionNav } from '../utils/section-registry'
 
-import { registry } from './section-registry.tsx'
+export const POLICY_SECTION_IDS = ['filtering', 'routing', 'smart', 'health'] as const
 
-export type PolicySectionId =
-  (typeof registry.sectionIds)[number]
+export type PolicySectionId = (typeof POLICY_SECTION_IDS)[number]
 
-export const POLICY_SECTION_IDS = registry.sectionIds
-export const getPolicySectionNavItems = registry.getSectionNavItems
-export const getPolicySectionContent = registry.getSectionContent
-export const getPolicySectionMeta = registry.getSectionMeta
-export const getPolicySectionNavItemsRaw = registry.getSectionNavItemsRaw
+export const POLICY_SECTION_TITLE_KEYS: Record<PolicySectionId, string> = {
+  'filtering': 'Request checks',
+  'routing': 'Sessions and retries',
+  'smart': 'Smart routing',
+  'health': 'Channel health',
+}
+
+const sectionNav = createSectionNav<PolicySectionId>({
+  sections: POLICY_SECTION_IDS.map((id) => ({
+    id,
+    titleKey: POLICY_SECTION_TITLE_KEYS[id],
+  })),
+  basePath: '/system-settings/request-policies',
+  urlStyle: 'path',
+})
+
+export const getPolicySectionNavItems = sectionNav.getSectionNavItems
+export const getPolicySectionNavItemsRaw = sectionNav.getSectionNavItemsRaw

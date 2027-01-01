@@ -17,15 +17,29 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 
+import { createSectionNav } from '../utils/section-registry'
 
-import { authRegistry } from './section-registry.tsx'
+export const AUTH_SECTION_IDS = ['basic-auth', 'oauth', 'passkey', 'custom-oauth'] as const
 
-export type AuthSectionId =
-  (typeof authRegistry.sectionIds)[number]
+export type AuthSectionId = (typeof AUTH_SECTION_IDS)[number]
 
-export const AUTH_SECTION_IDS = authRegistry.sectionIds
-export const AUTH_DEFAULT_SECTION = authRegistry.defaultSection
-export const getAuthSectionNavItems = authRegistry.getSectionNavItems
-export const getAuthSectionContent = authRegistry.getSectionContent
-export const getAuthSectionMeta = authRegistry.getSectionMeta
-export const getAuthSectionNavItemsRaw = authRegistry.getSectionNavItemsRaw
+export const AUTH_SECTION_TITLE_KEYS: Record<AuthSectionId, string> = {
+  'basic-auth': 'Basic Authentication',
+  'oauth': 'OAuth Integrations',
+  'passkey': 'Passkey Authentication',
+  'custom-oauth': 'Custom OAuth',
+}
+
+export const AUTH_DEFAULT_SECTION: AuthSectionId = 'basic-auth'
+
+const sectionNav = createSectionNav<AuthSectionId>({
+  sections: AUTH_SECTION_IDS.map((id) => ({
+    id,
+    titleKey: AUTH_SECTION_TITLE_KEYS[id],
+  })),
+  basePath: '/system-settings/auth',
+  urlStyle: 'path',
+})
+
+export const getAuthSectionNavItems = sectionNav.getSectionNavItems
+export const getAuthSectionNavItemsRaw = sectionNav.getSectionNavItemsRaw

@@ -17,15 +17,28 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 
+import { createSectionNav } from '../utils/section-registry'
 
-import { securityRegistry } from './section-registry.tsx'
+export const SECURITY_SECTION_IDS = ['rate-limit', 'ssrf', 'token-limits'] as const
 
-export type SecuritySectionId =
-  (typeof securityRegistry.sectionIds)[number]
+export type SecuritySectionId = (typeof SECURITY_SECTION_IDS)[number]
 
-export const SECURITY_SECTION_IDS = securityRegistry.sectionIds
-export const SECURITY_DEFAULT_SECTION = securityRegistry.defaultSection
-export const getSecuritySectionNavItems = securityRegistry.getSectionNavItems
-export const getSecuritySectionContent = securityRegistry.getSectionContent
-export const getSecuritySectionMeta = securityRegistry.getSectionMeta
-export const getSecuritySectionNavItemsRaw = securityRegistry.getSectionNavItemsRaw
+export const SECURITY_SECTION_TITLE_KEYS: Record<SecuritySectionId, string> = {
+  'rate-limit': 'Rate Limiting',
+  'ssrf': 'SSRF Protection',
+  'token-limits': 'Token Limits',
+}
+
+export const SECURITY_DEFAULT_SECTION: SecuritySectionId = 'rate-limit'
+
+const sectionNav = createSectionNav<SecuritySectionId>({
+  sections: SECURITY_SECTION_IDS.map((id) => ({
+    id,
+    titleKey: SECURITY_SECTION_TITLE_KEYS[id],
+  })),
+  basePath: '/system-settings/security',
+  urlStyle: 'path',
+})
+
+export const getSecuritySectionNavItems = sectionNav.getSectionNavItems
+export const getSecuritySectionNavItemsRaw = sectionNav.getSectionNavItemsRaw

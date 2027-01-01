@@ -19,10 +19,10 @@ For commercial licensing, please contact support@quantumnous.com
 import { SettingsPage } from '../components/settings-page'
 import type { SecuritySettings } from '../types'
 import {
-  SECURITY_DEFAULT_SECTION,
   getSecuritySectionContent,
   getSecuritySectionMeta,
-} from './section-registry.constants'
+} from './section-registry'
+import { SECURITY_DEFAULT_SECTION } from './section-registry.constants'
 
 const defaultSecuritySettings: SecuritySettings = {
   ModelRequestRateLimitEnabled: false,

@@ -17,16 +17,32 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 
+import { createSectionNav } from '../utils/section-registry'
 
-import { billingRegistry } from './section-registry.tsx'
+export const BILLING_SECTION_IDS = ['quota', 'currency', 'model-pricing', 'group-pricing', 'payment', 'sponsor'] as const
 
-export type BillingSectionId =
-  (typeof billingRegistry.sectionIds)[number]
+export type BillingSectionId = (typeof BILLING_SECTION_IDS)[number]
 
-export const BILLING_SECTION_IDS = billingRegistry.sectionIds
-export const BILLING_DEFAULT_SECTION = billingRegistry.defaultSection
-export const getBillingSectionNavItems = billingRegistry.getSectionNavItems
-export const getBillingSectionNavItemsByIds = billingRegistry.getSectionNavItemsByIds
-export const getBillingSectionNavItemsRaw = billingRegistry.getSectionNavItemsRaw
-export const getBillingSectionContent = billingRegistry.getSectionContent
-export const getBillingSectionMeta = billingRegistry.getSectionMeta
+export const BILLING_SECTION_TITLE_KEYS: Record<BillingSectionId, string> = {
+  'quota': 'Quota Settings',
+  'currency': 'Currency & Display',
+  'model-pricing': 'Model Pricing',
+  'group-pricing': 'Group Pricing',
+  'payment': 'Payment Gateway',
+  'sponsor': 'Sponsor management',
+}
+
+export const BILLING_DEFAULT_SECTION: BillingSectionId = 'quota'
+
+const sectionNav = createSectionNav<BillingSectionId>({
+  sections: BILLING_SECTION_IDS.map((id) => ({
+    id,
+    titleKey: BILLING_SECTION_TITLE_KEYS[id],
+  })),
+  basePath: '/system-settings/billing',
+  urlStyle: 'path',
+})
+
+export const getBillingSectionNavItems = sectionNav.getSectionNavItems
+export const getBillingSectionNavItemsByIds = sectionNav.getSectionNavItemsByIds
+export const getBillingSectionNavItemsRaw = sectionNav.getSectionNavItemsRaw

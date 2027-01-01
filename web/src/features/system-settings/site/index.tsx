@@ -19,10 +19,10 @@ For commercial licensing, please contact support@quantumnous.com
 import { SettingsPage } from '../components/settings-page'
 import type { SiteSettings } from '../types'
 import {
-  SITE_DEFAULT_SECTION,
   getSiteSectionContent,
   getSiteSectionMeta,
-} from './section-registry.constants'
+} from './section-registry'
+import { SITE_DEFAULT_SECTION } from './section-registry.constants'
 
 const defaultSiteSettings: SiteSettings = {
   Notice: '',

@@ -218,3 +218,6 @@ export const billingRegistry = createSectionRegistry<
   basePath: '/system-settings/billing',
   urlStyle: 'path',
 })
+
+export const getBillingSectionContent = billingRegistry.getSectionContent
+export const getBillingSectionMeta = billingRegistry.getSectionMeta
