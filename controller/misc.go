@@ -244,11 +244,27 @@ func GetStatus(c *gin.Context) {
 		return data
 	}()
 
-	c.JSON(http.StatusOK, gin.H{
+	body, err := common.Marshal(gin.H{
 		"success": true,
 		"message": "",
 		"data":    data,
 	})
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"success": false,
+			"message": err.Error(),
+		})
+		return
+	}
+	etag := common.ETagFor("api-status:v1", string(body))
+	c.Header("ETag", etag)
+	c.Header("Cache-Control", "no-cache")
+	c.Header("Vary", "Accept-Encoding")
+	if common.ETagMatches(c.GetHeader("If-None-Match"), etag) {
+		c.Status(http.StatusNotModified)
+		return
+	}
+	c.Data(http.StatusOK, "application/json; charset=utf-8", body)
 	return
 }
 
