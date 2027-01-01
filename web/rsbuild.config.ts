@@ -31,6 +31,41 @@ export default defineConfig(({ envMode }) => {
     splitChunks: {
       preset: 'default',
       cacheGroups: {
+        'vendor-i18n': {
+          test: /node_modules[\\/](i18next|react-i18next|i18next-browser-languagedetector)[\\/]/,
+          name: 'vendor-i18n',
+          chunks: 'all',
+          priority: 20,
+          enforce: true,
+        },
+        'vendor-form': {
+          test: /node_modules[\\/](zod|react-hook-form|@hookform)[\\/]/,
+          name: 'vendor-form',
+          chunks: 'all',
+          priority: 20,
+          enforce: true,
+        },
+        'vendor-http': {
+          test: /node_modules[\\/]axios[\\/]/,
+          name: 'vendor-http',
+          chunks: 'all',
+          priority: 20,
+          enforce: true,
+        },
+        'vendor-date': {
+          test: /node_modules[\\/](date-fns|@date-fns|react-day-picker)[\\/]/,
+          name: 'vendor-date',
+          chunks: 'all',
+          priority: 20,
+          enforce: true,
+        },
+        'vendor-motion': {
+          test: /node_modules[\\/](motion|framer-motion|motion-dom|motion-utils)[\\/]/,
+          name: 'vendor-motion',
+          chunks: 'all',
+          priority: 20,
+          enforce: true,
+        },
         'vendor-ui-primitives': {
           test: /node_modules[\\/](@base-ui|@radix-ui)[\\/]/,
           name: 'vendor-ui-primitives',
