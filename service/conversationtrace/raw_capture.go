@@ -761,33 +761,99 @@ func (capture *RawCapture) Finish(err error) {
 			return
 		}
 		capture.finished = true
+		// Freeze the finish timestamp and deep-copy the capture under the
+		// lock so the request goroutine only does cheap memory work. All
+		// redaction/SSE parsing/marshalling and disk writes run on the
+		// background worker.
+		finishedAt := time.Now().UTC()
+		snapshot := capture.snapshotLocked(finishedAt)
+		// The snapshot owns independent copies; release the large streaming
+		// buffer and request body promptly (the capture is terminal).
+		capture.responseBody = bytes.Buffer{}
+		capture.requestBody = nil
 		capture.mu.Unlock()
-		if writeErr := capture.write(); writeErr != nil {
-			common.SysError(common.LogText("failed to save raw gateway record: %v", writeErr))
-		}
+		enqueueRawCaptureJob(rawCaptureJob{snapshot: snapshot})
 	})
 }
 
-func (capture *RawCapture) write() error {
-	capture.mu.Lock()
+// rawCaptureSnapshot is an immutable, deep-copied point-in-time view of a
+// finished capture. It is assembled on the request goroutine under
+// capture.mu and read only by the single background worker, so the byte
+// slices, headers and meta slices never alias mutable capture state.
+type rawCaptureSnapshot struct {
+	finishedAt time.Time
+
+	meta               RawMeta
+	startedAt          time.Time
+	requestStartedAt   time.Time
+	requestBody        []byte
+	requestTruncated   bool
+	requestContentType string
+	requestEncoding    string
+	requestMethod      string
+	upstreamURL        string
+	requestHeaders     http.Header
+
+	responseBody      []byte
+	responseTruncated bool
+	responseStatus    int
+	responseContent   string
+	responseEncoding  string
+	responseHeaders   http.Header
+	responseErr       error
+}
+
+// snapshotLocked deep-copies every slice, map and header the worker will
+// read. The caller must hold capture.mu.
+func (capture *RawCapture) snapshotLocked(finishedAt time.Time) *rawCaptureSnapshot {
 	meta := capture.meta
-	startedAt := capture.startedAt
-	requestStartedAt := capture.requestStartedAt
-	requestBody := append([]byte(nil), capture.requestBody...)
-	responseBody := append([]byte(nil), capture.responseBody.Bytes()...)
-	requestContentType := capture.requestContentType
-	requestContentEncoding := capture.requestEncoding
-	requestMethod := capture.requestMethod
-	upstreamURL := capture.upstreamURL
-	requestHeaders := capture.requestHeaders.Clone()
-	responseStatus := capture.responseStatus
-	responseContent := capture.responseContent
-	responseContentEncoding := capture.responseEncoding
-	responseHeaders := capture.responseHeaders.Clone()
-	requestTruncated := capture.requestTruncated
-	responseTruncated := capture.responseTruncated
-	responseErr := capture.responseErr
-	capture.mu.Unlock()
+	meta.SiteHosts = append([]string(nil), capture.meta.SiteHosts...)
+	meta.Secrets = append([]string(nil), capture.meta.Secrets...)
+	return &rawCaptureSnapshot{
+		finishedAt:         finishedAt,
+		meta:               meta,
+		startedAt:          capture.startedAt,
+		requestStartedAt:   capture.requestStartedAt,
+		requestBody:        append([]byte(nil), capture.requestBody...),
+		requestTruncated:   capture.requestTruncated,
+		requestContentType: capture.requestContentType,
+		requestEncoding:    capture.requestEncoding,
+		requestMethod:      capture.requestMethod,
+		upstreamURL:        capture.upstreamURL,
+		requestHeaders:     capture.requestHeaders.Clone(),
+
+		responseBody:      append([]byte(nil), capture.responseBody.Bytes()...),
+		responseTruncated: capture.responseTruncated,
+		responseStatus:    capture.responseStatus,
+		responseContent:   capture.responseContent,
+		responseEncoding:  capture.responseEncoding,
+		responseHeaders:   capture.responseHeaders.Clone(),
+		responseErr:       capture.responseErr,
+	}
+}
+
+// buildRawRecordFromSnapshot performs redaction, body/SSE parsing and JSON
+// serialization for an immutable snapshot. It never touches the raw store or
+// its locks and runs on the background worker.
+func buildRawRecordFromSnapshot(snapshot *rawCaptureSnapshot) (*RawRecord, string, error) {
+	finishedAt := snapshot.finishedAt
+	meta := snapshot.meta
+	startedAt := snapshot.startedAt
+	requestStartedAt := snapshot.requestStartedAt
+	requestBody := snapshot.requestBody
+	responseBody := snapshot.responseBody
+	requestContentType := snapshot.requestContentType
+	requestContentEncoding := snapshot.requestEncoding
+	requestMethod := snapshot.requestMethod
+	upstreamURL := snapshot.upstreamURL
+	requestHeaders := snapshot.requestHeaders
+	responseStatus := snapshot.responseStatus
+	responseContent := snapshot.responseContent
+	responseContentEncoding := snapshot.responseEncoding
+	responseHeaders := snapshot.responseHeaders
+	requestTruncated := snapshot.requestTruncated
+	responseTruncated := snapshot.responseTruncated
+	responseErr := snapshot.responseErr
 
 	redactor := newRawRedactor(meta.SiteHosts, meta.Secrets)
 	requestBody, requestEncoding, requestDecodeTruncated := decodeRawWireBody(requestBody, requestContentEncoding)
@@ -796,11 +862,11 @@ func (capture *RawCapture) write() error {
 	responseValue, responseValueEncoding := redactRawBody(responseBody, responseContent, redactor)
 	requestJSON, err := common.Marshal(requestValue)
 	if err != nil {
-		return err
+		return nil, "", err
 	}
 	responseJSON, err := common.Marshal(responseValue)
 	if err != nil {
-		return err
+		return nil, "", err
 	}
 	if requestValueEncoding != "" {
 		requestEncoding = requestValueEncoding
@@ -825,7 +891,7 @@ func (capture *RawCapture) write() error {
 	record := &RawRecord{
 		Version: rawVersion, ID: newRawRecordID(),
 		RequestID: redactor.text(meta.RequestID), UpstreamRequestID: redactor.text(meta.UpstreamRequestID), ResponseID: responseID,
-		RequestStartedAt: requestStartedAt, CreatedAt: startedAt, DurationMS: time.Since(startedAt).Milliseconds(),
+		RequestStartedAt: requestStartedAt, CreatedAt: startedAt, DurationMS: finishedAt.Sub(startedAt).Milliseconds(),
 		Protocol: redactor.text(meta.Protocol), UpstreamProtocol: redactor.text(meta.UpstreamProtocol),
 		Model: redactor.text(meta.Model), UpstreamModel: redactor.text(meta.UpstreamModel), ResponseModel: responseModel,
 		ChannelID: meta.ChannelID, ChannelName: redactor.text(meta.ChannelName), ChannelType: meta.ChannelType,
@@ -839,7 +905,7 @@ func (capture *RawCapture) write() error {
 		RequestEncoding: requestEncoding, ResponseEncoding: responseEncoding,
 		Truncated: requestTruncated || responseTruncated || requestDecodeTruncated || responseDecodeTruncated, Error: errorText,
 	}
-	return storeRawRecord(record, meta.ListUsername)
+	return record, meta.ListUsername, nil
 }
 
 type rawCaptureBody struct {

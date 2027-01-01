@@ -1435,6 +1435,13 @@ func restoreRawUploadSummaries(previous map[string]RawSummary) {
 	}
 	rawStore.Lock()
 	defer rawStore.Unlock()
+	// Reload the latest disk index and merge pending captures before rolling
+	// back, so the full-map save cannot drop other slot processes' writes or
+	// pending summaries enqueued after the failed transaction.
+	if err := loadRawIndexLocked(); err != nil {
+		common.SysError(common.LogText("failed to reload raw index while restoring upload summaries: %v", err))
+		return
+	}
 	for id, summary := range previous {
 		rawStore.summaries[id] = summary
 	}
