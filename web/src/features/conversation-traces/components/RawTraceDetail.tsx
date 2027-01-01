@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Download } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Dialog } from '@/components/dialog'
@@ -31,6 +31,11 @@ export function RawTraceDetail(props: RawTraceDetailProps) {
     setOpen(true)
   }, [props.id])
 
+  const rawJson = useMemo(
+    () => (query.data ? JSON.stringify(query.data, null, 2) : ''),
+    [query.data]
+  )
+
   let content = <LoadingState message={t('Loading raw gateway log...')} />
   if (query.isError) {
     content = (
@@ -43,7 +48,7 @@ export function RawTraceDetail(props: RawTraceDetailProps) {
       />
     )
   } else if (query.data) {
-    const text = JSON.stringify(query.data, null, 2)
+    const text = rawJson
     content = (
       <pre
         tabIndex={0}
