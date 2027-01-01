@@ -108,7 +108,7 @@ func GetUserGroups(c *gin.Context) {
 			declared = userCache.DeclarationAcceptedAt > 0
 		}
 	}
-	userUsableGroups := service.GetUsableGroupsForRole(userGroup, c.GetInt("role"))
+	userUsableGroups := service.GetUsableGroupsForUser(userId, userGroup, c.GetInt("role"))
 	for groupName, _ := range ratio_setting.GetGroupRatioCopy() {
 		// UserUsableGroups contains the groups that the user can use
 		if desc, ok := userUsableGroups[groupName]; ok {

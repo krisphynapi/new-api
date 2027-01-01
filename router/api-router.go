@@ -573,6 +573,13 @@ func SetApiRouter(router *gin.Engine) {
 			subscriptionRoute.POST("/creem/pay", middleware.CriticalRateLimit(), controller.SubscriptionRequestCreemPay)
 			subscriptionRoute.POST("/waffo-pancake/pay", middleware.CriticalRateLimit(), controller.SubscriptionRequestWaffoPancakePay)
 		}
+
+		// Concurrency day pass overview (dedicated page API)
+		concurrencyPassRoute := apiRouter.Group("/concurrency-pass")
+		concurrencyPassRoute.Use(middleware.UserAuth())
+		{
+			concurrencyPassRoute.GET("/overview", middleware.DisableCache(), controller.GetConcurrencyPassOverview)
+		}
 		subscriptionAdminRoute := apiRouter.Group("/subscription/admin")
 		subscriptionAdminRoute.Use(middleware.AdminAuth())
 		{
@@ -593,6 +600,8 @@ func SetApiRouter(router *gin.Engine) {
 			subscriptionAdminRoute.POST("/ledger", middleware.RequirePermission(authz.BillingOrderRead), middleware.RequirePermission(authz.BillingOrderWrite), middleware.DisableCache(), controller.AdminSaveLedger)
 			subscriptionAdminRoute.POST("/ledger/close", middleware.RequirePermission(authz.BillingOrderRead), middleware.RequirePermission(authz.BillingOrderWrite), middleware.DisableCache(), controller.AdminCloseLedger)
 			subscriptionAdminRoute.GET("/commerce-profit", middleware.RequirePermission(authz.BillingOrderRead), controller.AdminGetCommerceProfit)
+			subscriptionAdminRoute.GET("/concurrency-pass/pools", middleware.RequirePermission(authz.BillingPlanRead), middleware.DisableCache(), controller.GetAdminConcurrencyPassPools)
+			subscriptionAdminRoute.PUT("/concurrency-pass/pools", middleware.RequirePermission(authz.BillingPlanWrite), middleware.DisableCache(), controller.SetAdminConcurrencyPassPool)
 			subscriptionAdminRoute.GET("/plans", middleware.RequirePermission(authz.BillingPlanRead), controller.AdminListSubscriptionPlans)
 			subscriptionAdminRoute.POST("/plans", middleware.RequirePermission(authz.BillingPlanWrite), controller.AdminCreateSubscriptionPlan)
 			subscriptionAdminRoute.PUT("/plans/:id", middleware.RequirePermission(authz.BillingPlanWrite), controller.AdminUpdateSubscriptionPlan)

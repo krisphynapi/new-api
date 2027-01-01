@@ -42,6 +42,7 @@ import {
   Wallet,
   Wheat,
   Store,
+  Ticket,
   Workflow,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -219,6 +220,13 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
           title: t('Rice'),
           url: '/rice',
           icon: Wheat,
+        },
+        {
+          // 并发日卡：按并发档位购买，有效期内专属分组不限 token，仅限制同时请求数。
+          id: 'concurrency-pass',
+          title: t('Concurrency Day Pass'),
+          url: '/concurrency-pass',
+          icon: Ticket,
         },
         ...logNavItems,
       ],

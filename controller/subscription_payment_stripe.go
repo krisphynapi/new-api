@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -17,7 +18,8 @@ import (
 )
 
 type SubscriptionStripePayRequest struct {
-	PlanId int `json:"plan_id"`
+	PlanId   int `json:"plan_id"`
+	Quantity int `json:"quantity"`
 }
 
 func SubscriptionRequestStripePay(c *gin.Context) {
@@ -38,6 +40,10 @@ func SubscriptionRequestStripePay(c *gin.Context) {
 	}
 	if !plan.Enabled {
 		common.ApiErrorT(c, "Subscription plan is not enabled")
+		return
+	}
+	if req.Quantity > 1 {
+		common.ApiErrorMsg(c, "该支付方式使用固定商品价格，不支持一次购买多份，请使用余额或易支付，或分多次购买")
 		return
 	}
 	if plan.StripePriceId == "" {
@@ -69,7 +75,7 @@ func SubscriptionRequestStripePay(c *gin.Context) {
 	}
 
 	if plan.MaxPurchasePerUser > 0 {
-		count, err := model.CountUserSubscriptionsByPlan(userId, plan.Id)
+		count, err := countUserSubscriptionsForLimit(userId, plan)
 		if err != nil {
 			common.ApiError(c, err)
 			return
@@ -93,6 +99,7 @@ func SubscriptionRequestStripePay(c *gin.Context) {
 	order := &model.SubscriptionOrder{
 		UserId:          userId,
 		PlanId:          plan.Id,
+		Quantity:        1,
 		Money:           plan.PriceAmount,
 		TradeNo:         referenceId,
 		PaymentMethod:   model.PaymentMethodStripe,
@@ -100,7 +107,11 @@ func SubscriptionRequestStripePay(c *gin.Context) {
 		CreateTime:      time.Now().Unix(),
 		Status:          common.TopUpStatusPending,
 	}
-	if err := order.Insert(); err != nil {
+	if err := model.CreateSubscriptionOrderWithPoolGuard(order, plan); err != nil {
+		if errors.Is(err, model.ErrConcurrencyPassPoolNotConfigured) || errors.Is(err, model.ErrConcurrencyPassPoolExhausted) {
+			common.ApiErrorMsg(c, err.Error())
+			return
+		}
 		paymentError(c, common.NewMessage("Failed to create order"))
 		return
 	}

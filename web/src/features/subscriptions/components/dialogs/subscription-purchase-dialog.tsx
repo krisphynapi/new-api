@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Crown, CalendarClock, Package } from 'lucide-react'
+import { Crown, CalendarClock, Minus, Package, Plus } from 'lucide-react'
 import { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -31,6 +31,7 @@ import { useStatus } from '@/hooks/use-status'
 import { useSystemConfig } from '@/hooks/use-system-config'
 import { formatQuota, formatTokens } from '@/lib/format'
 import { handleServerError } from '@/lib/handle-server-error'
+import { cn } from '@/lib/utils'
 import { DEFAULT_CURRENCY_CONFIG } from '@/stores/system-config-store'
 
 import {
@@ -72,6 +73,10 @@ interface Props {
    * 传了非余额方式时，弹窗只呈现该方式，不再重复展示「余额支付」区块。
    */
   initialMethod?: string
+  /** Remaining slots in the dedicated group pool (undefined = no pool info). */
+  poolRemaining?: number
+  /** Whether the group pool has been configured (undefined = no pool info). */
+  poolConfigured?: boolean
   onPurchaseSuccess?: () => void | Promise<void>
 }
 
@@ -85,6 +90,7 @@ export function SubscriptionPurchaseDialog(props: Props) {
       ? ''
       : ((status?.recharge_notice as string | undefined) ?? '')
   const [paying, setPaying] = useState(false)
+  const [quantity, setQuantity] = useState(1)
   const [eligibility, setEligibility] =
     useState<PurchaseEligibilityResult | null>(null)
   const [selectedEpayMethod, setSelectedEpayMethod] = useState('')
@@ -97,6 +103,7 @@ export function SubscriptionPurchaseDialog(props: Props) {
     selectedEpayEntry?.type ?? (selectedEpayMethod.split('|')[0] || '')
 
   useEffect(() => {
+    setQuantity(1)
     if (!props.open) {
       setSelectedEpayMethod('')
       return
@@ -151,20 +158,39 @@ export function SubscriptionPurchaseDialog(props: Props) {
   const hasAnyPayment = hasStripe || hasCreem || hasWaffoPancake || hasEpay
   const totalAmount = Number(plan.total_amount || 0)
   const isMeteredToken = plan.plan_type === 'metered_token'
-  // spec 260：应付金额跟随选中的支付方式（余额仍用基准价）。
-  const methodPrice = planPriceForMethod(
-    plan,
-    onlineOnly ? selectedEpayType || props.initialMethod || '' : 'balance'
+  const isConcurrencyPass = plan.plan_type === 'concurrency_day_pass'
+  const unitSlots = Math.max(1, Number(plan.concurrency_per_unit || 1))
+  const maxQuantity = Math.max(1, Number(plan.max_quantity_per_order || 1))
+  const hasPoolInfo = isConcurrencyPass && props.poolRemaining !== undefined
+  const poolConfigured = !hasPoolInfo || props.poolConfigured !== false
+  const poolRemaining = Math.max(0, Number(props.poolRemaining || 0))
+  const poolMaxQuantity = hasPoolInfo
+    ? Math.floor(poolRemaining / unitSlots)
+    : maxQuantity
+  const effectiveMaxQuantity = Math.max(
+    0,
+    Math.min(maxQuantity, poolMaxQuantity)
   )
+  const poolExhausted =
+    hasPoolInfo && (!poolConfigured || effectiveMaxQuantity < 1)
+  const effectiveQuantity = isConcurrencyPass
+    ? Math.min(Math.max(1, quantity), Math.max(1, effectiveMaxQuantity))
+    : 1
+  const totalSlots = unitSlots * effectiveQuantity
+  // spec 260：应付金额跟随选中的支付方式（余额仍用基准价）。
+  const methodPrice =
+    planPriceForMethod(
+      plan,
+      onlineOnly ? selectedEpayType || props.initialMethod || '' : 'balance'
+    ) * effectiveQuantity
   const price = methodPrice.toFixed(2)
   const quotaPerUnit =
     currency?.quotaPerUnit && currency.quotaPerUnit > 0
       ? currency.quotaPerUnit
       : DEFAULT_CURRENCY_CONFIG.quotaPerUnit
-  const balanceCost = Math.max(
-    0,
-    Math.ceil(Number(plan.price_amount || 0) * quotaPerUnit)
-  )
+  const balanceCost =
+    Math.max(0, Math.ceil(Number(plan.price_amount || 0) * quotaPerUnit)) *
+    effectiveQuantity
   const userQuota = Math.max(0, Number(props.userQuota || 0))
   const allowBalancePay = plan.allow_balance_pay !== false
   const insufficientBalance = userQuota < balanceCost
@@ -175,9 +201,24 @@ export function SubscriptionPurchaseDialog(props: Props) {
   const eligibilityBlocked = eligibilityFailures.length > 0
 
   const handlePayStripe = async () => {
+    if (poolExhausted) {
+      toast.error(
+        poolConfigured
+          ? t(
+              'The concurrency pool for this group is sold out. No more passes can be purchased right now.'
+            )
+          : t(
+              'Pool not configured yet. Administrator must configure the concurrency pool before selling passes.'
+            )
+      )
+      return
+    }
     setPaying(true)
     try {
-      const res = await paySubscriptionStripe({ plan_id: plan.id })
+      const res = await paySubscriptionStripe({
+        plan_id: plan.id,
+        quantity: effectiveQuantity,
+      })
       if (res.message === 'success' && res.data?.pay_link) {
         window.open(res.data.pay_link, '_blank')
         toast.success(t('Payment page opened'))
@@ -193,9 +234,24 @@ export function SubscriptionPurchaseDialog(props: Props) {
   }
 
   const handlePayCreem = async () => {
+    if (poolExhausted) {
+      toast.error(
+        poolConfigured
+          ? t(
+              'The concurrency pool for this group is sold out. No more passes can be purchased right now.'
+            )
+          : t(
+              'Pool not configured yet. Administrator must configure the concurrency pool before selling passes.'
+            )
+      )
+      return
+    }
     setPaying(true)
     try {
-      const res = await paySubscriptionCreem({ plan_id: plan.id })
+      const res = await paySubscriptionCreem({
+        plan_id: plan.id,
+        quantity: effectiveQuantity,
+      })
       if (res.message === 'success' && res.data?.checkout_url) {
         window.open(res.data.checkout_url, '_blank')
         toast.success(t('Payment page opened'))
@@ -213,9 +269,24 @@ export function SubscriptionPurchaseDialog(props: Props) {
   // In-tab redirect (not window.open) — user-gesture context is lost
   // across the await, so a popup would be blocked. Same as the wallet hook.
   const handlePayWaffoPancake = async () => {
+    if (poolExhausted) {
+      toast.error(
+        poolConfigured
+          ? t(
+              'The concurrency pool for this group is sold out. No more passes can be purchased right now.'
+            )
+          : t(
+              'Pool not configured yet. Administrator must configure the concurrency pool before selling passes.'
+            )
+      )
+      return
+    }
     setPaying(true)
     try {
-      const res = await paySubscriptionWaffoPancake({ plan_id: plan.id })
+      const res = await paySubscriptionWaffoPancake({
+        plan_id: plan.id,
+        quantity: effectiveQuantity,
+      })
       if (res.message === 'success' && res.data?.checkout_url) {
         toast.success(t('Redirecting to payment page...'))
         window.location.href = res.data.checkout_url
@@ -234,6 +305,18 @@ export function SubscriptionPurchaseDialog(props: Props) {
     /^((?!chrome|android).)*safari/i.test(navigator.userAgent)
 
   const handlePayEpay = async () => {
+    if (poolExhausted) {
+      toast.error(
+        poolConfigured
+          ? t(
+              'The concurrency pool for this group is sold out. No more passes can be purchased right now.'
+            )
+          : t(
+              'Pool not configured yet. Administrator must configure the concurrency pool before selling passes.'
+            )
+      )
+      return
+    }
     if (!selectedEpayMethod) {
       toast.error(t('Please select a payment method'))
       return
@@ -242,6 +325,7 @@ export function SubscriptionPurchaseDialog(props: Props) {
     try {
       const res = await paySubscriptionEpay({
         plan_id: plan.id,
+        quantity: effectiveQuantity,
         payment_method: selectedEpayType,
         ...(selectedEpayEntry?.provider
           ? { provider: selectedEpayEntry.provider }
@@ -277,13 +361,28 @@ export function SubscriptionPurchaseDialog(props: Props) {
   }
 
   const handlePayBalance = async () => {
+    if (poolExhausted) {
+      toast.error(
+        poolConfigured
+          ? t(
+              'The concurrency pool for this group is sold out. No more passes can be purchased right now.'
+            )
+          : t(
+              'Pool not configured yet. Administrator must configure the concurrency pool before selling passes.'
+            )
+      )
+      return
+    }
     if (!allowBalancePay) {
       toast.error(t('This plan does not allow balance redemption'))
       return
     }
     setPaying(true)
     try {
-      const res = await paySubscriptionBalance({ plan_id: plan.id })
+      const res = await paySubscriptionBalance({
+        plan_id: plan.id,
+        quantity: effectiveQuantity,
+      })
       if (res.success) {
         toast.success(t('Subscription purchased successfully'))
         void props.onPurchaseSuccess?.()
@@ -296,6 +395,162 @@ export function SubscriptionPurchaseDialog(props: Props) {
     } finally {
       setPaying(false)
     }
+  }
+
+  const renderBillingDetails = () => {
+    if (isMeteredToken) {
+      return (
+        <>
+          <div className='flex items-center justify-between'>
+            <span className='text-muted-foreground text-sm'>
+              {t('Billing Type')}
+            </span>
+            <span className='text-sm'>{t('Metered token plan')}</span>
+          </div>
+          <div className='flex items-center justify-between'>
+            <span className='text-muted-foreground text-sm'>
+              {t('Metered token total')}
+            </span>
+            <span className='flex items-center gap-1 text-sm'>
+              <Package className='h-3.5 w-3.5' />
+              {Number(plan.meter_token_total || 0) > 0
+                ? formatTokens(Number(plan.meter_token_total || 0))
+                : t('Not configured')}
+            </span>
+          </div>
+          {plan.meter_group && (
+            <div className='flex items-center justify-between'>
+              <span className='text-muted-foreground text-sm'>
+                {t('Metered group')}
+              </span>
+              <span className='text-sm'>{plan.meter_group}</span>
+            </div>
+          )}
+          {plan.meter_models && (
+            <div className='flex items-start justify-between gap-3'>
+              <span className='text-muted-foreground text-sm'>
+                {t('Metered models')}
+              </span>
+              <span className='max-w-[220px] truncate text-right text-sm'>
+                {plan.meter_models}
+              </span>
+            </div>
+          )}
+          <p className='text-muted-foreground text-xs'>
+            {t('Billed by actual weighted token usage')}
+          </p>
+        </>
+      )
+    }
+    if (isConcurrencyPass) {
+      return (
+        <>
+          <div className='flex items-center justify-between'>
+            <span className='text-muted-foreground text-sm'>
+              {t('Billing Type')}
+            </span>
+            <span className='text-sm'>{t('Concurrency day pass')}</span>
+          </div>
+          <div className='flex items-center justify-between'>
+            <span className='text-muted-foreground text-sm'>
+              {t('Dedicated group')}
+            </span>
+            <GroupBadge group={plan.concurrency_group || ''} />
+          </div>
+          <div className='flex items-center justify-between'>
+            <span className='text-muted-foreground text-sm'>
+              {t('Concurrency per unit')}
+            </span>
+            <span className='text-sm'>{unitSlots}</span>
+          </div>
+          <div className='flex items-center justify-between'>
+            <span className='text-muted-foreground text-sm'>
+              {t('Purchase quantity')}
+            </span>
+            <div className='flex items-center gap-1.5'>
+              <Button
+                type='button'
+                variant='outline'
+                size='icon'
+                className='h-7 w-7'
+                onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                disabled={effectiveQuantity <= 1 || poolExhausted}
+                aria-label={t('Decrease quantity')}
+              >
+                <Minus className='h-3.5 w-3.5' />
+              </Button>
+              <span className='w-8 text-center text-sm font-medium'>
+                {effectiveQuantity}
+              </span>
+              <Button
+                type='button'
+                variant='outline'
+                size='icon'
+                className='h-7 w-7'
+                onClick={() =>
+                  setQuantity((q) =>
+                    Math.min(Math.max(1, effectiveMaxQuantity), q + 1)
+                  )
+                }
+                disabled={
+                  effectiveQuantity >= effectiveMaxQuantity || poolExhausted
+                }
+                aria-label={t('Increase quantity')}
+              >
+                <Plus className='h-3.5 w-3.5' />
+              </Button>
+            </div>
+          </div>
+          <div className='flex items-center justify-between'>
+            <span className='text-muted-foreground text-sm'>
+              {t('Total concurrency')}
+            </span>
+            <span className='text-primary text-sm font-semibold'>
+              {totalSlots}
+            </span>
+          </div>
+          {hasPoolInfo && (
+            <>
+              <div className='flex items-center justify-between'>
+                <span className='text-muted-foreground text-sm'>
+                  {t('Pool remaining')}
+                </span>
+                <span
+                  className={cn(
+                    'text-sm font-medium',
+                    poolExhausted && 'text-destructive'
+                  )}
+                >
+                  {poolConfigured ? poolRemaining : t('Not configured')}
+                </span>
+              </div>
+              <div className='flex items-center justify-between'>
+                <span className='text-muted-foreground text-sm'>
+                  {t('Max purchasable now')}
+                </span>
+                <span className='text-sm font-medium'>
+                  {poolConfigured ? effectiveMaxQuantity : 0}
+                </span>
+              </div>
+            </>
+          )}
+          <p className='text-muted-foreground text-xs'>
+            {t(
+              'Unlimited tokens during the pass; only concurrent in-flight requests are limited.'
+            )}
+          </p>
+        </>
+      )
+    }
+    return (
+      <div className='flex items-center justify-between'>
+        <span className='text-muted-foreground text-sm'>{t('Plan Quota')}</span>
+        <span className='flex items-center gap-1 text-sm'>
+          <Package className='h-3.5 w-3.5' />
+          {totalAmount > 0 ? formatQuota(totalAmount) : t('Unlimited')}
+        </span>
+      </div>
+    )
   }
 
   return (
@@ -340,58 +595,7 @@ export function SubscriptionPurchaseDialog(props: Props) {
               <span className='text-sm'>{formatResetPeriod(plan, t)}</span>
             </div>
           )}
-          {isMeteredToken ? (
-            <>
-              <div className='flex items-center justify-between'>
-                <span className='text-muted-foreground text-sm'>
-                  {t('Billing Type')}
-                </span>
-                <span className='text-sm'>{t('Metered token plan')}</span>
-              </div>
-              <div className='flex items-center justify-between'>
-                <span className='text-muted-foreground text-sm'>
-                  {t('Metered token total')}
-                </span>
-                <span className='flex items-center gap-1 text-sm'>
-                  <Package className='h-3.5 w-3.5' />
-                  {Number(plan.meter_token_total || 0) > 0
-                    ? formatTokens(Number(plan.meter_token_total || 0))
-                    : t('Not configured')}
-                </span>
-              </div>
-              {plan.meter_group && (
-                <div className='flex items-center justify-between'>
-                  <span className='text-muted-foreground text-sm'>
-                    {t('Metered group')}
-                  </span>
-                  <span className='text-sm'>{plan.meter_group}</span>
-                </div>
-              )}
-              {plan.meter_models && (
-                <div className='flex items-start justify-between gap-3'>
-                  <span className='text-muted-foreground text-sm'>
-                    {t('Metered models')}
-                  </span>
-                  <span className='max-w-[220px] truncate text-right text-sm'>
-                    {plan.meter_models}
-                  </span>
-                </div>
-              )}
-              <p className='text-muted-foreground text-xs'>
-                {t('Billed by actual weighted token usage')}
-              </p>
-            </>
-          ) : (
-            <div className='flex items-center justify-between'>
-              <span className='text-muted-foreground text-sm'>
-                {t('Plan Quota')}
-              </span>
-              <span className='flex items-center gap-1 text-sm'>
-                <Package className='h-3.5 w-3.5' />
-                {totalAmount > 0 ? formatQuota(totalAmount) : t('Unlimited')}
-              </span>
-            </div>
-          )}
+          {renderBillingDetails()}
           {plan.upgrade_group && (
             <div className='flex items-center justify-between'>
               <span className='text-muted-foreground text-sm'>
@@ -416,10 +620,26 @@ export function SubscriptionPurchaseDialog(props: Props) {
           </Alert>
         )}
 
+        {poolExhausted && (
+          <Alert variant='destructive'>
+            <AlertDescription>
+              {poolConfigured
+                ? t(
+                    'The concurrency pool for this group is sold out. No more passes can be purchased right now.'
+                  )
+                : t(
+                    'Pool not configured yet. Administrator must configure the concurrency pool before selling passes.'
+                  )}
+            </AlertDescription>
+          </Alert>
+        )}
+
         {eligibilityBlocked && (
           <Alert variant='destructive'>
             <AlertDescription>
-              <p className='font-medium'>{t('Purchase requirements not met')}</p>
+              <p className='font-medium'>
+                {t('Purchase requirements not met')}
+              </p>
               <ul className='mt-1 list-inside list-disc text-xs'>
                 {eligibilityFailures.map((failure) => (
                   <li
@@ -465,6 +685,7 @@ export function SubscriptionPurchaseDialog(props: Props) {
                 paying ||
                 limitReached ||
                 eligibilityBlocked ||
+                poolExhausted ||
                 !allowBalancePay ||
                 insufficientBalance
               }
@@ -493,6 +714,15 @@ export function SubscriptionPurchaseDialog(props: Props) {
             <p className='text-muted-foreground text-xs'>
               {t('Select payment method')}
             </p>
+            {isConcurrencyPass &&
+              effectiveQuantity > 1 &&
+              (hasStripe || hasCreem || hasWaffoPancake) && (
+                <p className='text-muted-foreground text-xs'>
+                  {t(
+                    'Multi-unit day-pass orders are only supported via balance or Epay. Reduce quantity to 1 to use Stripe, Creem or Waffo Pancake.'
+                  )}
+                </p>
+              )}
             {(hasStripe || hasCreem || hasWaffoPancake) && (
               <div className='grid grid-cols-2 gap-2 sm:flex'>
                 {hasStripe && (
@@ -500,7 +730,13 @@ export function SubscriptionPurchaseDialog(props: Props) {
                     variant='outline'
                     className='flex-1'
                     onClick={handlePayStripe}
-                    disabled={paying || limitReached || eligibilityBlocked}
+                    disabled={
+                      paying ||
+                      limitReached ||
+                      eligibilityBlocked ||
+                      poolExhausted ||
+                      (isConcurrencyPass && effectiveQuantity > 1)
+                    }
                   >
                     Stripe
                   </Button>
@@ -510,7 +746,13 @@ export function SubscriptionPurchaseDialog(props: Props) {
                     variant='outline'
                     className='flex-1'
                     onClick={handlePayCreem}
-                    disabled={paying || limitReached || eligibilityBlocked}
+                    disabled={
+                      paying ||
+                      limitReached ||
+                      eligibilityBlocked ||
+                      poolExhausted ||
+                      (isConcurrencyPass && effectiveQuantity > 1)
+                    }
                   >
                     Creem
                   </Button>
@@ -520,7 +762,13 @@ export function SubscriptionPurchaseDialog(props: Props) {
                     variant='outline'
                     className='flex-1'
                     onClick={handlePayWaffoPancake}
-                    disabled={paying || limitReached || eligibilityBlocked}
+                    disabled={
+                      paying ||
+                      limitReached ||
+                      eligibilityBlocked ||
+                      poolExhausted ||
+                      (isConcurrencyPass && effectiveQuantity > 1)
+                    }
                   >
                     Waffo Pancake
                   </Button>
@@ -536,12 +784,18 @@ export function SubscriptionPurchaseDialog(props: Props) {
                   }))}
                   value={selectedEpayMethod}
                   onValueChange={(v) => v !== null && setSelectedEpayMethod(v)}
-                  disabled={limitReached || eligibilityBlocked}
+                  disabled={limitReached || eligibilityBlocked || poolExhausted}
                   className='flex-1'
                 />
                 <Button
                   onClick={handlePayEpay}
-                  disabled={paying || !selectedEpayMethod || limitReached || eligibilityBlocked}
+                  disabled={
+                    paying ||
+                    !selectedEpayMethod ||
+                    limitReached ||
+                    eligibilityBlocked ||
+                    poolExhausted
+                  }
                 >
                   {t('Pay')}
                 </Button>

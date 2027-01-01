@@ -52,10 +52,18 @@ export function getPlanFormSchema(t: TFunction) {
     allow_balance_pay: z.boolean(),
     allow_wallet_overflow: z.boolean(),
     max_purchase_per_user: z.coerce.number().min(0),
-    plan_type: z.enum(['standard', 'priority_pass', 'metered_token']),
+    plan_type: z.enum([
+      'standard',
+      'priority_pass',
+      'metered_token',
+      'concurrency_day_pass',
+    ]),
     meter_group: z.string().optional(),
     meter_models: z.string().optional(),
     meter_token_total: z.coerce.number().min(0).optional(),
+    concurrency_group: z.string().optional(),
+    concurrency_per_unit: z.coerce.number().min(1).optional(),
+    max_quantity_per_order: z.coerce.number().min(1).optional(),
     priority_enabled: z.boolean(),
     total_amount: z.coerce.number().min(0),
     upgrade_group: z.string().optional(),
@@ -124,6 +132,9 @@ export const PLAN_FORM_DEFAULTS: PlanFormValues = {
   meter_group: '',
   meter_models: '',
   meter_token_total: 0,
+  concurrency_group: '',
+  concurrency_per_unit: 1,
+  max_quantity_per_order: 1,
   priority_enabled: true,
   total_amount: 0,
   upgrade_group: '',
@@ -151,12 +162,17 @@ export function planToFormValues(plan: SubscriptionPlan): PlanFormValues {
     allow_wallet_overflow: plan.allow_wallet_overflow !== false,
     max_purchase_per_user: Number(plan.max_purchase_per_user || 0),
     plan_type:
-      plan.plan_type === 'priority_pass' || plan.plan_type === 'metered_token'
+      plan.plan_type === 'priority_pass' ||
+      plan.plan_type === 'metered_token' ||
+      plan.plan_type === 'concurrency_day_pass'
         ? plan.plan_type
         : 'standard',
     meter_group: plan.meter_group || '',
     meter_models: plan.meter_models || '',
     meter_token_total: Number(plan.meter_token_total || 0),
+    concurrency_group: plan.concurrency_group || '',
+    concurrency_per_unit: Number(plan.concurrency_per_unit || 1),
+    max_quantity_per_order: Number(plan.max_quantity_per_order || 1),
     priority_enabled: plan.priority_enabled !== false,
     total_amount: quotaUnitsToDollars(Number(plan.total_amount || 0)),
     upgrade_group: plan.upgrade_group || '',
@@ -198,21 +214,47 @@ export function formValuesToPlanPayload(values: PlanFormValues): PlanPayload {
       sort_order: Number(values.sort_order || 0),
       max_purchase_per_user: Number(values.max_purchase_per_user || 0),
       plan_type: values.plan_type || 'standard',
-      meter_group: values.meter_group || '',
-      meter_models: values.meter_models || '',
-      meter_token_total: Number(values.meter_token_total || 0),
+      meter_group:
+        values.plan_type === 'concurrency_day_pass'
+          ? ''
+          : values.meter_group || '',
+      meter_models:
+        values.plan_type === 'concurrency_day_pass'
+          ? ''
+          : values.meter_models || '',
+      meter_token_total:
+        values.plan_type === 'concurrency_day_pass'
+          ? 0
+          : Number(values.meter_token_total || 0),
+      concurrency_group:
+        values.plan_type === 'concurrency_day_pass'
+          ? values.concurrency_group || ''
+          : '',
+      concurrency_per_unit:
+        values.plan_type === 'concurrency_day_pass'
+          ? Math.max(1, Number(values.concurrency_per_unit || 1))
+          : 1,
+      max_quantity_per_order:
+        values.plan_type === 'concurrency_day_pass'
+          ? Math.max(1, Number(values.max_quantity_per_order || 1))
+          : 1,
       priority_enabled: values.priority_enabled !== false,
-      // 通行证与普通套餐额度口径一致（spec 238）：0 = 不限额度，任何小数都是真实额度。
-      total_amount: parseQuotaFromDollars(Number(values.total_amount || 0)),
-      // 通行证套餐不升级/降级分组：前端也强制清空，避免隐藏字段残留值触发后端校验。
+      // 并发日卡不按 token 计费，total_amount 固定为 0；其余套餐沿用额度口径（0=不限）。
+      total_amount:
+        values.plan_type === 'concurrency_day_pass'
+          ? 0
+          : parseQuotaFromDollars(Number(values.total_amount || 0)),
+      // 通行证、按量、日卡套餐不升级/降级分组：前端也强制清空，避免隐藏字段残留值触发后端校验。
       upgrade_group:
         values.plan_type === 'priority_pass' ||
-        values.plan_type === 'metered_token'
+        values.plan_type === 'metered_token' ||
+        values.plan_type === 'concurrency_day_pass'
           ? ''
           : values.upgrade_group || '',
       downgrade_group:
         values.plan_type === 'priority_pass' ||
-        values.plan_type === 'metered_token'
+        values.plan_type === 'metered_token' ||
+        values.plan_type === 'concurrency_day_pass'
           ? ''
           : values.downgrade_group || '',
       purchase_eligibility: serializePurchaseEligibilityRules(

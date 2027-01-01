@@ -21,10 +21,10 @@ import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { BadgeCell } from '@/components/data-table'
-import { Badge } from '@/components/ui/badge'
 import { GroupBadge } from '@/components/group-badge'
 import { StatusBadge } from '@/components/status-badge'
 import { TableId } from '@/components/table-id'
+import { Badge } from '@/components/ui/badge'
 import { formatQuota, formatTokens } from '@/lib/format'
 
 import { formatDuration, formatResetPeriod } from '../lib'
@@ -62,6 +62,11 @@ export function useSubscriptionsColumns(): ColumnDef<PlanRecord>[] {
                 {plan.plan_type === 'metered_token' && (
                   <Badge variant='secondary' className='h-4 px-1.5 text-[10px]'>
                     {t('Metered token')}
+                  </Badge>
+                )}
+                {plan.plan_type === 'concurrency_day_pass' && (
+                  <Badge variant='secondary' className='h-4 px-1.5 text-[10px]'>
+                    {t('Concurrency day pass')}
                   </Badge>
                 )}
               </div>
@@ -178,6 +183,13 @@ export function useSubscriptionsColumns(): ColumnDef<PlanRecord>[] {
         meta: { mobileHidden: true },
         cell: ({ row }) => {
           const plan = row.original.plan
+          if (plan.plan_type === 'concurrency_day_pass') {
+            return (
+              <span className='text-muted-foreground'>
+                {`${plan.concurrency_group || '—'} · ${Number(plan.concurrency_per_unit || 1)} ${t('slots/unit')}`}
+              </span>
+            )
+          }
           if (plan.plan_type === 'metered_token') {
             const meterTotal = Number(plan.meter_token_total || 0)
             return (

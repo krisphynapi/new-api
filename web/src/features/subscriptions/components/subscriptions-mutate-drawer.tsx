@@ -213,17 +213,31 @@ export function SubscriptionsMutateDrawer({
   const removeEligibilityRule = (index: number) =>
     setEligibilityRules(eligibilityRules.filter((_, i) => i !== index))
   const eligibilityUnitLabel = (type: PurchaseEligibilityRule['type']) => {
-    if (type === 'group_quota' || type === 'total_quota' || type === 'model_quota') {
+    if (
+      type === 'group_quota' ||
+      type === 'total_quota' ||
+      type === 'model_quota'
+    ) {
       return currencyLabel
     }
-    if (type === 'group_tokens' || type === 'total_tokens' || type === 'model_tokens') {
+    if (
+      type === 'group_tokens' ||
+      type === 'total_tokens' ||
+      type === 'model_tokens'
+    ) {
       return t('tokens')
     }
-    if (type === 'group_requests' || type === 'total_requests' || type === 'model_requests') {
+    if (
+      type === 'group_requests' ||
+      type === 'total_requests' ||
+      type === 'model_requests'
+    ) {
       return t('times')
     }
     if (type === 'registered_days' || type === 'active_days') return t('days')
-    if (type === 'quota_balance' || type === 'topup_amount') return currencyLabel
+    if (type === 'quota_balance' || type === 'topup_amount') {
+      return currencyLabel
+    }
     if (type === 'token_count') return t('keys')
     if (type === 'invited_users') return t('people')
     return t('times')
@@ -298,6 +312,33 @@ export function SubscriptionsMutateDrawer({
   const resetPeriod = form.watch('quota_reset_period')
   const isPriorityPass = form.watch('plan_type') === 'priority_pass'
   const isMeteredToken = form.watch('plan_type') === 'metered_token'
+  const isConcurrencyDayPass =
+    form.watch('plan_type') === 'concurrency_day_pass'
+  const watchedPlanType = form.watch('plan_type')
+  const planTypeLabelMap: Record<string, string> = {
+    priority_pass: t('Priority pass'),
+    metered_token: t('Metered token plan'),
+    concurrency_day_pass: t('Concurrency day pass'),
+    standard: t('Quota plan (standard)'),
+  }
+  const selectedPlanTypeLabel =
+    planTypeLabelMap[watchedPlanType || 'standard'] ||
+    t('Quota plan (standard)')
+  const planTypeDescriptionMap: Record<string, string> = {
+    priority_pass: t(
+      'Priority pass grants queue priority only: no quota, no group upgrade.'
+    ),
+    metered_token: t(
+      'Metered token plan bills by weighted tokens for a group and selected models.'
+    ),
+    concurrency_day_pass: t(
+      'Concurrency day pass: unlimited tokens in a dedicated group for the pass duration; only concurrent in-flight requests are limited per user.'
+    ),
+    standard: t('Quota plan consumes subscription quota for billing.'),
+  }
+  const selectedPlanTypeDescription =
+    planTypeDescriptionMap[watchedPlanType || 'standard'] ||
+    t('Quota plan consumes subscription quota for billing.')
   // Gate "+ Create on Pancake" on the same checks the mint handler runs.
   const watchedMeterGroup = form.watch('meter_group')
   useEffect(() => {
@@ -328,17 +369,16 @@ export function SubscriptionsMutateDrawer({
     )
     const keyword = meterModelSearch.trim().toLowerCase()
     const available = keyword
-      ? meterGroupModels.filter((name) =>
-          name.toLowerCase().includes(keyword)
-        )
+      ? meterGroupModels.filter((name) => name.toLowerCase().includes(keyword))
       : []
-    return Array.from(selected)
-      .concat(available.filter((name) => !selected.has(name)))
-      .sort((a, b) => {
-        if (selected.has(a) && !selected.has(b)) return -1
-        if (!selected.has(a) && selected.has(b)) return 1
-        return a.localeCompare(b)
-      })
+    return [
+      ...selected,
+      ...available.filter((name) => !selected.has(name)),
+    ].sort((a, b) => {
+      if (selected.has(a) && !selected.has(b)) return -1
+      if (!selected.has(a) && selected.has(b)) return 1
+      return a.localeCompare(b)
+    })
   }, [meterGroupModels, meterModelSearch, watchedMeterModels])
   const watchedTitle = form.watch('title')
   const watchedPrice = form.watch('price_amount')
@@ -502,18 +542,34 @@ export function SubscriptionsMutateDrawer({
                   <FormItem>
                     <FormLabel>{t('Plan type')}</FormLabel>
                     <Select
-                      onValueChange={field.onChange}
+                      onValueChange={(value) => {
+                        field.onChange(value)
+                        if (value === 'concurrency_day_pass') {
+                          form.setValue('duration_unit', 'day', {
+                            shouldDirty: true,
+                          })
+                          form.setValue('duration_value', 1, {
+                            shouldDirty: true,
+                          })
+                          form.setValue('quota_reset_period', 'never', {
+                            shouldDirty: true,
+                          })
+                          form.setValue('total_amount', 0, {
+                            shouldDirty: true,
+                          })
+                          form.setValue('upgrade_group', '', {
+                            shouldDirty: true,
+                          })
+                          form.setValue('downgrade_group', '', {
+                            shouldDirty: true,
+                          })
+                        }
+                      }}
                       value={field.value || 'standard'}
                     >
                       <FormControl>
                         <SelectTrigger>
-                          <SelectValue>
-                            {field.value === 'priority_pass'
-                              ? t('Priority pass')
-                              : field.value === 'metered_token'
-                                ? t('Metered token plan')
-                                : t('Quota plan (standard)')}
-                          </SelectValue>
+                          <SelectValue>{selectedPlanTypeLabel}</SelectValue>
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
@@ -526,20 +582,13 @@ export function SubscriptionsMutateDrawer({
                         <SelectItem value='metered_token'>
                           {t('Metered token plan')}
                         </SelectItem>
+                        <SelectItem value='concurrency_day_pass'>
+                          {t('Concurrency day pass')}
+                        </SelectItem>
                       </SelectContent>
                     </Select>
                     <FormDescription>
-                      {field.value === 'priority_pass'
-                        ? t(
-                            'Priority pass grants queue priority only: no quota, no group upgrade.'
-                          )
-                        : field.value === 'metered_token'
-                          ? t(
-                              'Metered token plan bills by weighted tokens for a group and selected models.'
-                            )
-                          : t(
-                              'Quota plan consumes subscription quota for billing.'
-                            )}
+                      {selectedPlanTypeDescription}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -547,7 +596,7 @@ export function SubscriptionsMutateDrawer({
               />
 
               {isMeteredToken && (
-                <div className='grid gap-3 rounded-lg border bg-muted/40 p-3'>
+                <div className='bg-muted/40 grid gap-3 rounded-lg border p-3'>
                   <FormField
                     control={form.control}
                     name='meter_group'
@@ -579,7 +628,9 @@ export function SubscriptionsMutateDrawer({
                     name='meter_models'
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>{t('Metered models (comma separated)')}</FormLabel>
+                        <FormLabel>
+                          {t('Metered models (comma separated)')}
+                        </FormLabel>
                         <FormControl>
                           <div className='space-y-2'>
                             <Input
@@ -612,11 +663,12 @@ export function SubscriptionsMutateDrawer({
                                             .map((item) => item.trim())
                                             .filter(Boolean)
                                         )
-                                        if (values.has(name)) values.delete(name)
-                                        else values.add(name)
-                                        field.onChange(
-                                          Array.from(values).join(', ')
-                                        )
+                                        if (values.has(name)) {
+                                          values.delete(name)
+                                        } else {
+                                          values.add(name)
+                                        }
+                                        field.onChange([...values].join(', '))
                                       }}
                                       className={cn(
                                         'rounded-full border px-2.5 py-1 text-xs transition-colors',
@@ -639,7 +691,9 @@ export function SubscriptionsMutateDrawer({
                           </div>
                         </FormControl>
                         <FormDescription>
-                          {t('Only requests matching both group and model use this plan.')}
+                          {t(
+                            'Only requests matching both group and model use this plan.'
+                          )}
                         </FormDescription>
                         <FormMessage />
                       </FormItem>
@@ -655,7 +709,130 @@ export function SubscriptionsMutateDrawer({
                           <Input type='number' min='0' {...field} />
                         </FormControl>
                         <FormDescription>
-                          {t('Weighted tokens available in this subscription period.')}
+                          {t(
+                            'Weighted tokens available in this subscription period.'
+                          )}
+                        </FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
+              )}
+
+              {isConcurrencyDayPass && (
+                <div className='bg-muted/40 grid gap-3 rounded-lg border p-3'>
+                  <FormField
+                    control={form.control}
+                    name='concurrency_group'
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('Dedicated group')}</FormLabel>
+                        <FormControl>
+                          <Combobox
+                            options={groupOptions.map((group) => ({
+                              label: group,
+                              value: group,
+                            }))}
+                            allowCustomValue
+                            value={field.value || ''}
+                            onValueChange={(value) =>
+                              field.onChange(value ?? '')
+                            }
+                            placeholder={t('Search group…')}
+                            searchPlaceholder={t('Search group…')}
+                            emptyText={t('No group found')}
+                          />
+                        </FormControl>
+                        <FormDescription>
+                          {t(
+                            'The group must already exist in GroupRatio. Active passes unlock this group dynamically without changing the user group.'
+                          )}
+                        </FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
+                    <FormField
+                      control={form.control}
+                      name='concurrency_per_unit'
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>{t('Slots per unit')}</FormLabel>
+                          <FormControl>
+                            <Input
+                              type='number'
+                              min={1}
+                              max={1000}
+                              {...field}
+                              onChange={(e) =>
+                                field.onChange(
+                                  Number.parseInt(e.target.value, 10) || 1
+                                )
+                              }
+                            />
+                          </FormControl>
+                          <FormDescription>
+                            {t(
+                              'Concurrent requests granted per purchased quantity unit.'
+                            )}
+                          </FormDescription>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={form.control}
+                      name='max_quantity_per_order'
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>{t('Max quantity per order')}</FormLabel>
+                          <FormControl>
+                            <Input
+                              type='number'
+                              min={1}
+                              max={1000}
+                              {...field}
+                              onChange={(e) =>
+                                field.onChange(
+                                  Number.parseInt(e.target.value, 10) || 1
+                                )
+                              }
+                            />
+                          </FormControl>
+                          <FormDescription>
+                            {t(
+                              'Maximum number of units a user can buy in one order.'
+                            )}
+                          </FormDescription>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </div>
+                  <FormField
+                    control={form.control}
+                    name='max_purchase_per_user'
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('Purchase Limit')}</FormLabel>
+                        <FormControl>
+                          <Input
+                            type='number'
+                            min={0}
+                            {...field}
+                            onChange={(e) =>
+                              field.onChange(
+                                Number.parseInt(e.target.value, 10) || 0
+                              )
+                            }
+                          />
+                        </FormControl>
+                        <FormDescription>
+                          {t(
+                            '0 means unlimited. For day passes, only currently active passes count.'
+                          )}
                         </FormDescription>
                         <FormMessage />
                       </FormItem>
@@ -770,50 +947,50 @@ export function SubscriptionsMutateDrawer({
                   </div>
                 </div>
 
-                {!isMeteredToken && (
-                <FormField
-                  control={form.control}
-                  name='total_amount'
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>
-                        {t('Quota ({{currency}})', {
-                          currency: currencyLabel,
-                        })}
-                      </FormLabel>
-                      <FormControl>
-                        <Input
-                          {...field}
-                          type='number'
-                          min={0}
-                          step={tokensOnly ? 1 : 0.01}
-                          placeholder={
-                            tokensOnly
-                              ? t('Enter quota in tokens')
-                              : t('Enter quota in {{currency}}', {
-                                  currency: currencyLabel,
-                                })
-                          }
-                          onChange={(e) =>
-                            field.onChange(
-                              Number.parseFloat(e.target.value) || 0
-                            )
-                          }
-                        />
-                      </FormControl>
-                      <FormDescription>
-                        {isPriorityPass
-                          ? t(
-                              'Quota included in the plan, usable per billing period. 0 means unlimited, just like other plans; any positive amount (e.g. 0.01) sets a real quota limit. Priority passes additionally grant queue priority.'
-                            )
-                          : t(
-                              'Total quota included in the plan, usable per billing period. 0 means unlimited.'
-                            )}
-                      </FormDescription>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
+                {!isMeteredToken && !isConcurrencyDayPass && (
+                  <FormField
+                    control={form.control}
+                    name='total_amount'
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>
+                          {t('Quota ({{currency}})', {
+                            currency: currencyLabel,
+                          })}
+                        </FormLabel>
+                        <FormControl>
+                          <Input
+                            {...field}
+                            type='number'
+                            min={0}
+                            step={tokensOnly ? 1 : 0.01}
+                            placeholder={
+                              tokensOnly
+                                ? t('Enter quota in tokens')
+                                : t('Enter quota in {{currency}}', {
+                                    currency: currencyLabel,
+                                  })
+                            }
+                            onChange={(e) =>
+                              field.onChange(
+                                Number.parseFloat(e.target.value) || 0
+                              )
+                            }
+                          />
+                        </FormControl>
+                        <FormDescription>
+                          {isPriorityPass
+                            ? t(
+                                'Quota included in the plan, usable per billing period. 0 means unlimited, just like other plans; any positive amount (e.g. 0.01) sets a real quota limit. Priority passes additionally grant queue priority.'
+                              )
+                            : t(
+                                'Total quota included in the plan, usable per billing period. 0 means unlimited.'
+                              )}
+                        </FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
                 )}
 
                 {isPriorityPass && (
@@ -842,98 +1019,100 @@ export function SubscriptionsMutateDrawer({
                 )}
               </div>
 
-              {!isMeteredToken && (
-              <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
-                <FormField
-                  control={form.control}
-                  name='upgrade_group'
-                  render={({ field }) => (
-                    <FormItem className={isPriorityPass ? 'hidden' : undefined}>
-                      <FormLabel>{t('Upgrade Group')}</FormLabel>
-                      <FormControl>
-                        <Combobox
-                          options={[
-                            { value: '__none__', label: t('No Upgrade') },
-                            ...groupOptions.map((g) => ({
-                              value: g,
-                              label: g,
-                            })),
-                          ]}
-                          onValueChange={(v) =>
-                            field.onChange(v === '__none__' ? '' : v)
-                          }
-                          value={field.value || ''}
-                          className='w-full'
-                          placeholder={t('No Upgrade')}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
+              {!isMeteredToken && !isConcurrencyDayPass && (
+                <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
+                  <FormField
+                    control={form.control}
+                    name='upgrade_group'
+                    render={({ field }) => (
+                      <FormItem
+                        className={isPriorityPass ? 'hidden' : undefined}
+                      >
+                        <FormLabel>{t('Upgrade Group')}</FormLabel>
+                        <FormControl>
+                          <Combobox
+                            options={[
+                              { value: '__none__', label: t('No Upgrade') },
+                              ...groupOptions.map((g) => ({
+                                value: g,
+                                label: g,
+                              })),
+                            ]}
+                            onValueChange={(v) =>
+                              field.onChange(v === '__none__' ? '' : v)
+                            }
+                            value={field.value || ''}
+                            className='w-full'
+                            placeholder={t('No Upgrade')}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
 
-                <FormField
-                  control={form.control}
-                  name='downgrade_group'
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>{t('Downgrade Group')}</FormLabel>
-                      <FormControl>
-                        <Combobox
-                          options={[
-                            {
-                              value: '__none__',
-                              label: t('Downgrade to pre-purchase group'),
-                            },
-                            ...groupOptions.map((g) => ({
-                              value: g,
-                              label: g,
-                            })),
-                          ]}
-                          onValueChange={(v) =>
-                            field.onChange(v === '__none__' ? '' : v)
-                          }
-                          value={field.value || ''}
-                          className='w-full'
-                          placeholder={t('Downgrade to pre-purchase group')}
-                        />
-                      </FormControl>
-                      <FormDescription>
-                        {t(
-                          'Downgrade to this group after the subscription expires'
-                        )}
-                      </FormDescription>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
+                  <FormField
+                    control={form.control}
+                    name='downgrade_group'
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('Downgrade Group')}</FormLabel>
+                        <FormControl>
+                          <Combobox
+                            options={[
+                              {
+                                value: '__none__',
+                                label: t('Downgrade to pre-purchase group'),
+                              },
+                              ...groupOptions.map((g) => ({
+                                value: g,
+                                label: g,
+                              })),
+                            ]}
+                            onValueChange={(v) =>
+                              field.onChange(v === '__none__' ? '' : v)
+                            }
+                            value={field.value || ''}
+                            className='w-full'
+                            placeholder={t('Downgrade to pre-purchase group')}
+                          />
+                        </FormControl>
+                        <FormDescription>
+                          {t(
+                            'Downgrade to this group after the subscription expires'
+                          )}
+                        </FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
 
-                <FormField
-                  control={form.control}
-                  name='max_purchase_per_user'
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>{t('Purchase Limit')}</FormLabel>
-                      <FormControl>
-                        <Input
-                          {...field}
-                          type='number'
-                          min={0}
-                          onChange={(e) =>
-                            field.onChange(
-                              Number.parseInt(e.target.value, 10) || 0
-                            )
-                          }
-                        />
-                      </FormControl>
-                      <FormDescription>
-                        {t('0 means unlimited')}
-                      </FormDescription>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              </div>
+                  <FormField
+                    control={form.control}
+                    name='max_purchase_per_user'
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('Purchase Limit')}</FormLabel>
+                        <FormControl>
+                          <Input
+                            {...field}
+                            type='number'
+                            min={0}
+                            onChange={(e) =>
+                              field.onChange(
+                                Number.parseInt(e.target.value, 10) || 0
+                              )
+                            }
+                          />
+                        </FormControl>
+                        <FormDescription>
+                          {t('0 means unlimited')}
+                        </FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
               )}
 
               <FormItem className='space-y-2'>
@@ -1061,12 +1240,18 @@ export function SubscriptionsMutateDrawer({
                             </span>
                             <Select
                               items={[
-                                { value: 'all', label: t('eligibility_range_all') },
+                                {
+                                  value: 'all',
+                                  label: t('eligibility_range_all'),
+                                },
                                 {
                                   value: 'recent',
                                   label: t('eligibility_range_recent'),
                                 },
-                                { value: 'week', label: t('eligibility_range_week') },
+                                {
+                                  value: 'week',
+                                  label: t('eligibility_range_week'),
+                                },
                                 {
                                   value: 'month',
                                   label: t('eligibility_range_month'),
@@ -1080,9 +1265,10 @@ export function SubscriptionsMutateDrawer({
                               onValueChange={(value) => {
                                 if (!value) return
                                 const nextRange = value as EligibilityRangeType
-                                const patch: Partial<PurchaseEligibilityRule> = {
-                                  range: nextRange,
-                                }
+                                const patch: Partial<PurchaseEligibilityRule> =
+                                  {
+                                    range: nextRange,
+                                  }
                                 // 切到 recent 且原来没设数量时给个默认值
                                 if (
                                   nextRange === 'recent' &&
@@ -1231,9 +1417,7 @@ export function SubscriptionsMutateDrawer({
                               <SelectItem value='gt'>
                                 &gt; {t('op_gt')}
                               </SelectItem>
-                              <SelectItem value='eq'>
-                                = {t('op_eq')}
-                              </SelectItem>
+                              <SelectItem value='eq'>= {t('op_eq')}</SelectItem>
                               <SelectItem value='lte'>
                                 ≤ {t('op_lte')}
                               </SelectItem>
@@ -1334,24 +1518,24 @@ export function SubscriptionsMutateDrawer({
                   )}
                 />
 
-                {!isMeteredToken && (
-                <FormField
-                  control={form.control}
-                  name='allow_wallet_overflow'
-                  render={({ field }) => (
-                    <FormItem className={sideDrawerSwitchItemClassName()}>
-                      <FormLabel className='!mt-0'>
-                        {t('Allow wallet balance after quota used up')}
-                      </FormLabel>
-                      <FormControl>
-                        <Switch
-                          checked={field.value}
-                          onCheckedChange={field.onChange}
-                        />
-                      </FormControl>
-                    </FormItem>
-                  )}
-                />
+                {!isMeteredToken && !isConcurrencyDayPass && (
+                  <FormField
+                    control={form.control}
+                    name='allow_wallet_overflow'
+                    render={({ field }) => (
+                      <FormItem className={sideDrawerSwitchItemClassName()}>
+                        <FormLabel className='!mt-0'>
+                          {t('Allow wallet balance after quota used up')}
+                        </FormLabel>
+                        <FormControl>
+                          <Switch
+                            checked={field.value}
+                            onCheckedChange={field.onChange}
+                          />
+                        </FormControl>
+                      </FormItem>
+                    )}
+                  />
                 )}
               </div>
             </SideDrawerSection>
@@ -1451,75 +1635,75 @@ export function SubscriptionsMutateDrawer({
             </SideDrawerSection>
 
             {/* Quota Reset */}
-            {!isMeteredToken && (
-            <SideDrawerSection>
-              <h3 className='flex items-center gap-2 text-sm font-medium'>
-                <IconBadge tone='success' size='xs'>
-                  <RefreshCw />
-                </IconBadge>
-                {t('Quota Reset')}
-              </h3>
+            {!isMeteredToken && !isConcurrencyDayPass && (
+              <SideDrawerSection>
+                <h3 className='flex items-center gap-2 text-sm font-medium'>
+                  <IconBadge tone='success' size='xs'>
+                    <RefreshCw />
+                  </IconBadge>
+                  {t('Quota Reset')}
+                </h3>
 
-              <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
-                <FormField
-                  control={form.control}
-                  name='quota_reset_period'
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>{t('Reset Cycle')}</FormLabel>
-                      <Select
-                        items={resetPeriodOpts.map((o) => ({
-                          value: o.value,
-                          label: o.label,
-                        }))}
-                        onValueChange={field.onChange}
-                        value={field.value}
-                      >
+                <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
+                  <FormField
+                    control={form.control}
+                    name='quota_reset_period'
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('Reset Cycle')}</FormLabel>
+                        <Select
+                          items={resetPeriodOpts.map((o) => ({
+                            value: o.value,
+                            label: o.label,
+                          }))}
+                          onValueChange={field.onChange}
+                          value={field.value}
+                        >
+                          <FormControl>
+                            <SelectTrigger>
+                              <SelectValue />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent alignItemWithTrigger={false}>
+                            <SelectGroup>
+                              {resetPeriodOpts.map((o) => (
+                                <SelectItem key={o.value} value={o.value}>
+                                  {o.label}
+                                </SelectItem>
+                              ))}
+                            </SelectGroup>
+                          </SelectContent>
+                        </Select>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name='quota_reset_custom_seconds'
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('Custom Seconds')}</FormLabel>
                         <FormControl>
-                          <SelectTrigger>
-                            <SelectValue />
-                          </SelectTrigger>
+                          <Input
+                            {...field}
+                            type='number'
+                            min={0}
+                            disabled={resetPeriod !== 'custom'}
+                            onChange={(e) =>
+                              field.onChange(
+                                Number.parseInt(e.target.value, 10) || 0
+                              )
+                            }
+                          />
                         </FormControl>
-                        <SelectContent alignItemWithTrigger={false}>
-                          <SelectGroup>
-                            {resetPeriodOpts.map((o) => (
-                              <SelectItem key={o.value} value={o.value}>
-                                {o.label}
-                              </SelectItem>
-                            ))}
-                          </SelectGroup>
-                        </SelectContent>
-                      </Select>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
-                  name='quota_reset_custom_seconds'
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>{t('Custom Seconds')}</FormLabel>
-                      <FormControl>
-                        <Input
-                          {...field}
-                          type='number'
-                          min={0}
-                          disabled={resetPeriod !== 'custom'}
-                          onChange={(e) =>
-                            field.onChange(
-                              Number.parseInt(e.target.value, 10) || 0
-                            )
-                          }
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              </div>
-            </SideDrawerSection>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
+              </SideDrawerSection>
             )}
 
             {/* Payment Config */}

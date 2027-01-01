@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -17,7 +18,8 @@ import (
 )
 
 type SubscriptionWaffoPancakePayRequest struct {
-	PlanId int `json:"plan_id"`
+	PlanId   int `json:"plan_id"`
+	Quantity int `json:"quantity"`
 }
 
 func SubscriptionRequestWaffoPancakePay(c *gin.Context) {
@@ -38,6 +40,10 @@ func SubscriptionRequestWaffoPancakePay(c *gin.Context) {
 	}
 	if !plan.Enabled {
 		common.ApiErrorT(c, "Subscription plan is not enabled")
+		return
+	}
+	if req.Quantity > 1 {
+		common.ApiErrorMsg(c, "该支付方式使用固定商品价格，不支持一次购买多份，请使用余额或易支付，或分多次购买")
 		return
 	}
 	if strings.TrimSpace(plan.WaffoPancakeProductId) == "" {
@@ -68,7 +74,7 @@ func SubscriptionRequestWaffoPancakePay(c *gin.Context) {
 	}
 
 	if plan.MaxPurchasePerUser > 0 {
-		count, err := model.CountUserSubscriptionsByPlan(userId, plan.Id)
+		count, err := countUserSubscriptionsForLimit(userId, plan)
 		if err != nil {
 			common.ApiError(c, err)
 			return
@@ -86,6 +92,7 @@ func SubscriptionRequestWaffoPancakePay(c *gin.Context) {
 	order := &model.SubscriptionOrder{
 		UserId:          userId,
 		PlanId:          plan.Id,
+		Quantity:        1,
 		Money:           plan.PriceAmount,
 		TradeNo:         tradeNo,
 		PaymentMethod:   model.PaymentMethodWaffoPancake,
@@ -93,7 +100,11 @@ func SubscriptionRequestWaffoPancakePay(c *gin.Context) {
 		CreateTime:      time.Now().Unix(),
 		Status:          common.TopUpStatusPending,
 	}
-	if err := order.Insert(); err != nil {
+	if err := model.CreateSubscriptionOrderWithPoolGuard(order, plan); err != nil {
+		if errors.Is(err, model.ErrConcurrencyPassPoolNotConfigured) || errors.Is(err, model.ErrConcurrencyPassPoolExhausted) {
+			common.ApiErrorMsg(c, err.Error())
+			return
+		}
 		logger.LogError(c.Request.Context(), common.LogText("Waffo Pancake failed to create subscription order user_id=%d plan_id=%d trade_no=%s error=%q", userId, plan.Id, tradeNo, err.Error()))
 		paymentError(c, common.NewMessage("Failed to create order"))
 		return

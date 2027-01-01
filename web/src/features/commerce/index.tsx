@@ -34,6 +34,7 @@ import {
 } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { TitledCard } from '@/components/ui/titled-card'
+import { ConcurrencyPassPoolsPanel } from '@/features/concurrency-pass/admin-pools-panel'
 import { ForbiddenError } from '@/features/errors/forbidden'
 import { RedemptionsDialogs } from '@/features/redemption-codes/components/redemptions-dialogs'
 import { RedemptionsPrimaryButtons } from '@/features/redemption-codes/components/redemptions-primary-buttons'
@@ -211,6 +212,7 @@ function PlansSection() {
           )}
         </div>
       ) : null}
+      <ConcurrencyPassPoolsPanel />
       <SubscriptionsTable />
       <SubscriptionsDialogs />
     </div>

@@ -740,7 +740,13 @@ func TokenAuth() func(c *gin.Context) {
 				// 管理员/root 不受「用户可选分组」白名单限制：即使某分组在
 				// UserUsableGroups 里被取消勾选，管理员自己建的令牌仍可用它。
 				// 分组是否真实存在仍由下面的 ContainsGroupRatio 保证。
-				if userCache.Role < common.RoleAdminUser {
+				if model.IsConcurrencyPassGroup(tokenGroup) {
+					// 并发日卡分组是动态权限：无论角色，只有当前持有有效日卡才允许使用。
+					if !service.GroupInUserUsableGroupsForUser(token.UserId, userGroup, tokenGroup) {
+						abortWithOpenAiMessage(c, http.StatusForbidden, "该分组需要有效的并发日卡，请先购买或续费日卡")
+						return
+					}
+				} else if userCache.Role < common.RoleAdminUser {
 					if _, ok := service.GetUserUsableGroups(userGroup)[tokenGroup]; !ok {
 						abortWithOpenAiMessage(c, http.StatusForbidden, i18n.T(c, i18n.MsgAuthTokenGroupForbidden, map[string]any{"Group": tokenGroup}))
 						return

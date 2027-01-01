@@ -40,17 +40,17 @@ func TestPlaygroundGroupAllowedRespectsAdminRole(t *testing.T) {
 	assert.NoError(t, ratio_setting.UpdateGroupRatioByJSONString(toJSON(seeded)))
 
 	// 管理员与 root：真实存在的分组都放行
-	assert.True(t, playgroundGroupAllowed(common.RoleAdminUser, userGroup, notInWhitelist))
-	assert.True(t, playgroundGroupAllowed(common.RoleRootUser, userGroup, notInWhitelist))
+	assert.True(t, playgroundGroupAllowed(0, common.RoleAdminUser, userGroup, notInWhitelist))
+	assert.True(t, playgroundGroupAllowed(0, common.RoleRootUser, userGroup, notInWhitelist))
 
 	// 普通用户：仍受白名单约束
-	assert.False(t, playgroundGroupAllowed(common.RoleCommonUser, userGroup, notInWhitelist))
-	assert.True(t, playgroundGroupAllowed(common.RoleCommonUser, userGroup, inWhitelist))
+	assert.False(t, playgroundGroupAllowed(0, common.RoleCommonUser, userGroup, notInWhitelist))
+	assert.True(t, playgroundGroupAllowed(0, common.RoleCommonUser, userGroup, inWhitelist))
 
 	// 自身分组、空分组照旧放行
-	assert.True(t, playgroundGroupAllowed(common.RoleCommonUser, userGroup, userGroup))
-	assert.True(t, playgroundGroupAllowed(common.RoleCommonUser, userGroup, ""))
+	assert.True(t, playgroundGroupAllowed(0, common.RoleCommonUser, userGroup, userGroup))
+	assert.True(t, playgroundGroupAllowed(0, common.RoleCommonUser, userGroup, ""))
 
 	// 管理员也不能用 GroupRatio 里不存在的分组
-	assert.False(t, playgroundGroupAllowed(common.RoleRootUser, userGroup, "sg-does-not-exist"))
+	assert.False(t, playgroundGroupAllowed(0, common.RoleRootUser, userGroup, "sg-does-not-exist"))
 }

@@ -77,6 +77,10 @@ func GetUserUsableGroups(userGroup string) map[string]string {
 		if _, exists := ratioCopy[name]; !exists {
 			delete(groupsCopy, name)
 		}
+		// 并发日卡分组只对持有有效日卡的用户动态开放，不进入静态白名单。
+		if model.IsConcurrencyPassGroup(name) {
+			delete(groupsCopy, name)
+		}
 	}
 
 	return groupsCopy
@@ -183,12 +187,72 @@ func GetUsableGroupsForRole(userGroup string, role int) map[string]string {
 		usable := setting.GetUserUsableGroupsCopy()
 		for name, ratio := range ratio_setting.GetGroupRatioCopy() {
 			_ = ratio
+			if model.IsConcurrencyPassGroup(name) {
+				continue
+			}
 			desc := usable[name]
 			out[name] = desc
 		}
 		return out
 	}
 	return GetUserUsableGroups(userGroup)
+}
+
+// addConcurrencyPassGroupsForUser dynamically adds day-pass groups that the
+// user currently holds an active entitlement for. Base usable-group functions
+// deliberately strip day-pass groups so they never leak to non-holders.
+func addConcurrencyPassGroupsForUser(userId int, groups map[string]string) map[string]string {
+	if groups == nil {
+		return groups
+	}
+	if userId <= 0 {
+		return groups
+	}
+	entitlements, err := model.GetUserConcurrencyPassEntitlements(userId)
+	if err != nil {
+		common.SysLog(common.LogText("failed to load concurrency pass entitlements for user %d: %v", userId, err))
+		return groups
+	}
+	for group := range entitlements {
+		if group == "" || !ratio_setting.ContainsGroupRatio(group) {
+			continue
+		}
+		if _, exists := groups[group]; exists {
+			continue
+		}
+		desc := setting.GetUserUsableGroupsCopy()[group]
+		if desc == "" {
+			desc = "Concurrency day pass"
+		}
+		groups[group] = desc
+	}
+	return groups
+}
+
+// GetUsableGroupsForUser returns role-aware usable groups plus the day-pass
+// groups currently active for this user.
+func GetUsableGroupsForUser(userId int, userGroup string, role int) map[string]string {
+	return addConcurrencyPassGroupsForUser(userId, GetUsableGroupsForRole(userGroup, role))
+}
+
+// GroupInUserUsableGroupsForUser reports whether a user may select group,
+// taking active concurrency day passes into account.
+func GroupInUserUsableGroupsForUser(userId int, userGroup, groupName string) bool {
+	if groupName == "" {
+		return false
+	}
+	if _, ok := GetUserUsableGroups(userGroup)[groupName]; ok {
+		return true
+	}
+	if !model.IsConcurrencyPassGroup(groupName) || !ratio_setting.ContainsGroupRatio(groupName) {
+		return false
+	}
+	entitlements, err := model.GetUserConcurrencyPassEntitlements(userId)
+	if err != nil {
+		return false
+	}
+	_, ok := entitlements[groupName]
+	return ok
 }
 
 // GetUserAutoGroupsForRole 同 GetUserAutoGroup，但管理员可用所有真实分组。

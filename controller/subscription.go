@@ -26,7 +26,66 @@ type BillingPreferenceRequest struct {
 }
 
 type SubscriptionBalancePayRequest struct {
-	PlanId int `json:"plan_id"`
+	PlanId   int `json:"plan_id"`
+	Quantity int `json:"quantity"`
+}
+
+// normalizeSubscriptionQuantity normalizes and validates the purchase quantity.
+// Only concurrency day passes support buying multiple units per order.
+func normalizeSubscriptionQuantity(plan *model.SubscriptionPlan, quantity int) (int, error) {
+	if plan == nil {
+		return 0, errors.New("invalid plan")
+	}
+	if !plan.IsConcurrencyDayPass() {
+		if quantity > 1 {
+			return 0, errors.New("该套餐不支持一次购买多份")
+		}
+		return 1, nil
+	}
+	plan.NormalizeDefaults()
+	if quantity <= 0 {
+		quantity = 1
+	}
+	if quantity > 1000 {
+		return 0, errors.New("单次购买数量过大")
+	}
+	if plan.MaxQuantityPerOrder > 0 && quantity > plan.MaxQuantityPerOrder {
+		return 0, fmt.Errorf("该日卡单次最多购买 %d 份", plan.MaxQuantityPerOrder)
+	}
+	return quantity, nil
+}
+
+func countUserSubscriptionsForLimit(userId int, plan *model.SubscriptionPlan) (int64, error) {
+	if plan != nil && plan.IsConcurrencyDayPass() {
+		return model.CountUserActiveSubscriptionsByPlan(userId, plan.Id)
+	}
+	return model.CountUserSubscriptionsByPlan(userId, plan.Id)
+}
+
+func validateConcurrencyPassPlan(plan *model.SubscriptionPlan) error {
+	if plan == nil || !plan.IsConcurrencyDayPass() {
+		return nil
+	}
+	plan.ConcurrencyGroup = strings.TrimSpace(plan.ConcurrencyGroup)
+	if plan.ConcurrencyGroup == "" {
+		return errors.New("并发日卡必须配置目标分组")
+	}
+	if _, ok := ratio_setting.GetGroupRatioCopy()[plan.ConcurrencyGroup]; !ok {
+		return fmt.Errorf("并发日卡目标分组不存在（请先在分组定价中创建）: %s", plan.ConcurrencyGroup)
+	}
+	if plan.ConcurrencyPerUnit <= 0 || plan.ConcurrencyPerUnit > 1000 {
+		return errors.New("每份日卡并发数必须在 1-1000 之间")
+	}
+	if plan.MaxQuantityPerOrder <= 0 || plan.MaxQuantityPerOrder > 1000 {
+		return errors.New("单次最大购买数量必须在 1-1000 之间")
+	}
+	if strings.TrimSpace(plan.UpgradeGroup) != "" || strings.TrimSpace(plan.DowngradeGroup) != "" {
+		return errors.New("并发日卡套餐不能设置升级/降级分组（按动态分组授权，不修改用户原分组）")
+	}
+	if strings.TrimSpace(plan.MeterGroup) != "" || strings.TrimSpace(plan.MeterModels) != "" {
+		return errors.New("并发日卡套餐不能同时配置按量 Token 字段")
+	}
+	return nil
 }
 
 // ---- User APIs ----
@@ -156,7 +215,12 @@ func SubscriptionRequestBalancePay(c *gin.Context) {
 		return
 	}
 
-	if err := model.PurchaseSubscriptionWithBalance(userId, req.PlanId); err != nil {
+	quantity, err := normalizeSubscriptionQuantity(plan, req.Quantity)
+	if err != nil {
+		common.ApiErrorMsg(c, err.Error())
+		return
+	}
+	if err := model.PurchaseSubscriptionWithBalance(userId, req.PlanId, quantity); err != nil {
 		common.ApiError(c, err)
 		return
 	}
@@ -223,14 +287,15 @@ func normalizeSubscriptionPlanType(plan *model.SubscriptionPlan) error {
 	switch planType {
 	case "":
 		planType = model.SubscriptionPlanTypeStandard
-	case model.SubscriptionPlanTypeStandard, model.SubscriptionPlanTypePriorityPass, model.SubscriptionPlanTypeMeteredToken:
+	case model.SubscriptionPlanTypeStandard, model.SubscriptionPlanTypePriorityPass, model.SubscriptionPlanTypeMeteredToken, model.SubscriptionPlanTypeConcurrencyDay:
 	default:
 		return errors.New("套餐类型不合法")
 	}
 	plan.PlanType = planType
+	plan.ConcurrencyGroup = strings.TrimSpace(plan.ConcurrencyGroup)
 
-	if plan.PlanType == model.SubscriptionPlanTypePriorityPass || plan.PlanType == model.SubscriptionPlanTypeMeteredToken {
-		// 通行证和按量 Token 套餐都不做分组升降级。
+	if plan.PlanType == model.SubscriptionPlanTypePriorityPass || plan.PlanType == model.SubscriptionPlanTypeMeteredToken || plan.PlanType == model.SubscriptionPlanTypeConcurrencyDay {
+		// 通行证、按量 Token 和并发日卡套餐都不做分组升降级（日卡按动态分组授权，不修改用户原分组）。
 		plan.UpgradeGroup = ""
 		plan.DowngradeGroup = ""
 	}
@@ -240,6 +305,27 @@ func normalizeSubscriptionPlanType(plan *model.SubscriptionPlan) error {
 		plan.QuotaResetPeriod = model.SubscriptionResetNever
 		plan.QuotaResetCustomSeconds = 0
 		plan.PriorityEnabled = nil
+	}
+	if plan.PlanType == model.SubscriptionPlanTypeConcurrencyDay {
+		// 并发日卡：零 quota、永久不重置、无按量 token 字段。
+		plan.TotalAmount = 0
+		plan.QuotaResetPeriod = model.SubscriptionResetNever
+		plan.QuotaResetCustomSeconds = 0
+		plan.PriorityEnabled = nil
+		plan.MeterGroup = ""
+		plan.MeterModels = ""
+		plan.MeterTokenTotal = 0
+		if plan.ConcurrencyPerUnit <= 0 {
+			plan.ConcurrencyPerUnit = 1
+		}
+		if plan.MaxQuantityPerOrder <= 0 {
+			plan.MaxQuantityPerOrder = 1
+		}
+	} else {
+		// 非日卡套餐清空并发日卡字段，避免切换类型后残留造成误授权。
+		plan.ConcurrencyGroup = ""
+		plan.ConcurrencyPerUnit = 1
+		plan.MaxQuantityPerOrder = 1
 	}
 	return nil
 }
@@ -300,6 +386,10 @@ func AdminCreateSubscriptionPlan(c *gin.Context) {
 		common.ApiErrorMsg(c, err.Error())
 		return
 	}
+	if err := validateConcurrencyPassPlan(&req.Plan); err != nil {
+		common.ApiErrorMsg(c, err.Error())
+		return
+	}
 	if err := validatePlanPurchaseEligibility(&req.Plan); err != nil {
 		common.ApiErrorMsg(c, err.Error())
 		return
@@ -323,6 +413,7 @@ func AdminCreateSubscriptionPlan(c *gin.Context) {
 		common.ApiErrorT(c, "Custom reset cycle must be greater than 0 seconds")
 		return
 	}
+	req.Plan.NormalizeDefaults()
 	err := model.DB.Create(&req.Plan).Error
 	if err != nil {
 		common.ApiError(c, err)
@@ -395,6 +486,10 @@ func AdminUpdateSubscriptionPlan(c *gin.Context) {
 		common.ApiErrorMsg(c, err.Error())
 		return
 	}
+	if err := validateConcurrencyPassPlan(&req.Plan); err != nil {
+		common.ApiErrorMsg(c, err.Error())
+		return
+	}
 	if err := validatePlanPurchaseEligibility(&req.Plan); err != nil {
 		common.ApiErrorMsg(c, err.Error())
 		return
@@ -446,6 +541,9 @@ func AdminUpdateSubscriptionPlan(c *gin.Context) {
 			"meter_token_total":          req.Plan.MeterTokenTotal,
 			"priority_enabled":           req.Plan.PriorityEnabled,
 			"priority_value":             req.Plan.PriorityValue,
+			"concurrency_group":          req.Plan.ConcurrencyGroup,
+			"concurrency_per_unit":       req.Plan.ConcurrencyPerUnit,
+			"max_quantity_per_order":     req.Plan.MaxQuantityPerOrder,
 			// spec 260：按支付方式定价（余额仍用 price_amount）
 			"payment_prices":       normalizePaymentPrices(req.Plan.PaymentPrices),
 			"purchase_eligibility": req.Plan.PurchaseEligibility,

@@ -115,7 +115,7 @@ func GetMediaGroups(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
-	usable := service.GetUsableGroupsForRole(userGroup, c.GetInt("role"))
+	usable := service.GetUsableGroupsForUser(userId, userGroup, c.GetInt("role"))
 	groups := make([]string, 0, len(usable))
 	for name := range usable {
 		if name == "auto" {
@@ -154,8 +154,7 @@ func playgroundGroupAllowedForUser(c *gin.Context, userId int, group string) boo
 	if err != nil {
 		return false
 	}
-	_, ok := service.GetUsableGroupsForRole(userGroup, c.GetInt("role"))[group]
-	return ok
+	return service.GroupInUserUsableGroupsForUser(userId, userGroup, group)
 }
 
 // GetGroupMediaVoices 代理上游音色列表，供媒体页音频处理选择音色。

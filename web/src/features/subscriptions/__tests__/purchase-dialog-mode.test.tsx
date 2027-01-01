@@ -17,6 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { cleanup, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 
 vi.mock('@/hooks/use-status', () => ({
@@ -84,4 +85,70 @@ test('选微信时隐藏余额支付区块', () => {
     />
   )
   expect(screen.queryByText('使用余额支付')).not.toBeInTheDocument()
+})
+
+const dayPassPlan = {
+  plan: {
+    id: 2,
+    title: 'DeepSeek 日卡',
+    subtitle: '',
+    price_amount: 3,
+    currency: 'USD',
+    duration_unit: 'day',
+    duration_value: 1,
+    quota_reset_period: 'never',
+    enabled: true,
+    sort_order: 0,
+    allow_balance_pay: true,
+    max_purchase_per_user: 0,
+    plan_type: 'concurrency_day_pass',
+    concurrency_group: 'deepseek-day',
+    concurrency_per_unit: 1,
+    max_quantity_per_order: 10,
+    total_amount: 0,
+  },
+} as never
+
+test('并发池售罄时禁用全部支付方式并提示', () => {
+  render(
+    <SubscriptionPurchaseDialog
+      open
+      onOpenChange={() => {}}
+      plan={dayPassPlan}
+      enableOnlineTopUp
+      epayMethods={epayMethods}
+      userQuota={999999999}
+      poolRemaining={0}
+      poolConfigured
+    />
+  )
+  expect(
+    screen.getByText(
+      'The concurrency pool for this group is sold out. No more passes can be purchased right now.'
+    )
+  ).toBeInTheDocument()
+  expect(
+    screen.getByRole('button', { name: 'Pay with Balance' })
+  ).toBeDisabled()
+  expect(screen.getByLabelText('Increase quantity')).toBeDisabled()
+})
+
+test('并发池余量限制购买份数上限', async () => {
+  const user = userEvent.setup()
+  render(
+    <SubscriptionPurchaseDialog
+      open
+      onOpenChange={() => {}}
+      plan={dayPassPlan}
+      enableOnlineTopUp
+      epayMethods={epayMethods}
+      userQuota={999999999}
+      poolRemaining={2}
+      poolConfigured
+    />
+  )
+  const plus = screen.getByLabelText('Increase quantity')
+  await user.click(plus)
+  expect(plus).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Pay with Balance' })).toBeEnabled()
 })
