@@ -24,7 +24,11 @@ const (
 	rawVersion     = 1
 	rawMaxBodySize = 64 << 20
 
-	rawIndexFlushDelay = 2 * time.Second
+	// rawIndexFlushInterval is the background pending-summary merge cadence.
+	rawIndexFlushInterval = time.Second
+	// rawPendingFlushThreshold triggers an immediate index flush once the
+	// pending summary set reaches this size.
+	rawPendingFlushThreshold = 200
 )
 
 // RawRecord is one gateway-to-upstream call. Request and Response keep the
@@ -363,14 +367,194 @@ var (
 	rawReconcileMu sync.Mutex
 	rawStore       = struct {
 		*rawDataMutex
-		loaded      bool
-		indexPath   string
-		stamp       rawIndexStamp
-		summaries   map[string]RawSummary
-		pendingSave bool
-		saveTimer   *time.Timer
+		loaded    bool
+		indexPath string
+		stamp     rawIndexStamp
+		summaries map[string]RawSummary
+		// mergedPendingIDs are the pending summary IDs overlaid during the
+		// last loadRawIndexLocked call. A successful save persists the whole
+		// summaries map, so exactly these pending entries can be cleared.
+		mergedPendingIDs []string
 	}{rawDataMutex: newRawDataMutex("raw-index.lock"), summaries: make(map[string]RawSummary)}
 )
+
+// rawCaptureJob is one finished capture waiting for background processing.
+// It carries an immutable deep-copied snapshot; all heavy building happens
+// on the worker.
+type rawCaptureJob struct {
+	snapshot *rawCaptureSnapshot
+}
+
+// rawAsync holds the unbounded in-process capture queue and the pending index
+// summaries. The single worker is started with sync.Once on the first enqueue
+// (or when legacy index compaction is requested).
+//
+// Lock ordering is fixed: rawStore.Lock() (which owns the cross-process flock)
+// may be taken before rawAsync.mu, but rawAsync.mu is never held while waiting
+// for rawStore.Lock(). Enqueue only takes rawAsync.mu and never the store lock.
+type rawAsyncState struct {
+	startOnce sync.Once
+	stopOnce  sync.Once
+	wg        sync.WaitGroup
+
+	mu               sync.Mutex
+	queue            []rawCaptureJob
+	pending          map[string]RawSummary
+	compactRequested bool
+	stopCh           chan struct{}
+	wake             chan struct{}
+}
+
+var rawAsync = rawAsyncState{
+	pending: make(map[string]RawSummary),
+	stopCh:  make(chan struct{}),
+	wake:    make(chan struct{}, 1),
+}
+
+func (a *rawAsyncState) setCompactRequested(needed bool) {
+	a.mu.Lock()
+	a.compactRequested = needed
+	a.mu.Unlock()
+}
+
+func enqueueRawCaptureJob(job rawCaptureJob) {
+	rawAsync.mu.Lock()
+	rawAsync.queue = append(rawAsync.queue, job)
+	rawAsync.mu.Unlock()
+	startRawCaptureWorker()
+	signalRawCaptureWorker()
+}
+
+func startRawCaptureWorker() {
+	rawAsync.startOnce.Do(func() {
+		rawAsync.wg.Add(1)
+		go func() {
+			defer rawAsync.wg.Done()
+			rawCaptureWorkerLoop()
+		}()
+	})
+}
+
+func signalRawCaptureWorker() {
+	rawAsync.mu.Lock()
+	wake := rawAsync.wake
+	rawAsync.mu.Unlock()
+	select {
+	case wake <- struct{}{}:
+	default:
+	}
+}
+
+// requestRawIndexCompaction marks the index for a one-shot rewrite and wakes
+// the worker even when no capture has been enqueued yet.
+func requestRawIndexCompaction() {
+	rawAsync.mu.Lock()
+	rawAsync.compactRequested = true
+	wake := rawAsync.wake
+	rawAsync.mu.Unlock()
+	startRawCaptureWorker()
+	select {
+	case wake <- struct{}{}:
+	default:
+	}
+}
+
+func rawCaptureWorkerLoop() {
+	ticker := time.NewTicker(rawIndexFlushInterval)
+	defer ticker.Stop()
+	for {
+		// Wakeups only drain newly enqueued work. Index writes stay batched:
+		// the ticker flushes on a fixed cadence and the drain path flushes
+		// immediately once the pending set reaches the threshold.
+		rawDrainCaptureQueue()
+		select {
+		case <-rawAsync.stopCh:
+			return
+		case <-rawAsync.wake:
+		case <-ticker.C:
+			rawFlushPendingIndex()
+		}
+	}
+}
+
+// rawDrainCaptureQueue builds and persists queued records in order. A write
+// failure keeps the job at the head of the queue and retries on the next
+// wake/tick; a deterministic build failure drops the job to avoid blocking
+// the queue head forever.
+func rawDrainCaptureQueue() {
+	for {
+		rawAsync.mu.Lock()
+		if len(rawAsync.queue) == 0 {
+			rawAsync.mu.Unlock()
+			return
+		}
+		job := rawAsync.queue[0]
+		rawAsync.queue = rawAsync.queue[1:]
+		rawAsync.mu.Unlock()
+
+		record, username, buildErr := buildRawRecordFromSnapshot(job.snapshot)
+		if buildErr != nil {
+			common.SysError(common.LogText("failed to build raw gateway record: %v", buildErr))
+			continue
+		}
+		if err := rawPersistPreparedRecord(record, username); err != nil {
+			common.SysError(common.LogText("failed to save raw gateway record %s: %v", record.ID, err))
+			rawAsync.mu.Lock()
+			rawAsync.queue = append([]rawCaptureJob{job}, rawAsync.queue...)
+			rawAsync.mu.Unlock()
+			return
+		}
+
+		rawAsync.mu.Lock()
+		thresholdReached := len(rawAsync.pending) >= rawPendingFlushThreshold
+		rawAsync.mu.Unlock()
+		if thresholdReached {
+			rawFlushPendingIndex()
+		}
+	}
+}
+
+// rawPersistPreparedRecord writes the record file and stages its summary in
+// the pending set. It is shared by the worker and deterministic tests.
+func rawPersistPreparedRecord(record *RawRecord, username string) error {
+	size, err := persistRawRecordFile(record)
+	if err != nil {
+		return err
+	}
+	summary := rawSummaryFromRecord(record, size)
+	summary.Username = username
+	rawAsync.mu.Lock()
+	rawAsync.pending[record.ID] = summary
+	rawAsync.mu.Unlock()
+	return nil
+}
+
+// rawFlushPendingIndex merges pending summaries into the locked index,
+// prunes and rewrites it once. The disk stamp is always rechecked inside the
+// lock so a reload picks up writes from other slot processes. Pending entries
+// are cleared only after a successful save; failures keep them for retry.
+func rawFlushPendingIndex() {
+	rawAsync.mu.Lock()
+	if len(rawAsync.pending) == 0 && !rawAsync.compactRequested {
+		rawAsync.mu.Unlock()
+		return
+	}
+	rawAsync.mu.Unlock()
+
+	rawStore.Lock()
+	defer rawStore.Unlock()
+	if err := loadRawIndexLocked(); err != nil {
+		common.SysError(common.LogText("failed to load raw index before flush: %v", err))
+		return
+	}
+	if err := pruneRawLocked(time.Now().UTC()); err != nil {
+		common.SysError(common.LogText("failed to prune raw index before flush: %v", err))
+		return
+	}
+	if err := saveRawIndexLocked(); err != nil {
+		common.SysError(common.LogText("failed to flush raw index: %v", err))
+	}
+}
 
 func RawDirectory() string {
 	if value := strings.TrimSpace(os.Getenv(rawDirEnv)); value != "" {
@@ -389,7 +573,10 @@ func loadRawIndexLocked() error {
 	if err != nil {
 		return err
 	}
-	if rawStore.loaded && rawStore.indexPath == path && (rawStore.pendingSave || rawStore.stamp.matches(stamp)) {
+	// The stamp is always rechecked: another slot process may have rewritten
+	// the index while this process held only pending summaries in memory.
+	if rawStore.loaded && rawStore.indexPath == path && rawStore.stamp.matches(stamp) {
+		rawMergePendingLocked()
 		return nil
 	}
 	if !stamp.exists {
@@ -397,6 +584,8 @@ func loadRawIndexLocked() error {
 		rawStore.loaded = true
 		rawStore.indexPath = path
 		rawStore.stamp = stamp
+		rawAsync.setCompactRequested(false)
+		rawMergePendingLocked()
 		return nil
 	}
 	data, err := os.ReadFile(path)
@@ -414,6 +603,8 @@ func loadRawIndexLocked() error {
 			continue
 		}
 		if len(summary.Usage) > 0 {
+			// Derive token counters from legacy usage before compacting, so
+			// old usage_reported:false entries never lose their statistics.
 			if !summary.UsageReported {
 				summary.InputTokens, summary.OutputTokens, summary.TotalTokens, summary.UsageReported = rawUsageTotals(summary.Usage)
 			}
@@ -432,13 +623,49 @@ func loadRawIndexLocked() error {
 	rawStore.loaded = true
 	rawStore.indexPath = path
 	rawStore.stamp = stamp
+	rawAsync.setCompactRequested(needsCompact)
 	if needsCompact {
-		scheduleRawIndexSaveLocked()
+		// The background worker performs one load->prune->save rewrite to
+		// persist the compacted index; read paths never write it inline.
+		requestRawIndexCompaction()
 	}
+	rawMergePendingLocked()
 	return nil
 }
 
+// rawMergePendingLocked overlays summaries waiting for a batched flush on
+// top of the loaded disk index. The caller must hold rawStore.Lock(); the
+// fixed lock order allows taking rawAsync.mu here.
+func rawMergePendingLocked() {
+	rawAsync.mu.Lock()
+	defer rawAsync.mu.Unlock()
+	merged := make([]string, 0, len(rawAsync.pending))
+	for id, summary := range rawAsync.pending {
+		rawStore.summaries[id] = summary
+		merged = append(merged, id)
+	}
+	rawStore.mergedPendingIDs = merged
+}
+
+// normalizeRawSummariesForSaveLocked is a defensive backstop for every save
+// path (async flush, synchronous store, upload marking, deletion,
+// reconciliation, pruning): derive missing token counters and compact any
+// oversized usage before marshalling so large usage can never be written back
+// to index.json. The caller must hold rawStore.Lock().
+func normalizeRawSummariesForSaveLocked() {
+	for id, summary := range rawStore.summaries {
+		if len(summary.Usage) > 0 {
+			if !summary.UsageReported {
+				summary.InputTokens, summary.OutputTokens, summary.TotalTokens, summary.UsageReported = rawUsageTotals(summary.Usage)
+			}
+			summary.Usage = compactRawUsage(summary.Usage)
+		}
+		rawStore.summaries[id] = summary
+	}
+}
+
 func saveRawIndexLocked() error {
+	normalizeRawSummariesForSaveLocked()
 	path := filepath.Join(RawDirectory(), rawIndexName)
 	data, err := common.Marshal(rawStore.summaries)
 	if err != nil {
@@ -454,36 +681,20 @@ func saveRawIndexLocked() error {
 	rawStore.indexPath = path
 	rawStore.stamp = stamp
 	rawStore.loaded = true
-	rawStore.pendingSave = false
-	if rawStore.saveTimer != nil {
-		rawStore.saveTimer.Stop()
-		rawStore.saveTimer = nil
+
+	// The whole summaries map was just persisted, so every pending entry
+	// merged by the preceding load is now on disk. Entries enqueued after
+	// that load are absent from mergedPendingIDs and survive for the next
+	// flush. The full rewrite also satisfies any compaction request because
+	// all in-memory summaries were normalized before marshalling.
+	rawAsync.mu.Lock()
+	for _, id := range rawStore.mergedPendingIDs {
+		delete(rawAsync.pending, id)
 	}
+	rawStore.mergedPendingIDs = nil
+	rawAsync.compactRequested = false
+	rawAsync.mu.Unlock()
 	return nil
-}
-
-// scheduleRawIndexSaveLocked coalesces the high-frequency raw capture index
-// updates into a single periodic atomic write. Caller must hold rawStore lock.
-func scheduleRawIndexSaveLocked() {
-	rawStore.pendingSave = true
-	if rawStore.saveTimer != nil {
-		return
-	}
-	rawStore.saveTimer = time.AfterFunc(rawIndexFlushDelay, flushPendingRawIndex)
-}
-
-func flushPendingRawIndex() {
-	rawStore.Lock()
-	defer rawStore.Unlock()
-	rawStore.saveTimer = nil
-	if !rawStore.pendingSave {
-		return
-	}
-	if err := saveRawIndexLocked(); err != nil {
-		common.SysError("failed to flush rawdata index: " + err.Error())
-		rawStore.pendingSave = true
-		rawStore.saveTimer = time.AfterFunc(rawIndexFlushDelay, flushPendingRawIndex)
-	}
 }
 
 func compactRawUsage(raw json.RawMessage) json.RawMessage {
@@ -536,18 +747,32 @@ func rawSummaryFromRecord(record *RawRecord, size int64) RawSummary {
 	}
 }
 
+func persistRawRecordFile(record *RawRecord) (int64, error) {
+	payload, err := common.Marshal(record)
+	if err != nil {
+		return 0, err
+	}
+	if err := ensureRawDir(); err != nil {
+		return 0, err
+	}
+	if err := writeAtomic(filepath.Join(RawDirectory(), record.ID+".json"), payload, 0o600); err != nil {
+		return 0, err
+	}
+	return int64(len(payload)), nil
+}
+
+// storeRawRecord persists a record and its index entry synchronously. It is
+// used by direct callers and tests that rely on immediate visibility; the
+// capture request path uses the asynchronous worker instead. The locked load
+// reloads the latest disk index and merges pending summaries, and the save
+// clears the pending entries it persisted, so the two paths never overwrite
+// each other.
 func storeRawRecord(record *RawRecord, listUsername string) error {
 	if record == nil || !validTraceID(record.ID) {
 		return errors.New("invalid raw record")
 	}
-	if err := ensureRawDir(); err != nil {
-		return err
-	}
-	payload, err := common.Marshal(record)
+	size, err := persistRawRecordFile(record)
 	if err != nil {
-		return err
-	}
-	if err := writeAtomic(filepath.Join(RawDirectory(), record.ID+".json"), payload, 0o600); err != nil {
 		return err
 	}
 	rawStore.Lock()
@@ -555,14 +780,13 @@ func storeRawRecord(record *RawRecord, listUsername string) error {
 	if err := loadRawIndexLocked(); err != nil {
 		return err
 	}
-	summary := rawSummaryFromRecord(record, int64(len(payload)))
+	summary := rawSummaryFromRecord(record, size)
 	summary.Username = listUsername
 	rawStore.summaries[record.ID] = summary
 	if err := pruneRawLocked(time.Now().UTC()); err != nil {
 		return err
 	}
-	scheduleRawIndexSaveLocked()
-	return nil
+	return saveRawIndexLocked()
 }
 
 func pruneRawLocked(now time.Time) error {
