@@ -45,3 +45,6 @@ export const supportRegistry = createSectionRegistry<
   urlStyle: 'path',
 })
 
+
+export const getSupportSectionContent = supportRegistry.getSectionContent
+export const getSupportSectionMeta = supportRegistry.getSectionMeta

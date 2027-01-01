@@ -20,8 +20,8 @@ import { SettingsPage } from '@/features/system-settings/components/settings-pag
 import {
   getSupportSectionContent,
   getSupportSectionMeta,
-  SUPPORT_DEFAULT_SECTION,
-} from './section-registry.constants'
+} from './section-registry'
+import { SUPPORT_DEFAULT_SECTION } from './section-registry.constants'
 
 /** 工单与机器人设置页（spec 315）。 */
 export function SupportSettings() {

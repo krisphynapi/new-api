@@ -17,15 +17,35 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 
+import { createSectionNav } from '../utils/section-registry'
 
-import { contentRegistry } from './section-registry.tsx'
+export const CONTENT_SECTION_IDS = ['rankings', 'dashboard', 'announcements', 'api-info', 'faq', 'uptime-kuma', 'recharge', 'chat', 'drawing', 'referral-declaration'] as const
 
-export type ContentSectionId =
-  (typeof contentRegistry.sectionIds)[number]
+export type ContentSectionId = (typeof CONTENT_SECTION_IDS)[number]
 
-export const CONTENT_SECTION_IDS = contentRegistry.sectionIds
-export const CONTENT_DEFAULT_SECTION = contentRegistry.defaultSection
-export const getContentSectionNavItems = contentRegistry.getSectionNavItems
-export const getContentSectionContent = contentRegistry.getSectionContent
-export const getContentSectionMeta = contentRegistry.getSectionMeta
-export const getContentSectionNavItemsRaw = contentRegistry.getSectionNavItemsRaw
+export const CONTENT_SECTION_TITLE_KEYS: Record<ContentSectionId, string> = {
+  'rankings': 'Ranking boards',
+  'dashboard': 'Data Dashboard',
+  'announcements': 'Announcements',
+  'api-info': 'API Addresses',
+  'faq': 'FAQ',
+  'uptime-kuma': 'Uptime Kuma',
+  'recharge': 'Recharge Notice',
+  'chat': 'Chat Presets',
+  'drawing': 'Drawing',
+  'referral-declaration': 'Referral Declaration',
+}
+
+export const CONTENT_DEFAULT_SECTION: ContentSectionId = 'dashboard'
+
+const sectionNav = createSectionNav<ContentSectionId>({
+  sections: CONTENT_SECTION_IDS.map((id) => ({
+    id,
+    titleKey: CONTENT_SECTION_TITLE_KEYS[id],
+  })),
+  basePath: '/system-settings/content',
+  urlStyle: 'path',
+})
+
+export const getContentSectionNavItems = sectionNav.getSectionNavItems
+export const getContentSectionNavItemsRaw = sectionNav.getSectionNavItemsRaw

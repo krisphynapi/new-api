@@ -17,15 +17,30 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 
+import { createSectionNav } from '../utils/section-registry'
 
-import { modelsRegistry } from './section-registry.tsx'
+export const MODELS_SECTION_IDS = ['global', 'gemini', 'claude', 'grok', 'model-deployment'] as const
 
-export type ModelSectionId =
-  (typeof modelsRegistry.sectionIds)[number]
+export type ModelSectionId = (typeof MODELS_SECTION_IDS)[number]
 
-export const MODELS_SECTION_IDS = modelsRegistry.sectionIds
-export const MODELS_DEFAULT_SECTION = modelsRegistry.defaultSection
-export const getModelsSectionNavItems = modelsRegistry.getSectionNavItems
-export const getModelsSectionContent = modelsRegistry.getSectionContent
-export const getModelsSectionMeta = modelsRegistry.getSectionMeta
-export const getModelsSectionNavItemsRaw = modelsRegistry.getSectionNavItemsRaw
+export const MODELS_SECTION_TITLE_KEYS: Record<ModelSectionId, string> = {
+  'global': 'Global Model Configuration',
+  'gemini': 'Gemini',
+  'claude': 'Claude',
+  'grok': 'Grok',
+  'model-deployment': 'Model Deployment',
+}
+
+export const MODELS_DEFAULT_SECTION: ModelSectionId = 'global'
+
+const sectionNav = createSectionNav<ModelSectionId>({
+  sections: MODELS_SECTION_IDS.map((id) => ({
+    id,
+    titleKey: MODELS_SECTION_TITLE_KEYS[id],
+  })),
+  basePath: '/system-settings/models',
+  urlStyle: 'path',
+})
+
+export const getModelsSectionNavItems = sectionNav.getSectionNavItems
+export const getModelsSectionNavItemsRaw = sectionNav.getSectionNavItemsRaw

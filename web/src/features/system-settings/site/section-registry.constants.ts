@@ -17,15 +17,29 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 
+import { createSectionNav } from '../utils/section-registry'
 
-import { siteRegistry } from './section-registry.tsx'
+export const SITE_SECTION_IDS = ['system-info', 'notice', 'header-navigation', 'sidebar-modules'] as const
 
-export type SiteSectionId =
-  (typeof siteRegistry.sectionIds)[number]
+export type SiteSectionId = (typeof SITE_SECTION_IDS)[number]
 
-export const SITE_SECTION_IDS = siteRegistry.sectionIds
-export const SITE_DEFAULT_SECTION = siteRegistry.defaultSection
-export const getSiteSectionNavItems = siteRegistry.getSectionNavItems
-export const getSiteSectionContent = siteRegistry.getSectionContent
-export const getSiteSectionMeta = siteRegistry.getSectionMeta
-export const getSiteSectionNavItemsRaw = siteRegistry.getSectionNavItemsRaw
+export const SITE_SECTION_TITLE_KEYS: Record<SiteSectionId, string> = {
+  'system-info': 'System Information',
+  'notice': 'System Notice',
+  'header-navigation': 'Header navigation',
+  'sidebar-modules': 'Sidebar modules',
+}
+
+export const SITE_DEFAULT_SECTION: SiteSectionId = 'system-info'
+
+const sectionNav = createSectionNav<SiteSectionId>({
+  sections: SITE_SECTION_IDS.map((id) => ({
+    id,
+    titleKey: SITE_SECTION_TITLE_KEYS[id],
+  })),
+  basePath: '/system-settings/site',
+  urlStyle: 'path',
+})
+
+export const getSiteSectionNavItems = sectionNav.getSectionNavItems
+export const getSiteSectionNavItemsRaw = sectionNav.getSectionNavItemsRaw

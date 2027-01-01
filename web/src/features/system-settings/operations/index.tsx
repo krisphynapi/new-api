@@ -21,10 +21,10 @@ import { useStatus } from '@/hooks/use-status'
 import { SettingsPage } from '../components/settings-page'
 import type { OperationsSettings } from '../types'
 import {
-  OPERATIONS_DEFAULT_SECTION,
   getOperationsSectionContent,
   getOperationsSectionMeta,
-} from './section-registry.constants'
+} from './section-registry'
+import { OPERATIONS_DEFAULT_SECTION } from './section-registry.constants'
 
 const defaultOperationsSettings: OperationsSettings = {
   DefaultCollapseSidebar: false,
