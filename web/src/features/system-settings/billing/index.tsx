@@ -21,10 +21,10 @@ import { DEFAULT_GROUP_CATEGORIES_JSON } from '@/lib/group-categories'
 import { SettingsPage } from '../components/settings-page'
 import type { BillingSettings } from '../types'
 import {
-  BILLING_DEFAULT_SECTION,
   getBillingSectionContent,
   getBillingSectionMeta,
-} from './section-registry.constants'
+} from './section-registry'
+import { BILLING_DEFAULT_SECTION } from './section-registry.constants'
 
 const defaultBillingSettings: BillingSettings = {
   TopUpLink: '',

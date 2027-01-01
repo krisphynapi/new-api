@@ -17,15 +17,26 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 
+import { createSectionNav } from '../utils/section-registry'
 
-import { supportRegistry } from './section-registry.tsx'
+export const SUPPORT_SECTION_IDS = ['bot'] as const
 
-export type SupportSectionId =
-  (typeof supportRegistry.sectionIds)[number]
+export type SupportSectionId = (typeof SUPPORT_SECTION_IDS)[number]
 
-export const SUPPORT_SECTION_IDS = supportRegistry.sectionIds
-export const SUPPORT_DEFAULT_SECTION = supportRegistry.defaultSection
-export const getSupportSectionNavItems = supportRegistry.getSectionNavItems
-export const getSupportSectionContent = supportRegistry.getSectionContent
-export const getSupportSectionMeta = supportRegistry.getSectionMeta
-export const getSupportSectionNavItemsRaw = supportRegistry.getSectionNavItemsRaw
+export const SUPPORT_SECTION_TITLE_KEYS: Record<SupportSectionId, string> = {
+  'bot': 'Support bot',
+}
+
+export const SUPPORT_DEFAULT_SECTION: SupportSectionId = 'bot'
+
+const sectionNav = createSectionNav<SupportSectionId>({
+  sections: SUPPORT_SECTION_IDS.map((id) => ({
+    id,
+    titleKey: SUPPORT_SECTION_TITLE_KEYS[id],
+  })),
+  basePath: '/system-settings/support',
+  urlStyle: 'path',
+})
+
+export const getSupportSectionNavItems = sectionNav.getSectionNavItems
+export const getSupportSectionNavItemsRaw = sectionNav.getSectionNavItemsRaw

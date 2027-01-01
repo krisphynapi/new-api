@@ -91,3 +91,6 @@ export const securityRegistry = createSectionRegistry<
   urlStyle: 'path',
 })
 
+
+export const getSecuritySectionContent = securityRegistry.getSectionContent
+export const getSecuritySectionMeta = securityRegistry.getSectionMeta
