@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -21,18 +22,84 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func resetRawStore(t *testing.T) {
-	t.Helper()
-	t.Setenv(rawDirEnv, t.TempDir())
+func resetRawStoreState() {
 	rawStore.Lock()
 	rawStore.loaded = false
+	rawStore.indexPath = ""
+	rawStore.stamp = rawIndexStamp{}
+	rawStore.mergedPendingIDs = nil
 	rawStore.summaries = make(map[string]RawSummary)
 	rawStore.Unlock()
-	t.Cleanup(func() {
+}
+
+func stopRawCaptureWorkerForTest() {
+	rawAsync.stopOnce.Do(func() {
+		rawAsync.mu.Lock()
+		close(rawAsync.stopCh)
+		rawAsync.mu.Unlock()
+	})
+	rawAsync.wg.Wait()
+}
+
+func resetRawAsyncForTest() {
+	stopRawCaptureWorkerForTest()
+	rawAsync.mu.Lock()
+	rawAsync.queue = nil
+	rawAsync.pending = make(map[string]RawSummary)
+	rawAsync.compactRequested = false
+	rawAsync.stopCh = make(chan struct{})
+	rawAsync.wake = make(chan struct{}, 1)
+	rawAsync.startOnce = sync.Once{}
+	rawAsync.stopOnce = sync.Once{}
+	rawAsync.mu.Unlock()
+}
+
+// pauseRawCaptureWorkerForTest prevents the background worker from starting
+// so tests can drive rawDrainCaptureQueue/rawFlushPendingIndex deterministically.
+func pauseRawCaptureWorkerForTest(t *testing.T) {
+	t.Helper()
+	rawAsync.startOnce.Do(func() {})
+	stopRawCaptureWorkerForTest()
+}
+
+// waitRawIndexSettled polls real queue/pending/compaction state until the
+// background worker has drained everything and the index holds exactly
+// wantCount entries (plus every indexedID when provided). It uses no fixed
+// sleeps: require.Eventually only retries while the condition is unmet.
+func waitRawIndexSettled(t *testing.T, wantCount int, indexedIDs ...string) {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		rawAsync.mu.Lock()
+		busy := len(rawAsync.queue) > 0 || len(rawAsync.pending) > 0 || rawAsync.compactRequested
+		rawAsync.mu.Unlock()
+		if busy {
+			return false
+		}
 		rawStore.Lock()
-		rawStore.loaded = false
-		rawStore.summaries = make(map[string]RawSummary)
-		rawStore.Unlock()
+		defer rawStore.Unlock()
+		if err := loadRawIndexLocked(); err != nil {
+			return false
+		}
+		if wantCount >= 0 && len(rawStore.summaries) != wantCount {
+			return false
+		}
+		for _, id := range indexedIDs {
+			if _, ok := rawStore.summaries[id]; !ok {
+				return false
+			}
+		}
+		return true
+	}, 5*time.Second, 5*time.Millisecond)
+}
+
+func resetRawStore(t *testing.T) {
+	t.Helper()
+	resetRawAsyncForTest()
+	t.Setenv(rawDirEnv, t.TempDir())
+	resetRawStoreState()
+	t.Cleanup(func() {
+		resetRawAsyncForTest()
+		resetRawStoreState()
 	})
 }
 
@@ -92,6 +159,7 @@ func TestRawCaptureKeepsUpstreamFieldsAndRedactsSiteAndSecrets(t *testing.T) {
 	_, err := io.ReadAll(upstreamResp.Body)
 	require.NoError(t, err)
 	require.NoError(t, upstreamResp.Body.Close())
+	waitRawIndexSettled(t, 1)
 
 	items, total, err := ListRaw(RawQuery{})
 	require.NoError(t, err)
@@ -150,6 +218,7 @@ func TestRawCaptureRecordsStreamEventsAndUsage(t *testing.T) {
 	_, err := io.ReadAll(resp.Body)
 	require.NoError(t, err)
 	require.NoError(t, resp.Body.Close())
+	waitRawIndexSettled(t, 1)
 	items, total, err := ListRaw(RawQuery{})
 	require.NoError(t, err)
 	require.Equal(t, 1, total)
@@ -470,4 +539,327 @@ func TestReconcileRawRedactsLegacyIdentityWithoutDeletingCalls(t *testing.T) {
 	second, err := ReconcileRaw(t.Context(), SiteHosts("gateway.example"))
 	require.NoError(t, err)
 	assert.Equal(t, RawReconcileResult{}, second)
+}
+
+func newAsyncTestCapture(t *testing.T) (*RawCapture, *http.Response) {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	body := `{"model":"gpt-requested","session_id":"sess-async"}`
+	upstreamReq := httptest.NewRequest(http.MethodPost, "https://upstream.example/v1/responses", strings.NewReader(body))
+	upstreamReq.Header.Set("Content-Type", "application/json")
+	ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+	ctx.Request = httptest.NewRequest(http.MethodPost, "https://gateway.example/v1/responses", strings.NewReader(body))
+	ctx.Set(common.RequestIdKey, "req-async")
+	ctx.Set("username", "alice")
+	info := &relaycommon.RelayInfo{
+		RequestId: "req-async", UserId: 7, UsingGroup: "team", OriginModelName: "gpt-requested",
+		RelayFormat: "openai_responses", StartTime: time.Now().UTC().Add(-time.Second),
+		ChannelMeta: &relaycommon.ChannelMeta{ChannelId: 12, ChannelType: 1, UpstreamModelName: "gpt-real", ApiKey: "sk-secret123456"},
+	}
+	capture := StartRawCapture(ctx, info, upstreamReq)
+	require.NotNil(t, capture)
+	resp := &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     http.Header{"Content-Type": {"application/json"}},
+		Body: io.NopCloser(strings.NewReader(
+			`{"id":"resp-async","model":"gpt-real","usage":{"input_tokens":5,"output_tokens":7,"total_tokens":12}}`)),
+	}
+	capture.WrapResponse(resp)
+	return capture, resp
+}
+
+func newAsyncTestRawRecord(id, model string, createdAt time.Time, usage common.RawMessage) *RawRecord {
+	return &RawRecord{
+		Version: rawVersion, ID: id,
+		CreatedAt: createdAt, RequestStartedAt: createdAt, DurationMS: 10,
+		Protocol: "openai", Model: model, ChannelName: "channel", StatusCode: http.StatusOK,
+		Usage: usage,
+	}
+}
+
+// TestRawCaptureFinishReturnsBeforeIndexFlush proves Finish only snapshots
+// and enqueues work: while the index lock is held by the test, the worker
+// cannot flush and index.json must not exist yet. No timing assertion is
+// used.
+func TestRawCaptureFinishReturnsBeforeIndexFlush(t *testing.T) {
+	resetRawStore(t)
+	setRawSettings(t, ModeRawdata)
+	_, resp := newAsyncTestCapture(t)
+
+	indexPath := filepath.Join(RawDirectory(), rawIndexName)
+	func() {
+		rawStore.Lock()
+		defer rawStore.Unlock()
+		_, readErr := io.ReadAll(resp.Body)
+		require.NoError(t, readErr)
+		require.NoError(t, resp.Body.Close())
+		if _, statErr := os.Stat(indexPath); !os.IsNotExist(statErr) {
+			data, _ := os.ReadFile(indexPath)
+			assert.Fail(t, "Finish must not synchronously write index.json", string(data))
+		}
+	}()
+
+	waitRawIndexSettled(t, 1)
+	items, total, err := ListRaw(RawQuery{})
+	require.NoError(t, err)
+	require.Equal(t, 1, total)
+	require.Len(t, items, 1)
+	assert.Equal(t, "alice", items[0].Username)
+	assert.Equal(t, int64(12), items[0].TotalTokens)
+	record, err := GetRaw(items[0].ID)
+	require.NoError(t, err)
+	assert.Equal(t, "resp-async", record.ResponseID)
+}
+
+// TestRawCaptureFinishStagesSnapshotAndBatchesIndexFlush deterministically
+// proves the request path only snapshots and enqueues: with the worker paused
+// the queue holds the job while neither record file nor index.json exists;
+// draining builds/persists the record and stages pending but still writes no
+// index; only the batch flush persists index.json. No sleep or timing
+// assertion is used.
+func TestRawCaptureFinishStagesSnapshotAndBatchesIndexFlush(t *testing.T) {
+	resetRawStore(t)
+	setRawSettings(t, ModeRawdata)
+	pauseRawCaptureWorkerForTest(t)
+	_, resp := newAsyncTestCapture(t)
+
+	_, readErr := io.ReadAll(resp.Body)
+	require.NoError(t, readErr)
+	require.NoError(t, resp.Body.Close())
+
+	rawAsync.mu.Lock()
+	require.Len(t, rawAsync.queue, 1)
+	assert.Empty(t, rawAsync.pending)
+	rawAsync.mu.Unlock()
+
+	// No record/index JSON was created on the request goroutine; the only
+	// directory entry may be the cross-process flock file.
+	jsonFiles, globErr := filepath.Glob(filepath.Join(RawDirectory(), "*.json"))
+	require.NoError(t, globErr)
+	assert.Empty(t, jsonFiles)
+	indexPath := filepath.Join(RawDirectory(), rawIndexName)
+	assert.NoFileExists(t, indexPath)
+
+	// Worker drain performs build + record file write + pending staging, but
+	// the index is still not flushed.
+	rawDrainCaptureQueue()
+	rawAsync.mu.Lock()
+	assert.Empty(t, rawAsync.queue)
+	require.Len(t, rawAsync.pending, 1)
+	var id string
+	for pendingID := range rawAsync.pending {
+		id = pendingID
+	}
+	rawAsync.mu.Unlock()
+	assert.NoFileExists(t, indexPath)
+
+	// The batch flush is the first index write.
+	rawFlushPendingIndex()
+	waitRawIndexSettled(t, 1, id)
+	items, total, err := ListRaw(RawQuery{})
+	require.NoError(t, err)
+	require.Equal(t, 1, total)
+	require.Len(t, items, 1)
+	assert.Equal(t, id, items[0].ID)
+	assert.Equal(t, "alice", items[0].Username)
+	assert.Equal(t, int64(12), items[0].TotalTokens)
+	record, err := GetRaw(id)
+	require.NoError(t, err)
+	assert.Equal(t, "resp-async", record.ResponseID)
+}
+
+// TestRawCaptureDurationUsesFinishTimestamp pins DurationMS to the Finish
+// moment so queue delay cannot inflate it.
+func TestRawCaptureDurationUsesFinishTimestamp(t *testing.T) {
+	resetRawStore(t)
+	setRawSettings(t, ModeRawdata)
+	capture, _ := newAsyncTestCapture(t)
+	started := time.Now().UTC().Add(-1500 * time.Millisecond)
+	capture.startedAt = started
+	finished := started.Add(2500 * time.Millisecond)
+
+	capture.mu.Lock()
+	snapshot := capture.snapshotLocked(finished)
+	capture.mu.Unlock()
+	record, _, err := buildRawRecordFromSnapshot(snapshot)
+	require.NoError(t, err)
+	assert.Equal(t, int64(2500), record.DurationMS)
+}
+
+func TestRawAsyncWorkerBatchFlushPersistsEveryRecord(t *testing.T) {
+	resetRawStore(t)
+	setRawSettings(t, ModeRawdata)
+	pauseRawCaptureWorkerForTest(t)
+
+	const count = 12
+	created := time.Now().UTC()
+	ids := make([]string, 0, count)
+	for i := range count {
+		id := fmt.Sprintf("38000000-0000-4000-8000-%012d", i+1)
+		ids = append(ids, id)
+		// Stage through the same persist+pending helper the worker uses
+		// after building a snapshot.
+		require.NoError(t, rawPersistPreparedRecord(
+			newAsyncTestRawRecord(id, "batch-model", created.Add(time.Duration(i)*time.Second), common.RawMessage(`{"input_tokens":1,"output_tokens":2}`)),
+			"alice",
+		))
+	}
+
+	// A single batch flush writes every staged summary at once.
+	rawFlushPendingIndex()
+
+	rawAsync.mu.Lock()
+	assert.Empty(t, rawAsync.queue)
+	assert.Empty(t, rawAsync.pending)
+	rawAsync.mu.Unlock()
+
+	waitRawIndexSettled(t, count, ids...)
+	_, total, err := ListRaw(RawQuery{})
+	require.NoError(t, err)
+	assert.Equal(t, count, total)
+	for _, id := range ids {
+		record, err := GetRaw(id)
+		require.NoError(t, err)
+		assert.Equal(t, id, record.ID)
+	}
+}
+
+// TestRawAsyncFlushMergesExternalSlotIndexWrites simulates another slot
+// process rewriting index.json between this process's flush cycles and proves
+// the reload-before-merge path never drops the foreign entry.
+func TestRawAsyncFlushMergesExternalSlotIndexWrites(t *testing.T) {
+	resetRawStore(t)
+	setRawSettings(t, ModeRawdata)
+	pauseRawCaptureWorkerForTest(t)
+	created := time.Now().UTC()
+
+	idA := "38000000-0000-4000-8000-000000000001"
+	idB := "38000000-0000-4000-8000-000000000002"
+	idC := "38000000-0000-4000-8000-000000000003"
+
+	require.NoError(t, rawPersistPreparedRecord(newAsyncTestRawRecord(idA, "local-model", created, nil), "alice"))
+	rawFlushPendingIndex()
+
+	indexPath := filepath.Join(RawDirectory(), rawIndexName)
+	diskData, err := os.ReadFile(indexPath)
+	require.NoError(t, err)
+	var external map[string]RawSummary
+	require.NoError(t, common.Unmarshal(diskData, &external))
+	external[idB] = RawSummary{
+		ID: idB, CreatedAt: created, RequestStartedAt: created,
+		Model: "external-slot-model", Protocol: "openai", StatusCode: http.StatusOK, Size: 42,
+	}
+	externalData, err := common.Marshal(external)
+	require.NoError(t, err)
+	require.NoError(t, writeAtomic(indexPath, externalData, 0o600))
+	// Force the next load to treat the disk index as changed, as a stamp
+	// mismatch from another slot process would.
+	rawStore.Lock()
+	rawStore.loaded = false
+	rawStore.Unlock()
+
+	require.NoError(t, rawPersistPreparedRecord(newAsyncTestRawRecord(idC, "local-model", created.Add(time.Second), nil), "alice"))
+	rawFlushPendingIndex()
+
+	waitRawIndexSettled(t, 3, idA, idB, idC)
+	items, total, err := ListRaw(RawQuery{})
+	require.NoError(t, err)
+	require.Equal(t, 3, total)
+	byID := make(map[string]RawSummary, len(items))
+	for _, item := range items {
+		byID[item.ID] = item
+	}
+	require.Contains(t, byID, idB)
+	assert.Equal(t, "external-slot-model", byID[idB].Model)
+	assert.Equal(t, int64(42), byID[idB].Size)
+
+	finalData, err := os.ReadFile(indexPath)
+	require.NoError(t, err)
+	var onDisk map[string]RawSummary
+	require.NoError(t, common.Unmarshal(finalData, &onDisk))
+	assert.Contains(t, onDisk, idA)
+	assert.Contains(t, onDisk, idB)
+	assert.Contains(t, onDisk, idC)
+}
+
+func TestRawAsyncSummaryCompactsOversizedUsageAndKeepsRecord(t *testing.T) {
+	resetRawStore(t)
+	setRawSettings(t, ModeRawdata)
+	pauseRawCaptureWorkerForTest(t)
+	created := time.Now().UTC()
+	id := "38000000-0000-4000-8000-000000000004"
+	bigUsage := common.RawMessage(`{"input_tokens":11,"output_tokens":22,"total_tokens":33,"details":{"padding":"` + strings.Repeat("a", 2200) + `"}}`)
+
+	require.NoError(t, rawPersistPreparedRecord(newAsyncTestRawRecord(id, "compact-model", created, bigUsage), "alice"))
+	rawFlushPendingIndex()
+	waitRawIndexSettled(t, 1, id)
+
+	items, total, err := ListRaw(RawQuery{})
+	require.NoError(t, err)
+	require.Equal(t, 1, total)
+	require.Len(t, items, 1)
+	assert.Nil(t, items[0].Usage)
+	assert.Equal(t, int64(11), items[0].InputTokens)
+	assert.Equal(t, int64(22), items[0].OutputTokens)
+	assert.Equal(t, int64(33), items[0].TotalTokens)
+	assert.True(t, items[0].UsageReported)
+
+	// The per-record file keeps the full usage JSON for export/detail.
+	record, err := GetRaw(id)
+	require.NoError(t, err)
+	assert.JSONEq(t, string(bigUsage), string(record.Usage))
+
+	indexData, err := os.ReadFile(filepath.Join(RawDirectory(), rawIndexName))
+	require.NoError(t, err)
+	assert.NotContains(t, string(indexData), `"usage":`)
+}
+
+// TestRawLegacyIndexOversizedUsageSelfCompactsInBackground covers an old
+// index whose entries omit usage_reported: token counters must be derived
+// before compaction, and the worker must rewrite the index smaller.
+func TestRawLegacyIndexOversizedUsageSelfCompactsInBackground(t *testing.T) {
+	resetRawStore(t)
+	setRawSettings(t, ModeRawdata)
+	created := time.Now().UTC()
+	id := "38000000-0000-4000-8000-000000000005"
+	bigUsage := common.RawMessage(`{"input_tokens":11,"output_tokens":22,"total_tokens":33,"breakdown":{"padding":"` + strings.Repeat("b", 2200) + `"}}`)
+	legacy := map[string]RawSummary{
+		id: {
+			ID: id, CreatedAt: created, RequestStartedAt: created,
+			Model: "legacy-model", Protocol: "openai", StatusCode: http.StatusOK, Size: 10,
+			Usage: bigUsage,
+		},
+	}
+	legacyData, err := common.Marshal(legacy)
+	require.NoError(t, err)
+	require.NoError(t, ensureRawDir())
+	indexPath := filepath.Join(RawDirectory(), rawIndexName)
+	require.NoError(t, os.WriteFile(indexPath, legacyData, 0o600))
+
+	// The read path derives tokens, compacts in memory and requests a
+	// background rewrite; it must not persist the index inline.
+	items, total, err := ListRaw(RawQuery{})
+	require.NoError(t, err)
+	require.Equal(t, 1, total)
+	require.Len(t, items, 1)
+	assert.Nil(t, items[0].Usage)
+	assert.Equal(t, int64(11), items[0].InputTokens)
+	assert.Equal(t, int64(22), items[0].OutputTokens)
+	assert.Equal(t, int64(33), items[0].TotalTokens)
+	assert.True(t, items[0].UsageReported)
+
+	waitRawIndexSettled(t, 1, id)
+
+	compactData, err := os.ReadFile(indexPath)
+	require.NoError(t, err)
+	assert.Less(t, len(compactData), len(legacyData))
+	var onDisk map[string]RawSummary
+	require.NoError(t, common.Unmarshal(compactData, &onDisk))
+	stored, ok := onDisk[id]
+	require.True(t, ok)
+	assert.Empty(t, stored.Usage)
+	assert.Equal(t, int64(11), stored.InputTokens)
+	assert.Equal(t, int64(22), stored.OutputTokens)
+	assert.Equal(t, int64(33), stored.TotalTokens)
+	assert.True(t, stored.UsageReported)
 }

@@ -5,6 +5,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -228,6 +230,7 @@ func TestDoRequestCapturesRawGatewayRecordInRawMode(t *testing.T) {
 	service.InitHttpClient()
 	gin.SetMode(gin.TestMode)
 	t.Setenv("CONVERSATION_RAW_DIR", t.TempDir())
+	rawDir := os.Getenv("CONVERSATION_RAW_DIR")
 	settings, err := common.Marshal(conversationtrace.Settings{Enabled: true, Mode: conversationtrace.ModeRawdata, AllGroups: true, RetentionDays: 30, MaxSizeMB: 1024})
 	require.NoError(t, err)
 	common.OptionMapRWMutex.Lock()
@@ -280,9 +283,21 @@ func TestDoRequestCapturesRawGatewayRecordInRawMode(t *testing.T) {
 	require.NoError(t, resp.Body.Close())
 
 	assert.Equal(t, requestBody, seenBody)
-	items, total, err := conversationtrace.ListRaw(conversationtrace.RawQuery{})
-	require.NoError(t, err)
-	require.Equal(t, 1, total)
+	// Raw capture persistence is asynchronous; wait for the background
+	// worker to write the record and flush the index before the test exits.
+	var items []conversationtrace.RawSummary
+	require.Eventually(t, func() bool {
+		got, total, listErr := conversationtrace.ListRaw(conversationtrace.RawQuery{})
+		if listErr != nil || total != 1 || len(got) != 1 {
+			return false
+		}
+		info, statErr := os.Stat(filepath.Join(rawDir, "index.json"))
+		if statErr != nil || info.Size() == 0 {
+			return false
+		}
+		items = got
+		return true
+	}, 5*time.Second, 10*time.Millisecond)
 	require.Len(t, items, 1)
 	record, err := conversationtrace.GetRaw(items[0].ID)
 	require.NoError(t, err)
