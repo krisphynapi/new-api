@@ -920,6 +920,7 @@ func SetApiRouter(router *gin.Engine) {
 			rawRoute.POST("/upload/delete-generated", controller.DeleteGeneratedRawUpload)
 			rawRoute.POST("/upload/delete-uploaded", controller.DeleteUploadedRawData)
 			rawRoute.GET("/storage", controller.GetRawStorageStatus)
+			rawRoute.GET("/analytics", controller.GetRawAnalytics)
 			rawRoute.GET("/s3/browse", controller.GetRawS3Browser)
 			rawRoute.POST("/s3/reconcile", controller.ReconcileRawS3)
 			rawRoute.GET("/archive/browse", controller.GetRawArchiveBrowser)

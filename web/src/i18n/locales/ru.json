@@ -12124,6 +12124,20 @@
     "Pool remaining": "Pool remaining",
     "Max purchasable now": "Max purchasable now",
     "The concurrency pool for this group is sold out. No more passes can be purchased right now.": "The concurrency pool for this group is sold out. No more passes can be purchased right now.",
-    "Pool not configured yet. Administrator must configure the concurrency pool before selling passes.": "Pool not configured yet. Administrator must configure the concurrency pool before selling passes."
+    "Pool not configured yet. Administrator must configure the concurrency pool before selling passes.": "Pool not configured yet. Administrator must configure the concurrency pool before selling passes.",
+    "Model distribution": "Распределение по моделям",
+    "Historical collected": "Всего собрано",
+    "Current local": "Текущие локальные",
+    "Current unpackaged": "Текущие неупакованные",
+    "Share of collected": "Доля собранных записей",
+    "Collected bytes share": "Доля собранных байтов",
+    "Daily collection trend": "Динамика ежедневного сбора",
+    "Daily records": "Записей в день",
+    "No model statistics yet": "Пока нет статистики по моделям",
+    "Model analytics refresh failed": "Не удалось обновить аналитику моделей",
+    "Model analytics are built from local raw records, upload chunks, S3 inventory, and the archive server.": "Аналитика моделей формируется из локальных исходных записей, загруженных фрагментов, списка S3 и архива.",
+    "S3 inventory unavailable; S3 totals may be incomplete.": "Список S3 недоступен; итоги S3 могут быть неполными.",
+    "Archive inventory unavailable; backup totals may be incomplete.": "Список архива недоступен; итоги резервных копий могут быть неполными.",
+    "Some legacy files have unknown record counts.": "Число записей в некоторых старых файлах неизвестно."
   }
 }

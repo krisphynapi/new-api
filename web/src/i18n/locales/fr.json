@@ -12124,6 +12124,20 @@
     "Pool remaining": "Pool remaining",
     "Max purchasable now": "Max purchasable now",
     "The concurrency pool for this group is sold out. No more passes can be purchased right now.": "The concurrency pool for this group is sold out. No more passes can be purchased right now.",
-    "Pool not configured yet. Administrator must configure the concurrency pool before selling passes.": "Pool not configured yet. Administrator must configure the concurrency pool before selling passes."
+    "Pool not configured yet. Administrator must configure the concurrency pool before selling passes.": "Pool not configured yet. Administrator must configure the concurrency pool before selling passes.",
+    "Model distribution": "Répartition par modèle",
+    "Historical collected": "Total collecté",
+    "Current local": "Local actuel",
+    "Current unpackaged": "Non empaquetés actuels",
+    "Share of collected": "Part des collectés",
+    "Collected bytes share": "Part des octets collectés",
+    "Daily collection trend": "Évolution quotidienne des collectes",
+    "Daily records": "Enregistrements par jour",
+    "No model statistics yet": "Aucune statistique de modèle pour le moment",
+    "Model analytics refresh failed": "Échec de l’actualisation de l’analyse des modèles",
+    "Model analytics are built from local raw records, upload chunks, S3 inventory, and the archive server.": "L’analyse des modèles est établie à partir des enregistrements bruts locaux, des fragments téléversés, de l’inventaire S3 et du serveur d’archive.",
+    "S3 inventory unavailable; S3 totals may be incomplete.": "Inventaire S3 indisponible ; les totaux S3 peuvent être incomplets.",
+    "Archive inventory unavailable; backup totals may be incomplete.": "Inventaire d’archive indisponible ; les totaux de sauvegarde peuvent être incomplets.",
+    "Some legacy files have unknown record counts.": "Le nombre d’enregistrements de certains anciens fichiers est inconnu."
   }
 }

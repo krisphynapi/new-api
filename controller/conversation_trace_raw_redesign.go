@@ -59,6 +59,19 @@ func GetRawArchiveBrowser(c *gin.Context) {
 	common.ApiSuccess(c, browse)
 }
 
+// GetRawAnalytics aggregates rawdata collection, S3 and archive inventory
+// statistics per model. Configuration and remote failures are reported inside
+// the sources payload (HTTP 200); only a local load failure returns an error.
+func GetRawAnalytics(c *gin.Context) {
+	result, err := conversationtrace.GetRawAnalytics(c.Request.Context(), parseRawRefreshFlag(c))
+	if err != nil {
+		logger.LogError(c, common.LogText("failed to load rawdata analytics: %v", err))
+		common.ApiErrorStatus(c, http.StatusInternalServerError, common.NewMessage("Failed to load rawdata analytics"))
+		return
+	}
+	common.ApiSuccess(c, result)
+}
+
 // parseRawRefreshFlag interprets the shared refresh=1|true query parameter.
 func parseRawRefreshFlag(c *gin.Context) bool {
 	value := strings.TrimSpace(c.Query("refresh"))

@@ -318,6 +318,7 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	"POST /api/conversation-traces/raw/upload/delete-generated":          accessTokenScopeRule("ops:write"),
 	"POST /api/conversation-traces/raw/upload/delete-uploaded":           accessTokenScopeRule("ops:write"),
 	"GET /api/conversation-traces/raw/storage":                           accessTokenScopeRule("ops:read"),
+	"GET /api/conversation-traces/raw/analytics":                         accessTokenScopeRule("ops:read"),
 	"GET /api/conversation-traces/raw/s3/browse":                         accessTokenScopeRule("ops:read"),
 	"POST /api/conversation-traces/raw/s3/reconcile":                     accessTokenScopeRule("ops:write"),
 	"GET /api/conversation-traces/raw/archive/browse":                    accessTokenScopeRule("ops:read"),

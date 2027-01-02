@@ -86,13 +86,31 @@ func BrowseRawArchive(ctx context.Context, refresh bool) (RawArchiveBrowse, erro
 	return result, nil
 }
 
-func browseRawArchiveRemote(ctx context.Context) (RawArchiveBrowse, error) {
+// rawArchiveInventory carries the full parsed remote listing used by both the
+// browse endpoint (which caps the returned files) and the analytics endpoint
+// (which aggregates every entry).
+type rawArchiveInventory struct {
+	Configured       bool
+	Reachable        bool
+	Error            string
+	RemotePath       string
+	Entries          []rawArchiveRemoteFile
+	TotalFiles       int
+	TotalBytes       int64
+	DiskTotalBytes   int64
+	DiskUsedBytes    int64
+	DiskFreeBytes    int64
+	TransferredFiles int
+	TransferredBytes int64
+	LatestModified   *time.Time
+}
+
+// fetchRawArchiveInventory lists the archive directory remotely and parses the
+// full entry list. outputLimit controls the SSH capture ceiling; browse keeps
+// the small default while analytics passes a larger limit to avoid truncation.
+func fetchRawArchiveInventory(ctx context.Context, outputLimit int) rawArchiveInventory {
 	cfg := loadRawArchiveConfig()
-	result := RawArchiveBrowse{
-		RemotePath: cfg.RemoteDir,
-		Files:      []RawArchiveFile{},
-		ScannedAt:  time.Now().UTC().Format(time.RFC3339),
-	}
+	result := rawArchiveInventory{RemotePath: cfg.RemoteDir}
 
 	history := loadRawArchiveHistory()
 	result.TransferredFiles = len(history)
@@ -103,7 +121,7 @@ func browseRawArchiveRemote(ctx context.Context) (RawArchiveBrowse, error) {
 	if err := cfg.Validate(); err != nil {
 		result.Configured = false
 		result.Reachable = false
-		return result, nil
+		return result
 	}
 	result.Configured = true
 
@@ -111,28 +129,63 @@ func browseRawArchiveRemote(ctx context.Context) (RawArchiveBrowse, error) {
 	script := "df -PB1 -- " + remoteDir + " ; echo " + rawArchiveListMarker +
 		" ; find " + remoteDir + " -maxdepth 2 -type f -printf '%s\\t%T@\\t%p\\n' | sort"
 
-	output, err := runRawArchiveCommand(ctx, rawArchiveSSHTimeout, "ssh",
+	output, err := runRawArchiveCommandLimited(ctx, rawArchiveSSHTimeout, outputLimit, "ssh",
 		append(cfg.sshBaseArgs(), cfg.sshTarget(), script)...)
 	if err != nil {
 		result.Reachable = false
 		result.Error = sanitizeRawArchiveError(err, cfg)
-		return result, nil
+		return result
 	}
 
 	diskTotal, diskUsed, diskFree := parseRawArchiveDF(output)
 	entries := parseRawArchiveFindEntries(output)
-	files, totalFiles, totalBytes, latestModified := assembleRawArchiveFiles(entries, rawArchiveBrowseMaxFiles)
+	var latestModified *time.Time
+	for _, entry := range entries {
+		result.TotalBytes += entry.size
+		if latestModified == nil || entry.modified.After(*latestModified) {
+			latest := entry.modified
+			latestModified = &latest
+		}
+	}
 
 	result.Reachable = true
-	result.Files = files
-	result.TotalFiles = totalFiles
-	result.TotalBytes = totalBytes
+	result.Entries = entries
+	result.TotalFiles = len(entries)
 	result.DiskTotalBytes = diskTotal
 	result.DiskUsedBytes = diskUsed
 	result.DiskFreeBytes = diskFree
+	result.LatestModified = latestModified
+	return result
+}
+
+func browseRawArchiveRemote(ctx context.Context) (RawArchiveBrowse, error) {
+	inventory := fetchRawArchiveInventory(ctx, rawArchiveCommandOutputLimit)
+	result := RawArchiveBrowse{
+		Configured:       inventory.Configured,
+		Reachable:        inventory.Reachable,
+		Error:            inventory.Error,
+		RemotePath:       inventory.RemotePath,
+		Files:            []RawArchiveFile{},
+		TotalFiles:       inventory.TotalFiles,
+		TotalBytes:       inventory.TotalBytes,
+		DiskTotalBytes:   inventory.DiskTotalBytes,
+		DiskUsedBytes:    inventory.DiskUsedBytes,
+		DiskFreeBytes:    inventory.DiskFreeBytes,
+		TransferredFiles: inventory.TransferredFiles,
+		TransferredBytes: inventory.TransferredBytes,
+		ScannedAt:        time.Now().UTC().Format(time.RFC3339),
+	}
+	if inventory.LatestModified != nil {
+		result.LatestModified = inventory.LatestModified.UTC().Format(time.RFC3339)
+	}
+	files, totalFiles, totalBytes, latestModified := assembleRawArchiveFiles(inventory.Entries, rawArchiveBrowseMaxFiles)
+	result.Files = files
+	if totalFiles > 0 {
+		result.TotalFiles = totalFiles
+		result.TotalBytes = totalBytes
+	}
 	if latestModified != nil {
-		latest := latestModified.UTC().Format(time.RFC3339)
-		result.LatestModified = latest
+		result.LatestModified = latestModified.UTC().Format(time.RFC3339)
 	}
 	return result, nil
 }

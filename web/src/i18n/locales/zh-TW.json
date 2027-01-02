@@ -12156,6 +12156,20 @@
     "Pool remaining": "池剩餘可購",
     "Max purchasable now": "目前最多可購",
     "The concurrency pool for this group is sold out. No more passes can be purchased right now.": "此分組並發池已售罄，暫時無法繼續購買日卡。",
-    "Pool not configured yet. Administrator must configure the concurrency pool before selling passes.": "此分組尚未設定並發池，管理員設定後才能購買日卡。"
+    "Pool not configured yet. Administrator must configure the concurrency pool before selling passes.": "此分組尚未設定並發池，管理員設定後才能購買日卡。",
+    "Model distribution": "模型分佈",
+    "Historical collected": "歷史累計採集",
+    "Current local": "目前本機",
+    "Current unpackaged": "目前待打包",
+    "Share of collected": "採集記錄佔比",
+    "Collected bytes share": "採集位元組佔比",
+    "Daily collection trend": "每日採集趨勢",
+    "Daily records": "每日記錄數",
+    "No model statistics yet": "尚無模型統計資料",
+    "Model analytics refresh failed": "模型分析重新整理失敗",
+    "Model analytics are built from local raw records, upload chunks, S3 inventory, and the archive server.": "模型分析根據本機原始記錄、上傳分塊、S3 清單與歸檔伺服器資料生成。",
+    "S3 inventory unavailable; S3 totals may be incomplete.": "S3 清單無法使用；S3 總計可能不完整。",
+    "Archive inventory unavailable; backup totals may be incomplete.": "歸檔清單無法使用；備份總計可能不完整。",
+    "Some legacy files have unknown record counts.": "部分舊檔案的記錄數未知。"
   }
 }

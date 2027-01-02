@@ -800,6 +800,70 @@ export async function getRawArchiveBrowser(
   )
 }
 
+export const rawAnalyticsQueryKey = ['raw-analytics'] as const
+
+export type RawAnalyticsMetrics = {
+  collected_records: number
+  collected_bytes: number
+  current_records: number
+  current_bytes: number
+  unexported_records: number
+  unexported_bytes: number
+  pending_files: number
+  pending_bytes: number
+  pending_records: number
+  s3_files: number
+  s3_bytes: number
+  s3_records: number
+  s3_unknown_record_files: number
+  archive_files: number
+  archive_bytes: number
+  archive_records: number
+  archive_unknown_record_files: number
+  share: number
+}
+
+export type RawModelAnalytics = { model: string } & RawAnalyticsMetrics
+
+export type RawAnalyticsDay = {
+  date: string
+  collected_records: number
+  collected_bytes: number
+  s3_files: number
+  s3_bytes: number
+  archive_files: number
+  archive_bytes: number
+}
+
+export type RawAnalyticsSources = {
+  s3_configured: boolean
+  s3_reachable: boolean
+  s3_error?: string
+  archive_configured: boolean
+  archive_reachable: boolean
+  archive_error?: string
+}
+
+export type RawAnalyticsResponse = {
+  models: RawModelAnalytics[]
+  totals: RawAnalyticsMetrics
+  timeline: RawAnalyticsDay[]
+  sources: RawAnalyticsSources
+  generated_at: string
+}
+
+export async function getRawAnalytics(
+  refresh = false
+): Promise<RawAnalyticsResponse> {
+  await getFreshAuthHeaders()
+  return value(
+    await api.get(`${TRACE_API}/raw/analytics`, {
+      ...TRACE_REQUEST,
+      params: refresh ? { refresh: 1 } : undefined,
+    })
+  )
+}
+
 export async function getTraceGroups(): Promise<string[]> {
   return value(await api.get('/api/group/'))
 }
