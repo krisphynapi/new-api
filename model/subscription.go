@@ -1279,6 +1279,7 @@ func UserActiveSubscriptionsAllowWalletOverflow(userId int) (bool, error) {
 		Joins("JOIN subscription_plans ON subscription_plans.id = user_subscriptions.plan_id").
 		Where("user_subscriptions.user_id = ? AND user_subscriptions.status = ? AND user_subscriptions.end_time > ? AND user_subscriptions.allow_wallet_overflow = ?",
 			userId, "active", now, false).
+		Where("subscription_plans.plan_type <> ?", SubscriptionPlanTypeConcurrencyDay).
 		Count(&strictCount).Error; err != nil {
 		return false, err
 	}

@@ -34,7 +34,7 @@ func setupSubscriptionPlanTypeTest(t *testing.T) {
 	previousDB := model.DB
 	database, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
-	require.NoError(t, database.AutoMigrate(&model.SubscriptionPlan{}))
+	require.NoError(t, database.AutoMigrate(&model.SubscriptionPlan{}, &model.UserSubscription{}))
 	model.DB = database
 	previousType := common.MainDatabaseType()
 	common.SetMainDatabaseType(common.DatabaseTypeSQLite)
@@ -116,4 +116,78 @@ func TestAdminUpdateSubscriptionPlanPersistsPlanType(t *testing.T) {
 	assert.Equal(t, model.SubscriptionPlanTypePriorityPass, updated.PlanType)
 	require.NotNil(t, updated.PriorityEnabled)
 	assert.True(t, *updated.PriorityEnabled)
+}
+
+// 回归保护：并发日卡的 quota 快照恒为 0（按并发计费，不限 token）。
+// 如果管理员把仍有生效日卡的套餐类型改成 standard/priority_pass/metered_token，
+// 旧订阅会进入普通订阅计费路径，amount_total=0 会被当成“不限额度”。
+func TestValidateSubscriptionPlanTypeTransitionBlocksZeroQuotaUnlimitedLeak(t *testing.T) {
+	setupSubscriptionPlanTypeTest(t)
+
+	dayPass := &model.SubscriptionPlan{
+		Title:               "DeepSeek 日卡",
+		PriceAmount:         3,
+		Currency:            "USD",
+		DurationUnit:        model.SubscriptionDurationDay,
+		DurationValue:       1,
+		Enabled:             true,
+		PlanType:            model.SubscriptionPlanTypeConcurrencyDay,
+		TotalAmount:         0,
+		ConcurrencyGroup:    "deepseek-day",
+		ConcurrencyPerUnit:  1,
+		MaxQuantityPerOrder: 10,
+	}
+	require.NoError(t, model.DB.Create(dayPass).Error)
+	now := common.GetTimestamp()
+
+	// 1) 没有生效订阅时，切换成 standard 但额度仍为 0 必须被拒绝（防止沿用日卡的 0 变成不限额度）。
+	nextStandardZero := &model.SubscriptionPlan{
+		PlanType:    model.SubscriptionPlanTypeStandard,
+		TotalAmount: 0,
+	}
+	require.Error(t, validateSubscriptionPlanTypeTransition(dayPass, nextStandardZero))
+
+	// 2) 明确填写了正数额度后允许切换。
+	nextStandardPaid := &model.SubscriptionPlan{
+		PlanType:    model.SubscriptionPlanTypeStandard,
+		TotalAmount: 5000,
+	}
+	require.NoError(t, validateSubscriptionPlanTypeTransition(dayPass, nextStandardPaid))
+
+	// 3) 切换成按量 Token 套餐时，总量为 0 或缺少分组/模型也必须被拒绝。
+	nextMeteredZero := &model.SubscriptionPlan{
+		PlanType:        model.SubscriptionPlanTypeMeteredToken,
+		MeterTokenTotal: 0,
+		MeterGroup:      "deepseek-day",
+		MeterModels:     "deepseek-chat",
+	}
+	require.Error(t, validateSubscriptionPlanTypeTransition(dayPass, nextMeteredZero))
+	nextMeteredPositive := &model.SubscriptionPlan{
+		PlanType:        model.SubscriptionPlanTypeMeteredToken,
+		MeterTokenTotal: 100000,
+		MeterGroup:      "deepseek-day",
+		MeterModels:     "deepseek-chat",
+	}
+	require.NoError(t, validateSubscriptionPlanTypeTransition(dayPass, nextMeteredPositive))
+
+	// 4) 只要还有生效中的日卡订阅，任何非日卡切换都拒绝，即使新额度填写了正数。
+	activeSub := &model.UserSubscription{
+		UserId:           1,
+		PlanId:           dayPass.Id,
+		AmountTotal:      0,
+		StartTime:        now - 10,
+		EndTime:          now + 3600,
+		Status:           "active",
+		ConcurrencySlots: 1,
+	}
+	require.NoError(t, model.DB.Create(activeSub).Error)
+	require.Error(t, validateSubscriptionPlanTypeTransition(dayPass, nextStandardPaid))
+	require.Error(t, validateSubscriptionPlanTypeTransition(dayPass, nextMeteredPositive))
+
+	// 5) 已过期/取消的日卡不阻止切换。
+	require.NoError(t, model.DB.Model(&model.UserSubscription{}).Where("id = ?", activeSub.Id).Update("end_time", now-1).Error)
+	require.NoError(t, validateSubscriptionPlanTypeTransition(dayPass, nextStandardPaid))
+
+	// 6) 保持日卡类型不受影响。
+	require.NoError(t, validateSubscriptionPlanTypeTransition(dayPass, dayPass))
 }
