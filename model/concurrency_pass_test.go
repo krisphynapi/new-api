@@ -272,3 +272,33 @@ func TestConcurrencyPassPoolNotConfiguredRejectsPurchase(t *testing.T) {
 	err := PurchaseSubscriptionWithBalance(user.Id, plan.Id, 1)
 	require.ErrorIs(t, err, ErrConcurrencyPassPoolNotConfigured)
 }
+
+// 日卡订阅的 amount_total 恒为 0（日卡不限 token 但只限并发，仅专属分组可用）。
+// 这里锁定它绝不会被普通订阅路径当成“0 = 不限额度”的无限额度订阅。
+func TestConcurrencyDayPassNeverGrantsUnlimitedGenericQuota(t *testing.T) {
+	truncateTables(t)
+	resetConcurrencyPassTestState(t)
+
+	user, plan := createDayPassFixture(t, "deepseek-day-guard", 1, 5)
+	noOverflow := false
+	plan.AllowWalletOverflow = &noOverflow
+	require.NoError(t, DB.Save(plan).Error)
+	sub, err := CreateUserSubscriptionFromPlanTx(DB, user.Id, plan, "order")
+	require.NoError(t, err)
+	require.Equal(t, int64(0), sub.AmountTotal, "day pass quota snapshot must be 0 (billing is concurrency-only)")
+	InvalidateUserSubscriptionCache(user.Id)
+
+	hasRegular, err := HasActiveUserSubscription(user.Id)
+	require.NoError(t, err)
+	assert.False(t, hasRegular, "a day pass must not count as a generic active subscription")
+
+	require.NoError(t, DB.AutoMigrate(&SubscriptionPreConsumeRecord{}))
+	_, err = PreConsumeUserSubscription("daypass-generic-guard", user.Id, "gpt-4o", 0, 100)
+	require.Error(t, err, "day pass must never be usable as unlimited generic subscription quota")
+	assert.Contains(t, err.Error(), "no active subscription")
+
+	// A day-pass subscription must not block wallet fallback on other groups either.
+	allowOverflow, err := UserActiveSubscriptionsAllowWalletOverflow(user.Id)
+	require.NoError(t, err)
+	assert.True(t, allowOverflow)
+}

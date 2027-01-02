@@ -330,6 +330,45 @@ func normalizeSubscriptionPlanType(plan *model.SubscriptionPlan) error {
 	return nil
 }
 
+// validateSubscriptionPlanTypeTransition prevents a concurrency day-pass plan
+// from being converted into a metered/quota plan while it still has active
+// passes. Day-pass subscriptions are created with amount_total=0 because their
+// billing is concurrency-only; once the plan type changes they would enter the
+// ordinary subscription billing path and 0 would be interpreted as unlimited
+// quota. Converting an unused day-pass plan also requires an explicit positive
+// quota so a stale zero cannot turn into unlimited quota by accident.
+func validateSubscriptionPlanTypeTransition(existing *model.SubscriptionPlan, next *model.SubscriptionPlan) error {
+	if existing == nil || next == nil {
+		return nil
+	}
+	if existing.PlanType != model.SubscriptionPlanTypeConcurrencyDay || next.PlanType == model.SubscriptionPlanTypeConcurrencyDay {
+		return nil
+	}
+	var activeCount int64
+	if err := model.DB.Model(&model.UserSubscription{}).
+		Where("plan_id = ? AND status = ? AND end_time > ?", existing.Id, "active", common.GetTimestamp()).
+		Count(&activeCount).Error; err != nil {
+		return err
+	}
+	if activeCount > 0 {
+		return fmt.Errorf("该并发日卡套餐仍有 %d 个生效中的订阅，不能切换套餐类型；已有日卡额度快照为 0，切换后会被当成不限额度。请等日卡到期或取消后再切换，或新建套餐", activeCount)
+	}
+	switch next.PlanType {
+	case model.SubscriptionPlanTypeStandard, model.SubscriptionPlanTypePriorityPass:
+		if next.TotalAmount <= 0 {
+			return errors.New("从并发日卡切换为额度/通行证套餐时，必须明确填写大于 0 的额度（0 表示不限额度，不能沿用日卡的 0）")
+		}
+	case model.SubscriptionPlanTypeMeteredToken:
+		if next.MeterTokenTotal <= 0 {
+			return errors.New("从并发日卡切换为按量 Token 套餐时，按量 Token 总量必须大于 0（0 表示不限额度，不能沿用日卡的 0）")
+		}
+		if strings.TrimSpace(next.MeterGroup) == "" || strings.TrimSpace(next.MeterModels) == "" {
+			return errors.New("从并发日卡切换为按量 Token 套餐时，必须配置按量分组和可用模型")
+		}
+	}
+	return nil
+}
+
 func AdminCreateSubscriptionPlan(c *gin.Context) {
 	if !requirePaymentCompliance(c) {
 		return
@@ -420,6 +459,7 @@ func AdminCreateSubscriptionPlan(c *gin.Context) {
 		return
 	}
 	model.InvalidateSubscriptionPlanCache(req.Plan.Id)
+	model.InvalidateConcurrencyPassGroupCache()
 	common.ApiSuccess(c, req.Plan)
 }
 
@@ -475,14 +515,20 @@ func AdminUpdateSubscriptionPlan(c *gin.Context) {
 	}
 	// 套餐类型归一化与互斥清理（spec 235）：更新路径也必须落库 plan_type，
 	// 否则在界面改了类型保存后仍然是旧类型。
+	var existingPlan model.SubscriptionPlan
+	if err := model.DB.Where("id = ?", id).First(&existingPlan).Error; err != nil {
+		common.ApiError(c, err)
+		return
+	}
 	// 请求体没有带 plan_type 时沿用库里的现有类型，避免老客户端把通行证套餐误降级成普通套餐。
 	if strings.TrimSpace(req.Plan.PlanType) == "" {
-		var existing model.SubscriptionPlan
-		if err := model.DB.Model(&model.SubscriptionPlan{}).Where("id = ?", id).First(&existing).Error; err == nil {
-			req.Plan.PlanType = existing.PlanType
-		}
+		req.Plan.PlanType = existingPlan.PlanType
 	}
 	if err := normalizeSubscriptionPlanType(&req.Plan); err != nil {
+		common.ApiErrorMsg(c, err.Error())
+		return
+	}
+	if err := validateSubscriptionPlanTypeTransition(&existingPlan, &req.Plan); err != nil {
 		common.ApiErrorMsg(c, err.Error())
 		return
 	}
@@ -565,6 +611,7 @@ func AdminUpdateSubscriptionPlan(c *gin.Context) {
 		return
 	}
 	model.InvalidateSubscriptionPlanCache(id)
+	model.InvalidateConcurrencyPassGroupCache()
 	common.ApiSuccess(c, nil)
 }
 
