@@ -254,6 +254,19 @@ it('confirms deletion of a chunk and calls the chunk delete endpoint', async () 
   )
 })
 
+it('shows upload speed without duplicating uploaded totals in the S3 step', async () => {
+  mockStatusGet({
+    settings,
+    chunks: [uploadedChunk],
+    summary: { ...summary, uploaded_chunks: 1 },
+    metrics: { s3_uploaded_files_total: 1, s3_uploaded_bytes_total: 2048 },
+  })
+  renderS3Step()
+  expect(await screen.findByText('Upload speed')).toBeVisible()
+  expect(screen.queryByText('Uploaded files')).not.toBeInTheDocument()
+  expect(screen.queryByText('Uploaded size')).not.toBeInTheDocument()
+})
+
 it('keeps the existing secret key when the secret field is left blank', async () => {
   const user = userEvent.setup()
   mockStatusGet({

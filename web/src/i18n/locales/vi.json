@@ -12138,6 +12138,9 @@
     "Model analytics are built from local raw records, upload chunks, S3 inventory, and the archive server.": "Phân tích mô hình được tổng hợp từ các bản ghi thô cục bộ, các chunk đã tải lên, danh mục S3 và máy chủ lưu trữ.",
     "S3 inventory unavailable; S3 totals may be incomplete.": "Không có danh mục S3; tổng số trên S3 có thể không đầy đủ.",
     "Archive inventory unavailable; backup totals may be incomplete.": "Không có danh mục lưu trữ; tổng số sao lưu có thể không đầy đủ.",
-    "Some legacy files have unknown record counts.": "Số bản ghi của một số tệp cũ không rõ."
+    "Some legacy files have unknown record counts.": "Số bản ghi của một số tệp cũ không rõ.",
+    "Backup share of disk capacity": "Tỷ lệ bản sao lưu trên dung lượng ổ đĩa",
+    "Disk capacity": "Dung lượng ổ đĩa",
+    "Background upload progress and speed.": "Tiến độ và tốc độ tải lên nền."
   }
 }

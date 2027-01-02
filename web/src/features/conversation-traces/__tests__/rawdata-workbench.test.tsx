@@ -245,14 +245,6 @@ function stepButton(nav: HTMLElement, label: string) {
   return within(nav).getByRole('button', { name: new RegExp(label) })
 }
 
-function metricCard(overview: HTMLElement, title: string): HTMLElement {
-  const titleNode = within(overview).getByText(title)
-  const card = (titleNode.closest('[data-slot="card-content"]') ??
-    titleNode.closest('div')) as HTMLElement | null
-  if (!card) throw new Error(`Metric card "${title}" was not found`)
-  return card
-}
-
 it('retired conversation traces tab and list are gone; the pipeline opens on Capture scope', async () => {
   renderPage()
 
@@ -283,60 +275,20 @@ it('retired conversation traces tab and list are gone; the pipeline opens on Cap
   ).toBeVisible()
 })
 
-it('overview surfaces capture, unpackaged, S3 inventory, archive and local disk metrics after loading', async () => {
+it('renders the unified model analytics panel above the step stepper', async () => {
   renderPage()
 
-  const overview = (await screen.findByLabelText(
-    'Pipeline overview'
-  )) as HTMLElement
-  for (const title of [
-    'Capture status',
-    'Unpackaged data',
-    'Uploaded to S3',
-    'Backed up',
-    'Local disk',
-  ]) {
-    expect(within(overview).getByText(title)).toBeVisible()
-  }
-
-  // Wait for the inventory queries to populate the metric cards.
-  await within(overview).findByText('6.4 MB')
-
-  // S3 inventory totals: 12 objects, 6.4 MB.
-  const s3Card = metricCard(overview, 'Uploaded to S3')
-  expect(s3Card).toHaveTextContent('6.4 MB')
-  expect(s3Card).toHaveTextContent('12')
-
-  // Archive totals: 9 files, 5.1 MB.
-  const archiveCard = metricCard(overview, 'Backed up')
-  expect(archiveCard).toHaveTextContent('5.1 MB')
-  expect(archiveCard).toHaveTextContent('9')
-
-  // Local disk occupancy: free space is rendered next to the trajectory bytes.
-  const diskCard = metricCard(overview, 'Local disk')
-  expect(diskCard).toHaveTextContent(/free/i)
-  expect(diskCard).toHaveTextContent(/\d/)
-})
-
-it('renders the model analytics panel between the pipeline overview and the stepper', async () => {
-  renderPage()
-
-  const overview = (await screen.findByLabelText(
-    'Pipeline overview'
-  )) as HTMLElement
-  const analytics = screen.getByTestId('raw-model-analytics')
+  const analytics = await screen.findByTestId('raw-model-analytics')
+  expect(analytics).toBeVisible()
   const nav = await screen.findByRole('navigation', {
     name: 'Trajectory data pipeline',
   })
-
-  // The panel stays visible above the step stepper: overview → analytics → stepper.
-  expect(
-    overview.compareDocumentPosition(analytics) &
-      Node.DOCUMENT_POSITION_FOLLOWING
-  ).toBeTruthy()
   expect(
     analytics.compareDocumentPosition(nav) & Node.DOCUMENT_POSITION_FOLLOWING
   ).toBeTruthy()
+
+  // The retired top overview is no longer rendered separately.
+  expect(screen.queryByText('Local disk')).toBeNull()
 })
 
 it('switches to each pipeline step and renders its panel content', async () => {

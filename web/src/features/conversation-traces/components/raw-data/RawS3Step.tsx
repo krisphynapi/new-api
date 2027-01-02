@@ -121,18 +121,6 @@ export function RawS3Step(props: { onGoToJsonl?: () => void }) {
   const uploadingChunk = status.chunks.find(
     (chunk) => chunk.status === 'uploading'
   )
-  const localTotalsFiles =
-    metrics?.s3_uploaded_files_total ?? status.summary.uploaded_chunks
-  const localTotalsBytes =
-    metrics?.s3_uploaded_bytes_total ?? status.summary.uploaded_size
-  const totalsFiles = Math.max(
-    localTotalsFiles,
-    browseQuery.data?.total_objects ?? 0
-  )
-  const totalsBytes = Math.max(
-    localTotalsBytes,
-    browseQuery.data?.total_bytes ?? 0
-  )
   const uploadSpeed = metrics?.s3_upload_bytes_per_second ?? 0
 
   const connection = resolveConnection(browseQuery.data, browseQuery.isError)
@@ -170,29 +158,11 @@ export function RawS3Step(props: { onGoToJsonl?: () => void }) {
         <CardHeader>
           <CardTitle className='text-lg'>{t('Upload progress')}</CardTitle>
           <CardDescription>
-            {t(
-              'Current background upload and the total JSONL files already stored in S3.'
-            )}
+            {t('Background upload progress and speed.')}
           </CardDescription>
         </CardHeader>
         <CardContent className='space-y-3'>
-          <dl className='grid grid-cols-2 gap-3 sm:grid-cols-3'>
-            <div className='min-w-0'>
-              <dt className='text-muted-foreground text-xs'>
-                {t('Uploaded files')}
-              </dt>
-              <dd className='text-foreground text-sm font-semibold tabular-nums'>
-                {formatNumber(totalsFiles, locale)}
-              </dd>
-            </div>
-            <div className='min-w-0'>
-              <dt className='text-muted-foreground text-xs'>
-                {t('Uploaded size')}
-              </dt>
-              <dd className='text-foreground text-sm font-semibold tabular-nums'>
-                {formatBytes(totalsBytes, locale)}
-              </dd>
-            </div>
+          <dl className='grid grid-cols-1 gap-3 sm:max-w-xs'>
             <div className='min-w-0'>
               <dt className='text-muted-foreground text-xs'>
                 {t('Upload speed')}

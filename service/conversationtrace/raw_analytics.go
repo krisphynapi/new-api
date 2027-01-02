@@ -79,11 +79,14 @@ type RawAnalyticsSources struct {
 
 // RawAnalyticsResponse is the GET /raw/analytics payload.
 type RawAnalyticsResponse struct {
-	Models      []RawModelAnalytics `json:"models"`
-	Totals      RawAnalyticsTotals  `json:"totals"`
-	Timeline    []RawAnalyticsDay   `json:"timeline"`
-	Sources     RawAnalyticsSources `json:"sources"`
-	GeneratedAt string              `json:"generated_at"`
+	Models                []RawModelAnalytics `json:"models"`
+	Totals                RawAnalyticsTotals  `json:"totals"`
+	Timeline              []RawAnalyticsDay   `json:"timeline"`
+	Sources               RawAnalyticsSources `json:"sources"`
+	ArchiveDiskTotalBytes int64               `json:"archive_disk_total_bytes"`
+	ArchiveDiskUsedBytes  int64               `json:"archive_disk_used_bytes"`
+	ArchiveDiskFreeBytes  int64               `json:"archive_disk_free_bytes"`
+	GeneratedAt           string              `json:"generated_at"`
 }
 
 // rawAnalyticsSourceInfo is the internal configured/reachable/error snapshot
@@ -92,6 +95,9 @@ type rawAnalyticsSourceInfo struct {
 	Configured bool
 	Reachable  bool
 	Error      string
+	DiskTotal  int64
+	DiskUsed   int64
+	DiskFree   int64
 }
 
 type rawAnalyticsChunkInput struct {
@@ -258,7 +264,16 @@ func collectRawAnalyticsS3(ctx context.Context, refresh bool) (rawAnalyticsSourc
 
 func collectRawAnalyticsArchive(ctx context.Context, refresh bool) (rawAnalyticsSourceInfo, []rawAnalyticsArchiveEntry) {
 	inventory := rawAnalyticsListArchive(ctx, refresh)
-	source := rawAnalyticsSourceInfo{Configured: inventory.Configured, Reachable: inventory.Reachable, Error: inventory.Error}
+	source := rawAnalyticsSourceInfo{
+		Configured: inventory.Configured,
+		Reachable:  inventory.Reachable,
+		Error:      inventory.Error,
+	}
+	if inventory.Reachable {
+		source.DiskTotal = inventory.DiskTotalBytes
+		source.DiskUsed = inventory.DiskUsedBytes
+		source.DiskFree = inventory.DiskFreeBytes
+	}
 	if !inventory.Reachable {
 		return source, nil
 	}
@@ -544,7 +559,10 @@ func aggregateRawAnalytics(input rawAnalyticsInput) RawAnalyticsResponse {
 			ArchiveReachable:  input.archiveSource.Reachable,
 			ArchiveError:      input.archiveSource.Error,
 		},
-		GeneratedAt: time.Now().UTC().Format(time.RFC3339),
+		ArchiveDiskTotalBytes: input.archiveSource.DiskTotal,
+		ArchiveDiskUsedBytes:  input.archiveSource.DiskUsed,
+		ArchiveDiskFreeBytes:  input.archiveSource.DiskFree,
+		GeneratedAt:           time.Now().UTC().Format(time.RFC3339),
 	}
 }
 

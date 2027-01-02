@@ -26,6 +26,12 @@ import * as authSession from '@/lib/auth-session'
 
 import { ConversationTracesPage } from '../page'
 
+vi.mock('../components/raw-data/RawModelAnalytics', () => ({
+  RawModelAnalytics: () => (
+    <div data-testid='raw-model-analytics' aria-label='Pipeline overview' />
+  ),
+}))
+
 const settings = {
   enabled: false,
   mode: 'rawdata' as const,
@@ -173,15 +179,6 @@ it('renders the redesigned header, overview and five-step pipeline shell', async
 
   const overview = await screen.findByLabelText('Pipeline overview')
   expect(overview).toBeVisible()
-  for (const label of [
-    'Capture status',
-    'Unpackaged data',
-    'Uploaded to S3',
-    'Backed up',
-    'Local disk',
-  ]) {
-    expect(overview).toHaveTextContent(label)
-  }
 
   const stepper = await screen.findByLabelText('Trajectory data pipeline')
   expect(stepper).toBeVisible()
@@ -251,6 +248,6 @@ it('keeps the page usable when overview inventory queries fail', async () => {
     await screen.findByRole('heading', { name: 'Trajectory data' })
   ).toBeVisible()
   const overview = await screen.findByLabelText('Pipeline overview')
-  expect(overview).toHaveTextContent('Capture status')
-  expect(overview).toHaveTextContent('Local disk')
+  expect(overview).toBeVisible()
+  expect(screen.getByTestId('raw-model-analytics')).toBeVisible()
 })

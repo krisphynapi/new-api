@@ -12175,6 +12175,9 @@
     "Model analytics are built from local raw records, upload chunks, S3 inventory, and the archive server.": "Model analytics are built from local raw records, upload chunks, S3 inventory, and the archive server.",
     "S3 inventory unavailable; S3 totals may be incomplete.": "S3 inventory unavailable; S3 totals may be incomplete.",
     "Archive inventory unavailable; backup totals may be incomplete.": "Archive inventory unavailable; backup totals may be incomplete.",
-    "Some legacy files have unknown record counts.": "Some legacy files have unknown record counts."
+    "Some legacy files have unknown record counts.": "Some legacy files have unknown record counts.",
+    "Backup share of disk capacity": "Backup share of disk capacity",
+    "Disk capacity": "Disk capacity",
+    "Background upload progress and speed.": "Background upload progress and speed."
   }
 }

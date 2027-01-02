@@ -849,6 +849,9 @@ export type RawAnalyticsResponse = {
   totals: RawAnalyticsMetrics
   timeline: RawAnalyticsDay[]
   sources: RawAnalyticsSources
+  archive_disk_total_bytes: number
+  archive_disk_used_bytes: number
+  archive_disk_free_bytes: number
   generated_at: string
 }
 
