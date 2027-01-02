@@ -29,7 +29,7 @@ import { Combobox } from '@/components/ui/combobox'
 import { Separator } from '@/components/ui/separator'
 import { useStatus } from '@/hooks/use-status'
 import { useSystemConfig } from '@/hooks/use-system-config'
-import { formatQuota, formatTokens } from '@/lib/format'
+import { formatCurrencyUSD, formatQuota, formatTokens } from '@/lib/format'
 import { handleServerError } from '@/lib/handle-server-error'
 import { cn } from '@/lib/utils'
 import { DEFAULT_CURRENCY_CONFIG } from '@/stores/system-config-store'
@@ -607,7 +607,9 @@ export function SubscriptionPurchaseDialog(props: Props) {
           <Separator />
           <div className='flex items-center justify-between'>
             <span className='text-sm font-medium'>{t('Amount Due')}</span>
-            <span className='text-primary text-lg font-bold'>${price}</span>
+            <span className='text-primary text-lg font-bold'>
+              {isConcurrencyPass ? formatCurrencyUSD(methodPrice) : `$${price}`}
+            </span>
           </div>
         </div>
 

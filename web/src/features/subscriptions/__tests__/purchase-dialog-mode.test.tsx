@@ -20,14 +20,16 @@ import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vitest'
 
+import { useSystemConfigStore } from '@/stores/system-config-store'
+
+import { SubscriptionPurchaseDialog } from '../components/dialogs/subscription-purchase-dialog'
+
 vi.mock('@/hooks/use-status', () => ({
   useStatus: () => ({ status: {} }),
 }))
 vi.mock('@/hooks/use-system-config', () => ({
   useSystemConfig: () => ({ currency: { quotaPerUnit: 500000 } }),
 }))
-
-import { SubscriptionPurchaseDialog } from '../components/dialogs/subscription-purchase-dialog'
 
 const plan = {
   plan: {
@@ -151,4 +153,33 @@ test('并发池余量限制购买份数上限', async () => {
   await user.click(plus)
   expect(plus).toBeDisabled()
   expect(screen.getByRole('button', { name: 'Pay with Balance' })).toBeEnabled()
+})
+
+test('并发日卡应付金额按站内货币显示而不是美元', () => {
+  useSystemConfigStore.setState((state) => ({
+    config: {
+      ...state.config,
+      currency: {
+        ...state.config.currency,
+        quotaDisplayType: 'CUSTOM',
+        customCurrencySymbol: '🍀',
+        customCurrencyExchangeRate: 1,
+        quotaPerUnit: 500000,
+      },
+    },
+  }))
+  render(
+    <SubscriptionPurchaseDialog
+      open
+      onOpenChange={() => {}}
+      plan={dayPassPlan}
+      enableOnlineTopUp
+      epayMethods={epayMethods}
+      userQuota={999999999}
+      poolRemaining={10}
+      poolConfigured
+    />
+  )
+  expect(screen.getAllByText(/🍀 3/).length).toBeGreaterThan(0)
+  expect(screen.queryByText('$3.00')).not.toBeInTheDocument()
 })
