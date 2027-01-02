@@ -43,8 +43,9 @@ import {
 } from '@/features/subscriptions/lib'
 import type { PlanRecord } from '@/features/subscriptions/types'
 import { useTopupInfo } from '@/features/wallet/hooks'
+import { useSystemConfig } from '@/hooks/use-system-config'
 import { getSelf } from '@/lib/api'
-import { formatTokens } from '@/lib/format'
+import { formatCurrencyUSD, formatTokens } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 import { getConcurrencyPassOverview } from './api'
@@ -138,6 +139,7 @@ function PassStatusBadge({
 
 export function ConcurrencyPassPage() {
   const { t } = useTranslation()
+  useSystemConfig()
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000))
   const [purchaseOpen, setPurchaseOpen] = useState(false)
   const [selectedPlan, setSelectedPlan] = useState<PlanRecord | null>(null)
@@ -279,22 +281,22 @@ export function ConcurrencyPassPage() {
       </SectionPageLayout.Actions>
 
       <SectionPageLayout.Content>
-      <SubscriptionPurchaseDialog
-        open={purchaseOpen}
-        onOpenChange={setPurchaseOpen}
-        plan={selectedPlan}
-        enableStripe={enableStripe}
-        enableCreem={enableCreem}
-        enableWaffoPancake={enableWaffoPancake}
-        enableOnlineTopUp={enableOnlineTopUp}
-        epayMethods={epayMethods}
-        userQuota={userQuota}
-        poolRemaining={selectedPoolRemaining}
-        poolConfigured={selectedPool?.configured ?? false}
-        onPurchaseSuccess={() => {
-          void overviewQuery.refetch()
-        }}
-      />
+        <SubscriptionPurchaseDialog
+          open={purchaseOpen}
+          onOpenChange={setPurchaseOpen}
+          plan={selectedPlan}
+          enableStripe={enableStripe}
+          enableCreem={enableCreem}
+          enableWaffoPancake={enableWaffoPancake}
+          enableOnlineTopUp={enableOnlineTopUp}
+          epayMethods={epayMethods}
+          userQuota={userQuota}
+          poolRemaining={selectedPoolRemaining}
+          poolConfigured={selectedPool?.configured ?? false}
+          onPurchaseSuccess={() => {
+            void overviewQuery.refetch()
+          }}
+        />
         <div className='mx-auto flex w-full max-w-5xl flex-col gap-4 pb-6'>
           {error ? (
             <Alert variant='destructive'>
@@ -626,7 +628,7 @@ export function ConcurrencyPassPage() {
                           </div>
                           <div className='flex flex-wrap items-baseline gap-1.5'>
                             <span className='text-2xl font-bold'>
-                              ${basePrice.toFixed(2)}
+                              {formatCurrencyUSD(basePrice)}
                             </span>
                             <span className='text-muted-foreground text-xs'>
                               / {t('unit')}
@@ -712,7 +714,6 @@ export function ConcurrencyPassPage() {
           )}
         </div>
       </SectionPageLayout.Content>
-
     </SectionPageLayout>
   )
 }
