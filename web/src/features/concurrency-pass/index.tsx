@@ -279,6 +279,22 @@ export function ConcurrencyPassPage() {
       </SectionPageLayout.Actions>
 
       <SectionPageLayout.Content>
+      <SubscriptionPurchaseDialog
+        open={purchaseOpen}
+        onOpenChange={setPurchaseOpen}
+        plan={selectedPlan}
+        enableStripe={enableStripe}
+        enableCreem={enableCreem}
+        enableWaffoPancake={enableWaffoPancake}
+        enableOnlineTopUp={enableOnlineTopUp}
+        epayMethods={epayMethods}
+        userQuota={userQuota}
+        poolRemaining={selectedPoolRemaining}
+        poolConfigured={selectedPool?.configured ?? false}
+        onPurchaseSuccess={() => {
+          void overviewQuery.refetch()
+        }}
+      />
         <div className='mx-auto flex w-full max-w-5xl flex-col gap-4 pb-6'>
           {error ? (
             <Alert variant='destructive'>
@@ -697,22 +713,6 @@ export function ConcurrencyPassPage() {
         </div>
       </SectionPageLayout.Content>
 
-      <SubscriptionPurchaseDialog
-        open={purchaseOpen}
-        onOpenChange={setPurchaseOpen}
-        plan={selectedPlan}
-        enableStripe={enableStripe}
-        enableCreem={enableCreem}
-        enableWaffoPancake={enableWaffoPancake}
-        enableOnlineTopUp={enableOnlineTopUp}
-        epayMethods={epayMethods}
-        userQuota={userQuota}
-        poolRemaining={selectedPoolRemaining}
-        poolConfigured={selectedPool?.configured ?? false}
-        onPurchaseSuccess={() => {
-          void overviewQuery.refetch()
-        }}
-      />
     </SectionPageLayout>
   )
 }
