@@ -34,6 +34,15 @@ import type {
 } from '../api'
 import { ConversationTracesPage } from '../page'
 
+vi.mock('../components/raw-data/RawModelAnalytics', () => ({
+  RawModelAnalytics: () => (
+    <div
+      data-testid='raw-model-analytics'
+      aria-label='Model distribution analytics'
+    />
+  ),
+}))
+
 const TRACE_API = '/api/conversation-traces'
 
 const FIXED_TIME = '2026-12-30T01:00:00Z'
@@ -307,6 +316,27 @@ it('overview surfaces capture, unpackaged, S3 inventory, archive and local disk 
   const diskCard = metricCard(overview, 'Local disk')
   expect(diskCard).toHaveTextContent(/free/i)
   expect(diskCard).toHaveTextContent(/\d/)
+})
+
+it('renders the model analytics panel between the pipeline overview and the stepper', async () => {
+  renderPage()
+
+  const overview = (await screen.findByLabelText(
+    'Pipeline overview'
+  )) as HTMLElement
+  const analytics = screen.getByTestId('raw-model-analytics')
+  const nav = await screen.findByRole('navigation', {
+    name: 'Trajectory data pipeline',
+  })
+
+  // The panel stays visible above the step stepper: overview → analytics → stepper.
+  expect(
+    overview.compareDocumentPosition(analytics) &
+      Node.DOCUMENT_POSITION_FOLLOWING
+  ).toBeTruthy()
+  expect(
+    analytics.compareDocumentPosition(nav) & Node.DOCUMENT_POSITION_FOLLOWING
+  ).toBeTruthy()
 })
 
 it('switches to each pipeline step and renders its panel content', async () => {

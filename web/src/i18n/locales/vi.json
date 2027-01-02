@@ -12124,6 +12124,20 @@
     "Pool remaining": "Pool remaining",
     "Max purchasable now": "Max purchasable now",
     "The concurrency pool for this group is sold out. No more passes can be purchased right now.": "The concurrency pool for this group is sold out. No more passes can be purchased right now.",
-    "Pool not configured yet. Administrator must configure the concurrency pool before selling passes.": "Pool not configured yet. Administrator must configure the concurrency pool before selling passes."
+    "Pool not configured yet. Administrator must configure the concurrency pool before selling passes.": "Pool not configured yet. Administrator must configure the concurrency pool before selling passes.",
+    "Model distribution": "Phân bổ theo mô hình",
+    "Historical collected": "Tổng đã thu thập",
+    "Current local": "Cục bộ hiện tại",
+    "Current unpackaged": "Chưa đóng gói hiện tại",
+    "Share of collected": "Tỷ lệ bản ghi đã thu thập",
+    "Collected bytes share": "Tỷ lệ byte đã thu thập",
+    "Daily collection trend": "Xu hướng thu thập hàng ngày",
+    "Daily records": "Bản ghi mỗi ngày",
+    "No model statistics yet": "Chưa có thống kê mô hình",
+    "Model analytics refresh failed": "Làm mới phân tích mô hình thất bại",
+    "Model analytics are built from local raw records, upload chunks, S3 inventory, and the archive server.": "Phân tích mô hình được tổng hợp từ các bản ghi thô cục bộ, các chunk đã tải lên, danh mục S3 và máy chủ lưu trữ.",
+    "S3 inventory unavailable; S3 totals may be incomplete.": "Không có danh mục S3; tổng số trên S3 có thể không đầy đủ.",
+    "Archive inventory unavailable; backup totals may be incomplete.": "Không có danh mục lưu trữ; tổng số sao lưu có thể không đầy đủ.",
+    "Some legacy files have unknown record counts.": "Số bản ghi của một số tệp cũ không rõ."
   }
 }

@@ -12124,6 +12124,20 @@
     "Pool remaining": "Pool remaining",
     "Max purchasable now": "Max purchasable now",
     "The concurrency pool for this group is sold out. No more passes can be purchased right now.": "The concurrency pool for this group is sold out. No more passes can be purchased right now.",
-    "Pool not configured yet. Administrator must configure the concurrency pool before selling passes.": "Pool not configured yet. Administrator must configure the concurrency pool before selling passes."
+    "Pool not configured yet. Administrator must configure the concurrency pool before selling passes.": "Pool not configured yet. Administrator must configure the concurrency pool before selling passes.",
+    "Model distribution": "モデル分布",
+    "Historical collected": "累計収集量",
+    "Current local": "現在のローカル",
+    "Current unpackaged": "未パッケージ（現在）",
+    "Share of collected": "収集記録シェア",
+    "Collected bytes share": "収集バイトシェア",
+    "Daily collection trend": "日別収集トレンド",
+    "Daily records": "日別件数",
+    "No model statistics yet": "モデル統計はまだありません",
+    "Model analytics refresh failed": "モデル分析の更新に失敗しました",
+    "Model analytics are built from local raw records, upload chunks, S3 inventory, and the archive server.": "モデル分析は、ローカルの生記録、アップロードチャンク、S3 一覧、アーカイブサーバーに基づいて生成されます。",
+    "S3 inventory unavailable; S3 totals may be incomplete.": "S3 一覧を利用できません。S3 の合計は不完全な場合があります。",
+    "Archive inventory unavailable; backup totals may be incomplete.": "アーカイブ一覧を利用できません。バックアップの合計は不完全な場合があります。",
+    "Some legacy files have unknown record counts.": "一部のレガシーファイルは記録件数が不明です。"
   }
 }

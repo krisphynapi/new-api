@@ -51,6 +51,10 @@ const (
 	rawArchiveTransferTimeout    = 12 * time.Hour
 	rawArchiveHistoryLimit       = 50
 	rawArchiveCommandOutputLimit = 64 << 10
+	// rawArchiveAnalyticsOutputLimit lets the analytics endpoint list a large
+	// archive directory without the 64KiB browse truncation; the browse path
+	// keeps the smaller limit unchanged.
+	rawArchiveAnalyticsOutputLimit = 16 << 20
 )
 
 var (
@@ -479,11 +483,22 @@ func runRawArchiveCommand(ctx context.Context, timeout time.Duration, name strin
 }
 
 func runRawArchiveCommandWithProgress(ctx context.Context, timeout time.Duration, name string, args []string, onProgress func(pid int)) (string, error) {
+	return runRawArchiveCommandWithProgressLimited(ctx, timeout, rawArchiveCommandOutputLimit, name, args, onProgress)
+}
+
+// runRawArchiveCommandLimited runs a remote command with a custom stdout/stderr
+// capture ceiling; larger ceilings are used by analytics to avoid truncating
+// a long directory listing.
+func runRawArchiveCommandLimited(ctx context.Context, timeout time.Duration, outputLimit int, name string, args ...string) (string, error) {
+	return runRawArchiveCommandWithProgressLimited(ctx, timeout, outputLimit, name, args, nil)
+}
+
+func runRawArchiveCommandWithProgressLimited(ctx context.Context, timeout time.Duration, outputLimit int, name string, args []string, onProgress func(pid int)) (string, error) {
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(runCtx, name, args...)
-	stdout := &limitedBuffer{limit: rawArchiveCommandOutputLimit}
-	stderr := &limitedBuffer{limit: rawArchiveCommandOutputLimit}
+	stdout := &limitedBuffer{limit: outputLimit}
+	stderr := &limitedBuffer{limit: outputLimit}
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	if err := cmd.Start(); err != nil {
