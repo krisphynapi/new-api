@@ -29,7 +29,12 @@ func TestLogListHidesIntermediateRetryAttemptsByDefault(t *testing.T) {
 		{UserId: 7, Type: LogTypeConsume, RequestId: "", Content: "legacy-2"},
 	}
 	for i := range rows {
-		require.NoError(t, db.Create(&rows[i]).Error)
+		if rows[i].RequestId == "" {
+			// Legacy rows bypass createLog and have no request id.
+			require.NoError(t, db.Create(&rows[i]).Error)
+			continue
+		}
+		require.NoError(t, createLog(&rows[i]))
 	}
 	userID := 7
 	logs, total, err := GetUserLogs(userID, LogFilter{}, 0, 20)
