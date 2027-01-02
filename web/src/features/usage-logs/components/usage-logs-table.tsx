@@ -19,7 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
 import type { ColumnDef } from '@tanstack/react-table'
-import { useCallback } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import {
@@ -239,7 +239,41 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
   const totalKnown = totalCount !== undefined
   const availablePages = pagination.pageIndex + 1 + (hasNextPage ? 1 : 0)
 
-  const logs = data?.items || []
+  const logs = useMemo(() => data?.items ?? [], [data?.items])
+  // Render the newest handful of rows first, then fill the rest of the page in
+  // small background batches. Large pages (50/100 rows) no longer block the
+  // first paint on mounting every row's cells and dialogs at once.
+  const [visibleState, setVisibleState] = useState(() => ({
+    logs,
+    limit: 20,
+  }))
+  const visibleRowCount =
+    visibleState.logs === logs ? visibleState.limit : 20
+  useEffect(() => {
+    if (viewMode === 'route') return
+    setVisibleState((prev) =>
+      prev.logs === logs ? prev : { logs, limit: 20 }
+    )
+    if (logs.length <= 20) return
+    let cancelled = false
+    let timer: number | undefined
+    let next = 20
+    const revealNext = () => {
+      timer = window.setTimeout(() => {
+        if (cancelled) return
+        next = Math.min(next + 20, logs.length)
+        setVisibleState({ logs, limit: next })
+        if (next < logs.length) revealNext()
+      }, 0)
+    }
+    revealNext()
+    return () => {
+      cancelled = true
+      if (timer !== undefined) window.clearTimeout(timer)
+    }
+  }, [logs, viewMode])
+  const renderedLogs =
+    viewMode === 'route' ? logs : logs.slice(0, visibleRowCount)
   const columns = useColumnsByCategory(
     logCategory,
     isAdmin,
@@ -249,7 +283,7 @@ export function UsageLogsTable({ logCategory }: UsageLogsTableProps) {
   const isLoadingData = isLoading || (isFetching && !data)
 
   const { table } = useDataTable({
-    data: logs as Record<string, unknown>[],
+    data: renderedLogs as Record<string, unknown>[],
     columns: columns as ColumnDef<Record<string, unknown>>[],
     columnFilters,
     columnVisibilityStorageKey: getColumnVisibilityStorageKey(
