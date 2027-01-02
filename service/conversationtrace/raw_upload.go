@@ -982,18 +982,75 @@ func prepareRawUpload(ctx context.Context, includeCurrentDay bool, progress func
 
 	now := time.Now().UTC()
 	created := make([]RawUploadChunk, 0)
-	createdIDs := make(map[string][]string)
-	createdPaths := make([]string, 0)
 	missingIDs := make([]string, 0)
 	leftoversByModel := make(map[string][]RawSummary)
-	cleanup := func() {
-		for _, path := range createdPaths {
-			_ = os.Remove(path)
-		}
-	}
 	fail := func(err error) (RawUploadPrepareResult, error) {
-		cleanup()
 		return RawUploadPrepareResult{}, err
+	}
+
+	commitChunk := func(chunk RawUploadChunk, ids []string) error {
+		rawStore.Lock()
+		if err := loadRawIndexLocked(); err != nil {
+			rawStore.Unlock()
+			return err
+		}
+		previous := make(map[string]RawSummary)
+		for _, id := range ids {
+			summary, ok := rawStore.summaries[id]
+			if !ok || summary.UploadedAt != nil || summary.UploadChunk != "" {
+				continue
+			}
+			previous[id] = summary
+			summary.UploadChunk = chunk.ID
+			rawStore.summaries[id] = summary
+		}
+		if len(previous) > 0 {
+			if err := saveRawIndexLocked(); err != nil {
+				for id, summary := range previous {
+					rawStore.summaries[id] = summary
+				}
+				rawStore.Unlock()
+				return err
+			}
+		}
+		rawStore.Unlock()
+
+		restoreRaw := func() {
+			if len(previous) == 0 {
+				return
+			}
+			rawStore.Lock()
+			defer rawStore.Unlock()
+			if err := loadRawIndexLocked(); err != nil {
+				return
+			}
+			for id, summary := range previous {
+				if current, ok := rawStore.summaries[id]; ok && current.UploadChunk == chunk.ID {
+					rawStore.summaries[id] = summary
+				}
+			}
+			_ = saveRawIndexLocked()
+		}
+
+		rawUploadStore.Lock()
+		if err := loadRawUploadIndexLocked(); err != nil {
+			rawUploadStore.Unlock()
+			restoreRaw()
+			return err
+		}
+		rawUploadStore.chunks[chunk.ID] = chunk
+		if err := saveRawUploadIndexLocked(); err != nil {
+			delete(rawUploadStore.chunks, chunk.ID)
+			rawUploadStore.Unlock()
+			restoreRaw()
+			return err
+		}
+		rawUploadStore.Unlock()
+
+		// Each sealed chunk is registered immediately, so its source raw records
+		// can be deleted right away instead of waiting for the whole prepare run.
+		discardPreparedRawRecords([]RawUploadChunk{chunk}, map[string][]string{chunk.ID: ids})
+		return nil
 	}
 
 	processedRecords := 0
@@ -1028,13 +1085,16 @@ func prepareRawUpload(ctx context.Context, includeCurrentDay bool, progress func
 				}
 				return nil
 			}
+			recordIDs := append([]string(nil), pending.recordIDs...)
 			chunk, err := pending.finish()
 			if err != nil {
 				return err
 			}
+			if err := commitChunk(chunk, recordIDs); err != nil {
+				_ = os.Remove(rawUploadChunkPath(chunk))
+				return err
+			}
 			created = append(created, chunk)
-			createdIDs[chunk.ID] = append([]string(nil), pending.recordIDs...)
-			createdPaths = append(createdPaths, rawUploadChunkPath(chunk))
 			pending = nil
 			return nil
 		}
@@ -1170,67 +1230,27 @@ func prepareRawUpload(ctx context.Context, includeCurrentDay bool, progress func
 		return RawUploadPrepareResult{Created: 0, Chunks: []RawUploadChunk{}}, nil
 	}
 
-	rawStore.Lock()
-	if err := loadRawIndexLocked(); err != nil {
-		rawStore.Unlock()
-		return fail(err)
-	}
-	previousSummaries := make(map[string]RawSummary)
-	changed := false
-	for _, id := range missingIDs {
-		summary, ok := rawStore.summaries[id]
-		if !ok {
-			continue
-		}
-		previousSummaries[id] = summary
-		delete(rawStore.summaries, id)
-		changed = true
-	}
-	for _, chunk := range created {
-		for _, id := range createdIDs[chunk.ID] {
-			summary, ok := rawStore.summaries[id]
-			if !ok || summary.UploadedAt != nil || summary.UploadChunk != "" {
-				continue
-			}
-			previousSummaries[id] = summary
-			summary.UploadChunk = chunk.ID
-			rawStore.summaries[id] = summary
-			changed = true
-		}
-	}
-	if changed {
-		if err := saveRawIndexLocked(); err != nil {
-			for id, summary := range previousSummaries {
-				rawStore.summaries[id] = summary
-			}
+	if len(missingIDs) > 0 {
+		rawStore.Lock()
+		if err := loadRawIndexLocked(); err != nil {
 			rawStore.Unlock()
 			return fail(err)
 		}
-	}
-	rawStore.Unlock()
-
-	if len(created) > 0 {
-		rawUploadStore.Lock()
-		if err := loadRawUploadIndexLocked(); err != nil {
-			rawUploadStore.Unlock()
-			restoreRawUploadSummaries(previousSummaries)
-			return fail(err)
-		}
-		for _, chunk := range created {
-			rawUploadStore.chunks[chunk.ID] = chunk
-		}
-		if err := saveRawUploadIndexLocked(); err != nil {
-			for _, chunk := range created {
-				delete(rawUploadStore.chunks, chunk.ID)
+		changed := false
+		for _, id := range missingIDs {
+			if _, ok := rawStore.summaries[id]; !ok {
+				continue
 			}
-			rawUploadStore.Unlock()
-			restoreRawUploadSummaries(previousSummaries)
-			return fail(err)
+			delete(rawStore.summaries, id)
+			changed = true
 		}
-		rawUploadStore.Unlock()
-	}
-	if len(created) > 0 {
-		discardPreparedRawRecords(created, createdIDs)
+		if changed {
+			if err := saveRawIndexLocked(); err != nil {
+				rawStore.Unlock()
+				return fail(err)
+			}
+		}
+		rawStore.Unlock()
 	}
 	if progress != nil {
 		progress(totalRecords, totalBytes, totalRecords, totalBytes, len(created))
