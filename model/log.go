@@ -78,6 +78,10 @@ type Log struct {
 	RequestId         string `json:"request_id,omitempty" gorm:"type:varchar(64);index:idx_logs_request_id;default:''"`
 	UpstreamRequestId string `json:"upstream_request_id,omitempty" gorm:"type:varchar(128);index:idx_logs_upstream_request_id;default:''"`
 	Other             string `json:"other"`
+	// IsFinal marks the final attempt of a client request. Earlier retry
+	// attempts share (user_id, request_id) and are kept for diagnostics but
+	// hidden from the default log list and statistics.
+	IsFinal bool `json:"-" gorm:"not null;default:true"`
 
 	// IsPriorityPass 表示该条日志对应的请求发生时，用户持有生效中的优先通行证（spec230）。
 	// 该字段不落库，查询后按订阅时间区间补全。
@@ -107,7 +111,21 @@ func ensureLogRequestId(log *Log) {
 
 func createLog(log *Log) error {
 	ensureLogRequestId(log)
-	return LOG_DB.Create(log).Error
+	log.IsFinal = true
+	if common.UsingLogDatabase(common.DatabaseTypeClickHouse) {
+		return LOG_DB.Create(log).Error
+	}
+	// Marking the previous attempts and inserting the latest attempt in one
+	// transaction keeps the retry filter an indexed boolean check instead of a
+	// correlated MAX(id) subquery over every candidate log row.
+	return LOG_DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&Log{}).
+			Where("user_id = ? AND request_id = ? AND is_final = ?", log.UserId, log.RequestId, true).
+			UpdateColumn("is_final", false).Error; err != nil {
+			return err
+		}
+		return tx.Create(log).Error
+	})
 }
 
 func clickHouseLogOrder(prefix string) string {
@@ -615,10 +633,16 @@ func (f LogFilter) apply(tx *gorm.DB) (*gorm.DB, error) {
 		tx = tx.Where("logs."+logGroupCol+" = ?", f.Group)
 	}
 	if !f.IncludeRetries {
-		// A client request has one request_id across channel/key attempts.
-		// Show only the final attempt by default; older rows with an empty
-		// request_id are preserved.
-		tx = tx.Where("(logs.request_id = '' OR logs.request_id IS NULL OR logs.id = (SELECT MAX(retry_latest.id) FROM logs AS retry_latest WHERE retry_latest.request_id = logs.request_id AND retry_latest.user_id = logs.user_id))")
+		if common.UsingLogDatabase(common.DatabaseTypeClickHouse) {
+			// ClickHouse does not support row-level is_final updates; retain the
+			// original read-time retry filter there.
+			tx = tx.Where("(logs.request_id = '' OR logs.request_id IS NULL OR logs.id = (SELECT MAX(retry_latest.id) FROM logs AS retry_latest WHERE retry_latest.request_id = logs.request_id AND retry_latest.user_id = logs.user_id))")
+		} else {
+			// A client request has one request_id across channel/key attempts.
+			// Only the final attempt is marked final; legacy rows with an empty
+			// request_id stay final so they are preserved.
+			tx = tx.Where("logs.is_final = true")
+		}
 	}
 	tx = applyLogExclusions(tx, f.ExcludeGroups, f.ExcludeTypes)
 	return tx, nil
@@ -829,8 +853,11 @@ type Stat struct {
 }
 
 func SumUsedQuota(filter LogFilter) (stat Stat, err error) {
-	// Run all summary aggregates in one pass over logs. The list type filter is
-	// preserved for Total while usage/rates remain consume-only.
+	// Keep the list type filter for Total while usage/rates remain consume-only.
+	// The whole-range summary and the 60-second rate snapshot are separate
+	// queries on purpose: the rate range is tiny, and evaluating three extra
+	// CASE expressions on every row of a large day range is measurable on the
+	// logs covering index.
 	listType := filter.Type
 	filter.Type = LogTypeUnknown
 	statsQuery, err := filter.apply(LOG_DB.Table("logs"))
@@ -841,30 +868,42 @@ func SumUsedQuota(filter LogFilter) (stat Stat, err error) {
 	totalArgs := []any{}
 	switch listType {
 	case LogTypeError, LogTypeAnomaly:
-		totalExpr = "sum(CASE WHEN logs.type IN (?, ?) THEN 1 ELSE 0 END)"
+		totalExpr = "COALESCE(sum(CASE WHEN logs.type IN (?, ?) THEN 1 ELSE 0 END), 0)"
 		totalArgs = append(totalArgs, LogTypeError, LogTypeAnomaly)
 	case LogTypeUnknown:
 		// Keep the all-types count expression.
 	default:
-		totalExpr = "sum(CASE WHEN logs.type = ? THEN 1 ELSE 0 END)"
+		totalExpr = "COALESCE(sum(CASE WHEN logs.type = ? THEN 1 ELSE 0 END), 0)"
 		totalArgs = append(totalArgs, listType)
 	}
-	cutoff := time.Now().Add(-60 * time.Second).Unix()
-	totalArgs = append(totalArgs,
-		LogTypeConsume,
-		LogTypeConsume, cutoff,
-		LogTypeConsume, cutoff,
-		LogTypeConsume, cutoff)
-	statsQuery = statsQuery.Select(`
+	totalArgs = append(totalArgs, LogTypeConsume)
+	if err := statsQuery.Select(`
 		`+totalExpr+` AS total,
-		COALESCE(sum(CASE WHEN logs.type = ? THEN logs.quota ELSE 0 END), 0) AS quota,
-		COALESCE(sum(CASE WHEN logs.type = ? AND logs.created_at >= ? THEN 1 ELSE 0 END), 0) AS rpm,
-		COALESCE(sum(CASE WHEN logs.type = ? AND logs.created_at >= ? THEN logs.prompt_tokens + logs.completion_tokens ELSE 0 END), 0) AS tpm,
-		COALESCE(sum(CASE WHEN logs.type = ? AND logs.created_at >= ? THEN logs.quota ELSE 0 END), 0) AS qpm`, totalArgs...)
-	if err := statsQuery.Scan(&stat).Error; err != nil {
+		COALESCE(sum(CASE WHEN logs.type = ? THEN logs.quota ELSE 0 END), 0) AS quota`, totalArgs...).
+		Scan(&stat).Error; err != nil {
 		common.SysError(common.LogText("failed to query log statistics: %s", err.Error()))
 		return stat, common.NewMessage("Failed to query statistics")
 	}
+
+	cutoff := time.Now().Add(-60 * time.Second).Unix()
+	rateQuery, err := filter.apply(LOG_DB.Table("logs").Where("logs.created_at >= ?", cutoff))
+	if err != nil {
+		return stat, err
+	}
+	var rates struct {
+		Rpm int `gorm:"column:rpm"`
+		Tpm int `gorm:"column:tpm"`
+		Qpm int `gorm:"column:qpm"`
+	}
+	if err := rateQuery.Select(`
+		COALESCE(sum(CASE WHEN logs.type = ? THEN 1 ELSE 0 END), 0) AS rpm,
+		COALESCE(sum(CASE WHEN logs.type = ? THEN logs.prompt_tokens + logs.completion_tokens ELSE 0 END), 0) AS tpm,
+		COALESCE(sum(CASE WHEN logs.type = ? THEN logs.quota ELSE 0 END), 0) AS qpm`,
+		LogTypeConsume, LogTypeConsume, LogTypeConsume).Scan(&rates).Error; err != nil {
+		common.SysError(common.LogText("failed to query log statistics: %s", err.Error()))
+		return stat, common.NewMessage("Failed to query statistics")
+	}
+	stat.Rpm, stat.Tpm, stat.Qpm = rates.Rpm, rates.Tpm, rates.Qpm
 	return stat, nil
 }
 
