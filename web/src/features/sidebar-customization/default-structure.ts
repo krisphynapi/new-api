@@ -65,6 +65,12 @@ export const DEFAULT_SIDEBAR_STRUCTURE: SidebarStructureSection[] = [
       // Market：站内卡密市场，所有登录用户可见。
       { id: 'market', title: 'Market', url: '/market', icon: 'store' },
       {
+        id: 'concurrency-pass',
+        title: 'Concurrency Day Pass',
+        url: '/concurrency-pass',
+        icon: 'ticket',
+      },
+      {
         id: 'logs',
         title: 'Logs',
         icon: 'file',
