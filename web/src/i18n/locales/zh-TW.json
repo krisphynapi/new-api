@@ -12170,6 +12170,9 @@
     "Model analytics are built from local raw records, upload chunks, S3 inventory, and the archive server.": "模型分析根據本機原始記錄、上傳分塊、S3 清單與歸檔伺服器資料生成。",
     "S3 inventory unavailable; S3 totals may be incomplete.": "S3 清單無法使用；S3 總計可能不完整。",
     "Archive inventory unavailable; backup totals may be incomplete.": "歸檔清單無法使用；備份總計可能不完整。",
-    "Some legacy files have unknown record counts.": "部分舊檔案的記錄數未知。"
+    "Some legacy files have unknown record counts.": "部分舊檔案的記錄數未知。",
+    "Backup share of disk capacity": "備份佔硬碟容量比例",
+    "Disk capacity": "硬碟容量",
+    "Background upload progress and speed.": "後台上傳進度與速度。"
   }
 }

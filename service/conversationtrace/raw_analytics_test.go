@@ -264,6 +264,29 @@ func TestRawAnalyticsUnreachableSourcesKeepZeroRemoteMetrics(t *testing.T) {
 	assert.Equal(t, 0, resp.Totals.S3Files)
 	assert.Equal(t, 0, resp.Totals.ArchiveFiles)
 	assert.Equal(t, int64(1), resp.Totals.CollectedRecords)
+	assert.Zero(t, resp.ArchiveDiskTotalBytes)
+	assert.Zero(t, resp.ArchiveDiskUsedBytes)
+	assert.Zero(t, resp.ArchiveDiskFreeBytes)
+}
+
+func TestRawAnalyticsArchiveDiskCapacityPassThrough(t *testing.T) {
+	input := rawAnalyticsInput{
+		archiveEntries: []rawAnalyticsArchiveEntry{
+			{path: "/data/archive/gpt-a-2026-01-01.jsonl", name: "gpt-a-2026-01-01.jsonl", size: 200 << 30},
+		},
+		archiveSource: rawAnalyticsSourceInfo{
+			Configured: true,
+			Reachable:  true,
+			DiskTotal:  1000 << 30,
+			DiskUsed:   350 << 30,
+			DiskFree:   650 << 30,
+		},
+	}
+	resp := aggregateRawAnalytics(input)
+	assert.Equal(t, int64(1000<<30), resp.ArchiveDiskTotalBytes)
+	assert.Equal(t, int64(350<<30), resp.ArchiveDiskUsedBytes)
+	assert.Equal(t, int64(650<<30), resp.ArchiveDiskFreeBytes)
+	assert.Equal(t, int64(200<<30), resp.Totals.ArchiveBytes)
 }
 
 func TestGetRawAnalyticsWiresHooksAndRedactsS3Error(t *testing.T) {

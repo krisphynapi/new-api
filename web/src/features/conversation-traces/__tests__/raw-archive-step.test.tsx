@@ -139,12 +139,6 @@ function renderStep() {
   )
 }
 
-function metricValue(label: string): string | null {
-  const dt = screen.getByText(label)
-  const dd = dt.parentElement?.querySelector('dd')
-  return dd?.textContent?.trim() ?? null
-}
-
 it('shows the not-configured state when the archive destination is not set up', async () => {
   statusData = makeStatus()
   browseData = {
@@ -167,18 +161,22 @@ it('shows the not-configured state when the archive destination is not set up', 
   expect(screen.queryByRole('table')).not.toBeInTheDocument()
 })
 
-it('renders inventory totals, disk usage and the remote file list when connected', async () => {
+it('renders the remote file list without duplicating overview totals or disk usage', async () => {
   statusData = makeStatus()
   browseData = browseConfigured
   renderStep()
 
   expect(await screen.findByText('Connected')).toBeVisible()
   expect(screen.getByText('/data/archive/raw')).toBeVisible()
-  expect(metricValue('Files')).toBe('2')
-  expect(metricValue('Inventory size')).toBe('6.1 KB')
-  expect(metricValue('Transferred files')).toBe('2')
-  expect(metricValue('Transferred bytes')).toBe('6.1 KB')
-  expect(screen.getByText('300 KB / 1 MB · 700 KB free')).toBeVisible()
+  // Backup totals and disk capacity live in the unified overview card now.
+  expect(screen.queryByText('Remote disk')).not.toBeInTheDocument()
+  expect(screen.queryByLabelText('Remote disk usage')).not.toBeInTheDocument()
+  expect(screen.queryByText('Inventory size')).not.toBeInTheDocument()
+  expect(screen.queryByText('Transferred files')).not.toBeInTheDocument()
+  expect(screen.queryByText('Transferred bytes')).not.toBeInTheDocument()
+  expect(
+    screen.queryByText('300 KB / 1 MB · 700 KB free')
+  ).not.toBeInTheDocument()
 
   const table = await screen.findByRole('table')
   const rows = within(table).getAllByRole('row')

@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { HardDrive, RefreshCw, Server } from 'lucide-react'
+import { RefreshCw, Server } from 'lucide-react'
 import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -281,12 +281,6 @@ export function RawArchiveStep() {
     )
   }
 
-  const diskTotal = browse?.disk_total_bytes ?? 0
-  const diskUsed = browse?.disk_used_bytes ?? 0
-  const diskFree = browse?.disk_free_bytes ?? 0
-  const diskPercent = clampPercent(
-    diskTotal > 0 ? (diskUsed / diskTotal) * 100 : 0
-  )
   const archiveError = archive?.error || browse?.error
 
   function renderInventoryBody(): ReactNode {
@@ -319,56 +313,6 @@ export function RawArchiveStep() {
     }
     return (
       <div className='space-y-4'>
-        <dl className='grid grid-cols-2 gap-3 sm:grid-cols-4'>
-          <div className='min-w-0'>
-            <dt className='text-muted-foreground text-xs'>{t('Files')}</dt>
-            <dd className='text-base font-semibold tabular-nums'>
-              {formatNumber(browse.total_files, locale)}
-            </dd>
-          </div>
-          <div className='min-w-0'>
-            <dt className='text-muted-foreground text-xs'>
-              {t('Inventory size')}
-            </dt>
-            <dd className='text-base font-semibold tabular-nums'>
-              {formatBytes(browse.total_bytes, locale)}
-            </dd>
-          </div>
-          <div className='min-w-0'>
-            <dt className='text-muted-foreground text-xs'>
-              {t('Transferred files')}
-            </dt>
-            <dd className='text-base font-semibold tabular-nums'>
-              {formatNumber(transferredFiles, locale)}
-            </dd>
-          </div>
-          <div className='min-w-0'>
-            <dt className='text-muted-foreground text-xs'>
-              {t('Transferred bytes')}
-            </dt>
-            <dd className='text-base font-semibold tabular-nums'>
-              {formatBytes(transferredBytes, locale)}
-            </dd>
-          </div>
-        </dl>
-
-        <div className='space-y-2 rounded-lg border p-4'>
-          <div className='flex flex-wrap items-center justify-between gap-2'>
-            <div className='flex items-center gap-2 text-sm'>
-              <HardDrive aria-hidden='true' />
-              <span>{t('Remote disk')}</span>
-            </div>
-            <span className='text-muted-foreground text-xs tabular-nums'>
-              {t('{{used}} / {{total}} · {{free}} free', {
-                used: formatBytes(diskUsed, locale),
-                total: formatBytes(diskTotal, locale),
-                free: formatBytes(diskFree, locale),
-              })}
-            </span>
-          </div>
-          <Progress value={diskPercent} aria-label={t('Remote disk usage')} />
-        </div>
-
         {browse.files.length === 0 ? (
           <EmptyState
             title={t('No files archived yet')}

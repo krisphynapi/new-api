@@ -21,7 +21,6 @@ import { useState } from 'react'
 import { RawTraceList } from '../RawTraceList'
 import { RawArchiveStep } from './RawArchiveStep'
 import { RawCaptureStep } from './RawCaptureStep'
-import { RawDataOverview } from './RawDataOverview'
 import { RawExportStep } from './RawExportStep'
 import { RawModelAnalytics } from './RawModelAnalytics'
 import { RawPipelineStepper, type RawStepId } from './RawPipelineStepper'
@@ -47,7 +46,6 @@ export function RawDataWorkbench() {
 
   return (
     <div className='flex flex-col gap-6'>
-      <RawDataOverview />
       <RawModelAnalytics />
       <RawPipelineStepper activeStep={step} onStepChange={setStep} />
       <section key={step}>{renderStep()}</section>

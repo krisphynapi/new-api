@@ -12138,6 +12138,9 @@
     "Model analytics are built from local raw records, upload chunks, S3 inventory, and the archive server.": "Аналитика моделей формируется из локальных исходных записей, загруженных фрагментов, списка S3 и архива.",
     "S3 inventory unavailable; S3 totals may be incomplete.": "Список S3 недоступен; итоги S3 могут быть неполными.",
     "Archive inventory unavailable; backup totals may be incomplete.": "Список архива недоступен; итоги резервных копий могут быть неполными.",
-    "Some legacy files have unknown record counts.": "Число записей в некоторых старых файлах неизвестно."
+    "Some legacy files have unknown record counts.": "Число записей в некоторых старых файлах неизвестно.",
+    "Backup share of disk capacity": "Доля резервных копий в ёмкости диска",
+    "Disk capacity": "Ёмкость диска",
+    "Background upload progress and speed.": "Ход и скорость фоновой загрузки."
   }
 }

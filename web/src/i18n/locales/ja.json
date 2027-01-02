@@ -12138,6 +12138,9 @@
     "Model analytics are built from local raw records, upload chunks, S3 inventory, and the archive server.": "モデル分析は、ローカルの生記録、アップロードチャンク、S3 一覧、アーカイブサーバーに基づいて生成されます。",
     "S3 inventory unavailable; S3 totals may be incomplete.": "S3 一覧を利用できません。S3 の合計は不完全な場合があります。",
     "Archive inventory unavailable; backup totals may be incomplete.": "アーカイブ一覧を利用できません。バックアップの合計は不完全な場合があります。",
-    "Some legacy files have unknown record counts.": "一部のレガシーファイルは記録件数が不明です。"
+    "Some legacy files have unknown record counts.": "一部のレガシーファイルは記録件数が不明です。",
+    "Backup share of disk capacity": "ディスク容量に占めるバックアップの割合",
+    "Disk capacity": "ディスク容量",
+    "Background upload progress and speed.": "バックグラウンドアップロードの進捗と速度。"
   }
 }

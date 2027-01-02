@@ -24,7 +24,12 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { api } from '@/lib/api'
 import * as authSession from '@/lib/auth-session'
 
-import type { RawAnalyticsMetrics, RawAnalyticsResponse } from '../api'
+import type {
+  ConversationTraceSettings,
+  RawAnalyticsMetrics,
+  RawAnalyticsResponse,
+  RawStorageStatus,
+} from '../api'
 import { RawModelAnalytics } from '../components/raw-data/RawModelAnalytics'
 
 function makeMetrics(
@@ -110,35 +115,45 @@ function makeResponse(
       archive_records: 90,
       share: 1,
     }),
-    timeline: [
-      {
-        date: '2026-12-29',
-        collected_records: 80,
-        collected_bytes: 1536,
-        s3_files: 2,
-        s3_bytes: 700,
-        archive_files: 2,
-        archive_bytes: 700,
-      },
-      {
-        date: '2026-12-30',
-        collected_records: 80,
-        collected_bytes: 1536,
-        s3_files: 3,
-        s3_bytes: 1100,
-        archive_files: 3,
-        archive_bytes: 1100,
-      },
-    ],
+    timeline: [],
     sources: {
       s3_configured: true,
       s3_reachable: true,
       archive_configured: true,
       archive_reachable: true,
     },
+    archive_disk_total_bytes: 10000,
+    archive_disk_used_bytes: 6000,
+    archive_disk_free_bytes: 4000,
     generated_at: '2026-12-30T01:00:00Z',
     ...overrides,
   }
+}
+
+const settingsFixture: ConversationTraceSettings = {
+  enabled: true,
+  mode: 'rawdata',
+  all_groups: true,
+  groups: [],
+  models: [],
+  allowed_users: [],
+  excluded_users: [],
+  retention_days: 17,
+  max_size_mb: 1024,
+}
+
+const storageFixture: RawStorageStatus = {
+  path: '/data/rawdata',
+  disk_total_bytes: 100 * 1024 ** 3,
+  disk_used_bytes: 37 * 1024 ** 3,
+  disk_free_bytes: 63 * 1024 ** 3,
+  trajectory_total_bytes: 12 * 1024 ** 3,
+  raw_records_bytes: 4 * 1024 ** 3,
+  jsonl_files_bytes: 6 * 1024 ** 3,
+  archive_staging_bytes: 2 * 1024 ** 3,
+  raw_record_count: 128,
+  jsonl_file_count: 12,
+  updated_at: '2026-12-30T01:00:00Z',
 }
 
 let client: QueryClient
@@ -155,6 +170,12 @@ beforeEach(() => {
         refresh: (config?.params as { refresh?: unknown } | undefined)?.refresh,
       })
       return { data: { success: true, data: response } }
+    }
+    if (url === '/api/conversation-traces/settings') {
+      return { data: { success: true, data: settingsFixture } }
+    }
+    if (url === '/api/conversation-traces/raw/storage') {
+      return { data: { success: true, data: storageFixture } }
     }
     return { data: { success: true, data: {} } }
   })
@@ -173,30 +194,48 @@ function renderComponent() {
   )
 }
 
-it('renders the model distribution table, totals row and per-model rows', async () => {
+it('renders one lifecycle overview and a simplified per-model table without redundant charts or totals row', async () => {
   response = makeResponse()
   renderComponent()
 
-  expect(await screen.findByText('Collected bytes share')).toBeVisible()
-  expect(screen.getByText('Daily collection trend')).toBeVisible()
+  expect(
+    await screen.findByRole('heading', { name: 'Pipeline overview' })
+  ).toBeVisible()
+  const overview = screen.getByRole('region', {
+    name: 'Pipeline overview',
+  })
+  for (const title of [
+    'Capture status',
+    'Historical collected',
+    'Unpackaged data',
+    'Uploaded to S3',
+    'Disk backup',
+  ]) {
+    expect(within(overview).getByText(title)).toBeVisible()
+  }
+  expect(
+    within(overview).getByText('Backup share of disk capacity')
+  ).toBeVisible()
+  expect(within(overview).getByText(/18\.0%/)).toBeVisible()
+
+  // Redundant standalone charts are gone.
+  expect(screen.queryByText('Collected bytes share')).toBeNull()
+  expect(screen.queryByText('Daily collection trend')).toBeNull()
 
   const table = await screen.findByRole('table')
   const rows = within(table).getAllByRole('row')
-  // Header + totals + two model rows
-  expect(rows).toHaveLength(4)
+  expect(rows).toHaveLength(3)
+  expect(within(table).queryByText('Total')).toBeNull()
 
-  const totalsRow = within(rows[1] as HTMLElement)
-  expect(totalsRow.getByText('Total')).toBeVisible()
-  expect(totalsRow.getByText('3.1 KB')).toBeVisible()
-  expect(totalsRow.getByText(/160/)).toBeVisible()
-
-  const gptRow = within(rows[2] as HTMLElement)
+  const gptRow = within(rows[1] as HTMLElement)
   expect(gptRow.getByText('gpt-6.3-astra')).toBeVisible()
-  expect(gptRow.getByText('2 KB')).toBeVisible()
-  expect(gptRow.getByText(/100/)).toBeVisible()
+  expect(gptRow.getByText('62.5%')).toBeVisible()
 
-  const claudeRow = within(rows[3] as HTMLElement)
+  const claudeRow = within(rows[2] as HTMLElement)
   expect(claudeRow.getByText('claude-opus-5')).toBeVisible()
+
+  // Local disk is shown in exactly one place.
+  expect(screen.getAllByText(/Local disk:/)).toHaveLength(1)
 })
 
 it('shows the empty state when there are no model statistics yet', async () => {
@@ -231,7 +270,7 @@ it('shows unavailable inventory warnings for unreachable S3 and archive destinat
 })
 
 it('flags unknown record counts with an asterisk and a legacy warning badge', async () => {
-  response = makeResponse({
+  const withUnknown = makeResponse({
     totals: makeMetrics({
       collected_records: 160,
       collected_bytes: 3072,
@@ -246,6 +285,8 @@ it('flags unknown record counts with an asterisk and a legacy warning badge', as
       share: 1,
     }),
   })
+  withUnknown.models[0].s3_unknown_record_files = 1
+  response = withUnknown
   renderComponent()
 
   expect(
@@ -253,8 +294,8 @@ it('flags unknown record counts with an asterisk and a legacy warning badge', as
   ).toBeVisible()
 
   const table = await screen.findByRole('table')
-  const totalsRow = within(table).getAllByRole('row')[1]
-  expect(totalsRow.textContent).toContain('*')
+  const modelRow = within(table).getAllByRole('row')[1]
+  expect(modelRow.textContent).toContain('*')
 })
 
 it('forces a fresh analytics fetch when the refresh button is clicked', async () => {
